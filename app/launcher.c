@@ -38,6 +38,7 @@ int main(void) {
     snprintf(logdir, sizeof logdir, "%s/.orbit", home);
     snprintf(log, sizeof log, "%s/agent.log", logdir);
     mkdir(logdir, 0700);
+    chmod(logdir, 0700);
     if (chdir(dir) != 0) { tell(log); return 1; }
     // Apps opened from Finder get a bare PATH; Claude Code and Homebrew live elsewhere.
     char path[4096];
@@ -54,7 +55,7 @@ int main(void) {
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&fa, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen(&fa, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     posix_spawn_file_actions_adddup2(&fa, 1, 2);
     char *argv[] = {py, "main.py", "--handsfree", "--no-wake-word", NULL};
     if (posix_spawn(&child, py, &fa, NULL, argv, environ) != 0) { tell(log); return 1; }

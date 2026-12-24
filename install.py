@@ -279,6 +279,7 @@ def main() -> None:
     if not gone:
         return say("everything is already here")
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    HOME.chmod(0o700)
     space = SPACE if wants_arabic() else SPACE_ENGLISH
     if (free := shutil.disk_usage(HOME).free / 1e9) < space:
         raise SystemExit(f"Orbit's voices and listeners need up to {space} GB while installing; {free:.0f} GB are free.")

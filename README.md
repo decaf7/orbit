@@ -524,7 +524,7 @@ For the last two rows, the range leaves out the fastest and slowest tenth. The w
 
 - **Hearing and speaking happen on your Mac.** Your voice is not sent anywhere.
 - **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text, screenshots and memory it needs.
-- **Memory and settings are stored on your Mac,** in `~/.orbit`. Orbit has no server and collects no usage data.
+- **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
 - **Some features use the internet:** Hugging Face and GitHub for models, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
 - **Risky shell commands ask first.** Deleting files, for example, opens a window where Cancel is the default. This catches the usual cases, not every one, so keep backups.

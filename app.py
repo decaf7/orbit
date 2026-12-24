@@ -87,7 +87,8 @@ def permissions() -> list[str]:
 
 def one_copy():
     """Two copies would both listen, both talk and fight over the mouse."""
-    WORKDIR.mkdir(exist_ok=True)
+    WORKDIR.mkdir(mode=0o700, exist_ok=True)
+    WORKDIR.chmod(0o700)                 # what is said here is for this account only, also on a Mac that others share
     f = open(WORKDIR / "agent.lock", "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)

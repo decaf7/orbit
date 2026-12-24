@@ -93,7 +93,7 @@ def halted(since: float) -> bool:
 
 def halt_now() -> None:
     """Stop everything with hands. Touching a file is enough: nobody has to pass it on."""
-    HALT.parent.mkdir(parents=True, exist_ok=True)
+    HALT.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     HALT.touch()
 
 
@@ -365,7 +365,7 @@ def personality() -> str:
     except OSError:
         pass
     try:
-        WORKDIR.mkdir(parents=True, exist_ok=True)
+        WORKDIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         PERSONALITY_FILE.write_text(theirs(PERSONALITY) + "\n")  # first run: a file to edit
     except OSError:
         pass
