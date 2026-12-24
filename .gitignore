@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+.env*
+.claude/
+.orbit/
+native/orbit-ear
+native/orbit-hear
+app/launcher
+tests/
+dist/

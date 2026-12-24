@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=orbit_painter
+X-Python-2-Compatible=false
+Name=Orbit Painter
+Comment=Lets Orbit paint here with Krita's own brushes, stroke by stroke.

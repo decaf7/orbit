@@ -1,0 +1,90 @@
+"""When she closes she reads her own log and writes down what went wrong while he really used her: slow answers and where the time went,
+cutting herself off, things that broke, wishes he had to repeat. Tests can't know these; this list decides what is fixed next.
+Everything stays on this Mac, no model is asked, it takes a few milliseconds.
+Read it: .venv/bin/python -I aftercare.py [log file]"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import statistics as st
+import sys
+import time
+from difflib import SequenceMatcher
+from pathlib import Path
+
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+SLOW, KEEP = 3.0, 60                             # seconds until her first word; sessions kept
+AT = re.compile(r"^(\d\d):(\d\d):(\d\d) ")
+SAID = re.compile(r"(?:🎙|⌨)  (.*?)  \((\w+)(?:: ([^()]*(?:\([^()]*\)[^()]*)*))?\)$")
+
+
+def read(text: str) -> dict:
+    """{"answers", "middle", "slowest", "problems": [{"what", "n", "seen": [lines]}]}, the worst first."""
+    found: dict[str, list[str]] = {}
+    add = lambda what, line: found.setdefault(what, []).append(line[:200])                          # noqa: E731
+    words, turns, now, cut, hands = [], [], 0, ("", -99), False
+    for line in text.splitlines():
+        if m := AT.match(line):
+            now = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+        if m := SAID.search(line):
+            said, kind, why = m[1], m[2], m[3] or ""
+            same = [t for t, x, k in turns[-4:] if 0 <= now - t < 60 and k not in ("ignore", "aside") and len(x) > 11 and kind not in ("ignore", "aside")
+                    and SequenceMatcher(None, x.lower(), said.lower()).ratio() > 0.72]
+            if same:
+                add("he had to say it again", line)
+            if why.startswith("too unsure") or kind == "repeat":
+                add("she didn't understand him", line)
+            hands = kind == "steer"
+            turns.append((now, said, kind))
+        elif m := re.search(r"first word ([\d.]+)s after", line):
+            words.append(float(m[1]))
+            if words[-1] > SLOW:
+                parts = dict(re.findall(r"(hearing|thinking|voice) (-?[\d.]+)", line))
+                why = "her hands were busy" if hands else f"most of it {max(parts, key=lambda k: float(parts[k]))}" if parts else "unknown where"
+                add(f"slow answer, {why}", f"{line}   after “{turns[-1][1] if turns else ''}”")
+        elif "✋ he spoke over me after" in line:
+            cut = (line, now)
+        elif "(her own voice)" in line and 0 <= now - cut[1] <= 3 and cut[0]:
+            add("she heard herself and stopped", cut[0])
+            cut = ("", -99)
+        elif "Traceback" in line or "went on after it broke" in line:
+            add("something broke inside her", line)
+        elif "he got no answer" in line or "without finishing" in line or "✗" in line:
+            add("she left him waiting", line)
+        elif re.search(r"microphone stopped|has gone deaf|\[ears: .*Error", line):
+            add("the microphone dropped", line)
+        elif re.search(r"\[error\]$", line):
+            add("her mind failed", line)
+        elif re.search(r"⚡ .* -> (?!done)", line):
+            add("a quick move failed", line)
+    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "slow", "a quick"]
+    rank = lambda w: next((i for i, o in enumerate(order) if w.startswith(o)), 9)                   # noqa: E731
+    return {"answers": len(words), "middle": round(st.median(words), 1) if words else 0, "slowest": max(words, default=0), "slow": sum(w > SLOW for w in words),
+            "turns": len(turns), "problems": [{"what": k, "n": len(v), "seen": v[:3]} for k, v in sorted(found.items(), key=lambda x: (rank(x[0]), -len(x[1])))]}
+
+
+def lines(r: dict) -> list[str]:
+    out = [f"{r['turns']} sentences, {r['answers']} answers aloud, first word {r['middle']} s in the middle, {r['slowest']} s at worst, {r['slow']} slower than {SLOW:.0f} s"]
+    for p in r["problems"]:
+        out += [f"  {p['n']}x {p['what']}"] + [f"        {x}" for x in p["seen"][:2]]
+    return out if r["problems"] else out + ["  nothing went wrong that she can see"]
+
+
+def close(log: Path = HOME / "agent.log", home: Path = HOME) -> dict | None:
+    """Called when she closes. Only counts are kept from session to session, none of his words."""
+    r = read(log.read_text(errors="ignore"))
+    if not r["turns"]:
+        return None
+    file = home / "aftercare.jsonl"
+    old = file.read_text().splitlines()[-KEEP + 1:] if file.exists() else []
+    row = {"t": int(time.time()), **{k: r[k] for k in ("turns", "answers", "middle", "slowest", "slow")}, "problems": {p["what"]: p["n"] for p in r["problems"]}}
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text("\n".join([*old, json.dumps(row)]) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(file)
+    return r
+
+
+if __name__ == "__main__":
+    print(*lines(read(Path(sys.argv[1] if len(sys.argv) > 1 else HOME / "agent.log").read_text(errors="ignore"))), sep="\n")

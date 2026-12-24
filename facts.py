@@ -1,0 +1,124 @@
+"""What really happens while he uses her, in numbers: first word, tasks, mistakes, GPU and memory of her own parts. Never a word he said.
+Read it: .venv/bin/python -I facts.py [days]"""
+from __future__ import annotations
+
+import collections
+import json
+import os
+import re
+import statistics as st
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+KEEP, EVERY, JUMP = 20000, 10.0, 40.0            # lines; seconds between two looks; % of the GPU that counts as a jump
+
+
+def gpu() -> dict[int, float]:
+    """GPU seconds every process has used so far."""
+    out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "IOAccelerator", "-l"], capture_output=True, text=True, timeout=5).stdout
+    t: dict[int, float] = collections.Counter()
+    for part in out.split("+-o "):
+        if m := re.search(r'"IOUserClientCreator" = "pid (\d+),', part):
+            t[int(m[1])] += sum(map(int, re.findall(r'"accumulatedGPUTime"=(\d+)', part))) / 1e9
+    return t
+
+
+def family(root: int) -> dict[int, tuple[str, float]]:
+    """She and everything she started: pid -> (which part, memory in MB)."""
+    rows = {}
+    for line in subprocess.run(["ps", "-Axo", "pid=,ppid=,rss=,command="], capture_output=True, text=True, timeout=5).stdout.splitlines():
+        p = line.split(None, 3)
+        if len(p) == 4:
+            rows[int(p[0])] = int(p[1]), int(p[2]) / 1024, p[3]
+    mine, grew = {root}, True
+    while grew:
+        more = {p for p, r in rows.items() if r[0] in mine} - mine
+        mine |= more
+        grew = bool(more)
+    parts = (("mouth_server", "voice"), ("second_server", "second listener"), ("overlay", "picture"), ("mac_mcp", "hands"), ("claude", "mind"))
+    return {p: (next((n for k, n in parts if k in rows[p][2]), "app" if p == root else "other"), rows[p][1]) for p in mine if p in rows}
+
+
+class Facts:
+    def __init__(self, folder: Path = HOME, log=print, now=time.time) -> None:
+        self.file, self.log, self.now, self.lock, self.stop = Path(folder) / "facts.jsonl", log, now, threading.Lock(), threading.Event()
+
+    def note(self, kind: str, **numbers) -> None:
+        """Numbers and short fixed names only."""
+        row = {"t": round(self.now(), 1), "kind": kind} | {k: round(v, 2) if isinstance(v, float) else v for k, v in numbers.items()
+                                                          if isinstance(v, (int, float)) or isinstance(v, str) and len(v) <= 24}
+        try:
+            with self.lock:
+                fd = os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(fd, "a") as f:
+                    f.write(json.dumps(row) + "\n")
+                if self.file.stat().st_size > KEEP * 120:
+                    tmp = self.file.with_suffix(".tmp")
+                    tmp.write_text("\n".join(self.file.read_text().splitlines()[-KEEP // 2:]) + "\n")
+                    os.chmod(tmp, 0o600)
+                    os.replace(tmp, self.file)
+        except OSError as e:
+            self.log(f"✗ facts: {e}")
+
+    def watch(self, busy=lambda: "") -> None:
+        """Every ten seconds, in its own thread: a line for each jump, and one every five minutes."""
+        def run() -> None:
+            before, last, shares, n = None, 0.0, [], 0
+            while not self.stop.wait(EVERY):
+                try:
+                    now, t = gpu(), time.monotonic()
+                    if before is not None:
+                        used = {p: 100 * (v - before.get(p, v)) / (t - last) for p, v in now.items() if v > before.get(p, v)}
+                        all_ = sum(used.values())
+                        shares.append(all_)
+                        n += 1
+                        if all_ >= JUMP or n % 30 == 0:
+                            mine = family(os.getpid())
+                            by = collections.Counter()
+                            for p, v in used.items():
+                                by[mine[p][0] if p in mine else "not hers"] += v
+                            top = by.most_common(1)[0] if by else ("", 0.0)
+                            hers = sum(v for k, v in by.items() if k != "not hers")
+                            self.note("jump" if all_ >= JUMP else "load", gpu=all_ if all_ >= JUMP else st.mean(shares), hers=hers, top=top[0], top_gpu=top[1],
+                                      mb=sum(m for _, m in mine.values()), doing=busy())
+                            if n % 30 == 0:
+                                shares.clear()
+                    before, last = now, t
+                except Exception as e:  # noqa: BLE001 - a missing number must never cost him anything
+                    self.log(f"✗ facts: {type(e).__name__}: {e}")
+                    before = None
+        threading.Thread(target=run, daemon=True, name="facts").start()
+
+    def close(self) -> None:
+        self.stop.set()
+
+
+def days(folder: Path = HOME, last: int = 7) -> list[str]:
+    by: dict[str, list[dict]] = {}
+    for line in (Path(folder) / "facts.jsonl").read_text().splitlines():
+        try:
+            r = json.loads(line)
+            by.setdefault(time.strftime("%Y-%m-%d", time.localtime(r["t"])), []).append(r)
+        except (ValueError, KeyError):
+            continue
+    out = []
+    for day, rows in sorted(by.items())[-last:]:
+        of = lambda k: [r for r in rows if r["kind"] == k]                                       # noqa: E731
+        w, t, load, jump = sorted(r["s"] for r in of("word")), of("task"), of("load"), of("jump")
+        slips = collections.Counter(r["what"] for r in of("slip"))
+        parts = [f"{len(w)} answers aloud, first word {st.median(w):.1f}s (slowest {w[-1]:.1f}s)" if w else "no answers aloud",
+                 f"{len(t)} tasks, {sum(r['ok'] for r in t)} finished, middle {st.median(r['s'] for r in t):.0f}s" if t else "no tasks",
+                 "mistakes: " + (", ".join(f"{k} {n}" for k, n in slips.items()) or "none")]
+        if load or jump:
+            parts.append(f"GPU {st.mean(r['gpu'] for r in load or jump):.0f}% on average, jumps {len(jump)}, of them hers {sum(r['hers'] > r['gpu'] / 2 for r in jump)}, "
+                         f"memory {max(r['mb'] for r in load + jump) / 1024:.1f} GB at most")
+        out.append(f"{day}  " + " | ".join(parts))
+    return out
+
+
+if __name__ == "__main__":
+    print(*(days(last=int((sys.argv[1:] or ["7"])[0])) if (HOME / "facts.jsonl").exists() else ["Nothing yet: it begins when Orbit is open."]), sep="\n")

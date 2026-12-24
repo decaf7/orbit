@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Obsidian's command line for the voice agent: note commands only.
+# Commands that run code or change plugins and themes are refused.
+for a in "$@"; do
+  [[ $a == *=* ]] && continue
+  case $a in
+    eval|dev:*|plugin*|theme*|devtools|cdp*|debug*|snippet*)
+      echo "obsidian: '$a' is not allowed for the voice agent" >&2; exit 2 ;;
+  esac
+done
+exec /Applications/Obsidian.app/Contents/MacOS/obsidian-cli "$@"
