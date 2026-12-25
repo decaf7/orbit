@@ -20,6 +20,7 @@ import anyio
 import fetch
 import games
 import installer
+import options
 import player as players
 from actions import norm
 from routines import Refused
@@ -137,12 +138,14 @@ def install_app(path: str, name: str = "", replace: bool = False) -> str:
     the maker's signature and that Apple has checked it, and refuses otherwise: then tell Dev why and stop, never look for
     a way round. name: which app, if there are several. replace: update one that is there (the old one goes to the Trash).
     A .pkg is only opened for Dev, because it needs his password. Check that the maker in the answer is the real one."""
+    if not options.may_install(name or Path(path).stem):
+        return "Nothing was installed: he didn't ask for that. Ask him whether you should install it, and do it only on his yes."
     return installer.install(path, name, replace)
 
 
 def get_app(name: str, install: bool = False, lang: str = "en") -> str:
     """An app Dev named that isn't on his Mac: finds the maker's own download in one step. name: its full name in Latin letters. install=false
-    only looks it up: tell him it isn't there and offer to install it. install=true once he said yes, or when "install X" was his order: it is
+    only looks it up: tell him it isn't there and offer to install it. install=true only after his yes to exactly that question, or when "install X" was his order; "open X" and "do it" are none. It is
     downloaded, checked and put into Applications by itself, and you tell him by yourself when it's done. Don't wait for it, go on with
     whatever he wants; downloads() says how far it is. lang: ar or en, for what you say then."""
     import actions
@@ -153,6 +156,9 @@ def get_app(name: str, install: bool = False, lang: str = "en") -> str:
     if c["app"] and (installer.APPS / f"{c['app']}.app").exists():
         return f"{c['name']} is on his Mac already, as “{c['app']}”. Open it."
     about = f"{c['name']} {c['version']}, from {c['site']}: {c['what']}"
+    if install and not options.may_install(name):
+        return (f"Nothing was installed: he didn't ask for that. {about}. Say in one short sentence that it isn't on his Mac and ask whether you should install it. "
+                "Only on his yes to exactly that: get_app again with install=true.")
     if not install:
         return f"Not on his Mac. {about}. Say in one short sentence that it isn't there and offer to install it. On his yes: get_app again with install=true."
     s = fetch.start(c["url"], "" if Path(c["url"].split("?")[0]).suffix.lower() in (".dmg", ".zip", ".pkg") else c["name"], False, lang, c["sha256"],

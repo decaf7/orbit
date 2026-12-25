@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 
 import hearing
+import options
 import quick
 import together
 import unfinished
@@ -997,6 +998,8 @@ class Orbit:
         self.took = d.kind
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
+        if d.kind != "ignore":
+            options.about_install(text, self.last_said)
         self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ''})")
         if self.p.slips and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")

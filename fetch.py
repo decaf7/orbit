@@ -151,7 +151,7 @@ def start(url: str, name: str = "", open_after: bool = False, lang: str = "en", 
 
 def cancel(which: str, folder: Path = STATE) -> list[dict]:
     w = which.lower().strip()
-    hit = [s for s in states(folder) if s["state"] == "running" and (w in ("all", s["id"]) or w and w in (s["name"] or s["url"]).lower())]
+    hit = [s for s in states(folder) if s["state"] in ("running", "installing") and (w in ("all", s["id"]) or w and w in (s["name"] or s["url"]).lower())]
     for s in hit:
         Path(s["file"]).with_suffix(".stop").touch()
     return hit
@@ -320,7 +320,16 @@ def work(file: Path, pause=time.sleep) -> None:
             _save(s)
             try:
                 import catalog
-                said = catalog.put_in(s["path"], s["install"]["app"], s["install"]["name"])
+                import installer
+                def new() -> set:
+                    return {p for p in installer.APPS.glob("*.app")}
+                before = new()
+                said = catalog.put_in(s["path"], s["install"]["app"], s["install"]["name"]) if not stop.exists() else None
+                if stop.exists():                       # he called it off while it was being put in: what it brought goes, what was there stays
+                    stop.unlink()
+                    left = [p for p in [*(p for p in new() - before if said and p.stem.lower() in (s["install"]["app"].lower(), s["install"]["name"].lower())), final] if p.exists() and not installer._trash(p)]
+                    s |= {"state": "cancelled", "note": f"still there: {', '.join(p.name for p in left)}" if left else ""}
+                    return _save(s)
                 s["state"] = "installed"
             except Refused as e:
                 s |= {"state": "failed", "note": str(e)}
