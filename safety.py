@@ -23,7 +23,7 @@ DOWNLOADERS, SHELLS = {"curl", "wget"}, {"sh", "bash", "zsh"}
 SCRIPTS = {"python", "python3", "perl", "ruby", "node"}
 RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
-READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|builtins)\b)", re.S)
+READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|locals|vars|modules|builtins)\b)", re.S)
 UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--post", re.S)
 # What a file says, put into an address or a pipe: nothing is "uploaded", and it is gone all the same.
 READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
@@ -41,10 +41,16 @@ return button returned of answer
 end run"""
 
 
+# What only looks dangerous. Each of these is as narrow as it can be: the same words anywhere else still count.
+A_KEY = re.compile(r"\[\s*(['\"])\w+\1\s*\](?!\s*[(.])")            # d['open'] is the name of a value; d['open'](...) and d['os'].x are not
+FROM_A_LIST = re.compile(r"\s*python3?\s+-c\s(?!.*\b(?:os|shutil|pathlib|posix|nt|exec|eval|compile|getattr|importlib|globals|locals|vars|modules|subprocess|__\w+__)\b)", re.S)
+ONLY_NAMES = re.compile(r"[ \t]*ls(?:[ \t]+-[A-Za-z]+)*[ \t]+[\w~/.-]+[ \t]*")     # the names of the files in a folder, and nothing done with them
+
+
 def _writes_outside(command: str) -> bool:
     """Output sent to an absolute path. Only /dev/null is nobody's file."""
     targets = (rest.lstrip(" \t|\"'") for rest in command.split(">")[1:])
-    return any(t.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not t.startswith("/dev/null") for t in targets)
+    return any(t.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not t.startswith("/dev/null") and not re.match(r"~\d", t) for t in targets)      # "about ~5" is no folder
 
 
 def _parts(command: str) -> list[str]:
@@ -69,13 +75,15 @@ def _parts(command: str) -> list[str]:
 def _runs_what_came(command: str) -> bool:
     """A download, and a program that could run it. A word inside an address is no program, and one that only reads JSON is none either."""
     bare = re.sub(r"\"https?://[^\"$`]*\"|'https?://[^']*'|https?://[^\s|;&<>()\"'`$]+", " ", command)
-    return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(p) or "$(" in p or "`" in p) for p in _parts(bare))
+    return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(A_KEY.sub(" ", p)) or "$(" in p or "`" in p) for p in _parts(bare))
 
 
 def why(command: str) -> str:
     """What makes this command one to ask about, in a few words; "" when there is nothing."""
     words = re.findall(r"\w+", command)
     have = set(words)
+    if ONLY_NAMES.fullmatch(command):
+        return ""
     if KEYS.search(command):                            # first: "ssh" in ~/.ssh is not the program that calls somebody
         return "touches keys or sign-ins"
     for what, names in GROUPS.items():
@@ -88,7 +96,7 @@ def why(command: str) -> str:
             return f"{program} {min(hit)}"
     if any(d in command for d in DOWNLOADERS) and _runs_what_came(command):       # what was just fetched must not be run unseen
         return "downloads something and runs a program"
-    if have & SCRIPTS and have & ERASERS:
+    if have & SCRIPTS and (hit := have & ERASERS) and not (hit == {"remove"} and all(FROM_A_LIST.match(x) for x in _parts(command) if "remove" in x)):      # l.remove(1) takes something out of a list
         return "removes files from inside a script"
     if any(UPLOADS.search(p) for p in _parts(command)) or CARRIES.search(command):
         return "sends data to a website"
