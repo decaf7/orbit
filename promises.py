@@ -59,6 +59,13 @@ class Promises:
             items[:] = [r for r in items if part.lower() not in r["text"].lower()]
             return n - len(items)
 
+    def drop(self, key: str) -> bool:
+        """Exactly this one, by its key."""
+        with self.file.change() as items:
+            n = len(items)
+            items[:] = [r for r in items if self.key(r) != key]
+            return len(items) < n
+
     def list(self) -> list[dict]:
         return sorted(self.file.read(), key=lambda r: r["due"])
 

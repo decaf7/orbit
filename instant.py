@@ -145,6 +145,7 @@ class _State:
             age = actions.since_last()
         # "again" means the thing that just happened, not something from ten minutes ago.
         self.last: Step | None = steps[-1] if steps and (age is None or age < 45) else None
+        self.age = age
         self.app = ""       # opened earlier in this sentence: "it" means this
         self.opened = False
         if (r := actions.recent_open()) and r != self.front:
@@ -278,6 +279,14 @@ def _which(name: str | None) -> tuple[bool, str]:
     return app is not None, app or ""
 
 
+def _just_opened(st: _State) -> str:
+    """The app she opened with his last words, a moment ago: "close it" is about that one, also while the window from before still stands in front."""
+    if st.app or st.opened or not st.last or st.last.op != "open" or st.age is None or st.age > 15:
+        return ""
+    app = _app(str(st.last.args.get("name") or st.last.args.get("app") or "")) or ""
+    return "" if app in actions.BROWSERS or app == st.front else app
+
+
 def _win(op: str, who: str | None, st: _State) -> Step | None:
     ok, app = _which(who)
     return st.window(op, app) if ok else None
@@ -300,6 +309,19 @@ def _ar_tell(m, st):
 
 
 _N = r"(?:\d{1,4}(?:\.\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty five)"
+_FOR_TIME = re.compile(r"(?i)\b(?:timer|countdown|remind|alarm)\b|مؤقت|موقت|تايمر|منبه|ذكرن|ذكرين|نبهن|نبهين")
+_HALF = re.compile(r"(?i)\b(?P<n>an?|one|two|three|\d{1,3}) (?:(?P<u>hour|minute)s? and a half|and a half (?P<v>hour|minute)s?)\b|(?<!\w)(?P<a>ساع[ةه]|دقيق[ةه]) و ?نص(?!\w)")
+_BETWEEN = re.compile(r"(?i)\b(number (?:between|from) \w+) and (?=\w+\W*$)(\b)")
+
+
+def _whole_minutes(m) -> str:
+    """"an hour and a half" -> "90 minutes"."""
+    if m["a"]:
+        return "90 دقيقة" if m["a"].startswith("س") else "90 ثانية"
+    n = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3}.get(m["n"].lower()) or int(m["n"])
+    return f"{n * 60 + 30} {'minutes' if (m['u'] or m['v']).lower() == 'hour' else 'seconds'}"
+
+
 _LONG = rf"(?P<n>{_N})[ -]?(?P<u>seconds?|secs?|minutes?|mins?|hours?)"
 _AR_LONG = r"(?P<n>\d{1,4}|نص|ربع|خمس|عشر)? ?(?P<u>ثانيه|ثواني|دقيقتين|دقيقه|دقايق|دقائق|ساعتين|ساعه|ساعات)"
 
@@ -314,9 +336,19 @@ def _later(st, m, about: str = ""):
     return st.step("tell", what="timer", minutes=round(long, 3), **({"about": about} if about else {}))
 
 
-@_rule("en", rf"(?:(?:set|start|put|make)(?: me)?(?: on)? (?:a |an |the )?)?(?:timer|alarm|countdown) (?:for |of |in )?{_LONG}(?: from now)?", rf"(?:set|start|put|make)(?: me)?(?: on)? (?:a |an )?{_LONG}(?:'s)? (?:timer|countdown)", rf"(?:wake|remind) me in {_LONG}")
+@_rule("en", rf"(?:(?:set|start|put|make|give|i need|i want)(?: me)?(?: on)? (?:a |an |the )?)?(?:timer|alarm|countdown) (?:for |of |in )?{_LONG}(?: from now)?", rf"(?:set|start|put|make)(?: me)?(?: on)? (?:a |an )?{_LONG}(?:'s)? (?:timer|countdown)", rf"(?:wake|remind) me in {_LONG}")
 def _timer(m, st):
     return _later(st, m)
+
+
+@_rule("en", r"(?:cancel|stop|kill|clear|delete|turn off|end|forget) (?:the |my |that )?(?:timer|countdown)|(?P<left>how (?:much time|long|many minutes)(?: is| do i have)?(?: left| remaining) (?:on|in|for) (?:the |my )?(?:timer|countdown)|(?:what's|what is|check|how's|how is) (?:the |my )?timer(?: at)?)")
+def _timer_now(m, st):
+    return st.step("tell", what="timer_left" if m["left"] else "timer_off") if not st.opened else None
+
+
+@_rule("ar", r"(?:الغي?|وقفي?|شيلي?|كنسلي?|سكري?|طفي?) (?:ال)?(?:مؤقت|موقت|تايمر)|(?P<left>كم (?:باقي|بقي|بقى) (?:على |علي |في |ب)?(?:ال)?(?:مؤقت|موقت|تايمر))")
+def _ar_timer_now(m, st):
+    return st.step("tell", what="timer_left" if m["left"] else "timer_off") if not st.opened else None
 
 
 @_rule("en", rf"remind me in {_LONG} (?:to|about|that) (?P<w>.+)", rf"remind me (?:to|about|that) (?P<w>.+) in {_LONG}")
@@ -678,7 +710,7 @@ def _zoom_reset(m, st):
 
 # editing and keys
 @_rule("en", r"(?P<e>undo|redo)(?: (?P<o>that|it|this|the last thing))?(?: (?P<t>twice|\w+ times))?",
-       r"(?P<e>copy)(?: (?:it|that|this|(?:the )?selection|(?:the )?selected text))?", r"(?P<e>paste)(?: (?:it|that|this))?(?: (?:here|there|in))?",
+       r"(?P<e>copy)(?: (?:it|that|this|(?:the )?selection|(?:the )?selected text|(?:what(?:ever)?|the (?:text|part|words?|bit)(?: that)?) (?:i|i've|i have|is|i just) (?:just )?(?:selected|highlighted|marked)))?", r"(?P<e>paste)(?: (?:it|that|this))?(?: (?:here|there|in))?",
        r"(?P<e>select) (?:all|everything|all of it)", r"(?P<e>save)(?: (?:it|this|that|(?:the|this) (?:file|document|page)))?",
        r"(?P<e>find) (?:in|on) (?:the |this )?page")
 def _edit(m, st):
@@ -1272,6 +1304,8 @@ def _search_en(m, st):
 def _quit(m, st):
     if re.fullmatch(r"(?:the |this |that |my |current )*window|it|this|that", m["n"]) and not m.group(0).startswith(("kill", "shut")):
         if m.group(0).startswith("close"):
+            if app := _just_opened(st):
+                return st.window("close", app)
             if m["n"] in ("it", "this", "that") and not st.app and st.front in actions.BROWSERS | {""}:
                 return None  # the tab, a popup or the window with all his tabs? too much to lose
             return st.window("close")
@@ -1575,6 +1609,8 @@ def _ar_quit(m, st):
     if re.fullmatch(_AR_WIN, n):
         return st.window("close")
     if n in ("ه", "ها", "هذا", "هذي", "ه هذا", "ها هذي"):       # the same care as "close it": never his browser with all its tabs
+        if app := _just_opened(st):
+            return st.window("close", app)
         return st.window("close") if st.app or st.front not in actions.BROWSERS | {""} else None
     if n in ("التطبيق", "البرنامج", "هالتطبيق", "هالبرنامج"):
         return st.step("quit", **({"app": st.app} if st.app else {}))
@@ -1666,6 +1702,11 @@ def _ar_the_next(m, st):
 def _ar_too_loud(m, st):
     down = re.search(r"وطيه|وطي$|قصريه|نزليه|خففيه", m.group(0))
     return st.step("volume", by=-12 if down else 12) if bool(down) == bool(m["hi"]) else None
+
+
+@_rule("ar", r"انسخي? (?:اللي|الي|الكلام اللي|النص اللي) (?:حددته|محدد|ظللته|معلم عليه|علمته)")
+def _ar_copy_marked(m, st):
+    return st.on_front("edit", what="copy")
 
 
 @_rule("ar", r"سوي? (?:(?P<c>نسخ|كوبي)|(?P<p>لصق|بيست))")
@@ -1851,6 +1892,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one (2 s each in her mind).
     text = re.sub(r"(?i)(\w)[.,]+ (?:let me (?:see|look|check)|so i can see)\W*$", r"\1", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = _HALF.sub(_whole_minutes, text) if _FOR_TIME.search(text) else _BETWEEN.sub(r"\1 to \2", text)      # an "and" inside a number parts nothing
     if (ctx or {}).get("last_steps") and getattr(ctx["last_steps"][-1], "op", "") == "scroll":
         text = re.sub(r"(?i)^\W*(?:no+\W+)+(?=(?:scroll|go|move) (?:up|down|to the)\b)", "", text)
     # "Move it left. No, keep moving it.": the last one is what he wants.

@@ -63,7 +63,7 @@ def wifi(on: bool | None = None) -> bool | None:
     return got.strip().endswith("On") if got.strip() else None
 
 
-def tell(a: dict, ar: bool, now=time.time, put=None, dice=random) -> tuple[bool, str, str]:
+def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> tuple[bool, str, str]:
     """(worked, what she says, what really happened)."""
     import maclife
     what = a["what"]
@@ -106,6 +106,20 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random) -> tuple[bool,
         if ar:
             return True, f"تمام، بذكرك بعد {long}." if about else f"حطيت مؤقت {long}.", f"set: “{say}” in {m:g} min"
         return True, f"Okay, I'll remind you in {long}." if about else f"Timer's on, {long}.", f"set: “{say}” in {m:g} min"
+    if what in ("timer_off", "timer_left"):
+        from promises import Promises
+        import options
+        p = box or Promises(options.REMINDERS)
+        on = [r for r in p.list() if r["due"] > now() and r["text"].startswith(("Time's up.", "خلص الوقت"))]
+        if not on:
+            return True, "ما فيه مؤقت شغال." if ar else "There's no timer on.", "no timer is running"
+        if what == "timer_left":
+            left = [length(max(1, round((r["due"] - now()) / 60)) if r["due"] - now() >= 60 else max(1, round(r["due"] - now())) / 60, ar) for r in on]
+            return True, (f"باقي {left[0]}." if ar else f"{left[0][0].upper()}{left[0][1:]} left.") if len(on) == 1 else "، ".join(left) + "." if ar else f"{len(on)} timers: " + ", ".join(left) + " left.", f"{len(on)} running"
+        if len(on) > 1:
+            return False, "", f"{len(on)} timers are running, so it is not clear which one: " + "; ".join(f"due {time.strftime('%H:%M:%S', time.localtime(r['due']))} “{r['text']}”" for r in on)
+        gone = p.drop(p.key(on[0]))
+        return gone, ("لغيت المؤقت." if ar else "Timer's off.") if gone else "", "the timer is gone" if gone else "the timer could not be removed"
     if what == "sum":
         return True, f"{number(a['is'])}." if ar else f"That's {number(a['is'])}.", f"{a.get('of', '')} = {a['is']}"
     if what == "coin":
