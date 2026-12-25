@@ -5,6 +5,8 @@ right-click puts it away.
 """
 from __future__ import annotations
 
+from pathlib import Path
+import os
 import Quartz
 from AppKit import NSImageView, NSPanel, NSTrackingArea, NSView
 from Foundation import NSMakeRect
@@ -217,7 +219,7 @@ class Sheet:
         pic.setContents_(orb.image(15.0, 3.0, 1.1))
         pic.setTransform_(Quartz.CATransform3DMakeScale(1, -1, 1) if self.body.layer().isGeometryFlipped() else Quartz.CATransform3DIdentity)
         self.body.layer().addSublayer_(pic)
-        self.body.addSubview_(label("Orbit", NSMakeRect(58, 13, 150, 18), 14.5, 0.98, 0.4))
+        self.body.addSubview_(label(Path(os.environ.get("ORBIT_APP") or "Orbit").stem, NSMakeRect(58, 13, 150, 18), 14.5, 0.98, 0.4))
         self.status = label(self._status(), NSMakeRect(58, 31, 190, 15), 11.5, 0.58)
         self.body.addSubview_(self.status)
         y = self._line(HEAD_H - 4) - 1

@@ -1619,7 +1619,23 @@ def _pane(a: dict, ar: bool) -> Result:
     return Result(ok, "", f"the {a['name']} settings are open" if ok else "System Settings did not open")
 
 
+def _player(a: dict, ar: bool) -> Result:
+    """The video or the song that is on: a jump, the speed, subtitles, past the intro. player.py knows how sure it is."""
+    import player
+    try:
+        out = player.control(a["act"], a.get("value", ""))
+    except player.Refused as e:
+        return Result(False, "", str(e))
+    return Result("NOT confirmed" not in out, "", out, not re.search(r"(?i)\b(?:check|look) ", out))
+
+
+def _sleep(a: dict, ar: bool) -> Result:
+    ok, out = _cmd(["pmset", "sleepnow"], 3.0)
+    return Result(True, "", "the Mac goes to sleep") if ok else _no(ar, "It won't go to sleep.", "ما رضى ينام.", detail=out[:200])
+
+
 OPS: dict[str, Handler] = {
+    "player": _player, "sleep": _sleep,
     "pane": _pane,
     "tell": _tell,
     "numbers": _numbers, "pick": _pick, "type": _type,

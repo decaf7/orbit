@@ -18,6 +18,7 @@ ORDERS = {
     "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False),
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
     "brightness": ("brightness", True), "appearance": ("dark or light mode", True), "media": ("play, pause, next, previous", False), "song": ("play a song by name, one she likes, or another one", True),
+    "player": ("skip ahead or back in a video, its speed, subtitles, skip the intro", True), "sleep": ("put the Mac to sleep", False),
     "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
 
 
@@ -42,7 +43,7 @@ def everything() -> list[Can]:
     import actions
     import instant
     import local_mind
-    free = {"open", "quit", "hide", "window", "volume", "brightness"}            # the ones with a name or a number in them
+    free = {"open", "quit", "hide", "reopen", "window", "volume", "brightness", "song", "video", "touch", "type", "point", "pane", "tell", "tab", "site_tab", "player", "pick", "undo_last"}            # the ones with a name or a number in them
     for say in local_mind.SAY.values():
         free |= {s.op for s in instant.match(say.replace("{it}", "the window"), "en", {"front_app": "Safari"}) or []}
     mine = [Can(op, ORDERS[op][0], "rules + local mind" if op in free else "rules", ORDERS[op][1]) for op in actions.OPS]

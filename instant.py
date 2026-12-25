@@ -1026,6 +1026,65 @@ def _ar_play_video(m, st):
     return None if st.opened or re.match(r"(?:شي|اي|ال?مقطع|ال?فيديو|هذا|هذي|ثاني)\b", m["w"]) else st.step("video", what=m["w"])
 
 
+# The video or song that is on: jump, speed, subtitles, skip the intro (player.py does it, and says how sure it is).
+_THING = r"(?: (?:in|on|of) (?:the |this )?(?:video|movie|song|show|episode|film|clip|podcast))?"
+_AR_FAR = r"(?:(?P<n>\d{1,4}|[\u0621-\u064a]+) )?(?P<u>ثانيه|ثواني|دقيقتين|دقيقه|دقايق|دقائق)"
+_AR_THING = r"(?: (?:في |ب)?(?:ال|ه?ال)?(?:فيديو|مقطع|فلم|فيلم|اغنيه|حلقه|مسلسل))?"
+
+
+def _jump(m, st):
+    g = m.groupdict()
+    long = 1 / 6
+    if u := g.get("u"):
+        n = _number(g["n"]) if g.get("n") else None
+        long = little.minutes(str(n) if n is not None else g.get("n") or "", u)
+    if st.opened or not long or long > 180:
+        return None
+    return st.step("player", act="seek_by", value=round(long * 60) * (-1 if g.get("back") else 1))
+
+
+_rule("en", rf"(?:skip|jump|go|seek|move|fast forward)(?: ahead| forward| forwards)?(?: by)? {_LONG}(?: ahead| forward| forwards)?{_THING}", rf"(?:skip|jump) (?:ahead|forward)(?: a (?:bit|little))?{_THING}", rf"fast forward(?: a (?:bit|little))?{_THING}",
+      rf"(?P<back>(?:go|jump|skip|seek|move) back(?:ward|wards)?|rewind)(?: (?:the )?(?:video|movie|song|it))?(?: by)? {_LONG}{_THING}", rf"(?P<back>rewind)(?: (?:it|(?:the )?(?:video|movie|song)))?(?: a (?:bit|little))?")(_jump)
+_rule("ar", rf"(?:قدم|قدمي|قدميه|قدميها|مشي|طوف|طوفي|نط|نطي){_AR_THING} {_AR_FAR}{_AR_THING}", rf"(?:قدم|قدمي) (?:ال)?(?:فيديو|مقطع|فلم|حلقه)(?: شوي)?",
+      rf"(?P<back>ارجع|ارجعي|رجع|رجعي|رجعيه|رجعيها){_AR_THING} {_AR_FAR}(?: (?:ورا|لورا))?{_AR_THING}")(_jump)
+
+
+@_rule("en", r"(?:(?:play|set|put|make|run|watch)(?: (?:it|this|(?:the )?(?:video|movie|speed|playback speed)))?(?: (?:at|to|in|on))? )?(?P<s>double|normal|half|regular|\d(?:\.\d{1,2})?)(?: ?x| times)?(?: (?:the )?speed)",
+       r"(?:speed (?:it|the video|this)(?: up)?|(?:play|set|put)(?: (?:it|this|the video|the speed))?) (?:at|to) (?P<s>\d(?:\.\d{1,2})?)(?: ?x| times)?")
+def _speed(m, st):
+    v = {"double": 2.0, "normal": 1.0, "regular": 1.0, "half": 0.5}.get(m["s"]) or float(m["s"])
+    return st.step("player", act="speed", value=v) if not st.opened and 0.25 <= v <= 4 else None
+
+
+@_rule("ar", r"(?:(?:خل|خلي|حط|حطي|شغل|شغلي)(?:ه|ها)?(?: الفيديو)? (?:علي )?)?(?:ال)?(?:سرع[هة]) (?:ال)?(?P<s>عاديه|مضاعفه|دبل|\d(?:\.\d{1,2})?)")
+def _ar_speed(m, st):
+    v = {"عاديه": 1.0, "مضاعفه": 2.0, "دبل": 2.0}.get(m["s"]) or float(m["s"])
+    return st.step("player", act="speed", value=v) if not st.opened and 0.25 <= v <= 4 else None
+
+
+@_rule("en", r"(?:turn|switch|put) (?P<v>on|off) (?:the )?(?:subtitles?|captions?)", r"(?:turn|switch|put) (?:the )?(?:subtitles?|captions?) (?P<v>on|off)", r"(?:the )?(?:subtitles?|captions?) (?P<v>on|off)|(?P<w>show|hide|remove) (?:the )?(?:subtitles?|captions?)")
+def _subtitles(m, st):
+    g = m.groupdict()
+    return st.step("player", act="subtitles", value="off" if (g.get("v") or g.get("w")) in ("off", "hide", "remove") else "on") if not st.opened else None
+
+
+@_rule("ar", r"(?P<w>شغل|شغلي|حط|حطي|طلع|طلعي|طف|طفي|شيل|شيلي|سكر|سكري) (?:ال)?(?:ترجمه|سبتايتل)")
+def _ar_subtitles(m, st):
+    return st.step("player", act="subtitles", value="off" if m["w"].rstrip("ي") in ("طف", "شيل", "سكر") else "on") if not st.opened else None
+
+
+@_rule("en", r"skip (?:the |this )?(?:intro|opening|recap|ad|ads|advert|commercial)")
+@_rule("ar", r"(?:تخط|تخطي|سكب|طوف|طوفي|عد|عدي) (?:ال)?(?:مقدمه|انترو|اعلان|الاعلان|الاعلانات|اعلانات)")
+def _skip_intro(m, st):
+    return st.step("player", act="skip") if not st.opened else None
+
+
+@_rule("en", r"(?:put|send) (?:the |my |this )?(?:mac|computer|laptop|macbook) (?:to|in|into) sleep(?: mode)?", r"(?:sleep|suspend) (?:the |my |this )?(?:mac|computer|laptop|macbook)")
+@_rule("ar", r"(?:نوم|نومي|سو سليب|سوي سليب|حط سليب|حطي سليب)(?: ل)? ?(?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر)")
+def _mac_sleeps(m, st):
+    return st.step("sleep")
+
+
 # A bare "pause" or "stop" is about her, not the music: the dialogue part decides that one.
 @_rule("en", rf"(?:pause|stop|hold|turn off) {_TUNE}(?: playing)?", rf"pause (?:it|this|that|(?P<p>.+))", rf"stop playing(?: {_TUNE})?")
 def _pause(m, st):

@@ -88,10 +88,26 @@ def permissions() -> list[str]:
     return missing
 
 
+def another() -> str:
+    """Another Orbit app that is running (one made from another folder has its own data, so the lock below doesn't see it), or ""."""
+    if not os.environ.get("ORBIT_APP") or os.environ.get("ORBIT_HOME"):
+        return ""
+    from AppKit import NSWorkspace
+    for a in NSWorkspace.sharedWorkspace().runningApplications():
+        path = str(a.bundleURL().path()) if a.bundleURL() else ""
+        if path != APP and str(a.bundleIdentifier() or "") in ("local.orbit", "local.orbit.copy", "app.orbit.assistant"):
+            return Path(path).stem
+    return ""
+
+
 def one_copy():
     """Two copies would both listen, both talk and fight over the mouse."""
     WORKDIR.mkdir(mode=0o700, exist_ok=True)
     WORKDIR.chmod(0o700)                 # what is said here is for this account only, also on a Mac that others share
+    if other := another():
+        subprocess.run(["osascript", "-e", 'on run a', "-e", 'display alert (item 1 of a) message (item 2 of a)', "-e", "end run", f"{other} is open", f"Quit it first, then open {Path(APP).stem} again. Two of them would both listen and talk."],
+                       capture_output=True, timeout=120)
+        sys.exit(0)
     f = open(WORKDIR / "agent.lock", "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -680,7 +696,7 @@ class App:
         """His choice in the menu, off by default."""
         app = APP
         script = (f'tell application "System Events" to make login item at end with properties {{path:"{app}", hidden:false}}' if on
-                  else 'tell application "System Events" to delete (every login item whose name is "Orbit")')
+                  else f'tell application "System Events" to delete (every login item whose name is "{Path(APP).stem}")')
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
         if r.returncode == 0:
             self.set.save("open_at_login", on)
