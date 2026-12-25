@@ -48,12 +48,35 @@ def routed() -> bool:
         return True
 
 
+def why(limit: float = 2.5) -> str:
+    """Claude can't be reached though this Mac has a way out. "claude": the internet works, only Claude doesn't answer. "portal": the Wi-Fi of a hotel or a
+    cafe wants its own page signed first. "": no internet. Asked of the little page macOS itself uses for this; nothing about him is sent."""
+    import urllib.error
+    import urllib.request
+    box: queue.Queue = queue.Queue()
+
+    def run() -> None:
+        try:
+            with urllib.request.urlopen("http://captive.apple.com/hotspot-detect.html", timeout=limit) as r:
+                box.put("claude" if b"Success" in r.read(2000) else "portal")
+        except urllib.error.HTTPError:
+            box.put("portal")                           # somebody in between answers instead
+        except (OSError, ValueError):
+            box.put("")
+    threading.Thread(target=run, daemon=True, name="net-why").start()
+    try:
+        return box.get(timeout=limit + 0.5)
+    except queue.Empty:
+        return ""
+
+
 class Net:
+    AGAIN = 15                      # looks: while it is down, what kind of trouble it is can change (he signed in on that page, but Claude is still away)
     EVERY, FAILS = 2.0, 3           # three misses in a row, about 5 s: a hiccup is not an outage
     ROAMS = 0.8                     # changing Wi-Fi or waking up leaves the Mac without a way out for a moment: looked at again, twice
 
-    def __init__(self, emit, waiting, reach=reach, log=print, routed=routed) -> None:
-        self.routed = routed
+    def __init__(self, emit, waiting, reach=reach, log=print, routed=routed, why=why) -> None:
+        self.routed, self.why, self.kind, self.looks = routed, why, "", 0
         self.emit, self.waiting, self.reach, self.log = emit, waiting, reach, log
         self.up, self.misses, self.closed = True, 0, threading.Event()
         # Behind a proxy a direct connection says nothing about Claude.
@@ -76,7 +99,7 @@ class Net:
 
     def look(self) -> None:
         if self.up and not any(self.routed() or self.closed.wait(self.ROAMS * bool(i)) for i in (1, 1, 0)):      # Wi-Fi off, cable out: known before he asks for anything
-            self.up = False
+            self.up, self.kind, self.looks = False, "", 0
             self.log("[net: this Mac is offline]")
             return self.emit({"ev": "net", "up": False})
         if self.up and not self.waiting():
@@ -85,6 +108,11 @@ class Net:
         ok = self.reach()
         self.misses = 0 if ok else self.misses + 1
         if ok != self.up and (ok or self.misses >= self.FAILS):
-            self.up = ok
-            self.log(f"[net: {'back' if ok else 'Claude cannot be reached'}]")
-            self.emit({"ev": "net", "up": ok})
+            self.up, self.looks, self.kind = ok, 0, "" if ok else self.why()
+            self.log(f"[net: {'back' if ok else 'Claude cannot be reached' + {'claude': ', the internet works', 'portal': ', this Wi-Fi wants a sign-in'}.get(self.kind, '')}]")
+            self.emit({"ev": "net", "up": ok, **({"why": self.kind} if self.kind else {})})
+        elif not self.up:
+            self.looks += 1
+            if self.looks % self.AGAIN == 0 and self.routed() and (kind := self.why()) != self.kind:
+                self.kind = kind
+                self.emit({"ev": "net", "up": False, "why": kind})

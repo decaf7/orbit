@@ -446,7 +446,7 @@ class App:
         """What is true on this Mac at this moment, for the question whether an order can work at all (can.py)."""
         import actions
         import can
-        return can.See(online=lambda: not self.core.offline, claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
+        return can.See(online=lambda: not self.core.offline or self.core.net_kind == "claude", claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
 
     def still(self, ar: bool) -> str:
         import can
@@ -713,7 +713,8 @@ class App:
         self.push_config()
 
     def push_config(self) -> None:
-        self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False), effort=self.set.get("effort", "low"),
+        self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False),
+                            net=(getattr(self.core, "net_kind", "") or "offline") if getattr(self.core, "offline", False) else "alone" if getattr(self.core, "alone", False) else "", effort=self.set.get("effort", "low"),
                             voice=True, own_screen=None, learn_voice=True, open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
                             sounds=self.set.get("sounds") is not False, seen=bool(getattr(self, "share", None) and self.share.seen),
                             terminal=self.parts.terminal.state if self.parts.terminal else "")

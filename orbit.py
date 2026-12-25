@@ -142,6 +142,11 @@ NET_ONLY = {"en": "We're offline, so for now I can only do quick things, like ap
             "ar": "النت مقطوع، فأقدر الحين على الأشياء السريعة بس، مثل التطبيقات والنوافذ والصوت والكتابة."}
 NET_WORKS = {"en": "We're offline, so for now I can only do quick things, like {}.", "ar": "النت مقطوع، فأقدر الحين على الأشياء السريعة بس، مثل {}."}
 BLOCKED = "not possible now: "      # can.BLOCKED: her hands did not even try, and the reason is said
+# The same when it is not the internet itself: what is wrong, before what still works.
+NET_KIND = {"claude": {"en": ("Claude doesn't answer right now. The internet works, so quick things and websites do too.", "The internet works, but Claude doesn't answer right now. Until then I can only do quick things, like {}.", "For that one I need Claude, and it doesn't answer right now."),
+                       "ar": ("كلود ما يرد الحين. النت شغال، والأشياء السريعة والمواقع شغالة.", "النت شغال بس كلود ما يرد الحين. لين يرجع أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج كلود، وهو ما يرد الحين.")},
+            "portal": {"en": ("This Wi-Fi wants you to sign in on its page first.", "This Wi-Fi wants you to sign in on its own page first. Until then I can do quick things, like {}.", "That one needs the internet, and this Wi-Fi wants its sign-in first."),
+                       "ar": ("هالواي فاي يبيك تسجل دخول في صفحته أول.", "هالواي فاي يبيك تسجل دخول في صفحته أول. لين تخلص أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج نت، والواي فاي يبي تسجيل دخول أول.")}}
 NEEDS_NET = {"en": "That one needs the internet.", "ar": "هذا يحتاج نت."}
 ABOUT_NET = re.compile(r"(?i)\b(?:offline|without (?:the )?(?:wi-?fi|internet)|no (?:wi-?fi|internet)|(?:wi-?fi|internet) (?:is )?(?:down|off|gone|back|working))\b|بدون (?:ال)?(?:نت|واي)|(?:ال)?نت (?:مقطوع|شغال|رجع|طافي)|فيه نت|اوف ?لاين")
 SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عربي."}
@@ -164,6 +169,8 @@ SURE_YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|correct|righ
                       r"نعم|[اإأ]يه|[اإأ]ي|[اأ]يوه?|[اأ]يوا|تمام|طيب|[اأ]وكي|صح|[اأ]كيد|بالضبط|سكريه|سكريها|سكرها|سكره|قفليه|قفليها|سويها|لو سمحتي?)(?:\s+|$))+")
 SURE_SAID = re.compile(r"(?i)\bi (?:said|meant)\b|قلت|[اأ]قصد")
 NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
+CLAUDE_BACK = {"en": "Claude answers again.", "ar": "كلود رجع يرد."}
+CLAUDE_AGAIN = {"en": "Claude answers again. Say that again?", "ar": "كلود رجع يرد. عيد لي طلبك؟"}
 NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
 MIC_DOWN = {"en": "I've lost the microphone. Trying to get it back. You can still type to me.", "ar": "ضاع مني المايك وأحاول أرجعه. تقدر تكتب لي."}
 MIC_BACK = {"en": "The microphone is back.", "ar": "رجع المايك."}
@@ -353,6 +360,7 @@ class Orbit:
         self.hurried = False                            # he wants this task faster
         self.follow = 0                                 # a turn that began the moment the one before it ended
         self.slow_t = 0.0                               # when he was told that an app is slow to answer
+        self.net_kind = ""                              # what is wrong when it is not the internet itself: "claude", "portal"
         self.offline, self.net_lost, self.net_told = False, False, False      # no internet; he asked for something meanwhile; she has said what still works
         self.trouble = ""                               # why her mind last failed, while that note is up
         self.passed: list[tuple[float, str]] = []       # what he said that she let go by in silence
@@ -1538,7 +1546,12 @@ class Orbit:
 
     def _net_only(self) -> str:
         works = self.p.still(self.lang == "ar") if self.p.still else ""         # only what is true on this Mac now
+        if self.net_kind:
+            return NET_KIND[self.net_kind][self.lang][1].format(works or ("التطبيقات والصوت" if self.lang == "ar" else "apps and sound"))
         return NET_WORKS[self.lang].format(works) if works else NET_ONLY[self.lang]
+
+    def _net_note(self, which: int = 0) -> str:
+        return NET_KIND[self.net_kind][self.lang][which] if self.net_kind else (NEEDS_NET if which else NET_DOWN)[self.lang]
 
     def _no_net(self) -> bool:
         """Without internet nothing goes to the mind: it would only hang. The first time she says what still works, after that a small note is enough."""
@@ -1547,10 +1560,10 @@ class Orbit:
         self.owed, self.net_lost = None, True
         self._gesture("shake")
         if self.net_told:
-            self.note("net", NEEDS_NET[self.lang], secs=3.0)
+            self.note("net", self._net_note(2), secs=3.0)
         else:
             self.net_told = True
-            self.note("net", NET_DOWN[self.lang], secs=8.0)
+            self.note("net", self._net_note(), secs=8.0)
             self.say(self._net_only())
         return True
 
@@ -1572,9 +1585,15 @@ class Orbit:
         self.note("mic", *((MIC_DOWN[self.lang],) if e["on"] else (MIC_BACK[self.lang], "good", 6.0)))
 
     def on_net(self, e) -> None:
+        kind = "" if e["up"] else e.get("why") if e.get("why") in NET_KIND else ""
         if e["up"] == (not self.offline):
+            if kind != self.net_kind and self.offline:       # another trouble than before: he signed in on that page, but Claude is still away
+                self.net_kind, self.net_told = kind, False
+                self.p.changed and self.p.changed()
+                self.note("net", self._net_note(), secs=8.0)
             return
-        self.offline = not e["up"]
+        was, self.offline, self.net_kind = self.net_kind, not e["up"], kind
+        self.p.changed and self.p.changed()             # the menu says so too
         if self.offline:
             self.net_lost, self.net_told, waits_ = bool(self.busy_id), False, bool(self.busy_id)
             if waits_:
@@ -1586,10 +1605,10 @@ class Orbit:
             if waits_ and not (self.ask_text and self.p.spare and self._without(self.ask_text)):
                 self._no_net()
             elif not waits_:
-                self.note("net", NET_DOWN[self.lang], secs=8.0)
+                self.note("net", self._net_note(), secs=8.0)
         else:
             self._mind_ok(say=False)
-            self.note("net", (NET_AGAIN if self.net_lost else NET_BACK)[self.lang], "good", 10.0 if self.net_lost else 6.0)
+            self.note("net", ((CLAUDE_AGAIN if self.net_lost else CLAUDE_BACK) if was == "claude" else NET_AGAIN if self.net_lost else NET_BACK)[self.lang], "good", 10.0 if self.net_lost else 6.0)
 
     def _mind_ok(self, say: bool = True) -> None:
         if self.trouble:
@@ -1600,6 +1619,7 @@ class Orbit:
         """He has connected it. What he had asked for goes on by itself."""
         if e["key"] == "claude":
             self.trouble, self.alone = "", False
+            self.p.changed and self.p.changed()
             self._face("problem", False)
             self.note("mind", "", "good")
         if e.get("ask") and not self.busy_id:

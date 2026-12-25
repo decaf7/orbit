@@ -250,7 +250,7 @@ class Host:
     def __init__(self, icon: bool = True):
         self.late: dict = {}                       # what main said against such a click
         self.flipped: dict = {}                    # a switch he just clicked: {key: (value, until)}
-        self.cfg = {"seen": False, "work": False, "silent": False, "listening": True, "mic": True, "effort": "low", "voice": True, "own_screen": False,
+        self.cfg = {"seen": False, "work": False, "silent": False, "listening": True, "mic": True, "net": "", "effort": "low", "voice": True, "own_screen": False,
                     "learn_voice": None, "login_item": None, "open_at_login": None, "speed": None, "model": None, "sounds": True, "terminal": ""}   # None = main has not said
         self.style = {**STYLE_DEFAULT, **{k: v for k, v in load_json(STYLE_FILE).items() if k in STYLE_DEFAULT}}
         self.emit = emit

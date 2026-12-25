@@ -109,6 +109,10 @@ class Switch:
         Quartz.CATransaction.commit()
 
 
+AWAY = {"offline": "Offline: quick things only", "claude": "Claude is away: quick things only", "portal": "Wi-Fi wants its sign-in first",
+        "alone": "No Claude account: quick things"}         # she still listens, and these say how far she gets
+
+
 class Choice:
     """Two or three words side by side; a light pill slides to the chosen one."""
 
@@ -208,6 +212,8 @@ class Sheet:
             return "No microphone"
         if c["work"]:
             return "Just working, not listening" if c["silent"] else "Talking, not listening"
+        if not f.get("working") and not f.get("thinking") and c.get("net") in AWAY:
+            return AWAY[c["net"]]
         return "Working…" if f.get("working") else "Thinking…" if f.get("thinking") else "Muted, still listening" if c["silent"] else "Listening"
 
     def build(self) -> None:
