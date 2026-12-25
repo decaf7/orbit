@@ -1033,13 +1033,14 @@ class App:
         self.keep_log()
 
     def keep_log(self) -> None:
-        """The next start empties the log, and with it what went wrong before. The last five stay."""
+        """The next start empties the log, and with it what went wrong before. Two weeks of them stay, and the last five whatever their age."""
         try:
             old = WORKDIR / "logs"
             old.mkdir(exist_ok=True)
             (old / time.strftime("agent-%Y-%m-%d-%H%M%S.log")).write_bytes((WORKDIR / "agent.log").read_bytes())
             for f in sorted(old.glob("agent-*.log"))[:-5]:
-                f.unlink()
+                if time.time() - f.stat().st_mtime > 14 * 86400:
+                    f.unlink()
         except OSError as e:
             log(f"[the log was not kept: {e}]")
         try:

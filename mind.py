@@ -482,8 +482,8 @@ def trouble_kind(text: str, status: int | None) -> str:
 
 
 def plain(kind: str, arabic: bool, detail: str = "") -> str:
-    m = re.search(r"\bresets?\s+(?:at\s+|on\s+)?([^()·|\n]+)", detail)
-    when = (f"، يرجع {m[1].strip()}" if arabic else f", it's back {m[1].strip()}") if m else ""
+    m = re.search(r"(?:\bresets?\s+(?:at\s+|on\s+)?|, it's back |، يرجع )([^()·|\n]+?)\.?\s*$|\bresets?\s+(?:at\s+|on\s+)?([^()·|\n]+)", detail)      # the makers' words, or her own sentence in the other language
+    when = (f"، يرجع {(m[1] or m[2]).strip()}" if arabic else f", it's back {(m[1] or m[2]).strip()}") if m else ""
     return TROUBLE.get(kind, TROUBLE["other"])[arabic].format(when=when)
 
 

@@ -147,6 +147,9 @@ MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|p
 # A guess about what he said never closes anything by itself: she asks, and only a yes right after that does it.
 SURE_OF = {"en": "Did you say “{}”?", "ar": "تقصد “{}”؟"}
 UNSEEN = "Sent, but whether it worked you did not see: look before you say so, and don't send it a second time blindly"
+ORDER = re.compile(r"(?i)^(?:(?:please|okay|ok|and|now|then|so|can you|could you)[ ,]+)*(?:open|close|quit|move|make|play|pause|show|search|find|type|write|scroll|go (?:to|back)|turn (?:it )?(?:on|off|up|down)|put|click|press|send|start|stop the)\s+\S"
+                   r"|^(?:طيب |الحين |ممكن |لو سمحتي )*(?:افتحي?|سكري?|قفلي?|شغلي?|وقفي?|ابحثي?|دوري?|اكتبي?|حطي?|وديه|كبري?|صغري?|انزلي?|ارسلي?|ارفعي?|نزلي?) \S")
+AT_HOME = re.compile(r"(?i)\b(?:door|curtains?|blinds?|fridge|oven|car|mouth|eyes|bottle|box|tap|light in|kitchen)\b|الباب|الستار|الثلاجة|الفرن|السيارة|فمك|عيونك|العلبة|المطبخ")
 SURE_FOR = 12.0
 NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
 NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
@@ -1533,6 +1536,9 @@ class Orbit:
             if self._without(self.ask_text):
                 return
             return self._connect()
+        if text and self.lang == "en" and re.search(r"[\u0621-\u064a]", text) or text and self.lang == "ar" and not re.search(r"[\u0621-\u064a]", text):
+            import mind
+            text = mind.plain(kind or "other", self.lang == "ar", text)      # the language is his choice, not that of the last word she heard
         self.note("mind", text or LOST[self.lang], "problem", 0.0 if kind in LASTING else 15.0)
 
     def _connect(self) -> None:
@@ -1919,7 +1925,8 @@ class Orbit:
         self.passed = [(at, x) for at, x in self.passed if t - at < 45]
         again = any(len(x) > 5 and hearing.near(x, said) >= 0.55 for _, x in self.passed)
         self.passed.append((t, said))
-        if (again or CALLING.search(self.ask_text)) and mid not in self.muted and not self.in_call and not self.paused:
+        order = not self.film and ORDER.match(self.ask_text) and not AT_HOME.search(self.ask_text)     # "open the second one" is said to somebody, and she did nothing
+        if (again or order or CALLING.search(self.ask_text)) and mid not in self.muted and not self.in_call and not self.paused:
             self.passed = []
             self.notes.append("You asked him to say it again, because you had not understood.")
             self.say(random.choice(SAY_AGAIN[self.lang]))

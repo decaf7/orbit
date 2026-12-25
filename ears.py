@@ -448,7 +448,7 @@ class Ears:
 
     # ---- the microphone ----------------------------------------------------------
     def _mic(self) -> None:
-        wait = 0.5
+        wait, falls = 0.5, 0
         while not self._stopping.is_set():
             try:
                 self._p = p = subprocess.Popen([str(NATIVE / "orbit-ear"), *(["plain"] if self.mode == "plain" else [])],
@@ -472,7 +472,8 @@ class Ears:
             if self._stopping.is_set():
                 return
             self.log(f"[ears: microphone stopped (code {p.poll()}); starting it again]")
-            wait = 0.5 if time.time() - t0 > 20 else min(wait * 2, 8)
+            falls = 0 if time.time() - t0 > 20 else falls + 1
+            wait = 0.5 if not falls else min(wait * 2, 8) if falls < 20 else 60       # 1,455 starts in one night helped nobody; the card says that the microphone is gone
             self._stopping.wait(wait)
 
     # It went deaf after some twenty minutes of talk, without a crash or an error, and no test could provoke it.
