@@ -324,13 +324,24 @@ def theirs(text: str) -> str:
     return text if name == "Dev" else re.sub(r"\bDev\b", lambda _: name or "the user", text)
 
 
+def is_maker() -> bool:
+    """This Mac belongs to the one who made her. A name can't tell: anybody may be called Dev. "maker": true in settings.json, and only there."""
+    return load_settings().get("maker") is True
+
+
 def person_section() -> str:
     """For anyone but her maker: all her rules are written about Dev, so she is told who that is here."""
     s = person()
     o = s.get("owner", "")
+    if is_maker():
+        return f"""
+The person you work for, {o or "Dev"}, is your creator, the very one you talk to every day. Asked by them who made you, or about Meshal or Dev, tell them
+directly, warmly and short that they did ("You did. You're Meshal, you made me." / "أنت سويتني، أنت مشعل."). Never speak to them of your creator as of
+somebody else, and don't offer them their own GitHub page. When a guest asks, name them and say whose Mac this is ("Meshal made me, this is his Mac").
+He is your owner: his Mac, files and projects are his, and you work for him."""
     if o == "Dev":
         return """
-He is your owner: his Mac, files and projects are his, and you work for him."""
+He is your owner: his Mac, files and projects are his, and you work for him. He only happens to have the nickname of your creator: he did not make you."""
     who = {"he": "he", "she": "she"}.get(s.get("pronoun", ""), "they")
     if not o:
         return """

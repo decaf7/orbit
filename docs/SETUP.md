@@ -21,7 +21,6 @@
 - **Quick brain:** a small AI in `~/.orbit/localmind` that understands orders in your own words. 0.6 GB, or half of that on a Mac with less than 12 GB of memory. To go without it, put `"local_mind": false` in `~/.orbit/settings.json`.
 - **Voice messages:** BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps, and to be heard in calls. `cable.py` gets exactly one version from its makers, checks its checksum and signature, and macOS asks for the Mac's password once, at the start of setup. `./setup.sh --voice-notes` adds it later. To remove it, follow [its maker's steps](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
 - **Removing Orbit:** `./uninstall.sh` asks first, moves everything to the Trash, and leaves another Orbit on the same Mac alone.
-- **Voice lock:** recognising only your voice needs an extra model that is not installed automatically yet.
 
 ## What has been tested
 

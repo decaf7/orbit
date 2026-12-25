@@ -13,6 +13,7 @@ Promises kept by this file:
 """
 from __future__ import annotations
 
+import difflib
 import queue
 import random
 import re
@@ -29,7 +30,7 @@ import together
 import unfinished
 from memory import is_secret
 from actions import Step
-from dialogue import NOD, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
+from dialogue import NOD, Decision, State, core, decide, norm, TO_THEM, for_later, tasky, waits
 from ears import HANGING
 
 REACT = 0.9              # a request with no word from her by then, counted from his last word, gets a short "on it": he hears her within a second
@@ -380,6 +381,7 @@ class Orbit:
         self.beside: dict[int, Reply] = {}      # an answer still being written while another one began: mind -> its voice
         self.talked_t = -1e9
         self.paused = self.in_call = False
+        self.reads, self.why_quiet = "", 0.0            # the line he is reading aloud so that she learns his voice; when he last saw why she gives no answer
         self.unsounded = ("", 0.0)                      # a short "yes" she kept back because he spoke again: (which, when)
         self.stop_t = -1e9                              # when he last stopped everything
         self.drops, self.half, self.given = 0, None, (-1e9, [])      # rows he called off; a part that went wrong while he talked; what her hands took of his last sentence
@@ -1006,6 +1008,8 @@ class Orbit:
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
         mine = typed or self.talker in (0, utt)         # False: he is already in his next sentence, so go on listening
         if d.kind == "ignore":
+            if d.why == "paused" and not other and not s.media:
+                self._say_why_quiet(text, lang)
             if mine:
                 self._show("heard", "", True)
             self._go_on_after(utt, words=True)
@@ -1300,8 +1304,22 @@ class Orbit:
         self.voices.clear()
         self.say(text)
 
+    def _say_why_quiet(self, text: str, lang: str) -> None:
+        """He talks to her while she is on hold: he sees why nothing comes back, written, once in a while. Silence without a reason looks broken."""
+        now = self.now()
+        if len(text.split()) < 3 or self.why_quiet and (not self.reads or now - self.why_quiet < 60):      # quiet mode is for films: there once is enough
+            return
+        if self.reads:
+            if difflib.SequenceMatcher(None, norm(text), norm(self.reads)).ratio() > 0.5:
+                return                                  # he reads the line, as he should
+            words = {"en": "I'm learning your voice right now. Read the line aloud, or close the card and ask me again.", "ar": "أتعلم صوتك الحين. اقرأ السطر بصوت مسموع، أو قفل البطاقة واسألني مرة ثانية."}
+        else:
+            words = {"en": "Quiet mode is on. Say “Orbit” first, or turn it off in my menu.", "ar": "وضع الهدوء شغال. قول «أوربت» أول، أو قفله من قائمتي."}
+        self.why_quiet = now
+        self.note("quiet", words["ar" if lang == "ar" else "en"], "info", 7.0)
+
     def do_pause(self, d, t) -> None:
-        self.paused = True
+        self.paused, self.why_quiet = True, 0.0
         self.p.ears and self.p.ears.pause(True)
         self._face("paused", True)
         self.p.changed and self.p.changed()

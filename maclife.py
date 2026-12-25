@@ -37,6 +37,7 @@ APPS = {"calendar": ("Calendar", "com.apple.iCal", "NSCalendarsFullAccessUsageDe
         "reminders": ("Reminders", "com.apple.reminders", "NSRemindersFullAccessUsageDescription", "التذكيرات", "Reminders"),
         "contacts": ("Contacts", "com.apple.AddressBook", "NSContactsUsageDescription", "جهات الاتصال", "Contacts")}
 UNDECIDED, DENIED, FULL, ADD_ONLY = 0, 2, 3, 4
+THROUGH = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "through_apps.json"      # what macOS last said about using these apps
 
 
 def log(msg: str) -> None:
@@ -131,6 +132,63 @@ def _denied(kind: str, pane: str, pane_ar: str) -> Refused:
                    f"ما عندي إذن لـ{ar}. تقدر تغيره من الإعدادات، الخصوصية والأمان، {pane_ar}.")
 
 
+def _awake(bundle: str) -> int:
+    """automation(), with the app running: hidden, in the background."""
+    if (may := automation(bundle)) == -600:
+        subprocess.run(["open", "-gj", "-b", bundle], capture_output=True, timeout=LIMIT)
+        end = time.monotonic() + 2
+        while (may := automation(bundle)) == -600 and time.monotonic() < end:
+            time.sleep(0.1)
+    return may
+
+
+def allowed(kind: str) -> str:
+    """"yes", "no", "no, the app" (switched off under Automation) or "not asked". Opens nothing and asks nothing.
+    An app file without the sentence that says what it wants them for is refused by macOS without a question; that one goes through the app itself."""
+    state = _child("status")[kind]
+    if state in (FULL, ADD_ONLY):
+        return "yes"
+    if state != UNDECIDED:
+        return "no"
+    if _asking_app().get(APPS[kind][2]):
+        return "not asked"
+    may = automation(APPS[kind][1])
+    if may == -600:                                     # only an app that runs can be looked up: what it said last time counts
+        return _said_before().get(kind, "not asked")
+    answer = {0: "yes", -1743: "no, the app"}.get(may, "not asked")
+    if _said_before().get(kind, "not asked") != answer:
+        try:
+            THROUGH.write_text(json.dumps(_said_before() | {kind: answer}))
+        except OSError:
+            pass
+    return answer
+
+
+def _said_before() -> dict:
+    try:
+        d = json.loads(THROUGH.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_him(kind: str) -> None:
+    """Makes macOS show its question. Which one depends on the app file: for the framework, or for using the app. It must not be cut off while he reads."""
+    app, bundle, usage = APPS[kind][:3]
+    if _asking_app().get(usage):
+        cmd = [sys.executable, "-I", os.path.abspath(__file__), "ask", json.dumps({"kind": kind})]
+    else:
+        _awake(bundle)
+        cmd = ["osascript", "-l", "JavaScript", "-e", f"Application('{app}').{'calendars' if kind == 'calendar' else 'lists' if kind == 'reminders' else 'groups'}.length"]
+
+    def go() -> None:
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=90)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    threading.Thread(target=go, daemon=True, name="ask-" + kind).start()
+
+
 def route(kind: str, adding: bool = False) -> str:
     """"kit" (Apple's framework) or "app" (through the app itself). Refused when Dev said no or must say yes first."""
     app, bundle, usage, ar, pane = APPS[kind]
@@ -140,20 +198,12 @@ def route(kind: str, adding: bool = False) -> str:
     if state != UNDECIDED:  # denied, blocked, or add-only while he wants to read
         raise _denied(kind, pane, ar)
     if _asking_app().get(usage):
-        threading.Thread(target=lambda: subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "ask", json.dumps({"kind": kind})],
-                                                       capture_output=True, timeout=90), daemon=True).start()
+        ask_him(kind)
         raise _asks(kind)
-    if (may := automation(bundle)) == -600:
-        subprocess.run(["open", "-gj", "-b", bundle], capture_output=True, timeout=LIMIT)  # in the background, hidden
-        end = time.monotonic() + 2
-        while (may := automation(bundle)) == -600 and time.monotonic() < end:
-            time.sleep(0.1)
-    if may == -1743:
+    if (may := _awake(bundle)) == -1743:
         raise _denied(kind, "Automation", "الأتمتة")
     if may == -1744:    # the first real call makes macOS ask him; it must not be cut off while he reads
-        threading.Thread(target=lambda: subprocess.run(["osascript", "-l", "JavaScript", "-e",
-                                                        f"Application('{app}').{'calendars' if kind == 'calendar' else 'lists' if kind == 'reminders' else 'groups'}.length"],
-                                                       capture_output=True, timeout=90), daemon=True).start()
+        ask_him(kind)
         raise _asks(kind)
     return "app"
 

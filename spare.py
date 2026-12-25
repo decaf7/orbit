@@ -38,6 +38,8 @@ JOKES = {"en": ("Why did the computer go to the doctor? It caught a virus.", "I 
                 "واحد اشترى ساعة ما تدخلها الموية. فتحها يشوف، لقى فيها موية ما تطلع.")}
 WHO = {"en": "I'm Orbit. I live on this Mac, and I'm here to help you with it.", "ar": "أنا أوربت، عايشة في هالماك وموجودة أساعدك فيه."}
 MADE = {"en": "Meshal made me.", "ar": "مشعل هو اللي سواني."}
+YOU_MADE = {"en": "You did. You're Meshal, you made me.", "ar": "أنت سويتني، أنت مشعل."}         # to the one who did (options.is_maker)
+NOT_YOU = {"en": "No, Meshal made me. But I'm yours to work with.", "ar": "لا، مشعل هو اللي سواني، بس أنا هنا أساعدك."}
 AI = {"en": "I'm an AI, yes. A friendly one, on your Mac.", "ar": "إيه، أنا ذكاء اصطناعي، بس لطيفة."}
 CAN = {"en": "I can open and close your apps, play music, move windows, change the sound and the brightness, and chat a bit. With a Claude account I also write, read your screen and work on websites for you.",
        "ar": "أفتح التطبيقات وأسكرها، وأشغل الأغاني، وأحرك النوافذ، وأضبط الصوت والسطوع. ومع حساب كلود أكتب لك، وأقرأ شاشتك، وأشتغل على المواقع."}
@@ -55,7 +57,8 @@ SMALL = (           # (what he says, all of it; what she says in English, in Ara
     (r"(?:thanks?(?: you)?|thank you|thx)(?: (?:so|very) much| a lot)?|you'?re the best|شكرا|شكراً|مشكورة|يعطيك العافية|تسلمين|الله يعافيك", ("You're welcome!", "Any time."), ("العفو!", "ولو، حاضرة.")),
     (r"(?:good)?bye(?: bye)?|see you(?: later)?|talk to you later|مع السلامة|باي|اشوفك بعدين|أشوفك بعدين", ("See you!",), ("مع السلامة!",)),
     (r"(?:who|what) are you|what(?:'s| is) your name|introduce yourself|(?:مين|من|وش) (?:أنت|انت|انتي|أنتي)|(?:وش|شنو) اسمك|عرفيني (?:بنفسك|على نفسك)", (WHO["en"],), (WHO["ar"],)),
-    (r"who (?:made|built|created) you|who(?:'s| is) your (?:maker|creator)|(?:مين|من) (?:سواك|صنعك|برمجك|اللي سواك)", (MADE["en"],), (MADE["ar"],)),
+    (r"(?:did|have) i (?:make|made|build|built|create|created) you|(?:أنا|انا) (?:اللي )?سويتك", (NOT_YOU["en"],), (NOT_YOU["ar"],)),
+    (r"(?:do you know )?who (?:made|built|created) you|who(?:'s| is) (?:your (?:maker|creator)|meshal)|(?:مين|من) مشعل|(?:مين|من) (?:سواك|صنعك|برمجك|اللي سواك)", (MADE["en"],), (MADE["ar"],)),
     (r"are you (?:an? )?(?:robot|ai|real|human|person)|(?:أنت|انت|انتي) (?:روبوت|حقيقية|انسانة|إنسانة|ذكاء اصطناعي)", (AI["en"],), (AI["ar"],)),
     (r"what can you do(?: for me)?|help(?: me)?|what do you do|how can you help(?: me)?|(?:وش|ايش|شنو) (?:تقدرين|تعرفين) (?:تسوين|تسوي)(?: لي)?|ساعديني", (CAN["en"],), (CAN["ar"],)),
     (r"(?:tell me|say|give me)?\s*(?:a|another|one more) joke(?: please)?|make me laugh|(?:قولي|عطيني|قولي لي|عطني)?\s*نكت[ةه](?: ثانية)?|ضحكيني", JOKES["en"], JOKES["ar"]),
@@ -112,6 +115,8 @@ def small(text: str, lang: str, meeting: bool = False) -> str:
     for part in (said, _clean(LEAD.sub("", said))):          # "Hi Orbit, how are you?": what comes after the greeting is what he asks
         for rx, en, ar in SMALL:
             if rx.fullmatch(part):
+                if en and en[0] in (MADE["en"], NOT_YOU["en"]) and options.is_maker():
+                    return YOU_MADE["ar" if lang == "ar" else "en"]
                 return random.choice((ar if lang == "ar" else en) or ar or en)
     return ""
 
@@ -171,7 +176,7 @@ class Spare:
                     return ""
                 self.n += 1
                 t, who = time.monotonic(), options.owner()
-                self.p.stdin.write(json.dumps({"id": self.n, "text": text, "about": ABOUT.format(who=f" {who}" if who else "")}, ensure_ascii=False) + "\n")
+                self.p.stdin.write(json.dumps({"id": self.n, "text": text, "about": ABOUT.format(who=f" {who}" if who else "") + (" Your friend is Meshal, the one who made you." if options.is_maker() else "")}, ensure_ascii=False) + "\n")
                 self.p.stdin.flush()
                 d = json.loads(self._line(WAIT) or "{}")
                 self.log(f"[spare mind] {d.get('sort') or d.get('error') or 'no answer'} in {time.monotonic() - t:.1f} s")

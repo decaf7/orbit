@@ -534,7 +534,7 @@ To add it later: `./setup.sh --obsidian`.
 | What would you like? | Arabic voice, memory in Obsidian, working with Claude Code, voice messages, pictures. It shows how much there is to download. |
 | Setting up | Every step with its time, and how much has arrived, like "3.1 of about 9.3 GB". You can use your Mac meanwhile. **Stop** asks first, and what is finished stays. |
 | Sign in to Claude | Only if no account is signed in. It opens Claude Code's own sign-in in Terminal, and the window goes on when you're done. Or go on without Claude. |
-| I'm ready | Three things to say first, what to allow in Orbit's list, and anything that was left out. Then it opens Orbit. |
+| I'm ready | Three things to say first, what to allow in Orbit's list, and anything that was left out. Then it opens Orbit, and the setup window moves itself to the Trash. If something was left out, it stays, so you can try again. macOS may ask whether it may use the folder it lies in. |
 
 If something is in the way, like no internet, too little space or an Orbit that is still open, the window says which, and has the button that helps. **Try again** goes on where it stopped, with the same choices, also after you closed the window.
 
@@ -597,7 +597,7 @@ The window and `./setup.sh` do the same, in this order. You answer everything at
 | Memory search | 0.2 GB | Finding by meaning, not only by word |
 | Speech detector, end of sentence | under 0.1 GB | When you speak, and when you are finished |
 | Arabic voice, if you want it | 2.1 GB | The Saudi voice |
-| Picture maker, if you want it | 16 GB, 9 GB stay | Pictures from a description |
+| Picture maker, if you want it | 16 GB, 9 GB stay | Pictures from a description, and the painted faces, animals and things on your screen |
 
 The live listener is part of macOS and needs no download from here.
 
@@ -647,7 +647,7 @@ The small AI can be wrong about facts. When something needs Claude, Orbit says s
 | English voice, speech models, memory search | Talking, listening, remembering | Always |
 | Quick brain | Orders in your own words, also offline | Always, unless the Mac has less than 8 GB of memory |
 | Arabic voice | A natural Saudi voice | **You choose.** 2 GB more to download. Without it, Orbit speaks Arabic with the Mac's own simpler voice |
-| Picture maker | New pictures from a description | **You choose.** 16 GB more to download, 9 GB stay |
+| Picture maker | New pictures from a description, and painting on your screen. Doodles, marks and handwriting work without it | **You choose.** 16 GB more to download, 9 GB stay |
 | BlackHole | Voice messages in chat apps, and Orbit's voice in your calls | **You choose.** Setup installs it, and your Mac asks for its password |
 | Obsidian | Orbit's memory and brain as notes you can read | **You choose** |
 | Connection to Claude Code | [Working together](#working-with-claude-code) | **You choose** |

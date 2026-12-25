@@ -412,6 +412,7 @@ class Host:
         self.sheet.hide()
         if self.bar.visible():
             self.bar.hide()
+        self.need.clicked_away()
         w = self.face.words
         if w.flow is not None and not w.speaking and w.kind != "heard":
             self.dismiss()
@@ -577,7 +578,7 @@ class Host:
         for card, cw in ((self.need, self.need.w), (self.jobs, CARD_W), (self.enroll, ENROLL_W)):
             card.x = clamp(f.home[0] - cw / 2, ax + 12, max(ax + 12, ax + w - cw - 12))
             y = f.home[1] - off - card.h if up else f.home[1] + off
-            card.y = y if card is not self.need else max(ay + 8, min(y, ay + h - card.h - 8))      # the long list stays whole on the screen
+            card.y = y if card is self.jobs else max(ay + 8, min(y, ay + h - card.h - 8))      # the long list and the line he reads stay whole on the screen
             off += card.h + 10 if card.is_open() else 0
         busy = self.notes.step(dt) | self.jobs.step(dt) | self.talk.step(dt) | self.enroll.step(dt, now) | self.need.step(dt) | busy
         if self.busy() != self.was_busy:

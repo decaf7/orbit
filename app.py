@@ -357,7 +357,7 @@ class App:
                     clips=hearing.Clips(lambda: bool(self.set.get("keep_clips")), log=log), log=log)
         ears.complete = lambda text, lang: instant.whole(text, lang) or dialogue.whole(text, lang)
         ears.whisper = optional("second opinion", self._second)
-        ears.gate = optional("only his voice", self._gate) if self.set.get("voice_lock", True) else None
+        ears.gate = optional("only his voice", self._gate) if self.knows_voices() else None
         if own:
             ears.tap_voice = lambda on: self.parts.mouth and self.parts.mouth.tap(*own.listen(on))
         self.working = ears.deaf = bool(self.set.get("ears_closed"))      # closed before the first sound comes in
@@ -371,6 +371,10 @@ class App:
     def _second(self):
         from second import Second
         return Second(rest=180)
+
+    def knows_voices(self) -> bool:
+        """Learning his voice from 24 lines read aloud. Taken out of the list and the menu: she answered nothing while it ran. "voice_lock": true in settings.json brings it back."""
+        return self.set.get("voice_lock") is True
 
     def _gate(self):
         from only_him import OnlyHim
@@ -410,7 +414,7 @@ class App:
         """Optional parts that were never installed here. They are left out of the list of what she needs."""
         import importlib.util
         import local_mind
-        return ({"local"} if not local_mind.model_for().is_dir() else set()) | ({"myvoice"} if importlib.util.find_spec("speechbrain") is None else set())
+        return ({"local"} if not local_mind.model_for().is_dir() else set()) | ({"myvoice"} if not self.knows_voices() or importlib.util.find_spec("speechbrain") is None else set())
 
     def fix(self, key: str) -> bool:
         """Only after his click on that very card."""
@@ -575,7 +579,7 @@ class App:
             self.needs.close()
         elif kind == "setup":
             self.needs.check()
-        elif kind == "learn_voice" and not getattr(self, "learning_voice", False):
+        elif kind == "learn_voice" and self.knows_voices() and not getattr(self, "learning_voice", False):
             threading.Thread(target=self.learn_voice, daemon=True, name="learn-voice").start()
         elif kind == "enroll_cancel":
             self.learning_voice = False
@@ -614,17 +618,19 @@ class App:
         if gate is None:
             return self.note("voice", "I can't learn voices on this Mac yet.", secs=10)
         import numpy as np
-        self.learning_voice, was, ways, k = True, self.core.paused, [], 0
+        self.learning_voice, was, ways, k, ok = True, self.core.paused, [], 0, False
         whole = sum(len(lines) for _, lines in self.READ)
         self.parts.mouth.stop()
         self.core.paused = True                     # what he reads is not meant as a request
+        log("[his voice: learning begins, 24 lines to read]")
         try:
             for cues, lines in self.READ:
                 got = []
                 for line in lines:
                     ar = any("\u0600" <= c <= "\u06ff" for c in line)
                     head = f"{cues[ar]}  ·  {k + 1} {'من' if ar else 'of'} {whole}"
-                    for _ in range(2):                              # nothing came: the same line once more
+                    self.core.reads = line
+                    for again in range(2):                          # nothing came: the same line once more
                         have, t0 = [], time.time()
                         ears.record(lambda x, voiced, have=have: have.append((x, voiced)))
                         while self.learning_voice and time.time() - t0 < 25:
@@ -636,9 +642,14 @@ class App:
                             if talk > 1.8 and gap > 0.9:
                                 break
                         if not self.learning_voice:
+                            log(f"[his voice: he closed it at line {k + 1}]")
                             return self.overlay.enroll("close")
                         if sum(v for _, v in have) * 512 / 16000 > 0.8:
                             break
+                        if again:                                   # nobody reads: she doesn't wait through 23 more lines, deaf to him
+                            log(f"[his voice: nobody read line {k + 1}, ended]")
+                            self.overlay.enroll("close")
+                            return self.note("voice", {"en": "I stopped learning your voice. I'm listening again.", "ar": "وقفت تعلم صوتك، ورجعت أسمعك."}, "info", 8)
                     got += [x for x, v in have if v]
                     k += 1
                 if got:
@@ -650,7 +661,8 @@ class App:
             log(f"[his voice: {'learned' if ok else 'not learned'}]")
         finally:
             ears.record(None)
-            self.core.paused, self.learning_voice = was, False
+            self.core.paused, self.learning_voice, self.core.reads = was, False, ""
+            ok or self.needs.give_up("myvoice")
 
     # One short word for each switch, the newest in place of the one before: he sees that it took, and never two at a time.
     SWITCHED = {"mute": ("Voice off. I keep working.", "صوتي مقفل، وأكمل شغلي."), "voice": ("Voice on.", "صوتي شغال."),
@@ -724,7 +736,7 @@ class App:
     def push_config(self) -> None:
         self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False),
                             net=(getattr(self.core, "net_kind", "") or "offline") if getattr(self.core, "offline", False) else "alone" if getattr(self.core, "alone", False) else "", effort=self.set.get("effort", "low"),
-                            voice=True, own_screen=None, learn_voice=True, open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
+                            voice=True, own_screen=None, learn_voice=self.knows_voices(), open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
                             sounds=self.set.get("sounds") is not False, seen=bool(getattr(self, "share", None) and self.share.seen),
                             terminal=self.parts.terminal.state if self.parts.terminal else "")
 

@@ -71,6 +71,12 @@ class NeedCard(Card):
             self.draw(m)
         self.open(True)
 
+    def clicked_away(self) -> None:
+        """A click anywhere else closes the list. Not while something in it is being connected: that click may be his "Allow", or the window where he signs in."""
+        m = self.said
+        if m and m.get("mode") != "one" and self.is_open() and not any(d.get("state") == "wait" for d in m["items"]):
+            self._away()
+
     def _away(self) -> None:
         self.open(False)
         self.said = None

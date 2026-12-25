@@ -74,6 +74,8 @@ def build(into: Path) -> Path:
         "CFBundleName": "Install Orbit", "CFBundleDisplayName": "Install Orbit", "CFBundleExecutable": "Install Orbit", "CFBundleIconFile": "Orbit",
         "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3", "CFBundleVersion": "3",
         "OrbitCode": hashlib.sha256((inside / "Resources/orbit.zip").read_bytes()).hexdigest()[:6],         # shown small in the window: which build is this?
+        "NSDownloadsFolderUsageDescription": "Setup is finished. This window moves itself from your Downloads to the Trash.",
+        "NSDesktopFolderUsageDescription": "Setup is finished. This window moves itself from your Desktop to the Trash.",
         "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True}))
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True, capture_output=True)
     return app

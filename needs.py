@@ -154,10 +154,10 @@ def _allowed(key: str) -> tuple[str, str]:
 def _people(key: str) -> tuple[str, str]:
     try:
         import maclife
-        n = maclife._child("status")[key]
+        n = maclife.allowed(key)
     except Exception as e:  # noqa: BLE001
         return UNKNOWN, type(e).__name__
-    return (OK, "") if n in (3, 4) else (OFF, "not asked yet" if n == 0 else "not allowed")
+    return (OK, "") if n == "yes" else (OFF, "not asked yet" if n == "not asked" else "not allowed" if n == "no" else "switched off")
 
 
 def _cable() -> tuple[str, str]:
@@ -213,6 +213,9 @@ def _asked(request: Callable[[], object], wait: float = 1.5) -> bool:
 def _pane(key: str) -> None:
     if key == "sound":              # no microphone: the page where one shows up when he connects it
         subprocess.run(["/usr/bin/open", "x-apple.systempreferences:com.apple.Sound-Settings.extension?input"], check=False)
+        return
+    if key == "through":            # he said no to using the Calendar or Contacts app: that switch stands under Automation
+        subprocess.run(["/usr/bin/open", PANE + "Automation"], check=False)
         return
     forget_old(key)
     ask = None                                          # it also puts her on the list, so there is something to switch on
@@ -335,7 +338,7 @@ class Needs:
             return "شغال" if ar else "Ready"
         if st == UNKNOWN:
             return "ما قدرت أتأكد" if ar else "Couldn't check"
-        words = {"not installed": "مو مثبت", "no microphone": "ما فيه مايك", "not allowed": "مو مسموح", "not asked yet": "ما سألت للحين", "signed out": "مو مسجل دخول", "off": "مقفل"}
+        words = {"not installed": "مو مثبت", "no microphone": "ما فيه مايك", "not allowed": "مو مسموح", "switched off": "مقفل من الأتمتة", "not asked yet": "ما سألت للحين", "signed out": "مو مسجل دخول", "off": "مقفل"}
         return (words.get(detail, detail or "مقفل") if ar else (detail or "off").capitalize()) if st else ("أشوف…" if ar else "Looking…")
 
     def shown(self) -> list[str]:
@@ -363,13 +366,22 @@ class Needs:
         if key not in ALL or key in self.waiting:
             return
         self.waiting[key], self.broke = self.now(), ""
-        if self.list and key in PANES:                  # the long list would lie over the page he has to use: only this one stays, small, and the list comes back
+        if self.list and (key in PANES or key == "myvoice"):    # the long list would lie over the page he has to use, or push the lines he reads off the screen: only this one stays, small, and the list comes back
             with self.lock:
                 self.card, self.list, self.back = key, False, True
         self.draw()
         threading.Thread(target=self._fix, args=(key,), daemon=True, name="fix-" + key).start()
 
+    def give_up(self, key: str) -> None:
+        """It ended without being done (he closed the lesson): its button is back at once, and the list if he came from there."""
+        self.waiting.pop(key, None)
+        if self.card == key:
+            self.check() if self.back else self.close()
+        elif self.list:
+            self.draw()
+
     def _fix(self, key: str) -> None:
+        mine = self.waiting.get(key)
         try:
             st = self.state(key)
             if st[0] != OK:
@@ -384,10 +396,10 @@ class Needs:
                         return
                     return self._done(key)              # the sound system only shows it to a program that starts now: app.connected() opens her again
                 elif key in PANES and not (key in ("calendar", "contacts") and st[1] == "not asked yet"):
-                    _pane("sound" if st[1] == "no microphone" else key)
+                    _pane("sound" if st[1] == "no microphone" else "through" if st[1] == "switched off" else key)
                 elif key in PANES:
                     import maclife
-                    maclife._child("ask", kind=key)
+                    maclife.ask_him(key)
                 elif key in ("spotify", "whatsapp") and self._app(key):
                     pass
                 elif key in GET:
@@ -396,9 +408,10 @@ class Needs:
         except Exception as e:  # noqa: BLE001
             self.log(f"[needs: {key} could not be opened: {type(e).__name__}: {e}]")
         finally:
-            self.waiting.pop(key, None)
-            if self.card or self.list:
-                self.draw()
+            if self.waiting.get(key) == mine:           # not what he clicked again meanwhile
+                self.waiting.pop(key, None)
+                if self.card or self.list:
+                    self.draw()
 
     def _app(self, key: str) -> bool:
         """The app from its makers, downloaded, checked and put into Applications by her. False: its own page has to do."""
@@ -425,8 +438,8 @@ class Needs:
             return False
 
     def _watch(self, key: str) -> None:
-        was, end = self.states.get(key, ("", ""))[1], self.now() + PATIENCE
-        while self.now() < end:
+        was, end, mine = self.states.get(key, ("", ""))[1], self.now() + PATIENCE, self.waiting.get(key)
+        while self.now() < end and self.waiting.get(key) == mine:
             st, detail = self.state(key)
             if st == OK:
                 return self._done(key)
@@ -435,6 +448,8 @@ class Needs:
                 self.fixes[key]() if key in self.fixes else None         # the same Terminal window goes on with the sign-in
                 self.draw()
             if self.card != key and not self.list:       # he put the card away: she stops looking
+                return
+            if was == "not asked yet" and detail in ("not allowed", "switched off"):      # he answered no: that is an answer
                 return
             self.sleep(LOOK)
 

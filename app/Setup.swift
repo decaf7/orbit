@@ -202,6 +202,28 @@ func asks(macos v: (Int, Int)) -> [(pic: String, name: String, why: String)] {
      ("mic", "Microphone", "to hear you")]
 }
 
+/// The window that has done its work goes to the Trash by itself.
+enum Leaving {
+    /// Where the app really lies: macOS often runs a downloaded one from a hidden copy that can't be moved.
+    static func place(of app: URL) -> URL {
+        guard app.path.contains("/AppTranslocation/"), let lib = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY),
+              let f = dlsym(lib, "SecTranslocateCreateOriginalPathForURL") else { return app }
+        typealias Original = @convention(c) (CFURL, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFURL>?
+        return unsafeBitCast(f, to: Original.self)(app as CFURL, nil)?.takeRetainedValue() as URL? ?? app
+    }
+    /// Only this window itself, never one that lies in a project somebody works on, and only when nothing was left out.
+    static func may(_ app: URL, skipped: Bool) -> Bool {
+        app.pathExtension == "app" && app.lastPathComponent.contains("Install Orbit") && !skipped && !app.path.contains("/AppTranslocation/")
+            && !FileManager.default.fileExists(atPath: app.deletingLastPathComponent().appendingPathComponent(".git").path)
+    }
+    /// It stays where it is when macOS says no: that is no reason for a message.
+    @discardableResult static func toTrash(_ app: URL, skipped: Bool) -> URL? {
+        let real = place(of: app); var there: NSURL?
+        guard may(real, skipped: skipped), (try? FileManager.default.trashItem(at: real, resultingItemURL: &there)) != nil else { return nil }
+        return there as URL?
+    }
+}
+
 // ---- the work --------------------------------------------------------------------------------------------
 let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_FOLDER"] ?? NSHomeDirectory() + "/.orbit-app")
 let mark = ".orbit-folder"          // only a folder with this file in it is ever cleared for a new version
@@ -480,7 +502,11 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: story.app), configuration: .init()) { _, wrong in
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 self.busy = false
-                if wrong == nil { NSApp.terminate(nil) } else { self.closed = true }
+                guard wrong == nil else { self.closed = true; return }
+                let skipped = !self.story.skipped.isEmpty
+                NSApp.windows.forEach { $0.orderOut(nil) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60) { NSApp.terminate(nil) }        // macOS may ask about the folder: nobody has to answer
+                DispatchQueue.global().async { Leaving.toTrash(Bundle.main.bundleURL, skipped: skipped); DispatchQueue.main.async { NSApp.terminate(nil) } }
             } }
         }
     }
@@ -840,6 +866,7 @@ struct Pages: View {
             VStack(spacing: 8) {
                 if s.closed { Text("Orbit didn't open. Try again, or open it from \(s.story.app.hasPrefix("/Applications/") ? "your Applications folder" : "the Applications folder in your home folder").").font(.system(size: 12)).foregroundStyle(.orange).multilineTextAlignment(.center) }
                 main("Open Orbit", "Opening…") { s.openOrbit() }
+                if s.story.skipped.isEmpty { Text("This window then goes to the Trash. You don't need it any more.").font(.caption).foregroundStyle(.secondary) }
             }
         case .trouble:
             VStack(spacing: 8) {
