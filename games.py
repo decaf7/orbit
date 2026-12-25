@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import actions as A
+import keyboards
 from routines import Refused
 
 LONGEST = 60.0
@@ -131,7 +132,8 @@ def chord(text: str) -> list[int]:
               "control": "ctrl"}.get(k, k) for k in str(text).lower().split("+") if k]
     if not names or any(n not in CODES for n in names):
         raise Refused(f"I don't know the key {text!r}. Letters, digits, arrows, space, return, shift.", "ما أعرف هالزر.")
-    return [CODES[n] for n in names]
+    own = [keyboards.place(n, False) for n in names]          # a key that needs shift there (a French 1) is meant by its place
+    return [k[0] if k and not k[1] else CODES[n] for k, n in zip(own, names)]
 
 
 def plan(keys: str, seconds: float = 0.5) -> list[tuple[list[int], float]]:

@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+import keyboards
 import routines
 from memory import is_secret
 
@@ -221,8 +222,11 @@ class Watcher:
 
 
 def _letter(code: int) -> str:
-    """The key of a shortcut by its place on the keyboard, the same on an Arabic one."""
+    """The key of a shortcut: by the keyboard that is active, else by its place on an American one, the same on an Arabic one."""
     table = {0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y",
              17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 25: "9", 26: "7", 28: "8", 29: "0", 31: "o", 32: "u", 34: "i", 35: "p",
              36: "return", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 48: "tab", 49: "space", 51: "delete", 123: "left", 124: "right", 125: "down", 126: "up"}
-    return table.get(code, "")
+    name = table.get(code, "")
+    if not name.isdigit() and (c := keyboards.written(code)):      # the figures stay where they are, whatever is printed above them
+        return c if c.isascii() and c.isalpha() else name if len(name) > 1 else ""
+    return name

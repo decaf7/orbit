@@ -25,6 +25,7 @@ from actions import Step
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "localmind"
 PATIENT = 1.5            # ... unless there is no Claude to give it to
+SETTLED = 300.0          # seconds in the memory after which an answer in time means that this Mac can do it
 WAIT = 0.35              # seconds: a slower answer is no help, Claude gets the sentence
 SURE = 0.5               # how likely its own words must be, set from the test below
 ROOMY = 12.0             # GB in the Mac from which the bigger copy is used
@@ -697,6 +698,7 @@ class LocalMind:
         self.p: subprocess.Popen | None = None
         self.gate = threading.Lock()
         self.ready, self.n, self.used, self.slow, self.began = False, 0, time.monotonic(), 0, -1e9
+        self.tired, self.rests = 0, -1e9                  # how often it was too slow soon after loading, and until when it is left alone
         self.idle = IDLE if hardware.this().memory > 18 else 300           # it is loaded again while he speaks, so on a smaller Mac it needn't wait in the memory
         self.box: queue.Queue = queue.Queue()
         self.lock, self.off = threading.Lock(), ""
@@ -761,7 +763,7 @@ class LocalMind:
 
     def wake(self) -> None:
         """He has begun to talk: by the time he has finished it is there."""
-        if self.off != "no model here" and not (self.p and self.p.poll() is None):
+        if self.off != "no model here" and time.monotonic() >= self.rests and not (self.p and self.p.poll() is None):
             threading.Thread(target=self.start, daemon=True).start()
 
     def ask(self, text: str, ctx: dict) -> tuple[str, float]:
@@ -769,7 +771,7 @@ class LocalMind:
         with self.lock:
             self.used = time.monotonic()
             if not self.p or self.p.poll() is not None:
-                if self.off != "no model here":
+                if self.off != "no model here" and (time.monotonic() >= self.rests or ctx.get("offline") or ctx.get("alone")):
                     threading.Thread(target=self.start, daemon=True).start()      # ready for the next sentence
                 return "", 0.0
             while not self.ready and self.p and self.p.poll() is None and time.monotonic() - self.began < 3.0 and time.monotonic() - self.used < 0.6:
@@ -785,6 +787,8 @@ class LocalMind:
                     d = self.box.get(timeout=left)
                     if d.get("id") == n:
                         self.slow = 0
+                        if time.monotonic() - self.began > SETTLED:
+                            self.tired = 0
                         return str(d.get("out", "")), float(d.get("p") or 0)
             except queue.Empty:
                 pass
@@ -793,7 +797,10 @@ class LocalMind:
                 return "", 0.0
             self.slow += 1
             if self.slow >= 3:                            # this Mac is too busy for it now: stop asking, so that he never waits for nothing
-                self.log("[local mind] too slow three times in a row: resting")
+                self.tired += 1                           # once is a busy moment, and his next word brings it back; again right after loading is a slow Mac
+                rest = 0 if self.tired < 2 else min(1800, 60 * 2 ** (self.tired - 2))
+                self.rests = time.monotonic() + rest
+                self.log("[local mind] too slow three times in a row: resting" + (f" for {rest} s" if rest else ""))
                 threading.Thread(target=self.stop, daemon=True).start()
                 self.slow = 0
             return "", 0.0

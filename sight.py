@@ -95,7 +95,7 @@ def rows_of(items) -> list[tuple[str, str, str, str]]:
 def live(view: View, pid: int | None = None, budget: float = 0.35, most: int = 1500) -> str:
     import ax_tree
     pid = pid or ax_tree.front_pid()
-    if ax_tree.private(ax_tree._app_name(pid)):
+    if ax_tree.private(ax_tree.who(pid)):
         return ""
     win = ax_tree._attr(ax_tree._root(pid), "AXFocusedWindow")
     app, items = ax_tree.scan(pid=pid, budget=budget, menus=False, far=False)
@@ -142,7 +142,7 @@ def see(comp) -> str:
     import ax_tree
     import ocr
     pid = ax_tree.front_pid()
-    if ax_tree.private(ax_tree._app_name(pid)):
+    if ax_tree.private(ax_tree.who(pid)):
         return ""
     f = ax_tree.window_frame(pid)
     k = comp.shot_w / comp.logical_w

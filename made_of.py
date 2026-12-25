@@ -21,6 +21,7 @@ class Part:
 
 HF = "https://huggingface.co/"
 ROOM = 15.5                    # GB of memory in the Mac: below this the careful listener is the small one
+PLENTY = 20.0                  # from here on always the big one; between the two (16 and 18 GB) both are there, and the small one listens while the Mac is full
 TURN = Part("knows when he has finished", HF + "pipecat-ai/smart-turn-v3/resolve/", "f766f81d3cfdf7737ac64aad813d91bbfd56bf93", "smart-turn-v3.2-cpu.onnx",
             "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f", 0.01, 0, "small enough for the processor", "turn")
 VAD = Part("notices that somebody speaks", "https://raw.githubusercontent.com/snakers4/silero-vad/", "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01", "src/silero_vad/data/silero_vad.onnx",       # v6.3
@@ -29,6 +30,13 @@ EARS = Part("careful listener", "mlx-community/cohere-transcribe-2.0-8bit", "062
             "e9b0b6e871d69f3a79567a335775d1db33cf88c5cfec6f90f2f0f2bdb43f8571", 2.6, 2.6, "English and Arabic in one model")
 EARS_SMALL = Part("careful listener, small", "mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f", "model.safetensors",
                   "f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f", 0.6, 0, "the same family, for a Mac with little memory")
+
+
+def ears(memory: float) -> tuple[Part, ...]:
+    """The careful listeners a Mac with this much memory (GB) needs on its disk. 0 = not known."""
+    return (EARS_SMALL,) if 0 < memory < ROOM else (EARS, EARS_SMALL) if 0 < memory < PLENTY else (EARS,)
+
+
 CLIP = Part("learns a voice from a clip", "mlx-community/S3TokenizerV2", "e0c9886f0e1c35ae85b1f27277416fb19fc72bec", "model.safetensors",
             "928726bc1f206a613d36b8f49e297eae9c5593a21bf9b92ddfe2c23f85eb92cc", 0.5, 0.5, "both voices were made for it; in memory only while a clip is studied", only=("model.safetensors", "config.json"))
 MEANING = Part("memory search", "onnx-community/embeddinggemma-300m-ONNX", "5090578d9565bb06545b4552f76e6bc2c93e4a66", "onnx/model_q4.onnx_data",

@@ -42,7 +42,7 @@ _ALSO = {"return": "enter kp_enter", "esc": "escape", "command": "super cmd meta
          "up": "arrowup", "down": "arrowdown", "left": "arrowleft", "right": "arrowright",
          "+": "plus", "-": "minus", ",": "comma", ".": "period", "/": "slash"}
 KEY_MAP = {other: name for name, others in _ALSO.items() for other in others.split()}
-# Key positions, the same whatever keyboard layout (Arabic too) is active.
+# Key positions on an American keyboard, and with Cmd on an Arabic one. Where a French or German one has its letters: keyboards.place().
 CODES = {c: i for i, c in enumerate("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.") if c != "\0"} | {
     "return": 36, "tab": 48, "space": 49, "`": 50, "backspace": 51, "esc": 53, "command": 55, "shift": 56,
     "capslock": 57, "option": 58, "ctrl": 59, "fn": 63, "volumeup": 72, "volumedown": 73, "volumemute": 74,
@@ -80,6 +80,12 @@ def _fit(w: float, h: float, whole=int) -> tuple[int, int]:
     """The same shape, no side longer than SHOT_LONG_EDGE; never made bigger."""
     k = min(1.0, SHOT_LONG_EDGE / max(w, h))
     return whole(w * k), whole(h * k)
+
+
+def _main_size() -> tuple[int, int] | None:
+    """The main display in points; None when there is none."""
+    main = Q.CGDisplayBounds(Q.CGMainDisplayID()).size
+    return (int(main.width), int(main.height)) if main.width >= 1 and main.height >= 1 else None
 
 
 class ActionError(Exception):
@@ -270,12 +276,14 @@ def _field_text() -> str | None:
 
 
 TERMINALS = re.compile(r"^(?:i?term(?:inal|2)?|warp|ghostty|kitty|alacritty|wezterm)$", re.I)
+_TERMINAL_ID = re.compile(r"\b(?:com\.apple\.terminal|com\.googlecode\.iterm2|dev\.warp\.\S+|com\.mitchellh\.ghostty|net\.kovidgoyal\.kitty|org\.alacritty|com\.github\.wez\.wezterm)$", re.I)      # an Arabic Mac calls it الوحدة الطرفية
 
 
 def _in_terminal() -> bool:
     try:
         import ax_tree
-        return bool(TERMINALS.match(ax_tree._app_name(ax_tree.front_pid()).strip()))
+        pid = ax_tree.front_pid()
+        return bool(TERMINALS.match(ax_tree._app_name(pid).strip()) or _TERMINAL_ID.search(ax_tree.who(pid)))
     except Exception:
         return False
 
@@ -284,17 +292,32 @@ class Computer:
     def __init__(self, events: Events | None = None, pasteboard=None,
                  field_text: Callable[[], str | None] = _field_text,
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
-        main = Q.CGDisplayBounds(Q.CGMainDisplayID())
-        self.logical_w, self.logical_h = int(main.size.width), int(main.size.height)
+        self._cam, self._measured = threading.Lock(), 0.0
+        self.logical_w, self.logical_h = _main_size() or (1440, 900)          # no display yet: until one is there
         self.shot_w, self.shot_h = _fit(self.logical_w, self.logical_h, round)
         self._grabber = mss.mss()
-        self._cam = threading.Lock()
         self.ev = events or Events()
         self._pb, self._field_text = pasteboard, field_text
         self._clock, self._sleep = clock, sleep
         self.boards, self.curved = keyboards.Keyboards(), True
+        keyboards.warm()
         self._path: Glide | None = None  # the glide that is running, so a new target can bend it
         self._path_lock = threading.Lock()
+
+    def _measure(self) -> None:
+        """Another display was connected, or he chose another resolution: from now on everything is measured on that one. Costs 0.05 ms."""
+        self._measured, size = time.monotonic(), _main_size()
+        if size and size != (self.logical_w, self.logical_h):
+            self.logical_w, self.logical_h = size
+            self.shot_w, self.shot_h = _fit(*size, round)
+            old, self._grabber = self._grabber, mss.mss()                     # it keeps the displays it found when it was made
+            old.close()
+
+    def _current(self) -> None:
+        """The same for places, of which there can be hundreds in a list: once a second is enough."""
+        if time.monotonic() - self._measured > 1.0:
+            with self._cam:
+                self._measure()
 
     # ---- from the picture to the screen and back ----
     def to_logical(self, spot) -> tuple[float, float]:
@@ -303,17 +326,22 @@ class Computer:
             px, py = (float(v) for v in spot)
         except (TypeError, ValueError):
             raise ActionError(f"a position is two numbers, [x, y]; this was {spot!r}") from None
+        self._current()
         inside = lambda v, size: sorted((0.0, v, size - 1.0))[1]
         return (inside(px, self.shot_w) / self.shot_w * self.logical_w,
                 inside(py, self.shot_h) / self.shot_h * self.logical_h)
 
     def to_shot(self, x: float, y: float) -> tuple[int, int]:
+        self._current()
         return round(x / self.logical_w * self.shot_w), round(y / self.logical_h * self.shot_h)
 
     # ---- looking ----
     def _capture(self, sharp: bool = False) -> Image.Image:
         """The main screen. sharp = every Retina pixel, for reading small text."""
         with self._cam:  # tools run in several threads; the capture option is a global of mss
+            self._measure()
+            if len(self._grabber.monitors) < 2:
+                raise ActionError("no display is connected to this Mac, so there is nothing to see")
             normal = mss.darwin.IMAGE_OPTIONS
             try:
                 if sharp:
@@ -325,7 +353,8 @@ class Computer:
 
     def screenshot_image(self) -> Image.Image:
         """The whole screen in the size in which positions are given."""
-        size, screen = (self.shot_w, self.shot_h), self._capture()
+        screen = self._capture()
+        size = self.shot_w, self.shot_h
         return screen if screen.size == size else screen.resize(size, resample=Image.Resampling.BILINEAR)
 
     def settle(self, most: float = 0.6, least: float = 0.1) -> float:
@@ -536,7 +565,10 @@ class Computer:
             flags |= MODS[m]
         if key == "delete" and "command" in mods:
             key = "backspace"  # what every Mac menu means by Cmd+Delete
-        if len(key) == 1 and key not in CODES:
+        own = keyboards.place(key.lower() if mods else key, "command" in mods) if len(key) == 1 else None
+        if own and own[1] and "shift" not in mods:
+            mods, flags = [*mods, "shift"], flags | MODS["shift"]
+        if len(key) == 1 and key not in CODES and not own:
             if key in SHIFTED:
                 key, mods, flags = SHIFTED[key], [*mods, "shift"], flags | MODS["shift"]
             elif key.lower() in CODES:  # 'super+T' is Cmd+T, a lone 'T' is a capital
@@ -545,7 +577,9 @@ class Computer:
                 key = key.lower()
             elif not mods:
                 return self.ev.text(key)  # a letter of another alphabet
-        if key in MODS:
+        if own:
+            code = own[0]
+        elif key in MODS:
             code, flags = CODES[key], flags | MODS[key]
         elif (code := CODES.get(key)) is None:
             raise ActionError(f"unknown key {key!r}")
@@ -706,7 +740,8 @@ class Computer:
 
     def _do_hold_key(self, inp, abort):
         keys = _combo(inp.get("text"))
-        codes = [CODES[k] for k in keys if k in CODES]
+        cmd = "command" in keys
+        codes = [own[0] if (own := keyboards.place(k, cmd)) and not own[1] else CODES[k] for k in keys if k in CODES]
         flags = sum(MODS[k] for k in set(keys) if k in MODS)
         for c in codes:
             self.ev.key(c, True, flags)

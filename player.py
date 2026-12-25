@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 
 import actions as A
+import keyboards
 from routines import Refused
 
 
@@ -213,10 +214,11 @@ def _send(w: Where, chord: str, times: int = 1) -> None:
     if not w.hers and not A._bring(w.pid):
         raise Refused(f"{w.app} doesn't come to the front.", f"{w.app} ما يطلع قدام.")
     *mods, key = chord.split("+")
-    flags = sum(A.MODS[m] for m in mods)
+    code, up = keyboards.place(key, "cmd" in mods) or (A.KEYCODES[key], False)
+    flags = sum(A.MODS[m] for m in {*mods, *(["shift"] if up else [])})
     for _ in range(times):
         for down in (True, False):
-            ev = A.Quartz.CGEventCreateKeyboardEvent(None, A.KEYCODES[key], down)
+            ev = A.Quartz.CGEventCreateKeyboardEvent(None, code, down)
             A.Quartz.CGEventSetFlags(ev, flags)
             A._post(ev, w.pid if w.hers else 0)
             time.sleep(0.012)

@@ -8,7 +8,7 @@ from AppKit import (
     NSWindow, NSWindowCollectionBehaviorCanJoinAllSpaces, NSWindowCollectionBehaviorFullScreenAuxiliary,
     NSWindowCollectionBehaviorIgnoresCycle, NSWindowCollectionBehaviorStationary,
 )
-from Foundation import NSMakeRect
+from Foundation import NSEdgeInsets, NSMakeRect
 
 from face_body import color, many
 
@@ -18,17 +18,35 @@ EVERYWHERE = (NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBeh
 HER_SCREEN = 0x3A1B                        # vendor id of her private display (desk.py): never live there
 
 
+class Nowhere:
+    """Stands in while no display is connected (a Mac mini by itself, a laptop between two monitors): she goes on, and the next display
+    that comes gets her. NSScreen.screens() is empty then."""
+
+    def frame(self):
+        return NSMakeRect(0, 0, 1440, 900)
+    visibleFrame = frame
+
+    def backingScaleFactor(self) -> float:
+        return 2.0
+
+    def safeAreaInsets(self):
+        return NSEdgeInsets(0, 0, 0, 0)
+
+    def respondsToSelector_(self, _name) -> bool:
+        return False                       # no display link: a timer draws
+
+
 def displays() -> list:
-    """Real displays, the main one first."""
+    """Real displays, the main one first; never none at all."""
     def hers(s) -> bool:
         n = s.deviceDescription().get("NSScreenNumber")
         return n is not None and Quartz.CGDisplayVendorNumber(int(n)) == HER_SCREEN
     every = list(NSScreen.screens())
-    return [s for s in every if not hers(s)] or every
+    return [s for s in every if not hers(s)] or every or [Nowhere()]
 
 
 def main_height() -> float:
-    f = NSScreen.screens()[0].frame()
+    f = (NSScreen.screens() or [Nowhere()])[0].frame()
     return f.origin.y + f.size.height
 
 

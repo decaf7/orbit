@@ -1514,11 +1514,20 @@ def breath(prev: Piece | None, raw: str, spoken: str) -> float:
     return 0.12 if len(prev.spoken) < 12 else 0.2         # "Hm. Let me see." belongs together
 
 
+def _kernel(name: bytes, unknown: int) -> int:
+    n, size = ctypes.c_int(unknown), ctypes.c_size_t(4)
+    ctypes.CDLL(None).sysctlbyname(name, ctypes.byref(n), ctypes.byref(size), None, 0)
+    return n.value
+
+
 def free_memory() -> int:
     """Per cent of the memory macOS calls free. 100 when it does not say."""
-    n, size = ctypes.c_int(100), ctypes.c_size_t(4)
-    ctypes.CDLL(None).sysctlbyname(b"kern.memorystatus_level", ctypes.byref(n), ctypes.byref(size), None, 0)
-    return n.value
+    return _kernel(b"kern.memorystatus_level", 100)
+
+
+def tight() -> bool:
+    """macOS says that memory is short. There can still be 20 % free then, so both are asked."""
+    return _kernel(b"kern.memorystatus_vm_pressure_level", 1) >= 2
 
 
 class Mouth:
@@ -1533,6 +1542,7 @@ class Mouth:
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
     others_load = staticmethod(lambda: False)       # app.py: the careful listener is loading. Both at once took 6.3 GB for a moment, one after the other 5.6
     AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
+    AR_AGAIN, _ar_given = 300.0, -1e9       # given back because memory was short: not taken again by itself for this long. His Arabic brings it at once
     TIGHT = 25              # per cent of free memory below which that is not done
     FULL = 8                # the same for somebody who speaks Arabic with her: 0.6 GB is less trouble than seconds of silence
     ACKS_REST = 3.0         # a pause after every take
@@ -2208,6 +2218,7 @@ class Mouth:
             if lang == "ar":
                 if "ar" in self.ready_langs and self.first == "en":
                     self.ready_langs.discard("ar")
+                    self._ar_given = time.monotonic()
                     self.engine.send(op="unload", lang="ar")
                 return
             self.asleep, child, self.engine = True, self.engine, None
@@ -2270,7 +2281,7 @@ class Mouth:
         if now - self._watched > 4:
             self._watched = now
             if e and "en" in self.ready_langs and not self.line and "ar" not in self.ready_langs | self.coming and now - self._en_ready > self.AR_AHEAD and not self.others_load() \
-                    and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15):
+                    and now >= self._ar_given + self.AR_AGAIN and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15) and not tight():
                 self._need("ar", hurry=False)
             self._watch_voices()
         if not self.line and now - max(self.last_sound, self._woken) > self.ACKS_IDLE:

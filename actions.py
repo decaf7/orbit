@@ -30,6 +30,7 @@ import ApplicationServices as AX
 import Quartz
 
 import carry
+import keyboards
 from ax_tree import _attr, _frame
 from options import hurrying
 
@@ -392,6 +393,8 @@ def _post_key(chord: str) -> bool:
     code = KEYCODES.get(key)
     if code is None or any(m not in MODS for m in mods):
         return False
+    if own := keyboards.place({"plus": "+"}.get(key, key), "cmd" in mods):
+        code, mods = own[0], [*mods, "shift"] if own[1] else mods
     flags = 0
     for m in mods:
         flags |= MODS[m]

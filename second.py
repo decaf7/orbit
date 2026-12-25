@@ -47,10 +47,18 @@ def fix_name(text: str, name: str = OWNER) -> str:
 NOW = ("now",)         # to its writer: look at once whether it can go
 
 
+def on_disk(place: str) -> bool:
+    """All of this model is in the shared cache of Hugging Face."""
+    hub = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub")
+    return any(f.exists() for f in (hub / ("models--" + place.replace("/", "--"))).glob("snapshots/*/weights.*"))
+
+
 class Whisper:
     """The plain second listener, for a Mac without the better model."""
 
     def transcribe(self, audio, force: bool = False) -> str:
+        if not on_disk(FALLBACK):
+            raise FileNotFoundError("it is not on this Mac")         # mlx_whisper would fetch 1.6 GB while he talks
         import mlx_whisper
         return (mlx_whisper.transcribe(audio, path_or_hf_repo=FALLBACK, condition_on_previous_text=False).get("text") or "").strip()
 
@@ -58,13 +66,18 @@ class Whisper:
 class Second:
     SMALL = made_of.EARS_SMALL.place
     ROOM = made_of.ROOM       # GB of memory in the Mac: below this the careful listener is the small one (0.6 GB on the disk, not 2.6)
+    PLENTY = made_of.PLENTY # from here on the big one always, unless macOS itself says that memory is short
+    NEEDS = 3.6             # GB that must be free on a Mac between the two (16 and 18 GB): the big one, and 1 GB for him
 
     @classmethod
     def _env(cls) -> dict:
-        """The big listener on a Mac with 8 GB would push everything else out of the memory."""
+        """The big listener on a Mac with 8 GB, or on a full one with 16, would push everything else out of the memory. The small one only where
+        it is already on the disk: nothing is fetched while he talks."""
         import hardware
         hub = Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub"
-        small = (0 < hardware.this().memory < cls.ROOM or hardware.memory().tight) and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
+        has, now = hardware.this().memory, hardware.memory()
+        full = 0 < has < cls.PLENTY and has * now.free / 100 < cls.NEEDS
+        small = (0 < has < cls.ROOM or full or now.tight) and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
         return {**os.environ, **({"ORBIT_SECOND_MODEL": cls.SMALL} if small and "ORBIT_SECOND_MODEL" not in os.environ else {})}
 
     def __init__(self, limit: float = 3.0, log=print, command=None, fallback=None, retry: float = RETRY, rest: float = 0.0) -> None:
@@ -84,6 +97,7 @@ class Second:
         self.last_start_ok = False                  # it got as far as "ready" the last time
         self._wait: dict[int, tuple[threading.Event, list]] = {}
         self._lock, self._n, self._late, self._used, self._warmed = threading.Lock(), 0, 0, 0.0, 0.0
+        self._hung, self._resting = 0, False        # killed so often without one answer in time; not to be waited for now
         self._out: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True, name="second").start()
         threading.Thread(target=self._writer, daemon=True, name="second-write").start()
@@ -115,7 +129,7 @@ class Second:
     @property
     def coming(self) -> bool:
         """Not in memory now, but it can be in two seconds."""
-        return bool(self.rest) and not self._up and self._old is None
+        return bool(self.rest) and not self._up and self._old is None and not self._resting
 
     @property
     def loading(self) -> bool:
@@ -182,14 +196,16 @@ class Second:
                 continue
             good = self.last_start_ok and time.time() - started > 30
             bad = 0 if good else bad + 1
-            wait = 0.5 if good else min(wait * 2, 8)
+            wait = min(wait * 2, 8) if not good else 0.5 if self._hung < 3 else min(900, 60 * 2 ** (self._hung - 3))      # too slow a Mac: 2.6 GB are not loaded for nothing for ever
             if bad >= 3:                            # it is not coming back soon: let the old model listen
                 self.log(f"[second opinion: {why or 'the process keeps stopping'}; using the older model]")
                 self._load_old()
                 wait = self.retry
             else:
                 self.log(f"[second opinion stopped{': ' + why if why else ''}; starting it again]")
+            self._resting = wait > 10
             self._closing.wait(wait)
+            self._resting = False
 
     def _live(self) -> str:
         """Start the process and read its answers until it ends. Returns why it ended, if it said so."""
@@ -217,6 +233,7 @@ class Second:
                 elif e.get("ev") == "error":
                     why = e.get("why", "")
                 elif "id" in e:
+                    self._late = 0                  # late or not: it answers, so it does not hang
                     with self._lock:
                         w = self._wait.pop(e["id"], None)
                     if e.get("error"):
@@ -275,6 +292,8 @@ class Second:
         self._out.put((p, (json.dumps(head) + "\n").encode(), x.tobytes()))
         if done.wait(limit):
             self._late = 0
+            if box:
+                self._hung = 0
             return box[0] if box else None
         with self._lock:
             self._wait.pop(n, None)
@@ -283,6 +302,7 @@ class Second:
         if self._late >= 2 and p and p.poll() is None:
             self.log("[second opinion hangs; starting it again]")
             self._up = False
+            self._hung += 1
             p.kill()
         return None
 

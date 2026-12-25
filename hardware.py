@@ -3,6 +3,7 @@ of its own: a Mac that is slowed down answers late, and three late answers send 
 Silicon Mac instead of only the one she was built on.  .venv/bin/python -I hardware.py shows it."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -11,11 +12,14 @@ GB = 1024 ** 3
 
 
 def _sysctl(*names: str) -> list[str]:
+    """What macOS answers to these names, "" for one it does not know. It leaves such a line out, so each answer is found by its name;
+    and in a German or French setting it writes 1024,00M, so it is asked in plain English."""
     try:
-        out = subprocess.run(["/usr/sbin/sysctl", "-n", *names], capture_output=True, text=True, timeout=3).stdout
+        out = subprocess.run(["/usr/sbin/sysctl", *names], capture_output=True, text=True, timeout=3, env={**os.environ, "LC_ALL": "C"}).stdout
     except (OSError, subprocess.SubprocessError):
         return [""] * len(names)
-    return (out.splitlines() + [""] * len(names))[:len(names)]
+    said = {name: value for name, _, value in (line.partition(": ") for line in out.splitlines())}
+    return [said.get(n, "") for n in names]
 
 
 @dataclass(frozen=True)

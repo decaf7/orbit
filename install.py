@@ -40,7 +40,7 @@ SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first do
 FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (made_of.TURN, made_of.VAD)}      # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
-MODELS = (made_of.CLIP, made_of.EARS_SMALL if 0 < hardware.this().memory < made_of.ROOM else made_of.EARS, made_of.MEANING)       # second.py chooses the listener the same way
+MODELS = (made_of.CLIP, *made_of.ears(hardware.this().memory), made_of.MEANING)       # second.py chooses the listener the same way
 _brain = made_of.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else made_of.BRAIN       # as local_mind.py chooses: none where it doesn't fit
 BRAIN_FROM = _brain.place + _brain.version + "/"
 BRAIN = ("", "", "") if local_mind.fits() else (_brain.file, _brain.sum, Path(_brain.folder).name)         # (file, its SHA-256, folder)

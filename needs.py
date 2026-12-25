@@ -105,6 +105,7 @@ NAMES = {"claude": ("Claude account", "حساب كلود"), "mic": ("Microphone"
          "ears": ("Listening", "السمع"), "voice": ("Voice", "الصوت"), "cable": ("Voice in your calls", "الصوت في مكالماتك"), "local": ("Quick brain on this Mac", "العقل السريع على الماك"),
          "myvoice": ("Knows your voice", "أعرف صوتك"), "calendar": ("Calendar", "التقويم"), "contacts": ("Contacts", "جهات الاتصال"), "spotify": ("Spotify", "سبوتيفاي"), "whatsapp": ("WhatsApp", "واتساب")}
 GET = {"claude": "https://code.claude.com/docs/en/setup", "cable": "https://existential.audio/blackhole/", "spotify": "https://www.spotify.com/download/mac/", "whatsapp": "https://www.whatsapp.com/download"}
+NO_MIC = ("I can't find a microphone on this Mac. Connect headphones, a webcam or a USB microphone, and I'll hear you.", "ما لقيت مايك في هالماك. وصّل سماعة أو كاميرا أو مايك USB وبسمعك.")
 PANES = {"mic": "Microphone", "hands": "Accessibility",         # the address kept its old name in 27.3; where it opens only the page above, the card names the list
          "screen": "ScreenCapture", "keys": "ListenEvent", "calendar": "Calendars", "contacts": "Contacts"}
 NO_CLI = ("Install it", "ثبّته"), ("I think with Claude Code, and it isn't on this Mac yet. I install it, then you sign in.", "أفكر عن طريق Claude Code، وهو مو على هالماك للحين. أثبّته لك وبعدها تسجل دخولك.")
@@ -131,7 +132,10 @@ def _allowed(key: str) -> tuple[str, str]:
         if key == "mic":
             import objc
             objc.loadBundle("AVFoundation", {}, bundle_path="/System/Library/Frameworks/AVFoundation.framework", scan_classes=False)
-            n = int(objc.lookUpClass("AVCaptureDevice").authorizationStatusForMediaType_("soun"))
+            mics = objc.lookUpClass("AVCaptureDevice")
+            n = int(mics.authorizationStatusForMediaType_("soun"))
+            if n == 3 and mics.defaultDeviceWithMediaType_("soun") is None:        # a Mac mini or a Mac Studio has none of its own
+                return OFF, "no microphone"
             return (OK, "") if n == 3 else (OFF, "not asked yet" if n == 0 else "not allowed")
         if key == "hands":
             import ApplicationServices as AS
@@ -186,6 +190,9 @@ def forget_old(key: str) -> bool:
 
 
 def _pane(key: str) -> None:
+    if key == "sound":              # no microphone: the page where one shows up when he connects it
+        subprocess.run(["/usr/bin/open", "x-apple.systempreferences:com.apple.Sound-Settings.extension?input"], check=False)
+        return
     forget_old(key)
     if key == "screen":
         import Quartz
@@ -289,7 +296,9 @@ class Needs:
         if key == "claude" and detail == "not installed":
             button, why = NO_CLI[0][ar], NO_CLI[1][ar]
         waits = key in self.waiting
-        if waits and st != OK and n.after[ar]:
+        if key == "mic" and detail == "no microphone":
+            why = NO_MIC[ar]
+        elif waits and st != OK and n.after[ar]:
             why = n.after[ar]
         pic = "speaker.wave.2.fill" if key == "voice" and st == OK else n.pic
         return {"key": key, "pic": pic, "tint": list(n.tint), "title": NAMES[key][ar] if st == OK else n.title[ar], "name": NAMES[key][ar], "later": "مو الحين" if ar else "Not now", "why": why, "button": button, "must": n.must, "state": "wait" if waits and st != OK else st or "look",
@@ -301,7 +310,7 @@ class Needs:
             return "شغال" if ar else "Ready"
         if st == UNKNOWN:
             return "ما قدرت أتأكد" if ar else "Couldn't check"
-        words = {"not installed": "مو مثبت", "not allowed": "مو مسموح", "not asked yet": "ما سألت للحين", "signed out": "مو مسجل دخول", "off": "مقفل"}
+        words = {"not installed": "مو مثبت", "no microphone": "ما فيه مايك", "not allowed": "مو مسموح", "not asked yet": "ما سألت للحين", "signed out": "مو مسجل دخول", "off": "مقفل"}
         return (words.get(detail, detail or "مقفل") if ar else (detail or "off").capitalize()) if st else ("أشوف…" if ar else "Looking…")
 
     def shown(self) -> list[str]:
@@ -347,7 +356,7 @@ class Needs:
                         return
                     return self._done(key)              # the sound system only shows it to a program that starts now: app.connected() opens her again
                 elif key in PANES and not (key in ("calendar", "contacts") and st[1] == "not asked yet"):
-                    _pane(key)
+                    _pane("sound" if st[1] == "no microphone" else key)
                 elif key in PANES:
                     import maclife
                     maclife._child("ask", kind=key)

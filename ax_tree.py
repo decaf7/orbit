@@ -258,6 +258,12 @@ def _app_name(pid: int) -> str:
     return str(app.localizedName() or "") if app is not None else ""
 
 
+def who(app) -> str:
+    """An app's name and its id. The name is in his language ("Passwörter", "كلمات السر"), com.apple.Passwords is not. app: a pid, or the app itself."""
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(app) if isinstance(app, int) else app
+    return f"{app.localizedName() or ''} {app.bundleIdentifier() or ''}".strip() if app is not None else ""
+
+
 def _wake(root, pid: int) -> bool:
     """Chrome and Electron apps only show their web content to Accessibility when asked. Once per app, but an app
     that is still starting doesn't hear it: then again at the next looks."""
@@ -710,11 +716,12 @@ def focused(pid: int | None = None) -> tuple[object, str, str | None]:
     return el, role or "", value if isinstance(value, str) else None
 
 
-PRIVATE = ("1password", "passwords", "keychain access", "bitwarden", "dashlane", "lastpass", "keepassxc", "proton pass", "authenticator")
+PRIVATE = ("1password", "passwords", "keychain access", "bitwarden", "dashlane", "lastpass", "keepassxc", "proton pass", "authenticator",
+           "keychainaccess", "onepassword", "proton.pass")         # as their ids spell it
 
 
 def private(app: str) -> bool:
-    """An app full of passwords: nothing in it is looked at by itself."""
+    """An app full of passwords: nothing in it is looked at by itself. Ask with who(): a name alone is missed on a Mac in another language."""
     return any(p in (app or "").lower() for p in PRIVATE)
 
 
@@ -846,7 +853,7 @@ def context_line() -> str:
     try:
         app, root = front_app()
         parts = [f"front app: {app.localizedName()}"]
-        if private(str(app.localizedName())):
+        if private(who(app)):
             root = None
         win = _attr(root, "AXFocusedWindow") if root is not None else None
         title = _attr(win, "AXTitle") if win is not None else None

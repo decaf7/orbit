@@ -11,6 +11,7 @@
 #   ./setup.sh --sign-in       opens Claude Code's own sign-in in Terminal
 # Nothing has to be on the Mac before: Python comes into Orbit's own folder, and the setup window brings the helpers already built.
 # With ORBIT_WINDOW=1 the setup window runs it: nothing is asked, and lines with @ say how far it is.
+[[ $(sysctl -n sysctl.proc_translated 2>/dev/null) == 1 ]] && exec /usr/bin/arch -arm64 /bin/zsh "$0" "$@"      # a Terminal that runs under Rosetta: everything here is made for the chip itself
 set -eu
 unset PYTHONPATH PYTHONHOME                   # whatever Python this Mac has, and however it is set up, stays out of Orbit's
 export PYTHONNOUSERSITE=1 PIP_USER=0
@@ -100,7 +101,7 @@ fi
 print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
 
 # ---- what this Mac needs first ----
-[[ $(uname -sm) == "Darwin arm64" ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
+[[ $(uname -s) == Darwin && $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
 (( ${$(sw_vers -productVersion)%%.*} >= 26 )) || fail "Orbit needs macOS 26 or later. You can update in System Settings > General > Software Update."
 good "macOS $(sw_vers -productVersion) on $(sysctl -n machdep.cpu.brand_string)"
 ready_made() { [[ -x $here/native/orbit-ear && -x $here/native/orbit-hear && -x $here/native/orbit-chat && -x $here/native/libspeexdsp.dylib && -x $here/app/launcher ]] }
@@ -175,7 +176,7 @@ if (( notes )); then "$here/.venv/bin/python" "$here/install.py" --voice-notes |
 # ---- hello ----
 (( window )) && print -- "@app $app"
 print -- "\n  ${b}Orbit is ready.${n} From now on, open it like any app: $app\n"
-if [[ $app != /Applications/* ]]; then
+if [[ $app != /Applications/* && -e /Applications/Orbit.app ]]; then
   print -- "  ${c}!${n} Another Orbit is in /Applications. It was left as it is. Quit it before you open this one.\n"
 elif (( person )); then
   print -- "  Opening Orbit. macOS will ask what it may use, then just talk.\n"

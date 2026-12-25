@@ -21,6 +21,8 @@ from pathlib import Path
 
 import Quartz
 
+import keyboards
+
 VENDOR, PRODUCT = 0x3A1B, 0x5A4D
 W, H = 1440, 900
 SHOT_W, SHOT_H = 1280, 800  # what she sees (same size class as her normal screenshots)
@@ -269,6 +271,9 @@ def open_here(target: str) -> str:
     is_url = t.startswith(("http://", "https://")) or ("." in t and " " not in t and not t.startswith(("/", "~")) and not _is_app(t))
     if is_url:
         url = (t if t.startswith("http") else "https://" + t).replace('"', "%22")
+        if not _chrome():       # asking AppleScript for it would open a window "Where is Google Chrome?" on his screen
+            return ("Couldn't open it: web pages on my own screen need Google Chrome, and this Mac doesn't have it. "
+                    "Offer to open the page in the browser on the user's screen instead.")
         x, y, w, h = bounds()
         # Work ONLY through a reference to the window just made: never "window 1" or "active tab"
         # of whatever is in front, which would be the user's own window and tabs.
@@ -303,6 +308,11 @@ def open_here(target: str) -> str:
     if r.returncode != 0:
         return f"Couldn't find an app called {t}."
     return _take_new(t, before)
+
+
+def _chrome() -> bool:
+    from AppKit import NSWorkspace
+    return NSWorkspace.sharedWorkspace().URLForApplicationWithBundleIdentifier_("com.google.Chrome") is not None
 
 
 def _is_app(name: str) -> bool:
@@ -428,6 +438,8 @@ def key(combo: str, repeat: int = 1) -> str:
     code = _code(parts[-1].strip())
     if code is None:
         return f"Unknown key {parts[-1]}."
+    if own := keyboards.place(parts[-1].strip().lower(), bool(flags & MODS["cmd"])):
+        code, flags = own[0], flags | (MODS["shift"] if own[1] else 0)
     for _ in range(max(1, repeat)):
         for down in (True, False):
             ev = Quartz.CGEventCreateKeyboardEvent(None, code, down)
