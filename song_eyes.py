@@ -30,12 +30,14 @@ def picture(number: int):
 
 def words(image, size, arabic: bool = False) -> list[tuple[str, float, float, float]]:
     """[(text, left, middle, height)] in points of the window."""
+    import Foundation
     import Vision
+    from ocr import native
     req = Vision.VNRecognizeTextRequest.alloc().init()
     req.setRecognitionLevel_(0)
     req.setUsesLanguageCorrection_(False)
-    req.setRecognitionLanguages_(["ar-SA", "en-US"] if arabic else ["en-US", "ar-SA"])     # the first one decides how letters are read
-    Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, None).performRequests_error_([req], None)
+    req.setRecognitionLanguages_(native(["ar-SA", "en-US"] if arabic else ["en-US", "ar-SA"]))     # the first one decides how letters are read
+    Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, None).performRequests_error_(Foundation.NSArray.arrayWithObject_(req), None)
     out = []
     for o in req.results() or []:
         if c := o.topCandidates_(1):

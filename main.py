@@ -13,6 +13,9 @@ def older_app() -> None:
     if os.environ.get("ORBIT_APP") != "1":
         return
     os.environ["ORBIT_APP"] = "/Applications/Orbit.app"
+    here = Path(__file__).resolve().parent
+    path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin").split(":")
+    os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".local/bin"), *path, str(here / ".venv/bin")]))       # Claude Code's own place, and last Orbit's own ffmpeg
     home = Path.home() / ".orbit"
     home.mkdir(mode=0o700, exist_ok=True)
     try:

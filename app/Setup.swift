@@ -2,207 +2,542 @@
 // inside it. The work itself is done by setup.sh, the same script that people run from Terminal; this only asks, starts it and shows it.
 import AppKit
 import Combine
+import Network
 import SwiftUI
 
-let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_FOLDER"] ?? NSHomeDirectory() + "/.orbit-app")
-let mark = ".orbit-folder"          // only a folder with this file in it is ever cleared for a new version
-let payload = Bundle.main.resourceURL!.appendingPathComponent("orbit.zip")
-let data = ProcessInfo.processInfo.environment["ORBIT_HOME"] ?? NSHomeDirectory() + "/.orbit"
+// ---- what it knows ---------------------------------------------------------------------------------------
+// No window and no program is started from here to the next line like this one: tests/test_setup.py builds this part alone and tries it.
+
+/// "a=1 b=2", as setup.sh answers.
+func pairs(_ text: String) -> [String: String] {
+    Dictionary(text.split(whereSeparator: \.isWhitespace).compactMap { p in
+        let kv = p.split(separator: "=", maxSplits: 1).map(String.init)
+        return kv.count == 2 ? (kv[0], kv[1]) : nil
+    }, uniquingKeysWith: { $1 })
+}
 
 struct Need: Equatable { var chip = "", macos = 0, claude = false, account = false, obsidian = false, free = 0, here = 0        // here: GB that an earlier try already fetched
     var fits: Bool { chip == "arm64" && macos >= 26 }        // the only thing setup can't bring itself
+    static func read(_ text: String) -> Need {
+        var n = Need()
+        for (key, value) in pairs(text) {
+            switch key {
+            case "chip": n.chip = value
+            case "macos": n.macos = Int(value) ?? 0
+            case "claude": n.claude = value == "1"
+            case "account": n.account = value == "1"
+            case "obsidian": n.obsidian = value == "1"
+            case "free": n.free = Int(value) ?? 0
+            case "here": n.here = Int(value) ?? 0
+            default: break
+            }
+        }
+        return n
+    }
 }
-struct Step: Identifiable, Equatable { let id = UUID(); var name: String; var note = ""; var done = false; var skipped = false; let began = Date(); var secs = 0 }
+
+/// What somebody chose. It is written down when the work starts, so that the window still knows it after it was closed.
+struct Choices: Equatable {
+    var arabic = false, pictures = false, brain = false, notes = false, team = true
+    var args: [String] {
+        [arabic ? "--arabic" : "--english"] + (pictures ? ["--pictures"] : []) + (brain ? ["--obsidian"] : []) + (notes ? ["--voice-notes"] : []) + (team ? ["--claude"] : [])
+    }
+    /// GB that have to be free. What an earlier try fetched is already on the disk.
+    func space(here: Int) -> Int { max(1, (arabic ? 15 : 12) - here) + (pictures ? 30 : 0) }
+    var download: Int { (arabic ? 10 : 8) + (pictures ? 16 : 0) }
+    func saved(finished: Bool) -> String { ([finished ? "finished" : "unfinished"] + args).joined(separator: "\n") + "\n" }
+    static func read(_ text: String) -> (was: Choices, finished: Bool)? {
+        let all = text.split(separator: "\n").map(String.init)
+        guard let first = all.first, ["finished", "unfinished"].contains(first) else { return nil }
+        return (Choices(arabic: all.contains("--arabic"), pictures: all.contains("--pictures"), brain: all.contains("--obsidian"),
+                        notes: all.contains("--voice-notes"), team: all.contains("--claude")), first == "finished")
+    }
+}
+
+/// The steps of setup.sh in their order, by the names it gives them, and what the window calls them.
+let names = [("Python", "Python"), ("Claude Code", "Claude Code"), ("Python packages", "The parts I'm built from"), ("Sound and video tool (ffmpeg)", "Sound and video"),
+             ("Microphone and speech helpers", "Microphone"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"), ("Picture maker", "Pictures"),
+             ("Connection to Claude Code", "Working with Claude Code"), ("Memory and brain in Obsidian", "My memory in Obsidian"), ("Voice messages", "Voice messages")]
+
+struct Step: Identifiable, Equatable {
+    enum State { case next, now, done, skipped }
+    let name: String
+    var note = "", state = State.next, began = Date.distantPast, secs = 0
+    var id: String { name }
+    var title: String { names.first { $0.0 == name }?.1 ?? name }
+}
+
+/// What setup.sh has said so far.
+struct Story: Equatable {
+    var steps: [Step] = [], app = "", trouble = "", have = 0.0, all = 0.0, moved = Date.distantPast
+    var now: Step? { steps.first { $0.state == .now } }
+    var skipped: [Step] { steps.filter { $0.state == .skipped } }
+
+    init() {}
+    init(_ c: Choices, claude: Bool) {
+        let out = [claude ? "Claude Code" : "", c.pictures ? "" : "Picture maker", c.team ? "" : "Connection to Claude Code", c.brain ? "" : "Memory and brain in Obsidian", c.notes ? "" : "Voice messages"]
+        steps = names.filter { !out.contains($0.0) }.map { Step(name: $0.0) }
+    }
+
+    mutating func hear(_ raw: String, at time: Date = Date()) {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.hasPrefix("@start ") {
+            close(at: time)
+            let name = String(line.dropFirst(7))
+            if let i = steps.firstIndex(where: { $0.name == name && $0.state != .next }) { steps[i] = Step(name: name, state: .now, began: time) }        // once more
+            else if let i = steps.firstIndex(where: { $0.name == name }) {
+                let kept = steps[..<i].filter { $0.state != .next }           // what was there already is never started
+                steps = kept + steps[i...]
+                steps[kept.count].state = .now; steps[kept.count].began = time
+            } else {
+                let i = steps.firstIndex { $0.state == .next } ?? steps.count
+                steps.insert(Step(name: name, state: .now, began: time), at: i)
+            }
+        }
+        else if line.hasPrefix("@fail ") { trouble = String(line.dropFirst(6)) }
+        else if line.hasPrefix("@app ") { close(at: time); steps.removeAll { $0.state == .next }; app = String(line.dropFirst(5)) }
+        else if line.hasPrefix("@gb ") {
+            let n = line.dropFirst(4).split(separator: " ").compactMap { Double($0) }
+            guard n.count == 2, n[1] > 0 else { return }
+            if n[0] > have || all == 0 { moved = time }
+            (have, all) = (max(have, min(n[0], n[1])), n[1])
+        }
+        else if app.isEmpty, !line.isEmpty, !line.hasPrefix("✓"), !line.hasPrefix("@"), let i = steps.firstIndex(where: { $0.state == .now }) {
+            if line.hasPrefix("! ") {
+                if !steps[i].note.hasPrefix("! ") { steps[i].note = line }         // the first one says why; what follows only says it again
+            } else if !steps[i].note.hasPrefix("! ") { steps[i].note = line.prefix(1).uppercased() + line.dropFirst() }
+        }
+    }
+    mutating func close(at time: Date) {
+        guard let i = steps.firstIndex(where: { $0.state == .now }) else { return }
+        let left = steps[i].note.hasPrefix("! ")
+        steps[i].state = left ? .skipped : .done
+        steps[i].note = left ? String(steps[i].note.dropFirst(2)) : steps[i].name == "Voice messages" ? steps[i].note : ""
+        steps[i].secs = max(0, Int(time.timeIntervalSince(steps[i].began)))
+    }
+    /// Minutes without anything new while something is being fetched. Big pieces reach the disk a minute apart, so only three count.
+    func quiet(at time: Date) -> Int {
+        guard all > 0, have < all, let n = now, n.note.hasPrefix("Getting") else { return 0 }
+        let m = Int(time.timeIntervalSince(max(moved, n.began)) / 60)
+        return m >= 3 ? m : 0
+    }
+}
+
+func clock(_ secs: Int) -> String {
+    secs < 3600 ? String(format: "%d:%02d", secs / 60, secs % 60) : String(format: "%d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60)
+}
+func gb(_ have: Double, _ all: Double) -> String { String(format: "%.1f of about %.1f GB", have, all) }
+
+/// What went wrong: what happened, what to do, and which button does it. `said` is only for the report.
+struct Trouble: Error, Equatable {
+    enum Kind { case offline, line, space, open, busy, damaged, taken, silent, paused, other }
+    var kind: Kind, said = "", step = ""
+
+    /// The words are those of setup.sh, install.py, curl and pip.
+    static func from(_ said: String, step: String) -> Trouble {
+        let s = said.lowercased(), has = { (words: [String]) in words.contains { s.contains($0) } }
+        let kind: Kind = has(["can't reach the internet"]) ? .offline
+            : has(["gb are free", "no space left"]) ? .space
+            : has(["orbit is open"]) ? .open
+            : has(["already being set up"]) ? .busy
+            : has(["timed out", "timeout", "too slow", "connection", "could not resolve", "line broke", "arrive whole", "not the file", "curl: (", "max retries", "incomplete", "ssl"]) ? .line : .other
+        return Trouble(kind: kind, said: said, step: step)
+    }
+    var title: String {
+        switch kind {
+        case .offline: "There is no internet"
+        case .line: "The connection broke"
+        case .space: "Your Mac needs more room"
+        case .open: "Orbit is open"
+        case .busy: "Setup is already running"
+        case .damaged: "This download is damaged"
+        case .taken: "The folder is in use"
+        case .silent: "I couldn't look at this Mac"
+        case .paused: "Setup is paused"
+        case .other: "That didn't work"
+        }
+    }
+    var text: String {
+        let kept = "What is finished stays on your Mac."
+        switch kind {
+        case .offline: return "This Mac can't reach the internet. Check the Wi-Fi, then try again. \(kept)"
+        case .line: return "The download stopped on the way. Try again and it goes on from there. \(kept)"
+        case .space:
+            let n = said.matches(of: #/(\d+) GB/#).compactMap { Int($0.1) }
+            return (n.count > 1 ? "I need \(n[0]) GB of free space, and \(n[n.count - 1]) GB are free." : "There is no free space left.") + " Delete what you don't need, then try again. \(kept)"
+        case .open: return "I can't change my own parts while I'm running. Click the orb, choose Quit Orbit, then try again."
+        case .busy: return "Another setup is still at work on this Mac. Wait until it is finished, then try again."
+        case .damaged: return "Something in it is missing. Download Install Orbit again and open the new one."
+        case .taken: return "\(said) has files in it that aren't mine, so I left them alone. Move that folder somewhere else, then try again."
+        case .silent: return "I didn't get an answer. Try again. If it happens twice, restart your Mac."
+        case .paused: return "\(kept) Go on now, or close this window and open it again later."
+        case .other:
+            let what = names.first { $0.0 == step }?.1 ?? step
+            return (what.isEmpty ? "Setup stopped before it was finished." : "Setup stopped at “\(what)”.") + " Try again and it goes on from there. If it stops at the same place again, copy the report and ask for help."
+        }
+    }
+}
+
+/// The sign-in happens in Terminal and in the browser. The window only sees whether it is still open there.
+struct SignIn: Equatable {
+    enum State { case none, opening, going, closed, failed }
+    var state = State.none, since = Date.distantPast
+    var watching: Bool { state != .none && state != .failed }
+    mutating func open(at time: Date = Date()) { state = .opening; since = time }
+    mutating func saw(running: Bool, at time: Date = Date()) {
+        switch state {
+        case .opening where running, .closed where running: state = .going
+        case .going where !running: state = .closed
+        case .opening where time.timeIntervalSince(since) > 25: state = .failed
+        default: break
+        }
+    }
+}
+
+/// What macOS asks when Orbit opens for the first time, in its order (app.py, permissions(), then the microphone).
+func asks(macos v: (Int, Int)) -> [(pic: String, name: String, why: String)] {
+    [("rectangle.dashed.badge.record", "Screen & System Audio Recording", "to see what you see"),
+     ("keyboard", "Input Monitoring", "for the talk key, and Esc twice to stop me"),
+     ("cursorarrow.click.2", v >= (27, 3) ? "System & App Protection Override" : v >= (27, 0) ? "Device Control and Data Access" : "Accessibility", "to click and type for you"),
+     ("mic", "Microphone", "to hear you")]
+}
+
+// ---- the work --------------------------------------------------------------------------------------------
+let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_FOLDER"] ?? NSHomeDirectory() + "/.orbit-app")
+let mark = ".orbit-folder"          // only a folder with this file in it is ever cleared for a new version
+let data = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_HOME"] ?? NSHomeDirectory() + "/.orbit")
+let choicesFile = data.appendingPathComponent("setup-choices"), log = folder.appendingPathComponent("setup.log")
+let pages = "https://github.com/decaf7/orbit/"
+
+func shell(_ args: [String]) -> Process {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    p.arguments = ["-f", folder.appendingPathComponent("setup.sh").path] + args
+    var env = ProcessInfo.processInfo.environment
+    env["ORBIT_WINDOW"] = "1"
+    env["PATH"] = "\(NSHomeDirectory())/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    p.environment = env
+    p.standardInput = FileHandle.nullDevice
+    return p
+}
+
+/// A short question to setup.sh, away from the window. nil = it could not be started or said no; after `limit` seconds it is stopped.
+func answer(_ args: [String], limit: Double = 40) async -> String? {
+    await withCheckedContinuation { go in
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = shell(args), out = Pipe()
+            p.standardOutput = out; p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return go.resume(returning: nil) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit) { if p.isRunning { p.terminate() } }
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            go.resume(returning: p.terminationStatus == 0 ? text : nil)
+        }
+    }
+}
+
+func runs(_ pattern: String) throws -> Bool {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); p.arguments = ["-qf", NSRegularExpression.escapedPattern(for: folder.path) + pattern]
+    try p.run(); p.waitUntilExit()
+    return p.terminationStatus == 0
+}
+
+/// Orbit's code goes into its own folder. What an earlier setup made there (.venv) stays, and the old code goes only when the new one is out of its box.
+/// Takes a second or two, so never on the main thread.
+func unpack() throws {
+    let fm = FileManager.default
+    if try runs("/(overlay|mouth_server)\\.py") { throw Trouble(kind: .open) }            // an open Orbit would lose the files it has not read yet, and go on with the old ones
+    if try runs("/setup\\.sh --(arabic|english)") { throw Trouble(kind: .busy) }          // so would a setup that lost its window
+    if fm.fileExists(atPath: folder.path) {
+        guard try fm.contentsOfDirectory(atPath: folder.path).isEmpty || fm.fileExists(atPath: folder.appendingPathComponent(mark).path) else {
+            throw Trouble(kind: .taken, said: (folder.path as NSString).abbreviatingWithTildeInPath)
+        }
+    } else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+    fm.createFile(atPath: folder.appendingPathComponent(mark).path, contents: Data())
+    let new = folder.appendingPathComponent(".orbit-new")
+    try? fm.removeItem(at: new)
+    defer { try? fm.removeItem(at: new) }
+    guard let box = Bundle.main.url(forResource: "orbit", withExtension: "zip") else { throw Trouble(kind: .damaged) }
+    let p = Process(), said = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    p.arguments = ["--noqtn", "-x", "-k", box.path, new.path]       // without the mark of a download, or macOS stops the helpers
+    p.standardError = said
+    try p.run()
+    let why = String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { throw why.contains("No space left") ? Trouble(kind: .space, said: why) : Trouble(kind: .damaged, said: why) }
+    for f in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where ![".venv", mark, new.lastPathComponent, log.lastPathComponent].contains(f.lastPathComponent) { try fm.removeItem(at: f) }
+    for f in try fm.contentsOfDirectory(at: new, includingPropertiesForKeys: nil) {
+        let to = folder.appendingPathComponent(f.lastPathComponent)
+        try? fm.removeItem(at: to)
+        try fm.moveItem(at: f, to: to)
+    }
+}
+
 enum Page { case hello, needs, choose, work, account, ready, trouble }
 
 @MainActor final class Setup: ObservableObject {
+    static let shared = Setup()         // not the window's: it outlives it
+    enum Before { case nothing, unfinished, there }
+
     @Published var page = Page.hello
     @Published var need = Need()
-    @Published var steps: [Step] = []
-    @Published var trouble = ""
-    @Published var arabic = false
-    @Published var pictures = false
-    @Published var brain = false
-    @Published var notes = false
-    @Published var team = true
-    @Published var signing = false
+    @Published var pick = Choices()
+    @Published var story = Story()
+    @Published var trouble = Trouble(kind: .other)
+    @Published var signIn = SignIn()
+    @Published var busy = false             // a button was pressed and the answer is on its way
+    @Published var stopping = false
+    @Published var asking = false           // "Stop setting up?"
     @Published var copied = false
-    var app = "", elsewhere = false, job: Process?, looking = false, finishing = false
+    @Published var closed = false           // Orbit.app did not open
+    @Published var online = true
+    @Published var costly = false           // a phone's hotspot
+    private(set) var before = Before.nothing
+    private var job: Process?, looking = false, again: (() -> Void)?, quits = false, toQuit = false
+    private let net = NWPathMonitor()
 
-    var space: Int { max(1, (arabic ? 15 : 12) - need.here) + (pictures ? 30 : 0) }
-    var download: Int { (arabic ? 10 : 8) + (pictures ? 16 : 0) }
+    var working: Bool { job != nil }
+    var elsewhere: Bool { !story.app.hasPrefix("/Applications/") && FileManager.default.fileExists(atPath: "/Applications/Orbit.app") }
+    var short: Bool { need.free < pick.space(here: need.here) }
+    var hasLog: Bool { !story.steps.isEmpty && FileManager.default.fileExists(atPath: log.path) }
 
-    func shell(_ args: [String], in place: URL) -> Process {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-f", place.appendingPathComponent("setup.sh").path] + args
-        var env = ProcessInfo.processInfo.environment
-        env["ORBIT_WINDOW"] = "1"
-        env["PATH"] = "\(NSHomeDirectory())/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        p.environment = env
-        p.standardInput = FileHandle.nullDevice
-        return p
+    init() {
+        if let text = try? String(contentsOf: choicesFile, encoding: .utf8), let old = Choices.read(text) {
+            pick = old.was
+            before = old.finished ? .there : .unfinished
+        }
+        if before == .there || before == .nothing {
+            before = FileManager.default.fileExists(atPath: folder.appendingPathComponent(".venv").path) && FileManager.default.fileExists(atPath: folder.appendingPathComponent(mark).path) ? .there : .nothing
+        }
+        net.pathUpdateHandler = { path in
+            let on = path.status != .unsatisfied, costs = path.isExpensive
+            DispatchQueue.main.async { MainActor.assumeIsolated { Setup.shared.online = on; Setup.shared.costly = costs } }
+        }
+        net.start(queue: .global(qos: .utility))
+    }
+
+    // ---- looking ----
+    func begin() { prepare { self.page = .needs; self.look() } }
+
+    private func prepare(then: @escaping @MainActor () -> Void) {
+        guard !busy, job == nil else { return }
+        busy = true
+        Task {
+            let wrong: Trouble? = await Task.detached(priority: .userInitiated) {
+                do { try unpack(); return nil }
+                catch let t as Trouble { return t }
+                catch let e as CocoaError where e.code == .fileWriteOutOfSpace { return Trouble(kind: .space, said: e.localizedDescription) }
+                catch { return Trouble(kind: .other, said: error.localizedDescription) }
+            }.value
+            busy = false
+            if let wrong { again = { self.prepare(then: then) }; stop(wrong) } else { then() }
+        }
     }
 
     func look() {
         guard !looking else { return }
         looking = true
-        let p = shell(["--look"], in: folder), out = Pipe()
-        p.standardOutput = out; p.standardError = FileHandle.nullDevice
-        DispatchQueue.global().async {
-            do { try p.run() } catch { DispatchQueue.main.async { self.looking = false; self.stop("Setup could not start: \(error.localizedDescription)") }; return }
-            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            var n = Need()
-            for pair in text.split(whereSeparator: \.isWhitespace) {
-                let kv = pair.split(separator: "=").map(String.init)
-                guard kv.count == 2 else { continue }
-                switch kv[0] {
-                case "chip": n.chip = kv[1]
-                case "macos": n.macos = Int(kv[1]) ?? 0
-                case "claude": n.claude = kv[1] == "1"
-                case "account": n.account = kv[1] == "1"
-                case "obsidian": n.obsidian = kv[1] == "1"
-                case "free": n.free = Int(kv[1]) ?? 0
-                case "here": n.here = Int(kv[1]) ?? 0
-                default: break
-                }
-            }
-            DispatchQueue.main.async {
-                self.looking = false
-                if !n.chip.isEmpty { self.need = n }
-                if self.finishing { self.finishing = false; self.page = n.account ? .ready : .account }       // whatever the answer, it goes on
-                else if self.page == .account, n.account { self.page = .ready }
-                else if self.page == .needs, n.chip.isEmpty { self.stop("I could not look at this Mac. Try again, or download Install Orbit again.") }
-            }
+        Task {
+            let n = Need.read(await answer(["--look"]) ?? "")
+            looking = false
+            guard page == .needs || page == .choose else { return }
+            if !n.chip.isEmpty {
+                need = n
+                if page == .needs, before == .unfinished, n.fits { page = .choose }        // he has seen this page
+            } else if need.chip.isEmpty { again = { self.begin() }; stop(Trouble(kind: .silent)) }
         }
     }
-
-    /// Orbit's code goes into its own folder. What an earlier setup made there (.venv) stays.
-    func unpack() throws {
-        let fm = FileManager.default
-        let open = Process()                // an open Orbit would lose the files it has not read yet, and go on with the old ones
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); open.arguments = ["-qf", folder.path + "/(overlay|mouth_server)\\.py"]
-        try open.run(); open.waitUntilExit()
-        guard open.terminationStatus != 0 else {
-            throw NSError(domain: "Orbit", code: 3, userInfo: [NSLocalizedDescriptionKey: "Orbit is open. Quit it from its menu, then try again."])
-        }
-        if fm.fileExists(atPath: folder.path) {
-            let old = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            guard old.isEmpty || fm.fileExists(atPath: folder.appendingPathComponent(mark).path) else {
-                throw NSError(domain: "Orbit", code: 1, userInfo: [NSLocalizedDescriptionKey: "There is already something else in \(folder.path). Move it away, then try again."])
-            }
-            for f in old where ![".venv", mark].contains(f.lastPathComponent) { try fm.removeItem(at: f) }
-        } else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
-        fm.createFile(atPath: folder.appendingPathComponent(mark).path, contents: Data())
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        p.arguments = ["--noqtn", "-x", "-k", payload.path, folder.path]       // without the mark of a download, or macOS stops the helpers
-        try p.run(); p.waitUntilExit()
-        guard p.terminationStatus == 0 else {
-            throw NSError(domain: "Orbit", code: 2, userInfo: [NSLocalizedDescriptionKey: "Orbit could not be unpacked. Download Install Orbit again."])
-        }
+    /// He was in System Settings or in the browser, and something may be different now.
+    func back() {
+        if page == .needs || page == .choose { look() }
+        if page == .account { lookAtAccount() }
     }
 
-    func begin() {
-        do { try unpack() } catch { trouble = error.localizedDescription; page = .trouble; return }
-        page = .needs
-        look()
-    }
-
+    // ---- installing ----
     func install() {
-        steps = []; trouble = ""; app = ""; page = .work
-        var args = [arabic ? "--arabic" : "--english"]
-        if pictures { args.append("--pictures") }
-        if brain { args.append("--obsidian") }
-        if notes { args.append("--voice-notes") }
-        if team { args.append("--claude") }
-        let p = shell(args, in: folder), out = Pipe()
+        guard job == nil else { return }
+        story = Story(pick, claude: need.claude); copied = false; stopping = false; page = .work
+        try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? pick.saved(finished: false).write(to: choicesFile, atomically: true, encoding: .utf8)
+        again = { self.prepare { self.install() } }
+        let p = shell(pick.args), out = Pipe()
         p.standardOutput = out; p.standardError = out
+        do { try p.run() } catch { return stop(Trouble(kind: .other, said: error.localizedDescription)) }
         job = p
-        DispatchQueue.global().async {
-            do { try p.run() } catch { DispatchQueue.main.async { self.stop("Setup could not start: \(error.localizedDescription)") }; return }
+        DispatchQueue.global(qos: .userInitiated).async {
             var rest = Data()
             while case let more = out.fileHandleForReading.availableData, !more.isEmpty {
                 rest.append(more)
                 while let end = rest.firstIndex(of: 10) {
                     let line = String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
                     rest = Data(rest[rest.index(after: end)...])
-                    DispatchQueue.main.async { self.heard(line) }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.heard(line, from: p) } }
                 }
             }
             p.waitUntilExit()
-            DispatchQueue.main.async { self.ended(p.terminationStatus) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.ended(p) } }
         }
     }
 
-    func heard(_ raw: String) {
-        let line = raw.trimmingCharacters(in: .whitespaces)
-        if line.hasPrefix("@start ") { finish(); steps.append(Step(name: String(line.dropFirst(7)))) }
-        else if line.hasPrefix("@fail ") { trouble = String(line.dropFirst(6)) }
-        else if line.hasPrefix("@app ") { finish(); app = String(line.dropFirst(5)); elsewhere = !app.hasPrefix("/Applications/") }
-        else if !steps.isEmpty, !line.isEmpty, !line.hasPrefix("✓") {
-            if line.hasPrefix("!") { steps[steps.count - 1].skipped = true }
-            steps[steps.count - 1].note = line.hasPrefix("!") ? String(line.dropFirst(2)) : line
+    private func heard(_ line: String, from p: Process) {
+        guard p === job else { return }
+        story.hear(line)
+        if line.contains("asks for its password") { NSApp.requestUserAttention(.criticalRequest) }
+    }
+
+    private func ended(_ p: Process) {
+        guard p === job else { return }
+        job = nil; asking = false
+        if quits { NSApp.terminate(nil); return }
+        if stopping { return stop(Trouble(kind: .paused)) }
+        guard p.terminationReason == .exit, p.terminationStatus == 0, !story.app.isEmpty else { return stop(.from(story.trouble, step: story.now?.name ?? "")) }
+        try? pick.saved(finished: true).write(to: choicesFile, atomically: true, encoding: .utf8)
+        for told in ["memory-explained", "obsidian-asked"] {            // it was told and asked here, so Orbit doesn't do it again when it opens
+            FileManager.default.createFile(atPath: data.appendingPathComponent(told).path, contents: Data())
+        }
+        Task {                              // is an account signed in? Asked now, because Claude Code may only just have come
+            busy = true
+            await account()
+            busy = false
+            page = need.account ? .ready : .account
+            NSApp.requestUserAttention(.informationalRequest)
         }
     }
-    func finish() { if let i = steps.indices.last, !steps[i].done { steps[i].done = true; steps[i].secs = Int(-steps[i].began.timeIntervalSinceNow) } }
-    func stop(_ why: String) { trouble = why; copied = false; page = .trouble }
+
+    /// Asked first. What the job started stops with it (setup.sh sees to that); if it doesn't within some seconds, it is ended.
+    func stopNow() {
+        guard let p = job else { return }
+        stopping = true
+        p.terminate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MainActor.assumeIsolated {
+            guard p === self.job else { return }
+            if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+            self.ended(p)
+        } }
+    }
+    /// The window is to close or the Mac to shut down. True: nothing is lost, go.
+    func mayQuit() -> Bool {
+        guard job != nil else { return true }
+        if stopping { quits = true } else { toQuit = true; asking = true }
+        return false
+    }
+    func yesStop() { quits = toQuit; if job != nil { stopNow() } else if quits { NSApp.terminate(nil) } }
+    func askStop() { toQuit = false; asking = true }
+
+    private func stop(_ why: Trouble) {
+        trouble = why; copied = false; stopping = false; page = .trouble
+        if why.kind != .paused { NSApp.requestUserAttention(.informationalRequest) }
+    }
+    func retry() { if let again { again() } else { begin() } }
+
     /// What went wrong, for whoever helps: the steps, the reason and the end of the log, without the name of the home folder.
     func copyReport() {
-        let log = ((try? String(contentsOf: folder.appendingPathComponent("setup.log"), encoding: .utf8)) ?? "").split(separator: "\n").suffix(60).joined(separator: "\n")
-        let done = steps.map { "\($0.done ? "done" : "STOPPED") \($0.name) \($0.secs) s" }.joined(separator: "\n")
-        let text = "Orbit setup \(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "?"), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(ProcessInfo.processInfo.physicalMemory >> 30) GB memory, \(need.free) GB free\n\(trouble)\n\n\(done)\n\n\(log)"
+        let end = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").filter { !$0.hasPrefix("@gb") }.suffix(60).joined(separator: "\n")
+        let done = story.steps.filter { $0.state != .next }.map { "\($0.state == .now ? "STOPPED" : "\($0.state)") \($0.name) \($0.secs) s" }.joined(separator: "\n")
+        let text = "Orbit setup \(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "?"), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(ProcessInfo.processInfo.physicalMemory >> 30) GB memory, \(need.free) GB free\n\(trouble.title). \(trouble.said)\n\n\(done)\n\n\(end)"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text.replacingOccurrences(of: NSHomeDirectory(), with: "~"), forType: .string)
         copied = true
     }
-    func ended(_ code: Int32) {
-        job = nil
-        if code == 0, !app.isEmpty {
-            FileManager.default.createFile(atPath: data + "/memory-explained", contents: Data())       // it was told here, while the voices came
-            FileManager.default.createFile(atPath: data + "/obsidian-asked", contents: Data())
-            finishing = true            // is an account signed in? Asked now, because Claude Code may only just have come
+
+    // ---- the account ----
+    private func account() async {
+        guard let text = await answer(["--account"], limit: 20) else { return }
+        let said = pairs(text)
+        need.claude = said["claude"] == "1"; need.account = said["account"] == "1"
+        signIn.saw(running: said["signing"] == "1")
+    }
+    func lookAtAccount() {
+        guard page == .account, !looking, !busy else { return }
+        looking = true
+        Task {
+            await account()
             looking = false
-            look()
-        } else { stop(trouble.isEmpty ? "Setup stopped before it was finished. Try again; it goes on from there." : trouble) }
+            if page == .account, need.account { page = .ready; NSApp.activate() }
+        }
     }
     /// Claude Code's own sign-in, in Terminal. The window looks again and again until it worked.
-    func signIn() {
-        let p = shell(["--sign-in"], in: folder)
-        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        do { try p.run(); signing = true } catch { stop("The sign-in could not be opened: \(error.localizedDescription)") }
+    func openSignIn() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            let opened = await answer(["--sign-in"], limit: 20) != nil
+            busy = false
+            if opened { signIn.open() } else { signIn.state = .failed }
+        }
     }
     /// No account is fine. Orbit isn't to ask the same question again when it opens; it offers the sign-in once it needs it.
     func goWithout() {
-        FileManager.default.createFile(atPath: data + "/account-chosen", contents: Data())
+        FileManager.default.createFile(atPath: data.appendingPathComponent("account-chosen").path, contents: Data())
         page = .ready
     }
+
     func openOrbit() {
-        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app), configuration: .init()) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
+        guard !busy else { return }
+        busy = true; closed = false
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: story.app), configuration: .init()) { _, wrong in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                self.busy = false
+                if wrong == nil { NSApp.terminate(nil) } else { self.closed = true }
+            } }
+        }
     }
 }
 
+/// Places in System Settings and on the web that a button leads to.
+enum Way: String {
+    case wifi = "x-apple.systempreferences:com.apple.wifi-settings-extension", storage = "x-apple.systempreferences:com.apple.settings.Storage"
+    case update = "x-apple.systempreferences:com.apple.Software-Update-Settings.extension", releases = "releases", issues = "issues"
+    func open() { if let url = URL(string: rawValue.contains(":") ? rawValue : pages + rawValue) { NSWorkspace.shared.open(url) } }
+}
+
 // ---- how it looks ----------------------------------------------------------------------------------------
-let violet = Color(red: 0.52, green: 0.33, blue: 0.94), rose = Color(red: 0.80, green: 0.27, blue: 0.56)
+let violet = Color(red: 0.52, green: 0.33, blue: 0.94), rose = Color(red: 0.76, green: 0.24, blue: 0.53)
 
 /// The real orb, drawn by Orbit's own code while the app is built (make_setup.py). It turns, over and over.
 final class Turning: NSView {
-    var frames: [CGImage] = [], n = 0, timer: Timer?
+    private var frames: [CGImage] = [], n = 0, timer: Timer?, watch: NSObjectProtocol?
+    private let source = Bundle.main.url(forResource: "orb", withExtension: "webp").flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.contentsGravity = .resizeAspect
-        if let url = Bundle.main.url(forResource: "orb", withExtension: "webp"), let s = CGImageSourceCreateWithURL(url as CFURL, nil) {
-            frames = (0..<CGImageSourceGetCount(s)).compactMap { CGImageSourceCreateImageAtIndex(s, $0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
-        }
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        layer?.contents = frames.isEmpty ? nil : frames[0]
-        if !still, frames.count > 1 { timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.next() } }
+        if let source { layer?.contents = CGImageSourceCreateImageAtIndex(source, 0, nil) }        // the others are read away from the window, or it would open late
     }
     required init?(coder: NSCoder) { nil }
-    func next() {
-        n = (n + 1) % frames.count
-        layer?.contents = frames[n]
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let watch { NSWorkspace.shared.notificationCenter.removeObserver(watch); self.watch = nil }
+        guard window != nil else { timer?.invalidate(); timer = nil; return }
+        watch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.turn() }
+        }
+        turn()
+    }
+    private func turn() {
+        timer?.invalidate(); timer = nil
+        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let source else { return }
+        guard !frames.isEmpty else {
+            Task { [weak self] in
+                let all = await Task.detached(priority: .utility) {
+                    (0..<CGImageSourceGetCount(source)).compactMap { CGImageSourceCreateImageAtIndex(source, $0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
+                }.value
+                if let self, all.count > 1 { self.frames = all; self.turn() }
+            }
+            return
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { return t.invalidate() }
+                guard self.window?.occlusionState.contains(.visible) == true else { return }        // nobody sees it
+                self.n = (self.n + 1) % self.frames.count
+                self.layer?.contents = self.frames[self.n]
+            }
+        }
     }
 }
 struct Orb: NSViewRepresentable {
@@ -210,191 +545,369 @@ struct Orb: NSViewRepresentable {
     func updateNSView(_ v: Turning, context: Context) {}
 }
 
+/// The red button and ⌘W ask like Quit does. Closed by itself, the window would be gone while the work goes on.
+struct Door: NSViewRepresentable {
+    final class Frame: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.isMovableByWindowBackground = true
+            if let red = window?.standardWindowButton(.closeButton) { red.target = NSApp; red.action = #selector(NSApplication.terminate(_:)) }
+        }
+    }
+    func makeNSView(context: Context) -> Frame { Frame() }
+    func updateNSView(_ v: Frame, context: Context) {}
+}
+
 struct Main: ButtonStyle {
     @Environment(\.isEnabled) var on
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 50)
-            .background(LinearGradient(colors: [violet, rose], startPoint: .leading, endPoint: .trailing), in: .rect(cornerRadius: 16))
-            .opacity(on ? (c.isPressed ? 0.8 : 1) : 0.4).contentShape(.rect(cornerRadius: 16))
+        c.label.font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.6)).frame(maxWidth: .infinity).frame(height: 46)
+            .background(on ? AnyShapeStyle(LinearGradient(colors: [violet, rose], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).fill(.black.opacity(c.isPressed ? 0.2 : 0)) }
+            .contentShape(.rect(cornerRadius: 14)).contentShape(.focusEffect, .rect(cornerRadius: 14))
+    }
+}
+struct Quiet: ButtonStyle {
+    @State private var over = false
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.font(.system(size: 13)).soft(over ? 1 : 0.8).padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.white.opacity(c.isPressed ? 0.16 : over ? 0.08 : 0), in: .rect(cornerRadius: 8))
+            .contentShape(.rect(cornerRadius: 8)).contentShape(.focusEffect, .rect(cornerRadius: 8)).onHover { over = $0 }
     }
 }
 
-struct Row<Right: View>: View {
-    let title: String, note: String
-    @ViewBuilder let right: Right
-    var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
-                Text(note).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            right
-        }.padding(.horizontal, 16).padding(.vertical, 11)
-    }
+/// White on the dark ground, lighter or nearly white when somebody asked macOS for more contrast.
+struct Soft: ViewModifier {
+    @Environment(\.colorSchemeContrast) var contrast
+    let much: Double
+    func body(content: Content) -> some View { content.foregroundStyle(.white.opacity(contrast == .increased ? max(much, 0.95) : much)) }
 }
+extension View { func soft(_ much: Double = 0.72) -> some View { modifier(Soft(much: much)) } }
 
 struct Sheet<Inside: View>: View {
+    @Environment(\.colorSchemeContrast) var contrast
+    @Environment(\.accessibilityReduceTransparency) var solid
     @ViewBuilder let inside: Inside
-    var body: some View { VStack(spacing: 0) { inside }.background(.white.opacity(0.07), in: .rect(cornerRadius: 16)) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { inside }.frame(maxWidth: .infinity, alignment: .leading)
+            .background(solid ? Color(red: 0.13, green: 0.12, blue: 0.18) : .white.opacity(0.07), in: .rect(cornerRadius: 14))
+            .overlay { if contrast == .increased { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.5)) } }
+    }
 }
-struct Rule: View { var body: some View { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 16) } }
+struct Rule: View { var body: some View { Rectangle().fill(.white.opacity(0.09)).frame(height: 1).padding(.leading, 16) } }
 
-struct Window: View {
-    @StateObject var s = Setup()
-    let again = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
+struct Lines: View {
+    let title: String, note: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+            Text(note).font(.system(size: 12)).soft()
+        }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct Pages: View {
+    @ObservedObject var s = Setup.shared
+    @Environment(\.accessibilityReduceMotion) var still
+    @AccessibilityFocusState private var atTitle: Bool
+    private let again = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 0) {
-            Orb().frame(width: big ? 250 : 130, height: big ? 250 : 130).padding(.top, big ? 40 : 18).accessibilityHidden(true)
-            Text(title).font(.system(size: 26, weight: .semibold)).foregroundStyle(.white).padding(.top, 10).accessibilityAddTraits(.isHeader)
-            Text(text).font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 6).padding(.horizontal, 20)
-            Spacer(minLength: 16)
-            middle
-            Spacer(minLength: 16)
-            bottom
+            Orb().frame(width: side, height: side).padding(.top, big ? 16 : 0).accessibilityHidden(true)
+            Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(.white).padding(.top, 8).accessibilityAddTraits(.isHeader).accessibilityFocused($atTitle)
+            Text(text).font(.system(size: 14)).lineSpacing(2).soft(0.78).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 400).padding(.top, 6)
+            if full {
+                ScrollView { middle.padding(.vertical, 16) }.scrollBounceBehavior(.basedOnSize)
+            } else { Spacer(minLength: 16) }
+            bottom.disabled(s.busy)
         }
-        .padding(.horizontal, 40).padding(.bottom, 30).frame(width: 540, height: 680)
-        .overlay(alignment: .bottomTrailing) { Text(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "").font(.system(size: 10)).foregroundStyle(.white.opacity(0.35)).padding(8) }
+        .padding(.horizontal, 40).padding(.bottom, 24).frame(width: 540).frame(minHeight: 500, idealHeight: 670, maxHeight: 670)
+        .overlay(alignment: .bottomTrailing) {
+            Text(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "").font(.system(size: 10)).soft(0.5).padding(8).accessibilityLabel("Version")
+                .accessibilityValue(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "")
+        }
+        .background { Door() }
         .background(LinearGradient(colors: [Color(red: 0.075, green: 0.065, blue: 0.13), Color(red: 0.03, green: 0.03, blue: 0.055)], startPoint: .top, endPoint: .bottom))
         .preferredColorScheme(.dark).tint(violet)
-        .onReceive(again) { _ in if s.page == .account { s.look() } }
-        .onAppear { Setup.now = s }
+        .animation(still ? nil : .smooth(duration: 0.3), value: s.page)
+        .onReceive(again) { _ in if s.signIn.watching { s.lookAtAccount() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in s.back() }
+        .onChange(of: s.page) { atTitle = true }
+        .onChange(of: s.signIn.state) { atTitle = true }
+        .alert("Stop setting up Orbit?", isPresented: $s.asking) {
+            Button("Keep going", role: .cancel) {}
+            Button("Stop", role: .destructive) { s.yesStop() }
+        } message: { Text("What is finished stays on your Mac. You can go on later.") }
     }
 
-    var big: Bool { s.page == .hello || s.page == .ready || s.page == .account }
+    var big: Bool { [.hello, .account, .trouble].contains(s.page) }
+    var side: CGFloat { big ? 220 : 96 }
+    var full: Bool { ![.hello, .account, .trouble].contains(s.page) }
+
     var title: String {
         switch s.page {
-        case .hello: "Hi, I'm Orbit"
-        case .needs: s.need.fits ? "Your Mac is ready" : "First, a quick look"
+        case .hello: s.before == .nothing ? "Hi, I'm Orbit" : "Welcome back"
+        case .needs: s.need.chip.isEmpty ? "A quick look at your Mac" : s.need.fits ? "Your Mac is ready" : s.need.chip != "arm64" ? "I can't run on this Mac" : "Your Mac needs an update first"
         case .choose: "What would you like?"
-        case .work: "Setting up"
-        case .account: "Sign in to Claude"
+        case .work: s.stopping ? "Stopping" : "Setting up"
+        case .account: s.signIn.state == .failed ? "Terminal didn't open" : s.signIn.state == .closed ? "You're not signed in yet" : s.signIn.watching ? "Finish in Terminal" : s.need.claude ? "Sign in to Claude" : "Claude Code is missing"
         case .ready: "I'm ready"
-        case .trouble: "That didn't work"
+        case .trouble: s.trouble.title
         }
     }
     var text: String {
         switch s.page {
-        case .hello: "You talk, and I do it on your Mac. Let me set myself up."
-        case .needs: "What is missing, I bring myself."
-        case .choose: "You can add or change these later."
-        case .work: "You can leave this open and do something else. Your Mac stays awake."
-        case .account: s.signing ? "Finish in Terminal and in your browser. I'll notice when you're done." : "With a paid Claude plan I can think: answer, plan and do bigger things. Without one I still open apps, play music and do other simple things."
-        case .ready: s.elsewhere ? "Another Orbit is in your Applications folder. I left it as it is. Quit it before you open this one." : "macOS will ask what I may use. Then just talk to me."
-        case .trouble: s.trouble
+        case .hello:
+            switch s.before {
+            case .nothing: "You talk, and I do it on your Mac. First I set myself up. You only choose what you want."
+            case .unfinished: "Setup isn't finished yet. What was done is still here, so I go on from there."
+            case .there: "I'm already on this Mac. I can bring myself up to date. What I remember and your settings stay."
+            }
+        case .needs: s.need.chip.isEmpty ? "This takes a few seconds." : s.need.fits ? "What is missing, I bring myself." : s.need.chip != "arm64" ? "I need a Mac with an Apple chip: M1 or newer. Nothing was installed." : "I need macOS 26 or newer. Update your Mac, then open this window again."
+        case .choose: s.before == .unfinished ? "This is what you chose last time. You can change it." : "You can add the rest later: just open this window again."
+        case .work: s.stopping ? "One moment. I'm putting my tools away." : "This takes a while. You can use your Mac meanwhile. Leave this window open, and the lid too."
+        case .account:
+            switch s.signIn.state {
+            case .opening, .going: "Sign in there and in your browser. I notice when you're done. I never see your password."
+            case .closed: "The sign-in ended before it was finished. Try it again, or go on without Claude."
+            case .failed: "Try it again. You can also go on without Claude and sign in later."
+            case .none where !s.need.claude: "I think with Claude Code, but it could not be installed just now. I can try again in Terminal, and then you sign in."
+            case .none: "With a paid Claude plan I can think: answer, plan and do bigger things. Without it I still open apps, play music and do other simple things."
+            }
+        case .ready:
+            s.elsewhere ? "Another Orbit is in your Applications folder. I left it alone. Quit it before you open this one." : s.need.account ? "Open me, answer what macOS asks, and talk." : "Open me, answer what macOS asks, and talk. You can sign in to Claude any time."
+        case .trouble: s.trouble.text
         }
     }
 
+    // ---- the middle ----
     @ViewBuilder var middle: some View {
         switch s.page {
         case .hello, .trouble, .account: EmptyView()
-        case .ready: remember
-        case .needs:
-            Sheet {
-                Row(title: "Mac with an M chip and macOS 26", note: s.need.chip.isEmpty ? "Looking…" : s.need.fits ? "macOS \(s.need.macos)" : s.need.chip != "arm64" ? "This Mac has an Intel chip. I need an M chip." : "This Mac has macOS \(s.need.macos). Update it in System Settings, then come back.") { sign(s.need.fits) }
-                Rule()
-                Row(title: "Everything I run on", note: "Python, my ears and my voice. I'll install it all, in a folder of my own.") { coming }
-                Rule()
-                Row(title: "Claude Code", note: s.need.claude ? "Installed. It is how I think." : "It is how I think. I'll install it.") { if s.need.claude { sign(true) } else { coming } }
-                Rule()
-                Row(title: "Your Claude account", note: s.need.account ? "Signed in" : "Not signed in. You can do that at the end, or go on without it.") { sign(s.need.account) }
-            }
+        case .needs: if s.need.chip.isEmpty { ProgressView().controlSize(.small).padding(.top, 40).accessibilityLabel("Looking at your Mac") } else { found }
         case .choose:
             Sheet {
-                choice("Arabic voice", "A natural Saudi voice. 2 GB more. Without it I use the Mac's own.", $s.arabic); Rule()
-                choice("Keep my memory and brain in Obsidian", s.need.obsidian ? "As notes you can read and change, in your own vault." : "As notes you can read and change. I'll install Obsidian, free, and make a vault.", $s.brain); Rule()
-                choice("Work with Claude Code", "It can ask me to open, click and test things on your screen.", $s.team); Rule()
-                choice("Voice messages", "Recorded in my voice in WhatsApp. I'll install BlackHole, a free audio driver; your Mac asks for its password.", $s.notes); Rule()
-                choice("Make pictures", "From a description. 16 GB more to download, 9 GB stay.", $s.pictures)
+                choice("Arabic voice", "A natural Saudi voice. 2 GB more. Without it I speak Arabic with the Mac's own voice.", $s.pick.arabic); Rule()
+                choice("My memory in Obsidian", s.need.obsidian ? "As notes in your own vault, for you to read and change." : "As notes for you to read and change. I install Obsidian, which is free.", $s.pick.brain); Rule()
+                choice("Work with Claude Code", "It can ask me to open, click and test things on your screen.", $s.pick.team); Rule()
+                choice("Voice messages", "In WhatsApp, in my voice. I install BlackHole, a free sound cable. Your Mac asks for its password.", $s.pick.notes); Rule()
+                choice("Make pictures", "From your description. 16 GB more to download; 9 GB stay on your Mac.", $s.pick.pictures)
             }
-        case .work:
-            VStack(spacing: 14) {
-                ScrollViewReader { r in
-                    ScrollView { VStack(alignment: .leading, spacing: 9) { ForEach(s.steps) { line($0).id($0.id) } }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4) }
-                        .frame(height: 178).onChange(of: s.steps.count) { if let l = s.steps.last { r.scrollTo(l.id) } }
-                }
-                remember
-            }
+        case .work: VStack(spacing: 14) { Sheet { steps.padding(.vertical, 10) }; remember }
+        case .ready: VStack(spacing: 12) { left; say; allow }
         }
     }
 
-    func choice(_ t: String, _ n: String, _ on: Binding<Bool>) -> some View { Row(title: t, note: n) { Toggle(t, isOn: on).labelsHidden().toggleStyle(.switch) } }
-    @ViewBuilder func sign(_ ok: Bool) -> some View {
-        Image(systemName: ok ? "checkmark.circle.fill" : "circle.dotted").font(.system(size: 18)).foregroundStyle(ok ? Color.green : .white.opacity(0.4)).accessibilityLabel(ok ? "ready" : "not yet")
+    var found: some View {
+        Sheet {
+            fact("Your Mac", s.need.fits ? "Apple chip, macOS \(s.need.macos)" : s.need.chip != "arm64" ? "It has an Intel chip." : "It has macOS \(s.need.macos).", s.need.fits ? .ok : .no); Rule()
+            fact("Everything I run on", "My voice, my hearing and my tools, in a folder of their own.", .comes); Rule()
+            fact("Claude Code", s.need.claude ? "It is here. I think with it." : "I think with it.", s.need.claude ? .ok : .comes); Rule()
+            fact("Your Claude account", s.need.account ? "You're signed in." : "You can sign in at the end, or go on without it.", s.need.account ? .ok : .later)
+        }
     }
-    var coming: some View { Text("Installs next").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize() }
-    func line(_ st: Step) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if st.done { Image(systemName: st.skipped ? "exclamationmark.circle" : "checkmark").foregroundStyle(st.skipped ? .orange : .green).frame(width: 18) } else { ProgressView().controlSize(.small).frame(width: 18) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(st.name).foregroundStyle(.white)
-                if !st.note.isEmpty, !st.done || st.skipped || st.name == "Voice messages" { Text(st.note).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(3) }
+    enum Mark { case ok, no, comes, later }
+    func fact(_ title: String, _ note: String, _ m: Mark) -> some View {
+        HStack(spacing: 14) {
+            Lines(title: title, note: note)
+            switch m {
+            case .ok: Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(.green).accessibilityLabel("ready")
+            case .no: Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.orange).accessibilityLabel("doesn't fit")
+            case .comes: Text("I install it").font(.system(size: 12)).soft().fixedSize()
+            case .later: Text("Later").font(.system(size: 12)).soft().fixedSize()
             }
-            Spacer()
-            if st.done { Text("\(st.secs) s").font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.5)) }
-        }.font(.system(size: 14))
+        }.padding(.horizontal, 16).padding(.vertical, 11).accessibilityElement(children: .combine)
+    }
+    func choice(_ title: String, _ note: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { Lines(title: title, note: note) }.toggleStyle(.switch).padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    var steps: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            VStack(alignment: .leading, spacing: 8) { ForEach(s.story.steps) { line($0, t.date) } }.padding(.horizontal, 16)
+        }
+    }
+    func line(_ st: Step, _ time: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Group {
+                switch st.state {
+                case .next: Image(systemName: "circle").soft(0.5).accessibilityLabel("still to do")
+                case .now: Image(systemName: "circle.dotted").foregroundStyle(.white).symbolEffect(.rotate, isActive: !still).accessibilityLabel("working on it")
+                case .done: Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("done")
+                case .skipped: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange).accessibilityLabel("left out")
+                }
+            }.font(.system(size: 13)).frame(width: 18)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(st.title).font(.system(size: 13.5, weight: st.state == .now ? .medium : .regular)).soft(st.state == .next ? 0.6 : 1)
+                if st.state == .now, s.story.all > 0, st.name == "Voices and speech models" {
+                    ProgressView(value: s.story.have, total: s.story.all).progressViewStyle(.linear).accessibilityLabel("Downloaded")
+                    Text(gb(s.story.have, s.story.all)).font(.system(size: 12)).monospacedDigit().soft()
+                }
+                if let n = note(st, time) { Text(n).font(.system(size: 12)).soft().fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 8)
+            if st.state == .now || st.state == .done {
+                Text(clock(st.state == .now ? max(0, Int(time.timeIntervalSince(st.began))) : st.secs)).font(.system(size: 12)).monospacedDigit().soft(0.6)
+            }
+        }.accessibilityElement(children: .combine)
+    }
+    func note(_ st: Step, _ time: Date) -> String? {
+        guard st.state == .now else { return st.note.isEmpty ? nil : st.note }
+        if !s.online { return "There is no internet right now." }
+        let m = s.story.quiet(at: time)
+        if m > 0 { return "Nothing new for \(m) minutes. The connection may be slow. I keep trying." }
+        return st.note.isEmpty ? nil : st.note
     }
     var remember: some View {
         Sheet {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("How I remember", systemImage: "brain").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                Text("I keep what you ask me to, like “Remember that I park on level 3”, and the names of the people in your life. “Forget that” removes it.")
-                Text("It is a file on this Mac, made for you now, or a note in Obsidian if you chose that. Claude reads it when I think.")
-            }.font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("How I remember").font(.system(size: 13.5, weight: .medium)).foregroundStyle(.white)
+                Text("I keep what you ask me to, like “Remember that I park on level 3”, and the names of the people in your life. “Forget that” removes it.").font(.system(size: 12)).lineSpacing(1).soft()
+                Text((s.pick.brain ? "They are notes in your Obsidian, on this Mac." : "It is a file on this Mac.") + " Claude reads \(s.pick.brain ? "them" : "it") when I think.").font(.system(size: 12)).soft()
+            }.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 
-    @ViewBuilder var bottom: some View {
-        switch s.page {
-        case .hello: Button("Set up Orbit") { s.begin() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-        case .needs: Button("Next: choose and install") { s.page = .choose }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(!s.need.fits)
-        case .choose:
-            VStack(spacing: 10) {
-                Text(s.need.free < s.space ? "This needs \(s.space) GB of free space; you have \(s.need.free) GB." : "About \(s.download) GB to download. \(s.need.free) GB are free.")
-                    .font(.system(size: 12)).foregroundStyle(s.need.free < s.space ? .orange : .white.opacity(0.6))
-                Button("Install") { s.install() }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(s.need.free < s.space)
-            }
-        case .work: EmptyView()
-        case .account:
-            VStack(spacing: 12) {
-                Button(s.signing ? "Open the sign-in again" : "Sign in") { s.signIn() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-                Button("Go on without Claude") { s.goWithout() }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
-            }
-        case .ready: Button("Open Orbit") { s.openOrbit() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-        case .trouble:
-            VStack(spacing: 12) {
-                Button("Try again") { s.begin() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-                HStack(spacing: 28) {
-                    Button(s.copied ? "Copied. Paste it in a message." : "Copy the report") { s.copyReport() }
-                    Button("Show the details") { NSWorkspace.shared.open(folder.appendingPathComponent("setup.log")) }
-                }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
+    @ViewBuilder var left: some View {
+        let out = s.story.skipped.filter { $0.name != "Claude Code" }          // that one has a page of its own
+        if !out.isEmpty {
+            Sheet {
+                ForEach(out) { st in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "exclamationmark.circle").font(.system(size: 13)).foregroundStyle(.orange).frame(width: 18).accessibilityHidden(true)
+                        Lines(title: "Left out: \(st.title)", note: st.note)
+                    }.padding(.horizontal, 16).padding(.vertical, 10)
+                }
             }
         }
     }
+    func head(_ t: String) -> some View { Text(t).font(.system(size: 12, weight: .medium)).soft().padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
+    var say: some View {
+        Sheet {
+            head("Say this first")
+            ForEach([("What time is it?", "كم الساعة؟"), ("Open Safari", "افتح سفاري"), ("Turn the volume down", "قصر الصوت")], id: \.0) { en, ar in
+                HStack { Text("“\(en)”"); Spacer(minLength: 12); if s.pick.arabic { Text("\u{2067}«\(ar)»\u{2069}") } }
+                    .font(.system(size: 14)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 4)
+            }
+            Color.clear.frame(height: 8)
+        }
+    }
+    var allow: some View {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return Sheet {
+            head("macOS asks for these, in this order")
+            ForEach(asks(macos: (v.majorVersion, v.minorVersion)), id: \.name) { a in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: a.pic).font(.system(size: 13)).soft().frame(width: 20).accessibilityHidden(true)
+                    Text("\(Text(a.name).foregroundStyle(.white))  \(a.why)").font(.system(size: 13)).soft().fixedSize(horizontal: false, vertical: true)
+                }.padding(.horizontal, 16).padding(.vertical, 3.5)
+            }
+            Text("In System Settings, turn on Orbit in the list." + (v.majorVersion > 27 || v.majorVersion == 27 && v.minorVersion >= 3 ? " For the third, choose Override System Protections; macOS warns you clearly, because I can then control your whole Mac." : "") + " If one is missing later, say “check yourself” and I open the right place.").font(.system(size: 12)).soft()
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
+        }
+    }
+
+    // ---- the buttons ----
+    func main(_ words: String, _ busy: String = "One moment…", _ act: @escaping () -> Void) -> some View {
+        Button { act() } label: { if s.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(busy) } } else { Text(words) } }
+            .buttonStyle(Main()).keyboardShortcut(.defaultAction)
+    }
+    @ViewBuilder var bottom: some View {
+        switch s.page {
+        case .hello: main(s.before == .nothing ? "Set up Orbit" : s.before == .unfinished ? "Go on" : "Update Orbit", "Unpacking…") { s.begin() }
+        case .needs:
+            if s.need.chip.isEmpty { EmptyView() }
+            else if s.need.fits { main("Next") { s.page = .choose } }
+            else if s.need.chip != "arm64" { main("Close") { NSApp.terminate(nil) } }
+            else { main("Open Software Update") { Way.update.open() } }
+        case .choose:
+            VStack(spacing: 8) {
+                room
+                main("Install") { s.install() }.disabled(s.short || !s.online)
+                Button("Back") { s.page = .needs }.buttonStyle(Quiet()).keyboardShortcut(.cancelAction)
+            }
+        case .work:
+            if s.busy { Text("Nearly there. Looking for your Claude account…").font(.system(size: 12)).soft().frame(height: 26) }
+            else { Button("Stop") { s.askStop() }.buttonStyle(Quiet()).keyboardShortcut(.cancelAction).disabled(s.stopping) }
+        case .account:
+            VStack(spacing: 8) {
+                main(s.signIn.state == .none ? (s.need.claude ? "Sign in" : "Install it and sign in") : "Open the sign-in again") { s.openSignIn() }
+                Button("Go on without Claude") { s.goWithout() }.buttonStyle(Quiet())
+            }
+        case .ready:
+            VStack(spacing: 8) {
+                if s.closed { Text("Orbit didn't open. Try again, or open it from \(s.story.app.hasPrefix("/Applications/") ? "your Applications folder" : "the Applications folder in your home folder").").font(.system(size: 12)).foregroundStyle(.orange).multilineTextAlignment(.center) }
+                main("Open Orbit", "Opening…") { s.openOrbit() }
+            }
+        case .trouble:
+            VStack(spacing: 8) {
+                switch s.trouble.kind {
+                case .damaged: main("Open the download page") { Way.releases.open() }
+                case .paused: main("Go on") { s.retry() }
+                default: main("Try again") { s.retry() }
+                }
+                more
+            }
+        }
+    }
+    /// One line on what it costs, or what is in the way and the button that helps.
+    @ViewBuilder var room: some View {
+        let need = s.pick.space(here: s.need.here)
+        if !s.online {
+            HStack(spacing: 4) { warning("There is no internet, and I need it now."); Button("Open Wi-Fi settings") { Way.wifi.open() }.buttonStyle(Quiet()) }
+        } else if s.short {
+            HStack(spacing: 4) {
+                warning("I need \(need) GB of free space; \(s.need.free) GB are free." + (s.pick.pictures && s.need.free >= need - 30 ? " Without pictures it fits." : ""))
+                Button("Open Storage") { Way.storage.open() }.buttonStyle(Quiet())
+            }
+        } else {
+            Text((s.need.here > 0 ? "Up to \(s.pick.download) GB to download. \(s.need.here) GB are here already." : "About \(s.pick.download) GB to download. \(s.need.free) GB are free.") + (s.costly ? " You seem to be on a phone's internet." : ""))
+                .font(.system(size: 12)).soft()
+        }
+    }
+    func warning(_ t: String) -> some View { Text(t).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+
+    @ViewBuilder var more: some View {
+        HStack(spacing: 6) {
+            switch s.trouble.kind {
+            case .offline: Button("Open Wi-Fi settings") { Way.wifi.open() }
+            case .line:
+                Button("Open Wi-Fi settings") { Way.wifi.open() }
+                Button(s.copied ? "Copied" : "Copy the report") { s.copyReport() }
+            case .space: Button("Open Storage") { Way.storage.open() }
+            case .taken: Button("Show the folder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            case .damaged: Button("Try again") { s.retry() }
+            case .paused: Button("Close") { NSApp.terminate(nil) }
+            case .other, .silent:
+                Button(s.copied ? "Copied" : "Copy the report") { s.copyReport() }
+                if s.hasLog { Button("Show the details") { NSWorkspace.shared.open(log) } }
+                Button("Ask for help") { Way.issues.open() }
+            case .open, .busy: EmptyView()
+            }
+        }.buttonStyle(Quiet())
+    }
 }
-extension Setup { static weak var now: Setup? }
 
 final class Keeper: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
     @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
-        guard let job = Setup.now?.job, job.isRunning else { return .terminateNow }
-        let ask = NSAlert()
-        ask.messageText = "Stop setting up Orbit?"
-        ask.informativeText = "What is finished is kept. Open this again to go on."
-        ask.addButton(withTitle: "Keep going"); ask.addButton(withTitle: "Stop")
-        if ask.runModal() == .alertFirstButtonReturn { return .terminateCancel }
-        job.terminate()
-        return .terminateNow
+        if Setup.shared.mayQuit() { return .terminateNow }
+        app.activate()
+        app.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)          // the question is asked there
+        return .terminateCancel
     }
 }
 
 @main struct InstallOrbit: App {
     @NSApplicationDelegateAdaptor(Keeper.self) var keeper
     var body: some Scene {
-        SwiftUI.Window("Install Orbit", id: "setup") { Window() }
+        Window("Install Orbit", id: "setup") { Pages() }
             .windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
-            .commands { CommandGroup(replacing: .newItem) {} }
+            .commands {
+                CommandGroup(replacing: .newItem) {}
+                CommandGroup(replacing: .saveItem) { Button("Close") { NSApp.terminate(nil) }.keyboardShortcut("w") }
+            }
     }
 }

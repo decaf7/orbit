@@ -35,7 +35,8 @@ import made_of  # noqa: E402
 from made_of import Part  # noqa: E402
 
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"      # everything here is public. An account left on this Mac is not sent along, and one that ran out would be refused
-if os.environ.get("ORBIT_WINDOW") == "1":           # the setup window shows sentences, no progress bars; count() says how far it is
+WINDOW = os.environ.get("ORBIT_WINDOW") == "1"       # the setup window shows sentences, no progress bars; count() says how far it is
+if WINDOW:
     os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
@@ -78,40 +79,90 @@ mx.save_safetensors(target, {rename(k): v.astype(mx.float16) if mx.issubdtype(v.
 SAMPLE = "هلا والله، كيف حالك اليوم؟ أنا هنا إذا احتجت أي شي، وإذا ودك نسولف شوي ما عندي مانع أبدا."
 
 
-DOING = [""]            # what the setup window shows now
+class Coming:
+    """One download, for the setup window: how big it is and where it lands."""
+
+    def __init__(self, size: float, *at: Path) -> None:
+        self.size, self.at, self.done, self.before = size, at, False, None
+
+    def lies(self) -> float:
+        return weigh(*self.at)
+
+    def arrived(self) -> float:
+        """GB. What an earlier try left counts, because it isn't fetched again. Never more than its size."""
+        if self.done:
+            return self.size
+        got = self.lies()
+        if self.before is not None:                     # it is coming now; Hugging Face may keep it in a folder that all models share
+            had, disk = self.before
+            got = max(got, had + here_now() - disk)
+        return min(self.size, got)
+
+
+COMING: dict[str, Coming] = {}       # what has to be fetched this time
 
 
 def say(text: str) -> None:
-    DOING[0] = text
     print(f"  {text}", flush=True)
 
 
-def here_now() -> float:
-    """GB in the folders the downloads go to, counted as they grow. Python's own folders don't matter and would take long to count."""
-    from huggingface_hub.constants import HF_HUB_CACHE
+def plainly(name: str) -> str:
+    """For the setup window: what a part is for. Its real name says nothing to somebody who only wants to talk to his Mac."""
+    return {"tts-venv": "the voice engine", "ears-venv": "the listening engine", made_of.EARS.place: "the part that listens", made_of.EARS_SMALL.place: "the light part that listens",
+            made_of.CLIP.place: "the part that shapes the voice", made_of.MEANING.place: "the part that searches the memory"}.get(name, "a small helper") if WINDOW else name
+
+
+def weigh(*tops: Path) -> float:
+    """GB on the disk in these files and folders."""
     total = 0
-    for top in (Path(HF_HUB_CACHE), HOME):
-        for folder, inside, files in os.walk(top):
-            inside[:] = [d for d in inside if "venv" not in d and d != "python"]
+    for top in tops:
+        for folder, inside, files in os.walk(top) if top.is_dir() else [(top.parent, [], [top.name])]:
+            inside[:] = [d for d in inside if "venv" not in d and d != "python"]            # Python's own folders don't matter and would take long to count
             for f in files:
                 try:
-                    s = os.lstat(os.path.join(folder, f))
-                    total += s.st_blocks * 512
+                    total += os.lstat(os.path.join(folder, f)).st_blocks * 512
                 except OSError:
                     pass
     return total / 1e9
 
 
-def count(began: float) -> None:
-    """The setup window has no progress bars, and minutes of silence look broken: every few seconds it hears how much has arrived."""
-    doing, since = "", 0.0
-    while True:
+def here_now() -> float:
+    """GB in the folders the downloads go to, counted as they grow."""
+    from huggingface_hub.constants import HF_HUB_CACHE
+    return weigh(Path(HF_HUB_CACHE), HOME)
+
+
+def expect(gone: list[str]) -> None:
+    """What this setup fetches, by the sizes in made_of.py. The engines' Python packages have no size there, so they are not in it."""
+    from huggingface_hub.constants import HF_HUB_CACHE
+    COMING.clear()
+    COMING.update({p.place: Coming(p.size, Path(HF_HUB_CACHE) / f"models--{p.place.replace('/', '--')}") for p in MODELS if p.place in gone})
+    if "voices/english/model.safetensors" in gone:
+        COMING["english"] = Coming(made_of.ENGLISH.size, VOICE.with_name("english.download"))
+    if "voices/saudi/model/t3.safetensors" in gone:
+        COMING["arabic"] = Coming(made_of.ARABIC.size, SAUDI / "download")
+    if BRAIN[0] and "localmind/" + BRAIN[2] in gone:
+        COMING["brain"] = Coming(_brain.size, HOME / "localmind" / f"{BRAIN[0]}.part")
+
+
+@contextlib.contextmanager
+def coming(name: str):
+    """Around a download, so that count() knows which one it is. It is all there when nothing went wrong."""
+    it = COMING.get(name) if WINDOW else None
+    if it:
+        it.before = it.lies(), here_now()
+    yield
+    if it:
+        it.done = True
+
+
+def count() -> None:
+    """Minutes of silence look broken: every few seconds the setup window hears how much has arrived, and of how much."""
+    most, of = 0.0, sum(c.size for c in COMING.values())
+    while of:
+        most = max(most, sum(c.arrived() for c in list(COMING.values())))
+        print(f"@gb {most:.2f} {of:.2f}", flush=True)
         time.sleep(3)
-        if DOING[0] != doing:
-            doing, since = DOING[0], time.monotonic()
-        secs = int(time.monotonic() - since)            # big pieces reach the disk a minute apart, so the clock shows that it goes on
-        got = here_now() - began
-        print(f"  {doing} · {secs // 60}:{secs % 60:02}" + (f" · {got:.1f} GB so far" if got > 0.05 else ""), flush=True)
 
 
 def digest(path: Path) -> str:
@@ -125,7 +176,7 @@ def fetch(name: str) -> None:
     target = HOME / name
     if target.is_file() and digest(target) == want:
         return
-    say(f"downloading {target.name}")
+    say(f"getting {plainly(target.name)}" if WINDOW else f"downloading {target.name}")
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(".part")
     with urllib.request.urlopen(url, timeout=60) as source, part.open("wb") as out:
@@ -185,7 +236,7 @@ def room_ready(name: str) -> bool:
 def room(name: str) -> Path:
     """A Python environment of its own for one engine. Orbit only ever starts its bin/python, so it can be made beside the old one and moved."""
     if not room_ready(name):
-        say(f"preparing {name}")
+        say(f"preparing {plainly(name)}")
         with fresh(HOME / name) as new:
             venv.create(new, with_pip=True, clear=True)
             python = new / "bin/python"
@@ -318,8 +369,9 @@ def english(python: Path) -> None:
         say("getting the English voice")
         if (VOICE / "download").is_dir() and not load.exists():         # where an earlier setup began it
             (VOICE / "download").replace(load)
-        source = original(made_of.ENGLISH, load)
-        say("making it small")
+        with coming("english"):
+            source = original(made_of.ENGLISH, load)
+        say("preparing the English voice for this Mac" if WINDOW else "making it small")
         with fresh(VOICE) as new:
             subprocess.run([python, "-I", "-c", SMALL, str(Path(__file__).resolve().parent), source, new], check=True)
             for f in made_of.ENGLISH.only:
@@ -401,7 +453,7 @@ def prove_brain(folder: Path) -> None:
     if wrong and trial(before) != "":
         wrong = None                        # the one that has worked for weeks fails as well: it is the engine or the moment, not the new one
     if wrong and go_back(folder):
-        return say(f"! the new quick brain is no good on this Mac: {wrong}. The one before is back")
+        return say(f"{'' if WINDOW else '! '}the new quick brain is no good on this Mac: {wrong}. The one before is back")
     size = sum(f.stat().st_size for f in before.iterdir() if f.is_file()) / 1e9
     if wrong is None:
         return say(f"the new quick brain could not be tried now. The one before is kept too ({size:.1f} GB); the next setup tries again")
@@ -424,7 +476,7 @@ def quick_brain() -> None:
     if not have or digest(file) != want:              # a line that breaks leaves what came so far, and the next try asks only for the rest
         ask = urllib.request.Request(BRAIN_FROM + name, headers={"Range": f"bytes={have}-"}) if have else BRAIN_FROM + name
         try:
-            with urllib.request.urlopen(ask, timeout=60) as source, file.open("ab" if have and source.status == 206 else "wb") as out:
+            with coming("brain"), urllib.request.urlopen(ask, timeout=60) as source, file.open("ab" if have and source.status == 206 else "wb") as out:
                 shutil.copyfileobj(source, out, 1 << 20)
                 size = source.headers.get("Content-Length")
                 if size and out.tell() < int(size) + (have if source.status == 206 else 0):
@@ -448,8 +500,9 @@ def arabic(python: Path) -> None:
     """Her Arabic voice: the published weights in half the size, with the layer names the engine expects."""
     if not is_ready(SAUDI / "model"):
         say("getting the Arabic voice")
-        source = original(made_of.ARABIC, SAUDI / "download")
-        say("converting the Arabic voice")
+        with coming("arabic"):
+            source = original(made_of.ARABIC, SAUDI / "download")
+        say("preparing the Arabic voice for this Mac" if WINDOW else "converting the Arabic voice")
         with fresh(SAUDI / "model") as new:
             subprocess.run([python, "-I", "-c", CONVERT, source / made_of.ARABIC.file, new / "t3.safetensors"], check=True)
             shutil.copyfile(source / "mtl_tokenizer.json", new / "tokenizer.json")
@@ -473,7 +526,7 @@ def pictures() -> None:
     say("getting the picture model, 16 GB")
     from huggingface_hub import snapshot_download
     snapshot_download(made_of.PICTURES.place, revision=made_of.PICTURES.version, local_dir=load, allow_patterns=list(made_of.PICTURES.only))
-    say("making it small")
+    say("preparing the picture maker for this Mac" if WINDOW else "making it small")
     shutil.rmtree(part, ignore_errors=True)
     subprocess.run([python, art / "venv/bin/mflux-save", "--model", load, "--base-model", "flux2-klein-4b", "--quantize", "8", "--path", part], check=True)
     part.replace(art / P.MODEL)
@@ -493,7 +546,7 @@ def voice_notes() -> None:
     brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew",) if os.access(p, os.X_OK)), None)
     cable = has_cable()
     chat = any((folder / "WhatsApp.app").exists() for folder in (Path("/Applications"), Path.home() / "Applications"))
-    if os.environ.get("ORBIT_WINDOW") == "1":
+    if WINDOW:
         return say("voice messages are ready") if cable else cable_by_window()
     if not brew and not (cable and chat):
         raise SystemExit("Voice messages need Homebrew to install BlackHole (https://brew.sh), or install it yourself: https://existential.audio/blackhole/")
@@ -582,7 +635,8 @@ def main() -> None:
     gone = missing()
     if "--check" not in sys.argv:
         import brain
-        say("her memory is ready" if brain.start() else "her memory is already here")
+        made = brain.start()
+        say("checking what is already here" if WINDOW else "her memory is ready" if made else "her memory is already here")
     if "--check" in sys.argv:
         print("\n".join(gone) or "Everything is here.")
         raise SystemExit(bool(gone))
@@ -599,15 +653,17 @@ def main() -> None:
     space = max(1, space_for(gone) - half())
     if (free := shutil.disk_usage(HOME).free / 1e9) < space:
         raise SystemExit(f"Orbit's voices and listeners need up to {space:.0f} GB while installing; {free:.0f} GB are free.")
-    if os.environ.get("ORBIT_WINDOW") == "1":
-        threading.Thread(target=count, args=(here_now(),), daemon=True).start()
+    if WINDOW:
+        expect(gone)
+        threading.Thread(target=count, daemon=True).start()
     for name in FILES:
         fetch(name)
     speak, _ = room("tts-venv"), room("ears-venv")
     for p in MODELS:
         if not model_ready(p, mend=True):
-            say(f"getting {p.place.split('/')[1]}")
-            model(p)
+            say(f"getting {plainly(p.place) if WINDOW else p.place.split('/')[1]}")
+            with coming(p.place):
+                model(p)
     english(speak)
     if wants_arabic():
         arabic_sample()

@@ -494,7 +494,7 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 
 1. Choose your Claude account. If Claude Code is already signed in on your Mac, you see that account; if not, you sign in through Claude Code itself, or go on without. Orbit never sees your password.
 2. A short page says how Orbit remembers.
-3. macOS asks what Orbit may use: microphone, speech recognition, screen, keyboard, and control of your Mac. That last one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
+3. macOS asks what Orbit may use: your screen, the keyboard, control of your Mac, and the microphone. The third one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
 
 **To update:** quit Orbit first. Then download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.

@@ -8,7 +8,8 @@
 #   ./setup.sh --arabic        with the Arabic voice, also later
 #   ./setup.sh --obsidian      the same, and Orbit's memory and brain live in Obsidian, which is installed if it is missing
 #   ./setup.sh --look          only says what this Mac has; the setup window (app/Setup.swift) asks this first
-#   ./setup.sh --sign-in       opens Claude Code's own sign-in in Terminal
+#   ./setup.sh --account       only says whether Claude Code is there, signed in, and still open for signing in; the window asks it again and again
+#   ./setup.sh --sign-in       opens Claude Code's own sign-in in Terminal; if Claude Code is missing, its installer runs there first
 # Nothing has to be on the Mac before: Python comes into Orbit's own folder, and the setup window brings the helpers already built.
 # With ORBIT_WINDOW=1 the setup window runs it: nothing is asked, and lines with @ say how far it is.
 [[ $(sysctl -n sysctl.proc_translated 2>/dev/null) == 1 ]] && exec /usr/bin/arch -arm64 /bin/zsh "$0" "$@"      # a Terminal that runs under Rosetta: everything here is made for the chip itself
@@ -18,7 +19,7 @@ export PYTHONNOUSERSITE=1 PIP_USER=0
 here=${0:A:h}
 log=$here/setup.log
 data=${ORBIT_HOME:-$HOME/.orbit}
-notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 without= window=${ORBIT_WINDOW:-0}
+notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 account=0 without= window=${ORBIT_WINDOW:-0}
 for a; do case $a in
   --voice-notes) notes=1 ;;
   --claude) team=1 ;;
@@ -26,6 +27,7 @@ for a; do case $a in
   --obsidian) brain=1 ;;
   --look) look=1 ;;
   --sign-in) sign=1 ;;
+  --account) account=1 ;;
   --english|--arabic) voice=$a ;;
   *) print -u2 -- "Unknown option: $a. Known: --voice-notes, --claude, --pictures, --obsidian, --english, --arabic"; exit 2 ;;
 esac; done
@@ -38,9 +40,12 @@ fail() { (( window )) && print -- "@fail $1"; print -u2 -- "\n  ${r}✗${n} $1\n
 yes_to() { local a; (( window )) && return 0; (( person )) || return 1; read "a?  $1 [Y/n] "; [[ -z $a || $a == [Yy]* ]] }
 asks_for() { local a; read "a?  $1 [y/N] "; [[ $a == [Yy]* ]] }
 reason() {      # the last thing in the log that sounds like one, so that nobody has to guess
-  local why; why=$(tail -60 "$log" | grep -aiE 'error|could not|cannot|not |denied|timed out|refused|no space|failed' | grep -avE '^ *(Collecting|Downloading|Using cached|Requirement)' | tail -1 | tr -d '\r' | cut -c1-240)
+  local why; why=$(tail -60 "$log" | grep -aiE 'error|could not|cannot|not |denied|timed out|too slow|refused|no space|GB are free|still missing|line broke|failed' | grep -avE '^ *(Collecting|Downloading|Using cached|Requirement)' | tail -1 | tr -d '\r' | cut -c1-240)
   if ! curl -sI -m 8 -o /dev/null https://github.com; then print -r -- "This Mac can't reach the internet right now. Try again when it can; it goes on from here."
   else print -r -- "${why:-It gave no reason.}"; fi
+}
+later() {       # a part that is not needed did not work: what happened, and how to add it another time
+  if (( window )); then print -- "  ! $1 Open Install Orbit again to add it."; else print -- "  ${c}!${n} $1 $2"; fi
 }
 step() {        # step "what it is" command...: quiet, with a spinner; the details go to setup.log
   local what=$1 began=$SECONDS i=0; shift
@@ -94,6 +99,14 @@ fetched() {         # KB of Orbit's voices, engines and models that are already 
   all=($^all(N)); (( $#all )) && du -skc $all 2>/dev/null | awk 'END {print $1}' || print 0
 }
 room() { print $(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 )) }        # GB free
+if (( account )); then      # is the Terminal still open? Asked first: whoever finishes in between is then signed in, and not "stopped"
+  claude=0 account=0 signing=0
+  pgrep -qf '/sign-in\.command' && signing=1
+  has_claude && claude=1
+  signed_in && account=1
+  print -- "claude=$claude account=$account signing=$signing"
+  exit 0
+fi
 if (( look )); then
   claude=0 account=0 obsidian=0
   [[ -d /Applications/Obsidian.app || -d ~/Applications/Obsidian.app ]] && obsidian=1
@@ -103,7 +116,7 @@ if (( look )); then
   exit 0
 fi
 if (( sign )); then
-  "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f; f.open_sign_in(f.find_cli())' "$here"
+  "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f, needs; c = f.find_cli(); f.open_sign_in(c) if c else needs._sign_in(fresh=True)' "$here"
   exit
 fi
 # One setup at a time: two would throw away each other's half finished folders. The lock goes with this program, however it ends.
@@ -182,21 +195,26 @@ models() {
   "$here/.venv/bin/python" "$here/install.py" $voice
 }
 if (( window )); then          # a long download on a shaky line: two more tries before anybody has to do something
-  models || { print -- "  the line broke, going on"; sleep 5; models } || { print -- "  the line broke, going on"; sleep 20; models } ||
+  again() { ! tail -5 "$log" | grep -q 'GB are free' && print -- "  The connection broke. Trying again" && sleep $1 && models }        # a full disk doesn't get better by trying
+  models || again 5 || again 20 ||
     fail "The voices are not complete yet. $(reason)"
 else models || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."; fi
 good "Voices and speech models"
 step "Orbit app" "$here/.venv/bin/python" "$here/app/make_app.py"
 app=$(tail -1 "$log")
 (( art )) && now "Picture maker"
-if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || print -- "  ${c}!${n} The picture maker is not complete. Continue later with ./setup.sh --pictures"; fi
+if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || later "The picture maker is not complete." "Continue later with ./setup.sh --pictures"; fi
 has_claude || team=0
 (( team )) && now "Connection to Claude Code"
-if (( team )); then "$here/.venv/bin/python" "$here/connect.py" > >(sed "s/^/  /") || print -- "  ${c}!${n} Claude Code is not connected yet. Try again later with ./setup.sh --claude"; fi
+if (( team )); then
+  if (( window )); then
+    said=$("$here/.venv/bin/python" "$here/connect.py" 2>&1) || if [[ $said == *"another Orbit"* ]]; then print -- "  ! Claude Code already works with another Orbit. I left that as it is."; else print -r -- "$said" >> "$log"; later "Claude Code is not connected yet."; fi
+  else "$here/.venv/bin/python" "$here/connect.py" > >(sed "s/^/  /") || later "Claude Code is not connected yet." "Try again later with ./setup.sh --claude"; fi
+fi
 (( brain )) && now "Memory and brain in Obsidian"
-if (( brain )); then "$here/.venv/bin/python" "$here/install.py" --obsidian || print -- "  ${c}!${n} The memory is in Orbit's own folder. Try Obsidian again later with ./setup.sh --obsidian"; fi
+if (( brain )); then "$here/.venv/bin/python" "$here/install.py" --obsidian || later "Obsidian could not be set up, so the memory is in Orbit's own folder." "Try again later with ./setup.sh --obsidian"; fi
 (( notes )) && now "Voice messages"
-if (( notes )); then "$here/.venv/bin/python" "$here/install.py" --voice-notes || print -- "  ${c}!${n} Voice messages are not set up. Try again later with ./setup.sh --voice-notes"; fi
+if (( notes )); then "$here/.venv/bin/python" "$here/install.py" --voice-notes || later "Voice messages are not set up." "Try again later with ./setup.sh --voice-notes"; fi
 
 # ---- hello ----
 (( window )) && print -- "@app $app"

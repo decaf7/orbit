@@ -824,7 +824,7 @@ class Ears:
         with self._lock:
             lang, text, conf = self._text(u)
         audio = np.concatenate(u.audio)
-        second, alt = None, ""
+        second, alt, alt_conf = None, "", 0.0
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
         sure = 0.93 if len(text.split()) >= 4 else 0.8                          # "something more" for "something warm", and 0.85 sure of it
         # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep: on a slower Mac that was most of the time it took.
@@ -843,6 +843,7 @@ class Ears:
                 conf = max(conf, ((u.early[2] if fresh else getattr(self.whisper, "last", None)) or {}).get("conf", 0.5))
                 text, alt = hearing.choose(text, first[1] if live else 0.0, second, self.known)
                 lang = "ar" if re.search(r"[\u0600-\u06ff]", text) else "en"
+                alt_conf = first[1] if alt and alt == first[0] else 0.0          # how sure the live one was of the reading that lost
                 if text != second:
                     self.log(f"[ears: taking “{text[:60]}”]")
                 if alt and self.clips:
@@ -878,7 +879,7 @@ class Ears:
         self._stats["wait"].append(time.time() - u.t_end)
         self.emit({"ev": "turn", "utt": u.n, "text": mine, "lang": lang, "conf": round(conf, 2), "t_end": u.t_end,
                    "over_her": u.over_her, "paused": self._paused, "in_call": self.in_call, "named": named, "audio": audio,
-                   "alt": alt, "other": not ok, "waited": round(time.time() - u.t_end, 2)})
+                   "alt": alt, "alt_conf": alt_conf, "other": not ok, "waited": round(time.time() - u.t_end, 2)})
 
     def _second_opinion(self, audio, limit: float) -> str | None:
         """None = no answer in time; the live words are used then."""

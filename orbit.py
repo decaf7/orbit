@@ -166,6 +166,7 @@ ORDER = re.compile(r"(?i)^(?:(?:(?:hey )?orbit|please|okay|ok|and|now|then|so|ca
                    r"|^(?:(?:يا )?(?:اوربت|أوربت)[ ،,]+|طيب |الحين |ممكن |لو سمحتي )*(?:افتحي?|سكري?|قفلي?|شغلي?|وقفي?|ابحثي?|دوري?|اكتبي?|حطي?|وديه|كبري?|صغري?|انزلي?|ارسلي?|ارفعي?|نزلي?) \S")
 AT_HOME = re.compile(r"(?i)\b(?:door|curtains?|blinds?|fridge|oven|car|mouth|eyes|bottle|box|tap|light in|kitchen)\b|الباب|الستار|الثلاجة|الفرن|السيارة|فمك|عيونك|العلبة|المطبخ")
 SURE_FOR = 12.0
+HEARD_WELL = 0.7        # so sure was the live listener, and the careful one heard something that makes no sense here
 # The yes to that question, and nothing but a yes: "yeah I know" or "okay see you later" is said to somebody else.
 SURE_YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|correct|right|exactly|absolutely|of course|that'?s right|i did|do it|go ahead|please|close it|"
                       r"نعم|[اإأ]يه|[اإأ]ي|[اأ]يوه?|[اأ]يوا|تمام|طيب|[اأ]وكي|صح|[اأ]كيد|بالضبط|سكريه|سكريها|سكرها|سكره|قفليه|قفليها|سويها|لو سمحتي?)(?:\s+|$))+")
@@ -795,7 +796,7 @@ class Orbit:
     def on_turn(self, e) -> None:
         self._face("hearing", False)
         self.turn(e["text"], e["lang"], e.get("t_end", self.now()), utt=e["utt"], conf=e.get("conf", 1.0),
-                  named=e.get("named", False), over_her=e.get("over_her", False), alt=e.get("alt", ""), other=e.get("other", False))
+                  named=e.get("named", False), over_her=e.get("over_her", False), alt=e.get("alt", ""), alt_conf=e.get("alt_conf", 0.0), other=e.get("other", False))
 
     def on_command(self, e) -> None:
         """Typed. The same conversation, only certain that it is meant for her."""
@@ -864,7 +865,7 @@ class Orbit:
             return ""
 
     def turn(self, text: str, lang: str, t_end: float, utt: int = 0, conf: float = 1.0, named: bool = False,
-             over_her: bool = False, typed: bool = False, alt: str = "", other: bool = False) -> None:
+             over_her: bool = False, typed: bool = False, alt: str = "", alt_conf: float = 0.0, other: bool = False) -> None:
         s = self.state(t_end if typed else self.starts.get(utt, self.start_t))
         kept = [h.whole for h in self.held if h.whole]
         whole = " ".join(x for i, x in enumerate(kept) if not any(x in y and (len(x) < len(y) or j < i) for j, y in enumerate(kept) if j != i))      # never the same words twice
@@ -902,8 +903,15 @@ class Orbit:
             elif d2.kind == "instant" and all(x.op == "open" for x in d2.steps):      # "hoping Spotify": seen at once, and undone with a word
                 self.log(f"[orbit] taken for “{mended}”")
                 text, d, alt = mended, d2, ""
+            elif d2.kind == "instant" and alt and alt_conf >= HEARD_WELL and hearing.fold(alt) == hearing.fold(mended):       # the other listener heard exactly that: no guess any more
+                self.log(f"[orbit] both readings weighed: “{alt}”")
+                text, d, alt = alt, d2, ""
             elif d2.kind == "instant" and self._may_close(text, d2.steps, s.ctx):       # "clause Google", "plus Google"
                 d, alt = Decision("sure", " ".join(re.sub(r"[.!?]+", "", mended).split()), steps=d2.steps, why="heard roughly: she asks first"), ""
+        if alt and d.why == "already quiet" and not typed and lang == "ar" and self.lang == "en" and alt_conf >= HEARD_WELL and not re.search(r"[\u0621-\u064a]", alt):
+            d2 = decide(alt, "en", s, named, over_her, conf, self._match)          # "khalas" and "close it" sound alike, and there is nothing to be quiet about: she asks
+            if d2.kind == "instant":
+                lang, d, alt = "en", Decision("sure", " ".join(re.sub(r"[.!?]+", "", alt).split()), steps=d2.steps, why="heard two ways: she asks first"), ""
         if alt and d.kind in ("ask", "extend", "steer", "aside"):
             # The other reading is a plain control word or command: nobody says "mute yourself till I tell you" by chance.
             alt_lang = "ar" if re.search(r"[\u0621-\u064a]", alt) else "en"

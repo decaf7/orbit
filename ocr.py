@@ -6,10 +6,19 @@ with their positions in screenshot pixels, so the agent can read and click them.
 
 from __future__ import annotations
 
+import json
 import re
 
+import Foundation
 import Quartz
 import Vision
+
+
+def native(plain):
+    """A list of words as macOS's own objects. A Python list would only be lent: Vision copies it on its own threads, which calls back into
+    Python, and that crashed when the program was just quitting (25 Dec)."""
+    raw = json.dumps(plain).encode()
+    return Foundation.NSJSONSerialization.JSONObjectWithData_options_error_(Foundation.NSData.dataWithBytes_length_(raw, len(raw)), 0, None)[0]
 
 
 def _cg(img):
@@ -17,7 +26,7 @@ def _cg(img):
     raw = img.convert("RGB").tobytes()
     return Quartz.CGImageCreate(img.width, img.height, 8, 24, img.width * 3, Quartz.CGColorSpaceCreateDeviceRGB(),
                                 Quartz.kCGImageAlphaNone,
-                                Quartz.CGDataProviderCreateWithCFData(raw), None, False, 0)
+                                Quartz.CGDataProviderCreateWithCFData(Foundation.NSData.dataWithBytes_length_(raw, len(raw))), None, False, 0)
 
 
 _ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
@@ -26,13 +35,13 @@ AR, EN = ["ar-SA", "en-US"], ["en-US", "ar-SA"]
 
 def _read(img, orders: list, fast: bool = False) -> list[list[tuple]]:
     """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left."""
-    reqs = []
+    reqs = Foundation.NSMutableArray.array()
     for langs in orders:
         req = Vision.VNRecognizeTextRequest.alloc().init()
         req.setRecognitionLevel_(1 if fast else 0)  # 0 = accurate
         req.setUsesLanguageCorrection_(True)
-        req.setRecognitionLanguages_(langs)
-        reqs.append(req)
+        req.setRecognitionLanguages_(native(langs))
+        reqs.addObject_(req)
     handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(_cg(img), None)
     ok, err = handler.performRequests_error_(reqs, None)
     if not ok:
