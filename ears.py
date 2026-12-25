@@ -309,6 +309,8 @@ class Cleaner:
 
 
 class Ears:
+    player, players, _usual = False, None, ()          # see __init__
+
     def __init__(self, emit, prefer: str = "en", names=(), sysaudio=None, whisper=None,
                  complete=None, detector=None, turn_end=None, hear=None, log=print, known=(), clips=None) -> None:
         """whisper(audio, prefer) -> text: a slower second opinion, asked only when the live words are unsure.

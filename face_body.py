@@ -330,9 +330,9 @@ class Body:
         self._drawn = True
 
     def _light(self) -> None:
-        """The glow around her: her own colour, brighter with a voice."""
+        """The light inside her: her own colour, brighter with a voice. It ends at her edge (0.417 of this layer): what is behind her keeps its colour."""
         v = self.orb.vec
         g = clamp(float(v[IDX["glow"]])) * (0.5 + 0.9 * self.orb.level) * (0.0 if self.contrast else 1.0)
         c = self.orb.tone(0.5, self.dye, self.mix.value)
-        self.halo.setColors_(many([color(*c, 0.50 * g), color(*c, 0.42 * g), color(*c, 0.13 * g), color(*c, 0.0)]))
-        self.halo.setLocations_(many([0.0, 0.36, 0.62, 1.0]))
+        self.halo.setColors_(many([color(*c, 0.50 * g), color(*c, 0.42 * g), color(*c, 0.0), color(*c, 0.0)]))
+        self.halo.setLocations_(many([0.0, 0.36, 0.41, 1.0]))
