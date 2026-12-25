@@ -1314,7 +1314,7 @@ def player_main(args: list[str]) -> None:
             time.sleep(0.005)               # words to be shown at their moment
         elif out.asleep:
             call.wait(max(0.01, beat + 0.5 - time.monotonic()))        # only the sign of life is due; a word or a wake rings at once
-        elif mixer.left() <= 0 and not also and level.quiet():
+        elif not mixer.line and not also and level.quiet():         # left() is 0 a moment before the last word is over, and its end is news
             call.wait(max(0.01, min(beat + 0.5, check + 0.25) - time.monotonic()))
         else:
             time.sleep(0.005)

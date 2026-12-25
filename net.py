@@ -113,6 +113,9 @@ class Net:
             self.emit({"ev": "net", "up": ok, **({"why": self.kind} if self.kind else {})})
         elif not self.up:
             self.looks += 1
-            if self.looks % self.AGAIN == 0 and self.routed() and (kind := self.why()) != self.kind:
+            if self.kind and not self.routed():         # now the Wi-Fi is off as well: "the internet works" is no longer true
+                self.kind, self.looks = "", 0
+                self.emit({"ev": "net", "up": False, "why": ""})
+            elif self.looks % self.AGAIN == 0 and self.routed() and (kind := self.why()) != self.kind:
                 self.kind = kind
                 self.emit({"ev": "net", "up": False, "why": kind})

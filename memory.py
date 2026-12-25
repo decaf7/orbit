@@ -720,6 +720,14 @@ def _whose(text: str, slot: str, names: set[str], relation: str) -> tuple[str, s
             return None
         return "me", noun
     thing = ""
+    # More than one of these can be true at once: "I work at Aramco" and "I work as a designer", Safari for the bank and Chrome for the rest.
+    if slot == "works":
+        k = re.search(r"\b(as|in)\b", hit)
+        thing = k[1] if k else ""
+    elif slot in ("browser", "studies") and (k := re.search(r"\b(?:for|at|on|in|when)\b.*", rest)):
+        thing = " ".join(stems(k[0]))
+    elif slot == "lives" and hit.startswith("mov") and re.match(r"\s*(?:an?|the|my|our|his|her|new|another)\b", rest):
+        return None                         # "moved to a new bank" is no address
     if fav:     # "favourite coffee" and "favourite coffee shop" are two things
         head = re.match(r"favou?rite ([a-z' -]+?)(?: is\b| are\b|$)", t[m.start():].rstrip(" .!"))
         if not head:

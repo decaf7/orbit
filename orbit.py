@@ -431,6 +431,7 @@ class Orbit:
         self.tools: set[str] = set()                    # what her mind used for this answer
         self.quick = 0                                  # quick actions since her last little word about one
         self.kept = 0                                   # the turn in which she made a promise true
+        self.may_rest = 0                               # a turn that was told to stay silent when nothing is left to do
         self.asks = 0                                   # how many of her last replies in a row ended with a question
         self.handling = ""                              # the quick action or routine being done right now
         if parts.act:
@@ -594,6 +595,8 @@ class Orbit:
         r, said = self.reply, self.p.mouth.stop()
         self.voices.clear()
         self.sounds = False
+        self.p.ears and self.p.ears.her_voice(False)    # a voice that never sounded reports no end, and the one before it ended while this one was in line
+        self._face("speaking", False)
         text = " ".join(x for x in (said.get("current"), said.get("rest")) if x).strip()       # what he heard already is never said again
         self.reply = None
         self.beside.clear()
@@ -640,7 +643,7 @@ class Orbit:
         steps = self.p.begun(e["text"], e["lang"], ctx)
         if len(steps) > len(did) and steps[:len(did)] == did:
             self.ahead = dict([*((u, x) for u, x in self.ahead.items() if u != e["utt"]), (e["utt"], (steps, ctx))][-4:])      # he may be in his next sentence before this one is read
-            self.hands.put((steps[len(did):], "", self.now()))
+            self.hands.put((steps[len(did):], "", self.now(), self.drops))
 
     def _listening(self, utt: int, t: float) -> None:
         """He tells something long and takes a breath in the middle of a sentence: show him she is with him."""
@@ -846,7 +849,8 @@ class Orbit:
         kept = [h.whole for h in self.held if h.whole]
         whole = " ".join(x for i, x in enumerate(kept) if not any(x in y and (len(x) < len(y) or j < i) for j, y in enumerate(kept) if j != i))      # never the same words twice
         if whole:                                       # her answer was ready but he spoke first: he never heard it
-            s.busy, s.cut_ago, s.said, s.current, s.rest = bool(self.handling), 0.0, "", "", whole
+            s.busy = bool(self.handling or self.busy_id and self.p.mind.busy())     # only her first words waited, the work goes on: then "stop" is about the work
+            s.cut_ago, s.said, s.current, s.rest = 0.0, "", "", whole
         elif self.cut and self.cut.mind and self.cut.mind == self.busy_id and not self.acting and not tasky(self.ask_text):
             s.busy = False                              # she is only still writing the answer he cut off, not working
         done, then = self.ahead.pop(utt, ([], {})) if utt else ([], {})
@@ -865,7 +869,7 @@ class Orbit:
                           + ". Don't do it again; do only the rest.]") * any(st not in wrong for st in done)
                 if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
                     d = Decision("ask", text, note=d.note)
-        if self.unsure and d.kind != "ignore":          # "Did you say “close Google”?"
+        if self.unsure and (d.kind != "ignore" or d.why == "he is only nodding along"):          # "Did you say “close Google”?", and his yes may come before she has said all of it
             (t, what, steps), self.unsure = self.unsure, None
             if self.now() - t < SURE_FOR and self._agrees(text, what):
                 d = Decision("instant", what, steps=steps, why="he said yes")
@@ -952,7 +956,7 @@ class Orbit:
             elif now and not rest:
                 d = Decision("instant", d.text, steps=now, why="several at once")
             elif now:                                   # the part she knows happens now; her mind only gets what is left
-                self.hands.put((now, "", self.now()))
+                self.hands.put((now, "", self.now(), self.drops))
                 self.given = self.now(), [*done, *now]
                 d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
                 d.why = "part of it at once"
@@ -1018,7 +1022,7 @@ class Orbit:
         if d.kind in ("ask", "extend", "redirect", "stop_work", "pause"):
             self.todo = []                              # he goes on to something else himself
         if d.kind == "instant" and self.cut and self.now() - self.cut.t < 10 and self.hush_t < self.cut.t:
-            self.after = self.cut                       # "scroll down" while she reads to him: do it, then read on
+            self.after = self.cut if d.why != "he said yes" else None      # "scroll down" while she reads to him: do it, then read on. Her question is answered: not once more
         elif d.kind in ("ask", "extend", "redirect", "stop_work", "pause"):
             self.after = None
             if self.cut and self.cut.mind == self.busy_id and self.busy_id and d.kind == "ask":
@@ -1149,11 +1153,11 @@ class Orbit:
         if inside:
             self._drop_work()
             d = replace(d, kind="redirect", steps=None, note=note + "You were working in it, so that work has stopped. If he wants something else as well, do that; if not, one short sentence.]")
-            self.hands.put(([step], "", t))
+            self.hands.put(([step], "", t, self.drops))
             self.p.left and self.p.left.end()
             self._ask(d.text, note=d.note, t=t)
         else:
-            self.hands.put(([step], "", t))
+            self.hands.put(([step], "", t, self.drops))
             self.do_steer(replace(d, kind="steer", note=note + "Go on with the task he gave you, without that app. No words about this: he sees it.]"), t)
         self._gesture("nod")
         return True
@@ -1389,13 +1393,13 @@ class Orbit:
         if self.roams and self.p.halt:                  # a window that moves until he says something: this is something
             self.p.halt()
         self.ask_text, self.ask_end = d.text, t
-        self.hands.put((d.steps, d.text, t))
+        self.hands.put((d.steps, d.text, t, self.drops))
 
     def _hands(self) -> None:
         """Simple actions run here, in order, so a slow app never freezes the conversation."""
         while True:
-            steps, text, t0 = self.hands.get()
-            mine, wish = self.drops, self.p.trail.of("said", t0) if self.p.trail else ""
+            steps, text, t0, *of = self.hands.get()
+            mine, wish = of[0] if of else self.drops, self.p.trail.of("said", t0) if self.p.trail else ""
             self.handling, self.roams = text, any(getattr(st, "op", "") == "window" and st.args.get("op") == "roam" or getattr(st, "op", "") == "scroll" and st.args.get("glide") for st in steps)
             def act(st):
                 if mine != self.drops:                  # he said stop, or something else, after the step before this one
@@ -1447,9 +1451,10 @@ class Orbit:
     def _went_wrong(self) -> dict | None:
         """The part of his sentence that failed while he was still talking; told once."""
         (t, e, note), self.half = self.half or (-1e9, None, ""), None
-        if e and note in self.notes:
-            self.notes.remove(note)
-        return e if e and self.now() - t < 20 else None
+        if not e or note not in self.notes:             # her mind was told with the sentence it belongs to: not again with the next one
+            return None
+        self.notes.remove(note)
+        return e if self.now() - t < 20 else None
 
     def _over(self, kind: str, n, ok: bool, how: str = "") -> None:
         if self.p.trail and (wish := self.p.trail.of(kind, n)):
@@ -1701,7 +1706,8 @@ class Orbit:
             return
         if not self.busy_id:                            # only her hands are at something quick: these words are a wish of their own
             return self._ask(d.text, (d.note + "\n" if d.note else "") + (f"[Your hands are just doing this, don't do it again: “{self.handling}”.]" if self.handling else ""), t)
-        if not self.p.mind.busy() and not self.held and not self.talker and not self.answered:      # her mind fell a moment ago: nobody would hear these words
+        over = any(x and x.get("ev") == "done" and x.get("id") == self.busy_id and not x.get("side") for x in list(self.q.queue))      # it has just finished, and that is next in line
+        if not over and not self.p.mind.busy() and not self.held and not self.talker and not self.answered:      # her mind fell a moment ago: nobody would hear these words
             lost = self.ask_text
             self._idle()
             return self._ask(d.text, "\n".join(filter(None, (d.note, f"[Just before that he said “{lost}”, and your answer to it got lost. Answer both.]" if lost else ""))), t)
@@ -1761,6 +1767,7 @@ class Orbit:
         self.log(f"[orbit] now what he asked meanwhile: {text}")
         self._ask(text, "[He said this while your hands were busy, and you told him it comes next. Do it now. What is done already or no longer makes sense: leave it. "
                         "Nothing left to do: answer only <silent/>.]")
+        self.may_rest = self.busy_id
 
     def _message(self, text: str, note: str = "", brief: bool = False) -> str:
         head = []
@@ -1881,6 +1888,10 @@ class Orbit:
             self.say(random.choice(STILL[self.lang]), mind=mid)
 
     def _idle(self) -> None:
+        for r in (self.reply, self.beside.pop(self.busy_id, None)) if self.busy_id else ():
+            if r and r.open and r.mind == self.busy_id:      # nothing more comes for it: left open in the middle of a sentence, her voice would count as speaking for ever
+                r.open = False
+                self.p.mouth.finish(r.voice)
         self.busy_id, self.acting, self.answered, self.follow = 0, False, True, 0
         self.spare_n += 1                               # an answer that is still on its way is not wanted any more
         if self.hurried:
@@ -2058,6 +2069,8 @@ class Orbit:
         self.passed = [(at, x) for at, x in self.passed if t - at < 45]
         again = any(len(x) > 5 and hearing.near(x, said) >= 0.55 for _, x in self.passed)
         self.passed.append((t, said))
+        if mid in (self.kept, self.may_rest):           # not a sentence of his: her silence is what was asked for
+            return
         order = not self.film and ORDER.match(self.ask_text) and not AT_HOME.search(self.ask_text)     # "open the second one" is said to somebody, and she did nothing
         if (again or order or CALLING.search(self.ask_text)) and mid not in self.muted and not self.in_call and not self.paused:
             self.passed = []
@@ -2070,7 +2083,10 @@ class Orbit:
         self.owed = None
         if self._hold(lambda: self.say(text, show, mind)):
             return
-        self.reply = Reply(mind, self._voice(self.p.mouth.say(text, queue=self._talking()), text), text, open=False)
+        voice = self._voice(self.p.mouth.say(text, queue=self._talking()), text)
+        if (r := self.reply) and r.open:                # that answer is still being written: on_done has to find it
+            self.beside[r.mind] = r
+        self.reply = Reply(mind, voice, text, open=False)
 
     def _ack(self, kind: str) -> None:
         self.owed = None if kind not in ("on_it", "ok", "hmm") else self.owed
@@ -2340,6 +2356,9 @@ class Orbit:
                 self._cut(0)
             self._drop_work()
             self.owed = None
+            if self.todo:                               # what was to come next ends with it, and does not begin by itself after his next word
+                self.notes.append(f"His hand stopped you before you began with this: “{' / '.join(self.todo)}”. Do it only if he asks for it.")
+                self.todo = []
             return self.note("hand", HAND[self.lang], "info", 10.0)
         if e["on"]:
             self.aside_said = self.now() - self.aside_t > ASIDE_AGAIN
