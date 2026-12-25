@@ -72,6 +72,8 @@ def why(command: str) -> str:
     """What makes this command one to ask about, in a few words; "" when there is nothing."""
     words = re.findall(r"\w+", command)
     have = set(words)
+    if KEYS.search(command):                            # first: "ssh" in ~/.ssh is not the program that calls somebody
+        return "touches keys or sign-ins"
     for what, names in GROUPS.items():
         if hit := have & set(names.split()):
             return f"{what} ({', '.join(sorted(hit))})"
@@ -86,8 +88,6 @@ def why(command: str) -> str:
         return "removes files from inside a script"
     if any(UPLOADS.search(p) for p in _parts(command)):
         return "sends data to a website"
-    if KEYS.search(command):
-        return "touches keys or sign-ins"
     if GUARDS.search(command) and (">" in re.sub(r"[\d&]?>+\s*/dev/null|\d?>&\d", "", command) or have & CHANGERS):
         return "changes settings that protect you"
     if "osascript" in command:
