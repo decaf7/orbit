@@ -50,6 +50,7 @@ def routed() -> bool:
 
 class Net:
     EVERY, FAILS = 2.0, 3           # three misses in a row, about 5 s: a hiccup is not an outage
+    ROAMS = 0.8                     # changing Wi-Fi or waking up leaves the Mac without a way out for a moment: looked at again, twice
 
     def __init__(self, emit, waiting, reach=reach, log=print, routed=routed) -> None:
         self.routed = routed
@@ -74,7 +75,7 @@ class Net:
                 self.log(f"[net: {type(e).__name__}: {e}]")
 
     def look(self) -> None:
-        if self.up and not self.routed():               # Wi-Fi off, cable out: known before he asks for anything
+        if self.up and not any(self.routed() or self.closed.wait(self.ROAMS * bool(i)) for i in (1, 1, 0)):      # Wi-Fi off, cable out: known before he asks for anything
             self.up = False
             self.log("[net: this Mac is offline]")
             return self.emit({"ev": "net", "up": False})

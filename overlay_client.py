@@ -56,6 +56,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 
@@ -76,11 +77,15 @@ def _message(op: str, *needed: str, **usual):
 
 
 class Overlay:
+    _tried = -1e9                            # when a tool last knocked at the door of a new face
+
     def __init__(self, enabled: bool = True, quiet: bool = False) -> None:
         self.on_event = lambda ev: None      # what he clicks and types in her bar and menu
         self.sock_path = str(Path(tempfile.gettempdir()) / f"orbit-face-{os.getpid()}.sock")
         self._turn = threading.Lock()        # one message at a time, whole
         self._write = None                   # hands one line to the face; None: there is no face
+        self.on_back = lambda: None          # she has a new face, which knows nothing yet: tell it how things are
+        self._path, self._quiet, self._ending, self._falls = "", quiet, False, []
         if enabled:
             self._open(quiet)
 
@@ -99,9 +104,24 @@ class Overlay:
             face.stdin.write(line)
             face.stdin.flush()
         self._write = write
-        threading.Thread(target=self._listen, args=(face.stdout,), name="face-events", daemon=True).start()
+        threading.Thread(target=self._listen, args=(face.stdout, write), name="face-events", daemon=True).start()
 
-    def _listen(self, lines) -> None:
+    def _fell(self, write) -> None:
+        """The face is gone and nobody asked it to go: with it went the orb, the menu and the way to quit. A new one, unless it keeps falling."""
+        if self._ending or self._write not in (None, write):
+            return
+        self._write, now = None, time.monotonic()
+        self._falls = [t for t in self._falls if now - t < 300] + [now]
+        if len(self._falls) > 4:
+            return print("[her face fell five times in five minutes: she goes on without it]")
+        time.sleep(0.5 * 2 ** (len(self._falls) - 1))
+        if self._ending:
+            return
+        print("[her face was gone: here is a new one]")
+        self._open(self._quiet)
+        self.on_back()
+
+    def _listen(self, lines, write=None) -> None:
         for line in lines:
             try:
                 ev = json.loads(line)
@@ -111,6 +131,8 @@ class Overlay:
                 self.on_event(ev)
             except Exception as why:         # one event went wrong; the next ones still count
                 print(f"[face event {ev!r:.80} failed: {why}]")
+        if write is not None:
+            self._fell(write)
 
     @classmethod
     def connect(cls, path: str | None) -> "Overlay":
@@ -119,14 +141,18 @@ class Overlay:
             line = socket.socket(socket.AF_UNIX)
             try:
                 line.connect(path)
-                link._write = line.sendall
+                link._write, link._path = line.sendall, path
             except OSError:
                 line.close()
         return link
 
     def send(self, **msg) -> None:
         data = (json.dumps(msg) + "\n").encode()
+        self._ending = self._ending or msg.get("op") == "quit"
         with self._turn:
+            if self._write is None and self._path and time.monotonic() - self._tried > 2.0:      # her tools: the face may be a new one by now
+                self._tried = time.monotonic()
+                self._write = Overlay.connect(self._path)._write
             if self._write is None:
                 return
             try:

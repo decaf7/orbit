@@ -10,15 +10,23 @@ import re
 import subprocess
 
 GROUPS = {
-    "removes or moves files": "rm rmdir mv trash delete",
+    "removes or moves files": "rm rmdir mv trash delete unlink truncate shred",
     "changes who may do what": "sudo chmod chown csrutil security",
     "writes to a disk directly": "dd mkfs diskutil",
     "ends programs or the session": "kill killall pkill launchctl shutdown reboot halt",
-    "reaches somebody else": "send",
+    "runs by itself later": "crontab",
+    "reaches somebody else": "send ssh scp sftp",
 }
 ALONE = frozenset(w for words in GROUPS.values() for w in words.split())
 TOGETHER = {"git": {"push", "reset"}, "defaults": {"delete"}}        # harmless programs with a few verbs that are not
 DOWNLOADERS, SHELLS = {"curl", "wget"}, {"sh", "bash", "zsh"}
+SCRIPTS = {"python", "python3", "perl", "ruby", "node"}
+RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
+ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
+UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--post", re.S)
+KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b")
+GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind)\.py\b")
+CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch"}
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
 WAIT = 45       # seconds the question stays on the screen
 ASK = """on run {question, patience}
@@ -34,21 +42,52 @@ def _writes_outside(command: str) -> bool:
     return any(t.startswith("/") and not t.startswith("/dev/null") for t in targets)
 
 
-def needs_confirm(command: str) -> bool:
+def why(command: str) -> str:
+    """What makes this command one to ask about, in a few words; "" when there is nothing."""
     words = re.findall(r"\w+", command)
     have = set(words)
-    if have & ALONE or _writes_outside(command):
-        return True
-    if any(verbs & set(words[words.index(program) + 1:]) for program, verbs in TOGETHER.items() if program in have):
-        return True
-    if any(d in command for d in DOWNLOADERS):       # what was just fetched must not be run unseen
-        for part in command.split("|")[1:]:
-            if part.lstrip().startswith(tuple(SHELLS)) or SHELLS & set(re.findall(r"\w+", part)):
-                return True
+    for what, names in GROUPS.items():
+        if hit := have & set(names.split()):
+            return f"{what} ({', '.join(sorted(hit))})"
+    if _writes_outside(command):
+        return "writes to a file outside this folder"
+    for program, verbs in TOGETHER.items():
+        if program in have and (hit := verbs & set(words[words.index(program) + 1:])):
+            return f"{program} {min(hit)}"
+    if any(d in command for d in DOWNLOADERS) and have & RUNNERS:       # what was just fetched must not be run unseen
+        return "downloads something and runs a program"
+    if have & SCRIPTS and have & ERASERS:
+        return "removes files from inside a script"
+    if UPLOADS.search(command):
+        return "sends data to a website"
+    if KEYS.search(command):
+        return "touches keys or sign-ins"
+    if GUARDS.search(command) and (">" in command or have & CHANGERS):
+        return "changes settings that protect you"
     if "osascript" in command:
         flat = " " + " ".join(w.lower() for w in words) + " "
-        return any(f" {verb} " in flat for verb in SPOKEN)
-    return False
+        if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
+            return f"tells the Mac to: {hit}"
+    return ""
+
+
+def needs_confirm(command: str) -> bool:
+    return bool(why(command))
+
+
+def question(command: str) -> str:
+    """The end of a long command counts as much as its beginning, so both are on the card, and the reason first."""
+    shown = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
+    return f"Orbit wants to run this. It {r if (r := why(command)) else 'may change something'}:\n\n{shown}"
+
+
+# Typed into Terminal the same words can be a message to somebody ("send the old file"): there a command is one that begins like one.
+TYPED = re.compile(r"(?:^|[;&|\n(`]\s*)(?:rm|rmdir|unlink|mv|dd|sudo|mkfs\S*|diskutil|chmod|chown|killall|pkill|kill\s+-?\d|launchctl|shutdown|reboot|halt|crontab|csrutil"
+                   r"|git\s+(?:push|reset)|defaults\s+delete)(?:\s|$)")
+
+
+def typed_risk(text: str) -> bool:
+    return bool(TYPED.search(text)) or any(re.search(rf"(?:^|[;&|\n(]\s*){d}\s+\S*[-:/.]", text) for d in DOWNLOADERS) and needs_confirm(text)
 
 
 def ask_user(question: str) -> bool:
@@ -56,7 +95,7 @@ def ask_user(question: str) -> bool:
     if os.environ.get("ORBIT_AUTODENY"):       # tests: no window, and the answer is no
         return False
     try:
-        done = subprocess.run(["/usr/bin/osascript", "-e", ASK, question[:400], str(WAIT)],
+        done = subprocess.run(["/usr/bin/osascript", "-e", ASK, question[:600], str(WAIT)],
                               capture_output=True, text=True, timeout=WAIT + 15)
     except (OSError, subprocess.SubprocessError):
         return False

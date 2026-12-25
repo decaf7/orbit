@@ -269,6 +269,9 @@ def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sl
     name, end = f"“{title}”" + (f" by {by}" if by and k != "artist" else "") + f" ({'song' if k == 'track' else k})", clock() + (3 if before else 8)      # nothing in it yet: it may still be starting
     while clock() < end:
         n = state()
+        if k == "track" and n.get("track") and not (fold(title) in fold(n["track"]) or len(fold(n["track"])) > 3 and fold(n["track"]) in fold(title) or like(title, n["track"]) > 0.6):
+            sleep(0.15)                                 # still the old one, or what came after it: not what he asked for
+            continue
         if n.get("state") == "playing" and (n != before or before.get("state") == "playing" and fold(title) in fold(" ".join(n.values()))):
             return True, f"Playing {name}. On now: {n['track']} by {n['artist']}."
         sleep(0.15)

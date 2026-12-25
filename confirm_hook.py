@@ -25,7 +25,7 @@ def verdict(raw: str) -> tuple[str, str] | None:
         return "deny", UNREADABLE
     if not risky:
         return None
-    return ("allow", YES) if safety.ask_user("Orbit wants to run this:\n\n" + command[:300]) else ("deny", NO)
+    return ("allow", YES) if safety.ask_user(safety.question(command)) else ("deny", NO)
 
 
 if __name__ == "__main__":

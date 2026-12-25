@@ -83,7 +83,7 @@ class Unfinished:
         what = what if len(what) <= 70 else what[:70].rsplit(" ", 1)[0] + "..."
         say = (f"رجعت{' يا ' + name if name else ''}. كنا في نص هذي: «{what}». أكملها؟" if arabic else
                f"I'm back{', ' + name if name else ''}. We were in the middle of this: “{what}”. Shall I finish it?")
-        note = (f"You were interrupted in the middle of a task he gave you: “{d['ask']}”. Done so far: {'; '.join(d['did'][-12:]) or 'nothing yet'}. "
+        note = (f"You were interrupted in the middle of a task he gave you: “{d['ask']}”. Begun so far, and the last one may not have happened: {'; '.join(d['did'][-12:]) or 'nothing yet'}. "
                 "You just asked whether to finish it. If he says yes: first look at what is already there, then do only what is missing. Never "
                 "send, post or pay for anything a second time: if you can't see whether it went out, ask him.")
         return say, note

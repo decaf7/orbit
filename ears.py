@@ -480,6 +480,7 @@ class Ears:
     OLD, WORN, GAP = 240.0, 15, 4.0                 # seconds, sentences, seconds he must be quiet
     OLDEST, SHORT_GAP = 480.0, 1.5                  # he hardly pauses: then a shorter gap will do
     MIC_SILENT, MIC_AGAIN, WORDS_AWAY = 6.0, 20.0, 180.0
+    CALL_OVER = 5.0
     MIC_GONE, _mic_lost = 9.0, False                # a restart after 6 s usually brings it back: then nobody needs to know
 
     def _guard(self) -> None:
@@ -520,7 +521,19 @@ class Ears:
             self.log("[ears: the live words do not come up; starting them again]")
             self.words.restart()
 
+    def _on_call(self, calls: list) -> None:
+        if bool(calls) != self.in_call:
+            self.in_call = bool(calls)
+            self.log(f"[ears: {'a call or recording is using the mic: ' + ', '.join(calls) if calls else 'the mic is ours again'}]")
+            self.set_mode("plain" if calls else "voice")   # voice mode would make him quiet for the other side
+            self.emit({"ev": "call", "on": self.in_call, "apps": calls})
+
     def _mic_events(self, p) -> None:
+        heard = threading.Event()               # a new helper only speaks up when somebody uses the mic: silence means the call is over
+        if self.in_call:
+            t = threading.Timer(self.CALL_OVER, lambda: heard.is_set() or self._on_call([]))
+            t.daemon = True
+            t.start()
         for line in p.stderr:
             try:
                 e = json.loads(line)
@@ -535,13 +548,9 @@ class Ears:
                     self.tap_voice(e["mode"] == "plain")
                 self.log(f"[ears: {e['device']}, {'the Mac removes its own sound' if e['mode'] == 'voice' else 'plain microphone'}]")
             elif e.get("ev") == "mic_users":
+                heard.set()
                 voice_message.let_go(e["apps"])
-                calls = [a for a in e["apps"] if CALL_APPS.search(a) and not voice_message.hers(a)]
-                if bool(calls) != self.in_call:
-                    self.in_call = bool(calls)
-                    self.log(f"[ears: {'a call or recording is using the mic: ' + ', '.join(calls) if calls else 'the mic is ours again'}]")
-                    self.set_mode("plain" if calls else "voice")   # voice mode would make him quiet for the other side
-                    self.emit({"ev": "call", "on": self.in_call, "apps": calls})
+                self._on_call([a for a in e["apps"] if CALL_APPS.search(a) and not voice_message.hers(a)])
             elif e.get("ev") == "change":
                 self.log(f"[ears: sound setup changed: {e.get('why')}]")
             elif e.get("ev") == "error":

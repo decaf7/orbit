@@ -248,8 +248,9 @@ class Host:
     """The windows around one Face, and what every message does to it."""
 
     def __init__(self, icon: bool = True):
+        self.late: dict = {}                       # what main said against such a click
         self.flipped: dict = {}                    # a switch he just clicked: {key: (value, until)}
-        self.cfg = {"seen": False, "work": False, "silent": False, "listening": True, "effort": "low", "voice": True, "own_screen": False,
+        self.cfg = {"seen": False, "work": False, "silent": False, "listening": True, "mic": True, "effort": "low", "voice": True, "own_screen": False,
                     "learn_voice": None, "login_item": None, "open_at_login": None, "speed": None, "model": None, "sounds": True, "terminal": ""}   # None = main has not said
         self.style = {**STYLE_DEFAULT, **{k: v for k, v in load_json(STYLE_FILE).items() if k in STYLE_DEFAULT}}
         self.emit = emit
@@ -780,16 +781,24 @@ class Host:
 
     def op_config(self, m, now):
         own = self.cfg["own_screen"]
-        new = {k: v for k, v in m.items() if k in self.cfg}
+        new, was = {k: v for k, v in m.items() if k in self.cfg}, dict(self.cfg)
+        self.late = {k: v for k, v in self.late.items() if k not in new}
         for k, (v, until) in list(self.flipped.items()):        # his click is newer than this message: no jumping back
             if now >= until or new.get(k, v) == v:
                 del self.flipped[k]
             else:
-                new.pop(k)
+                self.late[k] = new.pop(k)                       # but if it is still so when the second is over, it is the truth
+                AppHelper.callLater(until - now + 0.05, self.too_late, k)
         self.cfg.update(new)
         if self.cfg["own_screen"] != own:
             AppHelper.callAfter(self.own_screen, bool(self.cfg["own_screen"]))
         self.apply_config()
+        if self.cfg != was and self.sheet.visible():            # changed by voice while the menu is open: its switches must not lie
+            AppHelper.callAfter(self.sheet.again)
+
+    def too_late(self, k) -> None:
+        if k in self.late:
+            self.op_config({k: self.late.pop(k)}, time.time())
 
     def op_shown(self, m, now):
         self.shown = bool(m.get("on"))

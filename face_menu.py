@@ -204,6 +204,8 @@ class Sheet:
         c, f = self.host.cfg, self.host.face.flags or {}
         if self.host.quiet_mode():
             return "Quiet mode: say Orbit"
+        if not c["mic"] and not c["work"]:
+            return "No microphone"
         if c["work"]:
             return "Just working, not listening" if c["silent"] else "Talking, not listening"
         return "Working…" if f.get("working") else "Thinking…" if f.get("thinking") else "Muted, still listening" if c["silent"] else "Listening"
@@ -299,6 +301,11 @@ class Sheet:
     def show(self) -> None:
         self.build()
         self.panel.makeKeyAndOrderFront_(None)
+
+    def again(self) -> None:
+        """Something changed while it is open."""
+        if self.visible():
+            self.build()
 
     def hide(self) -> None:
         if self.visible():

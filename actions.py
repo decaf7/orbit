@@ -121,6 +121,11 @@ def _osa(script: str, timeout: float = SCRIPT_TIMEOUT) -> tuple[bool, str]:
     return _cmd(["osascript", "-e", script], timeout)
 
 
+def late(out: str) -> bool:
+    """The app did not answer in time. The order went out, so it may well happen: sending it again, or another way, could do it twice."""
+    return out.startswith("timed out") or "-1712" in out
+
+
 def _wait(test: Callable[[], Any], seconds: float, every: float = 0.03) -> Any:
     """The first truthy answer of test() within `seconds`, else its last answer."""
     end = time.monotonic() + seconds
@@ -849,10 +854,10 @@ def _open(a: dict, ar: bool) -> Result:
         return _no(ar, f"There's no {t.name} folder.", f"ما فيه مجلد {t.name}.")
     running = _pid_of(t) if t.kind == "app" else None
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
-    if not ok:
+    if not ok and not late(err):
         return _no(ar, f"{t.name} wouldn't open.", f"{t.name} ما فتح.", detail=err[:200])
     if t.kind == "site":
-        return Result(True, _line("open", ar, t.name), f"opened {t.where}")
+        return Result(True, _line("open", ar, t.name), f"sent {t.where} to the browser", sure=False)
     app = t if t.kind == "app" else Target("app", "Finder", FINDER)
 
     def up():
@@ -861,7 +866,7 @@ def _open(a: dict, ar: bool) -> Result:
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
     if _pid_of(app):
-        return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} launched, not in front yet")
+        return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} launched, not in front yet", sure=False)
     return _no(ar, f"{t.name} didn't start.", f"{t.name} ما اشتغل.")
 
 
@@ -962,7 +967,7 @@ def _desktop(a: dict, ar: bool) -> Result:
             x.unhide()
         return bool(_bring(front)) if front else True
     _can_undo(back)
-    return Result(True, "", f"hid {len(was)} apps")
+    return Result(True, "", f"hid {len(was)} apps", sure=bool(_wait(lambda: all(x.isHidden() for x in was), 0.5)))
 
 
 def _window_step(a: dict, ar: bool) -> Result:
@@ -1119,20 +1124,22 @@ def _page(a: dict, ar: bool) -> Result:
     name = _name(pid)
     if name not in BROWSERS and not (name == "Finder" and act != "reload"):
         return _no(ar, "There's no page in front.", "ما فيه صفحة قدامك.", detail=f"front app is {name}")
-    for _ in range(max(1, min(int(a.get("n", 1)), 5))):
+    for i in range(max(1, min(int(a.get("n", 1)), 5))):
         if name in CHROMIUM:
             verb = {"back": "go back", "forward": "go forward", "reload": "reload"}[act]
             where = f'tell application "{name}" to return URL of active tab of front window'
             was = _osa(where) if act != "reload" else (False, "")
             ok, out = _osa(f'tell application "{name}" to tell active tab of front window to {verb}')
             if ok and was[0] and not _wait(lambda: (x := _osa(where))[0] and x[1] != was[1], 1.2, 0.1):
-                return _no(ar, "There's no page to go to that way." if act == "forward" else "The page didn't go back.", "الصفحة ما تحركت.", detail=f"still at the same address after {act}")
+                if _osa(f'tell application "{name}" to return loading of active tab of front window')[1] == "true":
+                    return Result(True, "", f"{act} in {name}, still loading", sure=False)
+                return _no(ar, "There's no page to go to that way." if act == "forward" else "The page didn't go back.", "الصفحة ما تحركت.", detail=f"still at the same address after {act}" + (f"; it had gone {act} {i} times before that" if i else ""))
         else:
             out = shortcut(pid, {"back": "cmd+[", "forward": "cmd+]", "reload": "cmd+r"}[act])
             ok = bool(out)
         if not ok:
             return _no(ar, "The page didn't move.", "الصفحة ما تحركت.", detail=out[:200])
-    return Result(True, "", f"{act} in {name}")
+    return Result(True, "", f"{act} in {name}", sure=name in CHROMIUM and act != "reload")
 
 
 # ---- scrolling, zoom, keys -----------------------------------------------------------------------------------
@@ -1184,17 +1191,17 @@ def _scroll(a: dict, ar: bool) -> Result:
     sign = -1 if a["dir"] == "down" else 1
     if a.get("glide"):
         _glide(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside), {"slow": 170.0, "fast": 900.0}.get(a["glide"], 380.0))
-        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)} until he said stop")
+        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)} until he said stop", sure=False)
     if a.get("to_end"):
         steps, pause = [sign * 40000] * 5, 0.02
     else:
         total = max(30.0, float(a.get("pages", 0.6)) * fr[3] * PAGE)
         _ease(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside), total, min(0.7, 0.25 + total / 2500))
-        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}")
+        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)      # he sees it; she has not looked
     for dy in steps:
         _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, dy, inside)
         time.sleep(pause)
-    return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}")
+    return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)
 
 
 def _zoom(a: dict, ar: bool) -> Result:
@@ -1204,7 +1211,7 @@ def _zoom(a: dict, ar: bool) -> Result:
         how = shortcut(pid, *chords) if pid else ""
         if not how:
             return _no(ar, "I couldn't zoom here.", "ما قدرت أكبر هنا.")
-    return Result(True, "", f"zoom {a['dir']} in {_name(pid)} ({how})")
+    return Result(True, "", f"zoom {a['dir']} in {_name(pid)} ({how})", sure=how == "menu")
 
 
 EDIT = {"undo": "cmd+z", "redo": "cmd+shift+z", "copy": "cmd+c", "paste": "cmd+v", "select_all": "cmd+a",
@@ -1392,9 +1399,9 @@ def _media(a: dict, ar: bool) -> Result:
     if app:  # these two take an exact order, so nothing can toggle the wrong way
         verb = {"next": "next track", "previous": "previous track"}.get(act, act)
         ok, out = _osa(f'tell application "{app}"\n{verb}\ndelay 0.05\nreturn player state as text\nend tell')
-        if ok:
+        if ok or late(out):
             _paused_app = app if act == "pause" else ""
-            return Result(True, "", f"{act} in {app}: {out}")
+            return Result(True, "", f"{act} in {app}: {out}", sure=ok and (act not in ("play", "pause") or out.strip().startswith("play" if act == "play" else "paus")))
     if act == "play" and now is None:
         return _no(ar, "I can't tell what's playing.", "ما أقدر أعرف وش شغال.")
     web = next((n for n in now or [] if n in BROWSERS), "") or (_paused_app if act == "play" and _paused_app in BROWSERS else "")
@@ -1402,7 +1409,7 @@ def _media(a: dict, ar: bool) -> Result:
         done = _on_page(act, web)
         if done:
             _paused_app = web if act == "pause" else ""
-            return Result(True, "", f"{act} in {web}, on the page")
+            return Result(True, "", f"{act} in {web}, on the page", sure=act in ("play", "pause"))
         return _no(ar, f"I can't reach the player in {web}. Bring its tab to the front and tell me again.", "ما أقدر أوصل للمشغل. طلع صفحته قدام وقل لي مرة ثانية.",
                    detail=f"nothing was pressed blindly: macOS would have given the key to {takes or 'Apple Music'}. The {act} did not happen in {web}")
     _media_key({"play": 16, "pause": 16, "next": 17, "previous": 18}[act])
@@ -1519,13 +1526,13 @@ def _song(a: dict, ar: bool) -> Result:
             ok, said = music.swap(stop, lang)
     else:
         ok, said = music.play(a["what"], a.get("kind", ""), stop, only=bool(a.get("only")))
-    return Result(ok, "", "cancelled" if said == "Stopped." else said)
+    return Result(ok, "", "cancelled" if said == "Stopped." else said, sure=said.startswith("Playing"))
 
 
 def _video(a: dict, ar: bool) -> Result:
     import direct
     ok, said = direct.play_video(a["what"])
-    return Result(ok, "", said)
+    return Result(ok, "", said, sure=False)
 
 
 def _touch(a: dict, ar: bool) -> Result:
@@ -1549,7 +1556,7 @@ def _numbers(a: dict, ar: bool) -> Result:              # app.py draws them
 def _pick(a: dict, ar: bool) -> Result:
     import badges
     ok, what = badges.pick(int(a["n"]))
-    return Result(ok, "", what)
+    return Result(ok, "", what, sure=False)
 
 
 _fingers: list = []
@@ -1624,7 +1631,7 @@ def _tell(a: dict, ar: bool) -> Result:
 def _pane(a: dict, ar: bool) -> Result:
     import little
     ok = little.pane(a["name"])
-    return Result(ok, "", f"the {a['name']} settings are open" if ok else "System Settings did not open")
+    return Result(ok, "", f"the {a['name']} settings are open" if ok else "System Settings did not open", sure=bool(ok and _wait(lambda: _name(front_pid()) == "System Settings", 0.6)))
 
 
 def _player(a: dict, ar: bool) -> Result:
@@ -1634,7 +1641,7 @@ def _player(a: dict, ar: bool) -> Result:
         out = player.control(a["act"], a.get("value", ""))
     except player.Refused as e:
         return Result(False, "", str(e))
-    return Result("NOT confirmed" not in out, "", out, not re.search(r"(?i)\b(?:check|look) ", out))
+    return Result("NOT confirmed" not in out, "", out, not re.search(r"(?i)\b(?:check|look) |: done\.$|by its keys|pressed “|no answer yet", out))
 
 
 def _sleep(a: dict, ar: bool) -> Result:

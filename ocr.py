@@ -28,7 +28,7 @@ def read_text(comp, query: str = "", fast: bool = False, image=None, size: tuple
     req = Vision.VNRecognizeTextRequest.alloc().init()
     req.setRecognitionLevel_(1 if fast else 0)  # 0 = accurate
     req.setUsesLanguageCorrection_(True)
-    req.setRecognitionLanguages_(["en-US", "ar-SA"])
+    req.setRecognitionLanguages_(["ar-SA", "en-US"])       # with English first macOS leaves every Arabic line out; this way it reads both
     handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(_cg(img), None)
     ok, err = handler.performRequests_error_([req], None)
     if not ok:

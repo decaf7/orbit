@@ -15,6 +15,11 @@ from dataclasses import dataclass
 import actions as A
 from routines import Refused
 
+
+class Late(Exception):
+    """It was asked and did not answer in time."""
+
+
 ACTIONS = ("status", "play", "pause", "seek_by", "seek_to", "subtitles", "fullscreen", "next", "previous", "speed", "skip")
 SCRIPTED = ("Spotify", "Music", "TV", "QuickTime Player")
 JS_OFF_FOR = 300.0
@@ -104,6 +109,8 @@ def page(w: Where, act: str, value=None) -> dict | None:
     if w.hers or w.app not in A.CHROMIUM | {"Safari"} or time.monotonic() - _js_off.get(w.app, -1e9) < JS_OFF_FOR:
         return None
     ok, out = A._osa(_script(w.app, act, value))
+    if not ok and A.late(out) and act != "status":      # it was asked and did not answer in time: a second way could do it twice
+        raise Late(f"{act} was sent to the page in {w.app}; no answer yet. Look before you say so or do it again.")
     if not ok:
         if re.search("JavaScript", out):  # the user's choice in the browser's menu; it is never switched on from here
             _js_off[w.app] = time.monotonic()
@@ -139,6 +146,8 @@ def _scripted(app: str, act: str, v) -> str | None:
     else:
         return None
     ok, out = A._osa(f'tell application "{app}"\n{body}\nend tell')
+    if not ok and A.late(out) and act != "status":
+        raise Late(f"{act} was sent to {app}; no answer yet. Look before you say so or do it again.")
     if not ok:
         raise Refused(f"{app} didn't do it: {out[-140:]}", f"{app} ما سواها.")
     if act == "status":
@@ -260,6 +269,13 @@ def _said(w: Where, got: dict, act: str) -> str:
 
 
 def control(action: str, value="", app: str = "") -> str:
+    try:
+        return _control(action, value, app)
+    except Late as e:
+        return str(e)
+
+
+def _control(action: str, value="", app: str = "") -> str:
     act = {"full_screen": "fullscreen", "seek": "seek_by", "skip_intro": "skip", "captions": "subtitles", "resume": "play",
            "stop": "pause", "back": "seek_by"}.get(action, action)
     if act not in ACTIONS:

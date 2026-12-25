@@ -228,6 +228,7 @@ class App:
         self.overlay = Overlay(enabled=True, quiet=self.silent)
         os.environ["OVERLAY_SOCK"] = self.overlay.sock_path     # her hands and her voice reach the face through it
         self.overlay.on_event = self.on_face
+        self.overlay.on_back = lambda: (self.push_config(), self.core.post({"ev": "new_face"}))
         actions.CARRY = lambda m: self.overlay.send(op="grip", **m)
         self.running_routine = None
         self.parts = Parts(face=Face(self.overlay), opened=lambda s: __import__("actions").newest(s), match=instant.match, begun=instant.begun, act=self.act, routine=self.routine, halt=self.halt, tidy=lambda: self.parts.mind.tidy(), unmark=self.overlay.clear, before=self.before_job, talk=heard_talk, between=self.between,
@@ -247,6 +248,7 @@ class App:
         self.parts.spare = optional("spare mind", lambda: Spare(log))
         threading.Thread(target=self.watch_claude, daemon=True).start()
         import sight
+        self.parts.changed = self.push_config
         self.parts.halfway = __import__("halfway").told
         self.parts.see = lambda text: sight.see(self.comp) if sight.about(text) and getattr(self, "comp", None) else ""
         glance = sight.Glance()
@@ -691,7 +693,7 @@ class App:
         self.push_config()
 
     def push_config(self) -> None:
-        self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), effort=self.set.get("effort", "low"),
+        self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False), effort=self.set.get("effort", "low"),
                             voice=True, own_screen=None, learn_voice=True, open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
                             sounds=self.set.get("sounds") is not False, seen=bool(getattr(self, "share", None) and self.share.seen),
                             terminal=self.parts.terminal.state if self.parts.terminal else "")

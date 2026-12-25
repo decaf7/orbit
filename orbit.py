@@ -26,6 +26,7 @@ import hearing
 import quick
 import together
 import unfinished
+from memory import is_secret
 from actions import Step
 from dialogue import NOD, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
@@ -145,6 +146,7 @@ SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عرب
 MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|plus|closed|closer)\s+(?=\w)"), "close "), (re.compile(r"(?i)^(?:opened|hoping|oben|upon)\s+(?=\w)"), "open "))
 # A guess about what he said never closes anything by itself: she asks, and only a yes right after that does it.
 SURE_OF = {"en": "Did you say “{}”?", "ar": "تقصد “{}”؟"}
+UNSEEN = "Sent, but whether it worked you did not see: look before you say so, and don't send it a second time blindly"
 SURE_FOR = 12.0
 NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
 NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
@@ -286,6 +288,7 @@ class Parts:
     opened: object = None            # (seconds) -> str: the app that was started last, no longer ago than this
     front: object = None             # () -> str: file name of the front app, for "close it" and "full screen"
     media: object = None             # () -> bool: the Mac is playing something
+    changed: object = None           # () -> None: asleep, awake, no microphone: her menu has to say it
     work: object = None              # (on, quiet): her ears closed, and with quiet her voice too; the job goes on
     texting: object = None           # () -> bool: he has chosen text instead of her voice
     hurry: object = None             # hurry(on): the running task, faster
@@ -339,6 +342,8 @@ class Orbit:
         self.paused = self.in_call = False
         self.unsounded = ("", 0.0)                      # a short "yes" she kept back because he spoke again: (which, when)
         self.stop_t = -1e9                              # when he last stopped everything
+        self.drops, self.half, self.given = 0, None, (-1e9, [])      # rows he called off; a part that went wrong while he talked; what her hands took of his last sentence
+        self.no_mic, self.shows = False, {}             # what her face shows now: a new face is told all of it
         self.dropped = False                            # he stopped work that had begun: her next task hears how far it got
         self.sounds = False                             # a voice of hers can be heard now (the mouth says "speaking" from the first word it is given)
         self.took = ""                                  # what the sentence in hand was taken for, for the rescue
@@ -817,12 +822,13 @@ class Orbit:
             self._to_both(text)
         if done:
             self.ahead = (0, [], {})
+            wrong = self.half[1]["left"] if self.half and self.now() - self.half[0] < 20 else []
             if d.kind == "instant" and list(d.steps)[:len(done)] == done:
                 d.steps = list(d.steps)[len(done):]     # the rest of it; nothing left is fine, he has seen it
             elif d.kind != "ignore":
                 d.note = (d.note + "\n" if d.note else "") + ("[While he was still speaking your hands already did this: "
-                          + ", ".join(" ".join(str(x) for x in (st.op, *(v for k, v in st.args.items() if k in ("op", "name", "app", "dir")))) for st in done)
-                          + ". Don't do it again; do only the rest.]")
+                          + ", ".join(" ".join(str(x) for x in (st.op, *(v for k, v in st.args.items() if k in ("op", "name", "app", "dir")))) for st in done if st not in wrong)
+                          + ". Don't do it again; do only the rest.]") * any(st not in wrong for st in done)
                 if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
                     d = Decision("ask", text, note=d.note)
         if self.unsure and d.kind != "ignore":          # "Did you say “close Google”?"
@@ -911,6 +917,7 @@ class Orbit:
                 d = Decision("instant", d.text, steps=now, why="several at once")
             elif now:                                   # the part she knows happens now; her mind only gets what is left
                 self.hands.put((now, "", self.now()))
+                self.given = self.now(), [*done, *now]
                 d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
                 d.why = "part of it at once"
         if self.p.facts and d.kind in ("instant", "ask"):       # who answered him, so that the way a wish takes is judged by what really happens
@@ -918,7 +925,7 @@ class Orbit:
         self.took = d.kind
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
-        self.log(f"{'⌨' if typed else '🎙'}  {text}  ({d.kind}{': ' + d.why if d.why else ''})")
+        self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ''})")
         if self.p.slips and not other and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
         mine = typed or self.talker in (0, utt)         # False: he is already in his next sentence, so go on listening
@@ -1028,6 +1035,7 @@ class Orbit:
         """His first. Her hands let go at once; the work for Claude Code waits, whole, and goes on when his is done."""
         self.offer, self.todo = None, [x for x in self.todo if x != d.text]
         job, self.mate = self.mate_job, (0, "")
+        self.dropped = self.dropped or bool(self.busy_id and self.acting)
         if self.p.halt:
             self.p.halt()
         self.p.mind.interrupt()
@@ -1109,6 +1117,8 @@ class Orbit:
         self._ack("yes")
 
     def do_hush(self, d, t) -> None:
+        self.spare_n += 1                               # what the small model is still thinking about is not said any more
+        self.busy_id or self._face("thinking", False)
         if self._talking():
             self._cut(0)
         self.stops, self.hush_t = self.stops + 1, self.now()
@@ -1148,6 +1158,7 @@ class Orbit:
 
     def _drop_work(self) -> None:
         """The mind, waiting quick actions and a running routine all stop. Background jobs go on: they have their own stop."""
+        self.drops += 1                 # a row of quick steps that is under way ends before its next one
         if self.p.halt:
             self.p.halt()               # first and always: her hands may still be busy with something the mind has let go of
         self.dropped = self.dropped or bool(self.busy_id and self.acting)
@@ -1188,6 +1199,7 @@ class Orbit:
         self.paused = True
         self.p.ears and self.p.ears.pause(True)
         self._face("paused", True)
+        self.p.changed and self.p.changed()
         for h in [h for h in self.held if h.mind]:      # an answer from before: he reads it, she does not talk after "go to sleep"
             self.held.remove(h)
             h.whole and self.note("result", h.whole, "info", 30.0)
@@ -1252,6 +1264,7 @@ class Orbit:
         self.paused = False
         self.p.ears and self.p.ears.pause(False)
         self._face("paused", False)
+        self.p.changed and self.p.changed()
         if d.text:
             self.turn(d.text, self.lang, t, named=True)
         else:
@@ -1311,53 +1324,79 @@ class Orbit:
         """Simple actions run here, in order, so a slow app never freezes the conversation."""
         while True:
             steps, text, t0 = self.hands.get()
+            mine = self.drops
             self.handling, self.roams = text, any(getattr(st, "op", "") == "window" and st.args.get("op") == "roam" or getattr(st, "op", "") == "scroll" and st.args.get("glide") for st in steps)
             def act(st):
+                if mine != self.drops:                  # he said stop, or something else, after the step before this one
+                    return SimpleNamespace(ok=False, say="", detail="cancelled")
                 try:
                     return self.p.act(replace(st, args={**st.args, "lang": self.lang}) if self.lang == "ar" or "lang" in st.args else st)
                 except Exception as e:
                     self.log(f"[orbit] action {st}: {type(e).__name__}: {e}")
                     return SimpleNamespace(ok=False, say="", detail="it did not work")
             got = together.run(steps, act) if steps else []
-            went = [st for st, r in zip(steps, got) if r and r.ok]
-            sure = all(getattr(r, "sure", True) for r in got if r and r.ok)
+            went = [st for st, r in zip(steps, got) if r and r.ok and getattr(r, "sure", True)]
+            unseen = [st for st, r in zip(steps, got) if r and r.ok and not getattr(r, "sure", True)]      # sent, and nobody could see that it worked
+            sure, off = not unseen, mine != self.drops
+            left = [st for st in steps if st not in went and st not in unseen]
+            more = {"unseen": unseen, "left": left, "off": off}
             says = [r.say for r in got if r and r.ok and r.say]
             failed = next((r.detail or r.say or "it did not work" for r in got if r and not r.ok), "")
             self.handling, self.roams = "", False
             if not text and failed and steps and getattr(steps[0], "op", "") == "quit":      # it asks about unsaved work: he must know
-                self.post({"ev": "did", "text": f"close {steps[0].args.get('app', 'it')}", "steps": steps, "say": "", "failed": failed, "went": went, "t0": t0, "sure": sure})
+                self.post({"ev": "did", "text": f"close {steps[0].args.get('app', 'it')}", "steps": steps, "say": "", "failed": failed, "went": went, "t0": t0, "sure": sure, **more})
                 continue
             if not text:                                # done while he was talking: his sentence decides what follows
                 self.steps, self.steps_t = steps, self.now()
                 self.log(f"⚡ ahead of the rest: {', '.join(st.op for st in steps)} -> {failed or 'done'}")
-                if failed and failed != "cancelled":    # she was told that it happens: now she has to know that it did not
-                    self.post({"ev": "half", "failed": failed, "left": [st for st in steps if st not in went]})
+                if failed or unseen:                    # she was told that it happens: now she has to know that it did not
+                    self.post({"ev": "half", "failed": failed, "went": went, **more})
                 continue
-            self.post({"ev": "did", "text": text, "steps": steps, "say": " ".join(says) if any(getattr(st, "op", "") == "tell" for st in steps) else says[-1] if says else "", "failed": failed, "went": went, "t0": t0, "sure": sure})
+            self.post({"ev": "did", "text": text, "steps": steps, "say": " ".join(says) if any(getattr(st, "op", "") == "tell" for st in steps) else says[-1] if says else "", "failed": failed, "went": went, "t0": t0, "sure": sure, **more})
 
     def on_half(self, e) -> None:
         """A part she did ahead of her mind went wrong, and her mind had been told that it happens."""
-        note = f"[This did not work after all: {together.told(e['left'])} ({e['failed']}). Do it another way, or tell him.]"
-        if self.busy_id:
-            self.p.mind.ask(self._message("", note))
+        if e["failed"] == "cancelled" or e.get("off") and e["failed"]:
+            return self._called_off("", e)
+        note = " ".join(([f"This did not work after all: {together.told(e['left'])} ({e['failed']}). Do it another way, or tell him."] if e["failed"] else [])
+                        + ([f"{UNSEEN}: {together.told(e['unseen'])}."] if e.get("unseen") else []))
+        if self.busy_id and e["failed"]:
+            self.p.mind.ask(self._message("", f"[{note}]"))
         else:
-            self.notes.append(note.strip("[]"))
+            self.notes.append(note)
+            if e["failed"]:                             # his sentence is not over yet, or its rest is under way: on_did and turn() must not call this done
+                self.half = (self.now(), e, note)
+
+    def _went_wrong(self) -> dict | None:
+        """The part of his sentence that failed while he was still talking; told once."""
+        (t, e, note), self.half = self.half or (-1e9, None, ""), None
+        if e and note in self.notes:
+            self.notes.remove(note)
+        return e if e and self.now() - t < 20 else None
+
+    def _called_off(self, text: str, e) -> None:
+        """He stopped a row of quick steps: her mind knows which of them happened, and does not do them again or go on by itself."""
+        if e.get("went") or e.get("unseen") or len(e["left"]) > 1:
+            self.notes.append((f"He stopped this: “{text}”. " if text else "He stopped you. ") + f"Done: {together.told(e.get('went') or []) or 'nothing'}. "
+                              + (f"{UNSEEN}: {together.told(e['unseen'])}. " if e.get("unseen") else "") + f"Not done: {together.told(e['left']) or 'nothing'}. Do the rest only if he asks for it.")
 
     def on_did(self, e) -> None:
         self.owed = None
-        if e["failed"] and self.stop_t >= e["t0"]:      # he pressed stop meanwhile: it must not begin again another way
-            return
-        if e["failed"] == "cancelled":                  # he stopped it himself: nothing to explain or to try again
-            return
+        if e["failed"] and (self.stop_t >= e["t0"] or e.get("off")) or e["failed"] == "cancelled":      # he stopped it: it must not begin again another way
+            self.half = None
+            return self._called_off(e["text"], e) if "left" in e else None
+        if (h := self._went_wrong()) and not e["failed"]:
+            e = {**e, "failed": f"{h['failed']} ({together.told(h['left'])})", "went": [*h.get("went", []), *(s for s in e["steps"] if s not in h["left"])]}
         self.log(f"⚡ {e['text']} -> {e['failed'] or 'done'} ({self.now() - e['t0']:.2f}s after he stopped talking)")
         if e["failed"]:                                 # the quick way failed: the mind finds another one
-            self._ask(e["text"], note=f"[The quick way to do this failed: {e['failed']}. " + (f"Already done, don't repeat it: {together.told(e['went'])}. " if e.get("went") else "") + "Do the rest another way.]", t=e["t0"])
+            self._ask(e["text"], note=f"[The quick way to do this failed: {e['failed']}. " + (f"Already done, don't repeat it: {together.told(e['went'])}. " if e.get("went") else "")
+                      + (f"{UNSEEN}: {together.told(e['unseen'])}. " if e.get("unseen") else "") + "Do the rest another way.]", t=e["t0"])
             return
         told = [s for s in e["steps"] if getattr(s, "op", "") == "tell"]                  # the time, the battery: an answer, not a deed
         if moved := [s for s in e["steps"] if s not in told]:                             # "close it" after "what time is it" still means the window
             self.steps, self.steps_t = moved, self.now()
         self.notes.append(f"You already did this for him a moment ago: “{e['text']}”." + (f" You told him: “{e['say']}”" if told and e["say"] else "") + ("" if e.get("sure", True) else
-                          " The key was pressed; whether it worked you did not see: look before you say so, and don't press it a second time blindly."))
+                          f" {UNSEEN}{': ' + together.told(e['unseen']) if len(e['steps']) > 1 and e.get('unseen') else ''}."))
         self.p.memory and self.p.memory.did(e["text"])
         self._one_ahead(e["text"])
         cut, self.after = self.after, None
@@ -1366,7 +1405,9 @@ class Orbit:
             self.say(e["say"])
         else:
             self.quick += 1
-            if self.quick >= 4 and not cut and not self.film and self.now() - max(self.last_voice_t, self.quiet_until) > 20:
+            if not e.get("sure", True) and not shown:   # attempted, not confirmed: it stands there in small letters, and her voice claims nothing
+                self.note("unseen", "سويتها، بس ما قدرت أتأكد إنها ضبطت." if self.lang == "ar" else "Done from my side, but I couldn't check that it worked.", "info", 5.0)
+            elif self.quick >= 4 and not cut and not self.film and self.now() - max(self.last_voice_t, self.quiet_until) > 20:
                 self.quick = 0                          # mostly a nod is enough, but somebody alive says a little word now and then
                 self._ack("there")
             else:
@@ -1397,6 +1438,8 @@ class Orbit:
         self._ask(d.text, d.note, t, d.ack)
 
     def do_extend(self, d, t) -> None:
+        if self.given[1] and self.now() - self.given[0] < 15:      # the whole sentence goes to her mind again: her hands' part of it must not
+            d.note = f"[Your hands did this part already, or are doing it: {together.told(self.given[1])}. Don't do it again.]" + ("\n" + d.note if d.note else "")
         self.p.mind.interrupt()
         self._idle()
         self._ask(d.text, d.note, t, d.ack)
@@ -1436,6 +1479,8 @@ class Orbit:
         self.note(e["key"], text[self.lang] if isinstance(text, dict) else text, e.get("kind", "problem"), e.get("secs", 0.0))
 
     def on_mic_lost(self, e) -> None:
+        self.no_mic = bool(e["on"])
+        self.p.changed and self.p.changed()
         self.note("mic", *((MIC_DOWN[self.lang],) if e["on"] else (MIC_BACK[self.lang], "good", 6.0)))
 
     def on_net(self, e) -> None:
@@ -1505,6 +1550,7 @@ class Orbit:
         if not self.p.spare or not text:
             return False
         self.spare_n, n = self.spare_n + 1, self.spare_n + 1
+        self.busy_id or self._face("thinking", False)   # about the question before this one: that answer is not wanted any more
         if self.offline and ABOUT_NET.search(text) and len(text.split()) <= 12:      # he asks about it himself
             self.net_told = self.answered = True
             self.say(NET_ONLY[self.lang])
@@ -1710,6 +1756,7 @@ class Orbit:
             self.hurried = False
             self.p.hurry(False)                         # the next task has her usual calm again
         self._face("thinking", False)
+        self._face("working", False)
 
     # ---- her mind's words -----------------------------------------------------------------------
     def _mine(self, e) -> bool:
@@ -1778,7 +1825,9 @@ class Orbit:
             self.lately = self.lately[-7:] + [" ".join([str(e.get("name")).rsplit("__", 1)[-1], str(given.get("description") or given.get("steps") or given.get("text") or "")[:110]]).strip()]
             if self.p.left and not e.get("side"):
                 given = e.get("input") or {}
-                self.p.left.step(" ".join([str(e.get("name")).rsplit("__", 1)[-1], *(str(v) for v in given.values() if isinstance(v, (str, int)))][:4]))
+                import halfway
+                rows = [halfway.step(x) for x in given["steps"]] if isinstance(given.get("steps"), list) else []
+                self.p.left.step("; ".join(rows)[:300] if rows else " ".join([str(e.get("name")).rsplit("__", 1)[-1], *(str(v) for v in given.values() if isinstance(v, (str, int)))][:4]))
             self._face("working", True)
             if self.mate[1] and self.mate[0] == e["id"]:
                 what = self.lately[-1]
@@ -1815,7 +1864,8 @@ class Orbit:
                 self.p.left and self.p.left.end()
                 if worked and not self.mate[0] == e["id"] and not text.rstrip().endswith(("?", "؟")):
                     self._one_ahead(self.ask_text)
-            elif status == "error" and self.p.slips and worked:
+            self.dropped = self.dropped or status == "error" and worked      # her mind went away in the middle: the next one hears how far it got
+            if status == "error" and self.p.slips and worked:
                 self.p.slips.note("failed", self.ask_text, text)
             if self.todo and status in ("ok", "silent", "error"):
                 self.later(0.6, self._do_todo)
@@ -2204,7 +2254,12 @@ class Orbit:
         if self.p.face and hasattr(self.p.face, "sound") and not (self._talking() and self.p.mouth.enabled):
             self.p.face.sound(name)
 
+    def on_new_face(self, e) -> None:
+        for what, on in list(self.shows.items()):
+            self._face(what, on)
+
     def _face(self, what: str, on: bool) -> None:
+        self.shows[what] = on
         if self.p.face:
             self.p.face.state(what, on)
 

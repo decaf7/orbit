@@ -54,7 +54,10 @@ class View:
 
     def tell(self, app: str, title: str, rows: list[tuple[str, str, str, str]], most: int = 1500) -> str:
         said, seen = [], set()
+        from ax_tree import quoted
+        title = quoted(title)
         for role, label, value, marks in rows:
+            label, value = quoted(label), quoted(value)
             if role not in WORTH or not (label or value) or role == "Image" and len(label) < 3:
                 continue
             line = f"“{label}”" if role in ("StaticText", "Heading") else f"{role} “{label}”" + (f" = “{value}”" if value and value != label else "") + marks
@@ -92,6 +95,8 @@ def rows_of(items) -> list[tuple[str, str, str, str]]:
 def live(view: View, pid: int | None = None, budget: float = 0.35, most: int = 1500) -> str:
     import ax_tree
     pid = pid or ax_tree.front_pid()
+    if ax_tree.private(ax_tree._app_name(pid)):
+        return ""
     win = ax_tree._attr(ax_tree._root(pid), "AXFocusedWindow")
     app, items = ax_tree.scan(pid=pid, budget=budget, menus=False, far=False)
     return view.tell(app, ax_tree._clean(ax_tree._attr(win, "AXTitle")) if win is not None else "", rows_of(items), most)
@@ -137,8 +142,10 @@ def see(comp) -> str:
     import ax_tree
     import ocr
     pid = ax_tree.front_pid()
+    if ax_tree.private(ax_tree._app_name(pid)):
+        return ""
     f = ax_tree.window_frame(pid)
     k = comp.shot_w / comp.logical_w
     frame = tuple(v * k for v in f) if f and f[2] > 60 and f[3] > 60 else None
-    text = lines(ocr.read_text(comp), frame)
+    text = ax_tree.quoted(lines(ocr.read_text(comp), frame))
     return f"[You just looked. The words in the window in front ({ax_tree._app_name(pid)}), read this second:\n{text}\n]" if text.strip() else ""

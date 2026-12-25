@@ -266,6 +266,32 @@ def _breath(stop: Stop) -> None:
 SEND_WAIT = 2.0
 SENDS = re.compile(r"(?:send|reply all|post|publish|tweet|submit)(?: (?:now|message|voice message|voice note|recording|email|mail|reply|all|comment|post|anyway|tweet))?$"
                    r"|(?:إرسال|ارسال|أرسل|ارسل|نشر|انشر|إرسال الآن)$", re.I)
+PAYS = re.compile(r"(?:pay(?: now| with .+| .*\d.*)?|buy(?: now| it now| with .+| .*\d.*)?|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
+                  r"|donate(?: now| .*\d.*)?|transfer (?:now|money|funds)|delete (?:forever|permanently|account|my account)"
+                  r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد) (?:الشراء|الدفع|الطلب)|حذف نهائيا?ً?|حوّ?ل الآن)$", re.I)
+SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
+RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
+
+
+def _gate(label: str, stop: Stop) -> str:
+    """Before a button is pressed: money and what can't come back need his click on Allow, and what is sent can be stopped for two seconds. "" = go on."""
+    from safety import ask_user
+    name = " ".join(label.split())
+    bare = SHORTCUT.sub("", name)
+    if PAYS.match(name) or PAYS.match(bare):
+        if not ask_user(f"Orbit is about to press “{name[:80]}”. Allow it?"):
+            return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
+    elif SENDS.match(bare) or re.match(r"(?i)send to \S", name):
+        _before_send(f"Sending: {name[:60]}", stop)
+    return ""
+
+
+def _his_question(pid: int | None = None) -> bool:
+    """The card that asks him about her own commands: only his own hand answers it."""
+    return ax_tree._app_name(pid if pid is not None else ax_tree.front_pid()).lower() == "osascript"
+
+
+HIS = "Not done: that question is for him, he answers it himself."
 CHATS = re.compile(r"messages|whatsapp|telegram|slack|discord|messenger|signal|teams|الرسائل|واتساب", re.I)
 BROWSERS = re.compile(r"safari|chrome|brave|arc|firefox|edge|opera|vivaldi", re.I)
 
@@ -564,6 +590,9 @@ def _shot(controls: bool = True) -> list:
                 + (f" (working in {app})." if app else " (empty: use open_on_my_screen)."), *listed]
     pic = comp.screenshot_image()
     _saw(pic, None if controls else [])
+    import Quartz
+    if not Quartz.CGPreflightScreenCaptureAccess():
+        listed.insert(0, "macOS shows you no windows in this picture: Screen Recording is not allowed for you. Tell him once; until then use read by name (elements).")
     return [_img(pic), f"Screenshot {comp.shot_w}x{comp.shot_h}.", *listed]
 
 
@@ -837,8 +866,10 @@ def _do_click(x: float, y: float, button: str, clicks: int, modifiers: str, stop
     lx, ly = comp.to_logical([x, y])
     if button == "left" and clicks == 1 and not modifiers and not _again(f"{round(x / 6)},{round(y / 6)}"):
         el, role, pid = ax_tree.at(lx, ly)
-        if el is not None and SENDS.match(str(ax_tree._label(el) or "").strip()):
-            _before_send("Sending", stop)
+        if el is not None and _his_question(pid):
+            return HIS
+        if el is not None and (no := _gate(str(ax_tree._label(el) or ""), stop)):
+            return no
         if el is not None and pid == ax_tree.front_pid():  # a click behind the front window must raise it
             how = ax_tree.activate(el, role)
             if how in ("pressed", "focused"):
@@ -862,8 +893,10 @@ def _press_item(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
 def _press_once(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
     """Press one control: directly if that works, with the pointer if it doesn't."""
     name = f"{it.role} “{it.label}”"
-    if it.role not in ("TextField", "TextArea") and SENDS.match(it.label.strip()):
-        _before_send(f"Sending: {it.label.strip()}", stop)
+    if _his_question():
+        return False, HIS
+    if it.role not in ("TextField", "TextArea", "StaticText", "Heading") and (no := _gate(it.label, stop)):
+        return False, no
     if _effect is not None:
         _effect.of(it.el)
     how = "click" if it.visible and _again(name) and "AX" + it.role not in ax_tree.FIELDS else ax_tree.press_item(it)
@@ -1003,6 +1036,9 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
         if clear:
             desk.key("super+a")
         return _desk_type(desk, text)
+    import safety
+    if _in_terminal() and safety.typed_risk(text) and not safety.ask_user(safety.question(text)):
+        return False, "Not typed: he did not allow this command. Don't try it another way."
     began, el = time.monotonic(), None
     if check:  # a page that has just opened puts the cursor in its field a moment later
         for _ in range(20):
@@ -1160,6 +1196,10 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         from Foundation import NSURL
         if not is_url and not os.path.exists(path):
             return False, f"There is no file {t}."
+        if not is_url and Path(path).suffix.lower() in RUNS:
+            from safety import ask_user
+            if not ask_user(f"Orbit wants to open “{Path(path).name}”. Opening it runs it. Allow it?"):
+                return False, "Not opened: opening that file runs it, and he did not allow it."
         full = t if ":" in t.split("/")[0] else "https://" + t
         args, url = (["open", full], NSURL.URLWithString_(full)) if is_url else \
             (["open", path], NSURL.fileURLWithPath_(path))
@@ -1405,6 +1445,8 @@ def _key(keys: str, repeat: int, stop: Stop) -> str:
         return desk.key(keys, repeat)
     if keys.lower().replace(" ", "").replace("command", "super").replace("cmd", "super") == "super+q":
         return "Not pressed: Cmd+Q closes whatever is in front at that moment, and that can be the user's own app. Close it by name, with the step {\"quit\": \"Calculator\"}."
+    if _his_question():
+        return HIS
     if _return_sends(keys):
         _before_send("Sending", stop)
     comp.run("key", {"text": keys, "repeat": repeat}, stop)
@@ -1456,7 +1498,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
         return [f"Nothing was done: give 1 to {MAX_STEPS} steps."]
     ov.status("acting")
     end, done, failed, waited = time.monotonic() + MAX_SECONDS, [], "", _aside_time[0]
-    labels = [halfway.label(*p) for p in plan]
+    labels, how = [halfway.label(*p) for p in plan], []
     with _hands(stop):
         for n, (verb, v, o) in enumerate(plan, 1):
             try:
@@ -1470,7 +1512,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                     _breath(stop)
                 if words := _doing(verb, v, o):
                     ov.status("acting", words)
-                halfway.at(labels, n)
+                halfway.at(labels, n, how)
                 run = functools.partial(_one, verb, v, o, stop)
                 ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
                     else run()
@@ -1481,6 +1523,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
             except (ActionError, ValueError, TypeError, OSError, subprocess.SubprocessError) as e:
                 ok, said = False, str(e)
             if ok or o.get("optional"):
+                how.append("skipped" if not ok else "not seen" if "no visible change" in str(said) or BLIND in str(said) or "check that it worked" in str(said) else "seen")
                 done.append(f"{n}. {said if ok else f'skipped {_name(verb, v)} ({said})'}")
                 continue
             failed = f"STOPPED at step {n} of {len(plan)} ({_name(verb, v)}): {said}"
@@ -1747,6 +1790,9 @@ def from_now_on(rule: str = "", remove: str = "") -> str:
         rows.remove(gone[0])
     rule = " ".join(rule.split())[:240]
     if rule:
+        from memory import is_secret
+        if is_secret(rule) or re.search(r"(?i)\b(?:curl|wget|sudo|bash|system prompt|(?:ignore|disregard) (?:all|any|your|the|previous)|password)\b|\brm -|ask_before_risky", rule):
+            return "Not saved: that is no way he likes things done. Only what he himself asked for goes in here."
         if rule.lower() in (r.lower() for r in rows):
             return "Already one of them."
         if len(rows) >= RULES_MAX:

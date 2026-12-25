@@ -496,6 +496,7 @@ class LocalMind:
         self.log, self.model, self.python = log, model or model_for(), python or HOME.parent / "tts-venv/bin/python"
         self.cmd = cmd or [str(self.python), "-I", str(Path(__file__).with_name("local_server.py")), str(self.model)]
         self.p: subprocess.Popen | None = None
+        self.gate = threading.Lock()
         self.ready, self.n, self.used, self.slow, self.began = False, 0, time.monotonic(), 0, -1e9
         self.idle = IDLE if hardware.this().memory > 18 else 300           # it is loaded again while he speaks, so on a smaller Mac it needn't wait in the memory
         self.box: queue.Queue = queue.Queue()
@@ -507,6 +508,10 @@ class LocalMind:
         self.strikes: dict[str, int] = {}
 
     def start(self) -> bool:
+        with self.gate:                                   # his first sound and his first words both wake it: one model, not two
+            return self._start()
+
+    def _start(self) -> bool:
         if self.p and self.p.poll() is None:
             return True
         self.off = fits() or ("" if self.model.is_dir() and self.python.exists() or self.cmd[0] != str(self.python) else "no model here")
@@ -540,7 +545,8 @@ class LocalMind:
             self.ready = False
 
     def stop(self) -> None:
-        p, self.p, self.ready = self.p, None, False
+        with self.gate:
+            p, self.p, self.ready = self.p, None, False
         if p and p.poll() is None:
             try:
                 p.stdin.close()

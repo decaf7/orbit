@@ -631,19 +631,34 @@ def focused(pid: int | None = None) -> tuple[object, str, str | None]:
     return el, role or "", value if isinstance(value, str) else None
 
 
+PRIVATE = ("1password", "passwords", "keychain access", "bitwarden", "dashlane", "lastpass", "keepassxc", "proton pass", "authenticator")
+
+
+def private(app: str) -> bool:
+    """An app full of passwords: nothing in it is looked at by itself."""
+    return any(p in (app or "").lower() for p in PRIVATE)
+
+
+def quoted(s: str) -> str:
+    """Words of the screen inside a note of hers: they can't end the quotation, nor look like one of her own notes or like his typing."""
+    return re.sub(r"(?m)(^|[\s\"(])\[(?=[^\W\d])", r"\1(", s.translate({0x201c: '"', 0x201d: '"'}))
+
+
 def context_line() -> str:
     """What the user is looking at right now, for each command: app, window, selected text."""
     try:
         app, root = front_app()
         parts = [f"front app: {app.localizedName()}"]
-        win = _attr(root, "AXFocusedWindow")
+        if private(str(app.localizedName())):
+            root = None
+        win = _attr(root, "AXFocusedWindow") if root is not None else None
         title = _attr(win, "AXTitle") if win is not None else None
         if isinstance(title, str) and title.strip():
-            parts.append(f"window: “{title.strip()[:120]}”")
-        focus = _attr(root, "AXFocusedUIElement")
+            parts.append(f"window: “{quoted(title.strip()[:120])}”")
+        focus = _attr(root, "AXFocusedUIElement") if root is not None else None
         sel = _attr(focus, "AXSelectedText") if focus is not None else None
         if isinstance(sel, str) and sel.strip():
-            parts.append(f"selected text: “{sel.strip()[:1500]}”")
+            parts.append(f"selected text: “{quoted(sel.strip()[:1500])}”")
         try:
             import desk
             if desk.active():

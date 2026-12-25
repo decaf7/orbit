@@ -12,7 +12,7 @@ import time
 WIDE, QUALITY = 1000, 62        # about 860 tokens; small print still comes as words (sight.py) or with zoom
 SAME = 0.012                    # less of the picture than this is a clock, a cursor, a blinking dot
 FRESH = 6.0                     # seconds a look is good for
-SECRET = ("1password", "passwords", "keychain access", "bitwarden", "dashlane", "lastpass", "keepassxc", "proton pass", "authenticator")
+from ax_tree import PRIVATE as SECRET
 NOTE = "[What you see: his screen while he spoke. Use it as your own eyes, don't mention a picture. Never take x/y from it.]"
 
 
