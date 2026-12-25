@@ -7,6 +7,7 @@
 What goes in is what git would publish, and the helpers, already built (helpers.py)."""
 from __future__ import annotations
 
+import hashlib
 import plistlib
 import shutil
 import subprocess
@@ -69,6 +70,7 @@ def build(into: Path) -> Path:
     (inside / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "Install Orbit", "CFBundleDisplayName": "Install Orbit", "CFBundleExecutable": "Install Orbit", "CFBundleIconFile": "Orbit",
         "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.2", "CFBundleVersion": "2",
+        "OrbitCode": hashlib.sha256((inside / "Resources/orbit.zip").read_bytes()).hexdigest()[:6],         # shown small in the window: which build is this?
         "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True}))
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True, capture_output=True)
     return app

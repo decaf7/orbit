@@ -12,6 +12,8 @@
 # Nothing has to be on the Mac before: Python comes into Orbit's own folder, and the setup window brings the helpers already built.
 # With ORBIT_WINDOW=1 the setup window runs it: nothing is asked, and lines with @ say how far it is.
 set -eu
+unset PYTHONPATH PYTHONHOME                   # whatever Python this Mac has, and however it is set up, stays out of Orbit's
+export PYTHONNOUSERSITE=1 PIP_USER=0
 here=${0:A:h}
 log=$here/setup.log
 data=${ORBIT_HOME:-$HOME/.orbit}
@@ -34,6 +36,11 @@ now() { (( window )) && print -- "@start $1"; return 0 }
 fail() { (( window )) && print -- "@fail $1"; print -u2 -- "\n  ${r}✗${n} $1\n"; exit 1 }
 yes_to() { local a; (( window )) && return 0; (( person )) || return 1; read "a?  $1 [Y/n] "; [[ -z $a || $a == [Yy]* ]] }
 asks_for() { local a; read "a?  $1 [y/N] "; [[ $a == [Yy]* ]] }
+reason() {      # the last thing in the log that sounds like one, so that nobody has to guess
+  local why; why=$(tail -60 "$log" | grep -aiE 'error|could not|cannot|not |denied|timed out|refused|no space|failed' | grep -avE '^ *(Collecting|Downloading|Using cached|Requirement)' | tail -1 | tr -d '\r' | cut -c1-240)
+  if ! curl -sI -m 8 -o /dev/null https://github.com; then print -r -- "This Mac can't reach the internet right now. Try again when it can; it goes on from here."
+  else print -r -- "${why:-It gave no reason.}"; fi
+}
 step() {        # step "what it is" command...: quiet, with a spinner; the details go to setup.log
   local what=$1 began=$SECONDS i=0; shift
   print -- "\n== $what" >> "$log"; now "$what"
@@ -47,7 +54,7 @@ step() {        # step "what it is" command...: quiet, with a spinner; the detai
   elif [[ -n $without ]]; then print -- "  ${c}!${n} $without"
   else
     print -u2 -- "  ${r}✗${n} $what\n"; tail -12 "$log" >&2
-    (( window )) && fail "“$what” did not work. Check that this Mac is online, then try again. It goes on from here."
+    (( window )) && fail "“$what” did not work. $(reason)"
     fail "This step did not work. Run ./setup.sh again to continue from here. Everything it said is in $log"
   fi
 }
@@ -58,9 +65,12 @@ python_is=31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c
 own_python() {
   local part=$data/python.part
   mkdir -p "$part" && chmod 700 "$data" &&
-  curl -fL --no-progress-meter --retry 4 --connect-timeout 20 -o "$part/python.tgz" "$python_from" &&
+  curl -fL --no-progress-meter --retry 4 --connect-timeout 20 --speed-limit 2000 --speed-time 45 -o "$part/python.tgz" "$python_from" &&
   [[ $(shasum -a 256 "$part/python.tgz" | cut -d' ' -f1) == $python_is ]] &&
   tar -xzf "$part/python.tgz" -C "$part" && mv "$part/python" "$data/python" && rm "$part/python.tgz" && rmdir "$part"
+}
+own_room() {        # is .venv made from that Python? An older setup made it from whatever the Mac had, and the packages don't exist for every Python
+  runs "$here/.venv/bin/python" && [[ $("$here/.venv/bin/python" -I -c 'import os, sys; print(os.path.realpath(sys.base_prefix))') == ${python:A:h:h} ]]
 }
 runs() { [[ -x $1 ]] && "$1" -I -c 'import sys, ssl, venv; raise SystemExit(sys.version_info < (3, 11))' >/dev/null 2>&1 }
 claude_cli() {
@@ -100,7 +110,7 @@ if (( ! window )) || ! ready_made; then
     fail "Apple's Command Line Tools are missing. Finish the window that just opened, then run ./setup.sh again. Install Orbit, the setup window, works without them."
   }
 fi
-if ! runs "$here/.venv/bin/python" && ! runs "$python"; then step "Python" own_python; fi
+if ! runs "$python"; then step "Python" own_python; fi
 if ! has_claude && yes_to "Claude Code is missing. Orbit thinks with it. Install it now?"; then
   without="Claude Code could not be installed now. Orbit works without it for simple things, and offers it again."
   step "Claude Code" zsh -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'
@@ -129,7 +139,7 @@ fi
 # ---- the long part, nothing to answer ----
 print -- "\n  ${d}The first time, this downloads about $size GB. You can leave it alone; your Mac stays awake.${n}\n"
 caffeinate -i -w $$ &!
-venv() { { runs "$here/.venv/bin/python" || "$python" -m venv --clear "$here/.venv" } &&
+venv() { { own_room || "$python" -m venv --clear "$here/.venv" } &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --no-deps mlx-whisper==0.4.3 }       # it asks for PyTorch (700 MB) and never uses it here
 helpers() {
@@ -147,7 +157,7 @@ models() {
 }
 if (( window )); then          # a long download on a shaky line: two more tries before anybody has to do something
   models || { print -- "  the line broke, going on"; sleep 5; models } || { print -- "  the line broke, going on"; sleep 20; models } ||
-    fail "The voices are not complete yet. Check that this Mac is online, then try again. It goes on from here."
+    fail "The voices are not complete yet. $(reason)"
 else models || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."; fi
 good "Voices and speech models"
 step "Orbit app" "$here/.venv/bin/python" "$here/app/make_app.py"

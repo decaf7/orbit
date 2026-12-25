@@ -49,6 +49,9 @@ int main(void) {
     snprintf(path, sizeof path, "%s/.local/bin:%s/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:%s/.venv/bin", home, home, dir);     // the last one: its own ffmpeg
     setenv("PATH", path, 1);
     setenv("PYTHONUNBUFFERED", "1", 1);
+    setenv("PYTHONNOUSERSITE", "1", 1);  // only what setup put there, nothing from another Python on this Mac
+    unsetenv("PYTHONPATH");
+    unsetenv("PYTHONHOME");
     time_t began = time(NULL);
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);

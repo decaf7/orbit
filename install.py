@@ -137,6 +137,7 @@ def room(name: str) -> Path:
     """A Python environment of its own for one engine."""
     python, done = HOME / name / "bin/python", HOME / name / ".orbit-ready"
     packages = "\n".join(ROOMS[name])
+    packages += f"\n# {sys.base_prefix}"             # made from another Python than Orbit's own: made again
     if not (python.exists() and done.exists() and done.read_text() == packages):
         say(f"preparing {name}")
         venv.create(HOME / name, with_pip=True, clear=True)
@@ -195,10 +196,23 @@ def english(python: Path) -> None:
     shutil.rmtree(VOICE / "download", ignore_errors=True)
 
 
+def arabic_sample() -> bool:
+    """The model needs a voice to follow: one that this Mac makes itself, nobody's recording. False when it has no Arabic voice at all."""
+    clip = SAUDI / "ref-ar.wav"
+    if clip.is_file():
+        return True
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    speak = lambda name: not subprocess.run(["/usr/bin/say", "-v", name, "-o", clip, "--file-format=WAVE", "--data-format=LEI16@24000", SAMPLE]).returncode and clip.is_file()
+    if speak("Majed"):
+        return True
+    names = subprocess.run(["/usr/bin/say", "-v", "?"], capture_output=True, text=True).stdout.splitlines()
+    return any(speak(line.split("  ")[0].strip()) for line in names if " ar_" in line)
+
+
 def arabic(python: Path) -> None:
     """Her Arabic voice: the published weights in half the size, with the layer names the engine expects."""
     folder = SAUDI / "model"
-    weights, clip = folder / "t3.safetensors", SAUDI / "ref-ar.wav"
+    weights = folder / "t3.safetensors"
     if not has_arabic():
         folder.mkdir(parents=True, exist_ok=True)
         say("getting the Arabic voice")
@@ -209,8 +223,6 @@ def arabic(python: Path) -> None:
         shutil.copyfile(source / "mtl_tokenizer.json", folder / "tokenizer.json")
         part.replace(weights)
     shutil.rmtree(SAUDI / "download", ignore_errors=True)
-    if not clip.is_file():      # the model needs a voice to follow: one that this Mac makes itself, nobody's recording
-        subprocess.run(["/usr/bin/say", "-v", "Majed", "-o", clip, "--file-format=WAVE", "--data-format=LEI16@24000", SAMPLE], check=True)
 
 
 def pictures() -> None:
@@ -343,7 +355,11 @@ def main() -> None:
         model(repo, version, only)
     english(speak)
     if wants_arabic():
-        arabic(speak)
+        if arabic_sample():
+            arabic(speak)
+        elif not has_arabic():
+            NO_ARABIC.touch()                   # everything else goes on; ./setup.sh --arabic gets it later
+            say("! This Mac has no Arabic voice to start from, so Orbit's Arabic voice was left out.")
     if gone := missing():
         raise SystemExit("Still missing: " + ", ".join(gone))
     say("voices and listeners are ready")

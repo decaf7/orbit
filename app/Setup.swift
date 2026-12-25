@@ -26,6 +26,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     @Published var notes = false
     @Published var team = true
     @Published var signing = false
+    @Published var copied = false
     var app = "", elsewhere = false, job: Process?, looking = false, finishing = false
 
     var space: Int { (arabic ? 15 : 12) + (pictures ? 30 : 0) }
@@ -138,7 +139,16 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         }
     }
     func finish() { if let i = steps.indices.last, !steps[i].done { steps[i].done = true; steps[i].secs = Int(-steps[i].began.timeIntervalSinceNow) } }
-    func stop(_ why: String) { trouble = why; page = .trouble }
+    func stop(_ why: String) { trouble = why; copied = false; page = .trouble }
+    /// What went wrong, for whoever helps: the steps, the reason and the end of the log, without the name of the home folder.
+    func copyReport() {
+        let log = ((try? String(contentsOf: folder.appendingPathComponent("setup.log"), encoding: .utf8)) ?? "").split(separator: "\n").suffix(60).joined(separator: "\n")
+        let done = steps.map { "\($0.done ? "done" : "STOPPED") \($0.name) \($0.secs) s" }.joined(separator: "\n")
+        let text = "Orbit setup \(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "?"), macOS \(ProcessInfo.processInfo.operatingSystemVersionString), \(ProcessInfo.processInfo.physicalMemory >> 30) GB memory, \(need.free) GB free\n\(trouble)\n\n\(done)\n\n\(log)"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text.replacingOccurrences(of: NSHomeDirectory(), with: "~"), forType: .string)
+        copied = true
+    }
     func ended(_ code: Int32) {
         job = nil
         if code == 0, !app.isEmpty {
@@ -239,6 +249,7 @@ struct Window: View {
             bottom
         }
         .padding(.horizontal, 40).padding(.bottom, 30).frame(width: 540, height: 680)
+        .overlay(alignment: .bottomTrailing) { Text(Bundle.main.infoDictionary?["OrbitCode"] as? String ?? "").font(.system(size: 10)).foregroundStyle(.white.opacity(0.35)).padding(8) }
         .background(LinearGradient(colors: [Color(red: 0.075, green: 0.065, blue: 0.13), Color(red: 0.03, green: 0.03, blue: 0.055)], startPoint: .top, endPoint: .bottom))
         .preferredColorScheme(.dark).tint(violet)
         .onReceive(again) { _ in if s.page == .account { s.look() } }
@@ -306,7 +317,7 @@ struct Window: View {
     @ViewBuilder func sign(_ ok: Bool) -> some View {
         Image(systemName: ok ? "checkmark.circle.fill" : "circle.dotted").font(.system(size: 18)).foregroundStyle(ok ? Color.green : .white.opacity(0.4)).accessibilityLabel(ok ? "ready" : "not yet")
     }
-    var coming: some View { Image(systemName: "arrow.down.circle").font(.system(size: 18)).foregroundStyle(violet).accessibilityLabel("will be installed") }
+    var coming: some View { Text("Installs next").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize() }
     func line(_ st: Step) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if st.done { Image(systemName: st.skipped ? "exclamationmark.circle" : "checkmark").foregroundStyle(st.skipped ? .orange : .green).frame(width: 18) } else { ProgressView().controlSize(.small).frame(width: 18) }
@@ -331,7 +342,7 @@ struct Window: View {
     @ViewBuilder var bottom: some View {
         switch s.page {
         case .hello: Button("Set up Orbit") { s.begin() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-        case .needs: Button("Continue") { s.page = .choose }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(!s.need.fits)
+        case .needs: Button("Next: choose and install") { s.page = .choose }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(!s.need.fits)
         case .choose:
             VStack(spacing: 10) {
                 Text(s.need.free < s.space ? "This needs \(s.space) GB of free space; you have \(s.need.free) GB." : "About \(s.download) GB to download. \(s.need.free) GB are free.")
@@ -348,7 +359,10 @@ struct Window: View {
         case .trouble:
             VStack(spacing: 12) {
                 Button("Try again") { s.begin() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-                Button("Show the details") { NSWorkspace.shared.open(folder.appendingPathComponent("setup.log")) }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
+                HStack(spacing: 28) {
+                    Button(s.copied ? "Copied. Paste it in a message." : "Copy the report") { s.copyReport() }
+                    Button("Show the details") { NSWorkspace.shared.open(folder.appendingPathComponent("setup.log")) }
+                }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
             }
         }
     }
