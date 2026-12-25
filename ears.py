@@ -532,7 +532,7 @@ class Ears:
     def _mic_events(self, p) -> None:
         heard = threading.Event()               # a new helper only speaks up when somebody uses the mic: silence means the call is over
         if self.in_call:
-            t = threading.Timer(self.CALL_OVER, lambda: heard.is_set() or self._on_call([]))
+            t = threading.Timer(self.CALL_OVER, lambda: heard.is_set() or getattr(self, "_p", p) is not p or self._on_call([]))
             t.daemon = True
             t.start()
         for line in p.stderr:

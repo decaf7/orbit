@@ -466,14 +466,14 @@ TROUBLE = {   # kind: (English, Arabic). Sentences she can say, never an error c
 def trouble_kind(text: str, status: int | None) -> str:
     if status is None and re.search(r"ENOTFOUND|EAI_AGAIN|ECONN\w+|ENETUNREACH|EHOSTUNREACH|getaddrinfo|fetch failed", text):
         return "offline"            # also when the address it could not reach has "oauth" in it: he is not signed out
+    if re.search(r"too long|context (window|limit|length)", text, re.I):
+        return "too_long"           # before the other limits: a full conversation is started afresh, his allowance is fine
     if re.search(r"\b(hit|reached) your\b.*\blimit|usage limit|limit reached|out of (extra )?usage", text, re.I):
         return "limit"
     if status == 429 or re.search(r"rate.?limit|too many requests", text, re.I):
         return "busy"               # too many at once, over in a minute: his allowance is not used up
     if status in (401, 403) or re.search(r"/login|authenticat|oauth|api key|not logged in", text, re.I):
         return "login"
-    if re.search(r"too long|context (window|limit)", text, re.I):
-        return "too_long"
     if (status or 0) >= 500 or re.search(r"overloaded|internal server", text, re.I):
         return "busy"
     if re.search(r"connect|network|ENOTFOUND|ECONN|fetch failed|timed? ?out", text, re.I):

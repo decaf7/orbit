@@ -27,6 +27,7 @@ import re
 
 import Quartz
 import time
+from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 import tempfile
@@ -266,22 +267,52 @@ def _breath(stop: Stop) -> None:
 SEND_WAIT = 2.0
 SENDS = re.compile(r"(?:send|reply all|post|publish|tweet|submit)(?: (?:now|message|voice message|voice note|recording|email|mail|reply|all|comment|post|anyway|tweet))?$"
                    r"|(?:إرسال|ارسال|أرسل|ارسل|نشر|انشر|إرسال الآن)$", re.I)
-PAYS = re.compile(r"(?:pay(?: now| with .+| .*\d.*)?|buy(?: now| it now| with .+| .*\d.*)?|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
-                  r"|donate(?: now| .*\d.*)?|transfer (?:now|money|funds)|delete (?:forever|permanently|account|my account)"
+PAYS = re.compile(r"(?:pay(?: now| with .+| .*\d.*)?|buy(?: now| it now| with .+)?|(?:buy|donate)\b.*(?:[$€£¥﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED|riyals?|dollars?|euros?)\b|\d[.,]\d\d\b).*|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
+                  r"|donate(?: now)?|transfer (?:now|money|funds)|delete (?:forever|permanently|account|my account)"
                   r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد) (?:الشراء|الدفع|الطلب)|حذف نهائيا?ً?|حوّ?ل الآن)$", re.I)
 SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
+LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
 RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
 
 
-def _gate(label: str, stop: Stop) -> str:
-    """Before a button is pressed: money and what can't come back need his click on Allow, and what is sent can be stopped for two seconds. "" = go on."""
+def _ask_him(question: str, stop: Stop) -> bool:
+    """The card. His hand goes to it, so for that long it is no sign that he wants the Mac back; and "stop" counts more than Allow."""
     from safety import ask_user
+    mine, t0, front = not _desk() and _lock.locked(), time.monotonic(), ax_tree.front_pid()
+    if mine:
+        watch.acting(False)
+    try:
+        yes = ask_user(question)
+    finally:
+        if mine:
+            touched.clear()
+            _aside_time[0] += time.monotonic() - t0             # the time he took to read it is not hers
+            _acted_wall[0], _left[0] = time.time(), _pointer()
+            watch.acting(True)
+    if stop.is_set():
+        raise HandsOff("called off")
+    if yes and mine:
+        while time.monotonic() - t0 < 47 and ax_tree.front_pid() != front and not stop.wait(0.05):       # the card goes, and what she worked in comes back
+            if time.monotonic() - t0 > 2 and not _his_question():
+                break
+        _until_still(stop)
+    return yes
+
+
+def _may_run(question: str, stop: Stop) -> bool:
+    """For commands and files that run something. Who switched those questions off is not asked here either; money is always asked about."""
+    from options import load_settings
+    return load_settings().get("ask_before_risky") is False or _ask_him(question, stop)
+
+
+def _gate(label: str, stop: Stop, role: str = "") -> str:
+    """Before a button is pressed: money and what can't come back need his click on Allow, and what is sent can be stopped for two seconds. "" = go on."""
     name = " ".join(label.split())
     bare = SHORTCUT.sub("", name)
-    if PAYS.match(name) or PAYS.match(bare):
-        if not ask_user(f"Orbit is about to press “{name[:80]}”. Allow it?"):
+    if (PAYS.match(name) or PAYS.match(bare)) and not (role.removeprefix("AX") == "Link" and LEADS.match(name)):
+        if not _ask_him(f"Orbit is about to press “{name[:80]}”. Allow it?", stop):
             return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
-    elif SENDS.match(bare) or re.match(r"(?i)send to \S", name):
+    elif SENDS.match(bare) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name):
         _before_send(f"Sending: {name[:60]}", stop)
     return ""
 
@@ -517,6 +548,7 @@ def _controls(limit: int = 40) -> str:
 _seen: sighted.Look | None = None     # what she aims with: the last picture or list with places that she got
 _scanned: list = []                   # the controls of the last list
 _sent_back: tuple = (-1e9, 0.0, 0.0)      # (when, where) she was last sent back to look again
+_own: deque = deque(maxlen=20)            # (when, x, y) where she clicked or drew herself since her picture: there it is she who changed the look
 
 
 def _saw(pic=None, items=None) -> None:
@@ -524,6 +556,7 @@ def _saw(pic=None, items=None) -> None:
     global _seen
     if _desk():
         return
+    _own.clear()
     try:
         pid = ax_tree.front_pid()
         _seen = sighted.Look(pic or comp.screenshot_image(), pid, ax_tree.window_frame(pid), sighted.names_of(_scanned if items is None else items, comp.to_shot))
@@ -549,12 +582,17 @@ def _cant_aim(x: float, y: float) -> str:
     try:
         pid = ax_tree.front_pid()
         other = pid != look.pid or ax_tree.window_frame(pid) != look.window
-        if sighted.differs(look.pic, comp.screenshot_image(), x, y, wide=other):
+        hers = not other and any(now - t < sighted.HERS and abs(x - a) <= sighted.SPOT and abs(y - b) <= sighted.SPOT for t, a, b in _own)
+        was = look.names_at(x, y)
+        if not hers and sighted.differs(look.pic, comp.screenshot_image(), x, y, wide=other):
             why = "that place looks different now than in your picture"
-        elif was := look.name_at(x, y):
-            el = ax_tree.at(*comp.to_logical([x, y]))[0]
-            if el is not None and not sighted.same_name(was, name := str(ax_tree._label(el) or "")):
-                why = f"“{name[:60]}” is there now, not “{was[:60]}”"
+        elif was or hers:
+            el, role = ax_tree.at(*comp.to_logical([x, y]))[:2]
+            name = str(ax_tree._label(el) or "") if el is not None else ""
+            if was and name and not (hers and role in ax_tree.FIELDS) and not any(sighted.same_name(w, name) for w in was):
+                why = f"“{name[:60]}” is there now, not “{was[0][:60]}”"
+            elif hers and not was and name and role in ("AXButton", "AXMenuItem", "AXMenuButton"):
+                why = f"your last step brought up “{name[:60]}” there"
     except Exception as e:
         print(f"[hands] can't compare the place: {e}", file=sys.stderr, flush=True)
         return "the screen can't be read at the moment"
@@ -864,12 +902,12 @@ def _do_click(x: float, y: float, button: str, clicks: int, modifiers: str, stop
         import desk
         return desk.click(x, y, clicks=clicks, right=button == "right")
     lx, ly = comp.to_logical([x, y])
+    el, role, pid = ax_tree.at(lx, ly)
+    if el is not None and _his_question(pid):
+        return HIS
+    if el is not None and button == "left" and (no := _gate(str(ax_tree._label(el) or ""), stop, role)):       # also the second try, and a double click
+        return no
     if button == "left" and clicks == 1 and not modifiers and not _again(f"{round(x / 6)},{round(y / 6)}"):
-        el, role, pid = ax_tree.at(lx, ly)
-        if el is not None and _his_question(pid):
-            return HIS
-        if el is not None and (no := _gate(str(ax_tree._label(el) or ""), stop)):
-            return no
         if el is not None and pid == ax_tree.front_pid():  # a click behind the front window must raise it
             how = ax_tree.activate(el, role)
             if how in ("pressed", "focused"):
@@ -895,7 +933,7 @@ def _press_once(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
     name = f"{it.role} “{it.label}”"
     if _his_question():
         return False, HIS
-    if it.role not in ("TextField", "TextArea", "StaticText", "Heading") and (no := _gate(it.label, stop)):
+    if it.role not in ("TextField", "TextArea", "StaticText", "Heading") and (no := _gate(it.label, stop, it.role)):
         return False, no
     if _effect is not None:
         _effect.of(it.el)
@@ -957,6 +995,10 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
                            + "\n".join(f"nth={i}: {_line(i, r).split(' ', 1)[1]}" for i, r in enumerate(near, 1)))
         look += 1
         if not items and look % 5 == 2 and (spot := _see_text(text)):
+            if _his_question():
+                return False, HIS
+            if no := _gate(text, stop):
+                return False, no
             _pointer_click(*spot, stop)  # drawn, not a real control: games, canvases, remote screens
             return True, f"Clicked the words “{text}”."
         if time.monotonic() > end:
@@ -1037,7 +1079,7 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
             desk.key("super+a")
         return _desk_type(desk, text)
     import safety
-    if _in_terminal() and safety.typed_risk(text) and not safety.ask_user(safety.question(text)):
+    if _in_terminal() and safety.typed_risk(text) and not _may_run(safety.question(text), stop):
         return False, "Not typed: he did not allow this command. Don't try it another way."
     began, el = time.monotonic(), None
     if check:  # a page that has just opened puts the cursor in its field a moment later
@@ -1197,8 +1239,7 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         if not is_url and not os.path.exists(path):
             return False, f"There is no file {t}."
         if not is_url and Path(path).suffix.lower() in RUNS:
-            from safety import ask_user
-            if not ask_user(f"Orbit wants to open “{Path(path).name}”. Opening it runs it. Allow it?"):
+            if not _may_run(f"Orbit wants to open “{Path(path).name}”. Opening it runs it. Allow it?", stop):
                 return False, "Not opened: opening that file runs it, and he did not allow it."
         full = t if ":" in t.split("/")[0] else "https://" + t
         args, url = (["open", full], NSURL.URLWithString_(full)) if is_url else \
@@ -1357,6 +1398,7 @@ def _do_drag(start, to, timeout: float, stop: Stop) -> tuple[bool, str]:
     a, b = _point(start, stop, timeout), _point(to, stop, timeout)
     place.show(*b)
     comp.run("left_click_drag", {"start_coordinate": comp.to_shot(*a), "coordinate": comp.to_shot(*b)}, stop)
+    _own.extend((time.monotonic(), *comp.to_shot(*p)) for p in (a, b))        # the next line of a drawing begins where this one ended
     return True, "Dragged."
 
 
@@ -1387,7 +1429,10 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
         _aim((x, y))
         said = _do_click(x, y, str(o.get("button") or "left"), int(o.get("clicks") or 1),
                          str(o.get("modifiers") or ""), stop)
-        return not said.startswith("No app"), "Clicked." if said == "OK" else said
+        done = not said.startswith(("No app", "Not pressed", "Not done"))
+        if done and not _desk():
+            _own.append((time.monotonic(), x, y))
+        return done, "Clicked." if said == "OK" else said
     if verb == "type":
         if o.get("into"):
             ok, said = _press_text(str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout)
@@ -1484,7 +1529,7 @@ def _listed(x) -> list:
 def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
     """The whole batch: one after the other, stopping at the first real failure. How far it got is written down for the case that he stops it."""
     said = _row(steps, screenshot_after, stop)
-    if not stop.is_set():
+    if not stop.is_set() and not _desk():
         halfway.over()
     return said
 
@@ -1512,7 +1557,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                     _breath(stop)
                 if words := _doing(verb, v, o):
                     ov.status("acting", words)
-                halfway.at(labels, n, how)
+                _desk() or halfway.at(labels, n, how)          # a job on her own screen works beside her: the note is about his
                 run = functools.partial(_one, verb, v, o, stop)
                 ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
                     else run()

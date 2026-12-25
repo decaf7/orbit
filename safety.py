@@ -23,6 +23,7 @@ DOWNLOADERS, SHELLS = {"curl", "wget"}, {"sh", "bash", "zsh"}
 SCRIPTS = {"python", "python3", "perl", "ruby", "node"}
 RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
+READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|builtins)\b)", re.S)
 UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--post", re.S)
 KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b")
 GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind)\.py\b")
@@ -42,6 +43,31 @@ def _writes_outside(command: str) -> bool:
     return any(t.startswith("/") and not t.startswith("/dev/null") for t in targets)
 
 
+def _parts(command: str) -> list[str]:
+    """The single programs of a line, cut at | ; & and new lines that stand outside quotes: grep's -F is not curl's."""
+    out, quote, skip = [""], "", False
+    for c in command:
+        if skip:
+            skip = False
+        elif c == "\\" and quote != "'":
+            skip = True
+        elif quote:
+            quote = "" if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c in "|;&\n":
+            out.append("")
+            continue
+        out[-1] += c
+    return [command] if quote else [p.strip() for p in out if p.strip()]        # an open quote: nothing can be told apart
+
+
+def _runs_what_came(command: str) -> bool:
+    """A download, and a program that could run it. A word inside an address is no program, and one that only reads JSON is none either."""
+    bare = re.sub(r"\"https?://[^\"$`]*\"|'https?://[^']*'|https?://[^\s|;&<>()\"'`$]+", " ", command)
+    return any(set(re.findall(r"\w+", p)) & RUNNERS and not READS_IT.match(p) for p in _parts(bare))
+
+
 def why(command: str) -> str:
     """What makes this command one to ask about, in a few words; "" when there is nothing."""
     words = re.findall(r"\w+", command)
@@ -54,15 +80,15 @@ def why(command: str) -> str:
     for program, verbs in TOGETHER.items():
         if program in have and (hit := verbs & set(words[words.index(program) + 1:])):
             return f"{program} {min(hit)}"
-    if any(d in command for d in DOWNLOADERS) and have & RUNNERS:       # what was just fetched must not be run unseen
+    if any(d in command for d in DOWNLOADERS) and _runs_what_came(command):       # what was just fetched must not be run unseen
         return "downloads something and runs a program"
     if have & SCRIPTS and have & ERASERS:
         return "removes files from inside a script"
-    if UPLOADS.search(command):
+    if any(UPLOADS.search(p) for p in _parts(command)):
         return "sends data to a website"
     if KEYS.search(command):
         return "touches keys or sign-ins"
-    if GUARDS.search(command) and (">" in command or have & CHANGERS):
+    if GUARDS.search(command) and (">" in re.sub(r"[\d&]?>+\s*/dev/null|\d?>&\d", "", command) or have & CHANGERS):
         return "changes settings that protect you"
     if "osascript" in command:
         flat = " " + " ".join(w.lower() for w in words) + " "

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 OLD = 90.0              # a picture this old is no reason to click anywhere, however alike it looks
 AGAIN = 20.0            # a film or a game never stands still: the second try at the same place, from a new picture, goes through
 NEAR = 60
+HERS, SPOT = 15.0, 12   # seconds and points: where she has just clicked herself, the look may have changed (a month, a cursor, a line), the name may not
 PART, WIDE = (45, 16), (110, 60)        # what is compared around the place; more of it when another window came to the front
 
 
@@ -19,9 +20,9 @@ class Look:
     names: list[tuple[tuple, str]] = field(default_factory=list)      # (frame in the picture, words on it), the small ones first
     t: float = field(default_factory=time.monotonic)
 
-    def name_at(self, x: float, y: float) -> str | None:
-        """What she read at this place; None: nothing was listed there."""
-        return next((n for (l, t, w, h), n in self.names if l <= x <= l + w and t <= y <= t + h), None)
+    def names_at(self, x: float, y: float) -> list[str]:
+        """What she read at this place, the smallest first: the word on a button, then the button itself."""
+        return [n for (l, t, w, h), n in self.names if l <= x <= l + w and t <= y <= t + h][:4]
 
 
 def names_of(items, to_shot) -> list[tuple[tuple, str]]:
@@ -37,7 +38,7 @@ def names_of(items, to_shot) -> list[tuple[tuple, str]]:
 def same_name(a: str, b: str) -> bool:
     """The same control? A clock, a counter or a longer spelling is; "Delete" where "Reply" was is not."""
     a, b = (" ".join(re.sub(r"[\d٠-٩:.,%]+|[^\w\s]", " ", s.casefold()).split()) for s in (a, b))
-    return not a or not b or a in b or b in a
+    return not a or not b or a in b or b in a or len(a) > 40 and a[:40] == b[:40]        # long names are cut in a list
 
 
 def differs(was, now, x: float, y: float, wide: bool = False) -> bool:

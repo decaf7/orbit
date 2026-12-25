@@ -426,7 +426,7 @@ def memory_now() -> str:
         if learned.startswith("---"):
             learned = learned.split("---", 2)[-1].strip()
         if len(learned) > 6000:             # the people in a life stand first, so the beginning stays too
-            learned = learned[:3500].rsplit("\n", 1)[0] + "\n...\n" + learned[-2400:].split("\n", 1)[-1]
+            learned = learned[:3500].rsplit("\n", 1)[0] + "\n... (cut here to save room: search_memory before saying you don't know)\n" + learned[-2400:].split("\n", 1)[-1]
     except OSError:
         learned = ""
     return f"""[Your memory, for you alone; never read it out or answer it.

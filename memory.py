@@ -98,6 +98,33 @@ def stems(text: str) -> list[str]:
     return [stem(w) for w in _WORD.findall(fold(text)) if w not in STOP and (len(w) > 1 or w.isdigit())]
 
 
+_KEY = "ξ"      # marks an extra key in the index: forgetting asks for the plain words only, so it never sees these
+
+
+def other_keys(w: str) -> list[str]:
+    """Other ways to write one folded word: without و ب ل or a final hamza, our as or, a known name in the other script.
+    Only for finding. Forgetting cannot be undone and stays with stems()."""
+    out = []
+    if w[0] >= "\u0600":
+        forms = [w, w[1:]] if w[0] in "وبل" and len(w) >= 4 else [w]
+        out = [stem(f) for f in forms[1:]]
+        out += [stem(f[:-1]) for f in forms if f.endswith("ء") and len(f) >= 5]
+        out += [stem(NAMES[f].lower()) for f in forms if f in NAMES and f not in ("امل", "حسن", "صالح", "ناصر")]
+    elif "our" in w and len(w) >= 6:
+        out = [stem(w.replace("our", "or"))]
+    return out
+
+
+def keys(text: str) -> dict[str, set[str]]:
+    """Each word's stem, with everything that may stand for it in the index."""
+    out: dict[str, set[str]] = {}
+    for w in _WORD.findall(fold(text)):
+        if w not in STOP and (len(w) > 1 or w.isdigit()):
+            more = {stem(w), *other_keys(w)}
+            out.setdefault(stem(w), set()).update(more, (_KEY + k for k in more))
+    return out
+
+
 # Short Saudi words the sentence model does not know. Only the question is rewritten, never what is stored.
 _DIALECT = dict(p.split(":") for p in fold("""وش:ما ايش:ما وين:أين ليش:لماذا ابي:أريد ابغى:أريد يبي:يريد تبي:تريد
 الحين:الآن للحين:ما_زال اللي:الذي هالايام:هذه_الأيام اسوي:أعمل اسويها:أعملها يسوي:يعمل اللوقو:الشعار لوقو:شعار لمين:لمن
@@ -461,8 +488,28 @@ class Store:
         if not have:
             self.w.executescript("BEGIN IMMEDIATE;" + _SCHEMA + "COMMIT;")
             self.w.execute("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1)")
+        self._reindex()
         self.r = self._connect(self.path)
         self.ino = os.stat(self.path).st_ino
+
+    INDEX = 1       # PRAGMA user_version: raised when index() changes. An older Orbit reads the same file as before
+
+    def _reindex(self) -> None:
+        """Build the search index again, all or nothing. What she remembers is not touched."""
+        try:
+            if self.w.execute("PRAGMA user_version").fetchone()[0] >= self.INDEX:
+                return
+            self.w.execute("BEGIN IMMEDIATE")
+            if self.w.execute("PRAGMA user_version").fetchone()[0] < self.INDEX:     # the other process was not faster
+                self.w.execute("DELETE FROM fts")
+                for r in self.w.execute("SELECT id, text FROM lines UNION ALL SELECT -id, text FROM facts").fetchall():
+                    index(self.w, r[0], r[1] or "")
+                self.w.execute(f"PRAGMA user_version={self.INDEX}")
+            self.w.execute("COMMIT")
+        except Exception as e:          # busy or damaged: the old index still works, and it is tried again next time
+            if self.w.in_transaction:
+                self.w.execute("ROLLBACK")
+            log(f"could not rebuild the search index now: {e}")
 
     def fresh(self) -> None:
         """The other process may have replaced a broken file; never keep writing into the old one."""
@@ -597,7 +644,9 @@ class Store:
 
 def index(c: sqlite3.Connection, ref: int, text: str) -> None:
     c.execute("DELETE FROM fts WHERE rowid=?", (ref,))
-    c.execute("INSERT INTO fts(rowid, body) VALUES(?,?)", (ref, " ".join(stems(text))))
+    plain = stems(text)
+    extra = {k for w in _WORD.findall(fold(text)) if w not in STOP for k in other_keys(w)} - set(plain)
+    c.execute("INSERT INTO fts(rowid, body) VALUES(?,?)", (ref, " ".join(plain + [_KEY + k for k in sorted(extra)])))
 
 
 @contextmanager
@@ -642,6 +691,78 @@ def slot_of(text: str) -> str:
     if m := _FAVOURITE.search(t):
         return "favourite " + stem(m[1] or m[2])
     return next((name for name, rx in _SLOTS if rx.search(t)), "")
+
+
+# A newer answer takes the older one's place only when both sentences are plainly about the same one. Losing a
+# fact is far worse than holding two, so whatever is not understood here is kept.
+_LEAD = {"and", "also", "so", "oh", "well", "actually", "now", "و", "طيب"}
+_ME = {"i", "i'm", "i've", "dev", "my", "انا", "المستخدم"}
+_BETWEEN = set(fold("am is are was has have had been got just now also currently actually recently will be still going to new "
+                    "a the started default mobile phone الحين صار صارت توه توها كمان هو هي قاعد قاعده").split())
+_ONLY_ONE = {"mother", "father", "wife"}     # "my brother" may be any of several
+_I_DO = set(fold("اسكن اشتغل اداوم ادرس اصحي اقوم").split())
+_AT_PLACE = set(fold("ساكن ساكنه عايش عايشه انتقلت نقلت متزوج متزوجه خاطب اعزب مطلق").split())
+
+
+def _whose(text: str, slot: str, names: set[str], relation: str) -> tuple[str, str] | None:
+    """(who it is about, which thing) when the sentence says both clearly; None when unsure.
+    names and relation: of the person the sentence was filed under."""
+    t = fold(text)
+    fav = slot.startswith("favourite ")
+    m = _FAVOURITE.search(t) if fav else next((rx.search(t) for n, rx in _SLOTS if n == slot), None)
+    if not m:
+        return None
+    before, hit, rest = _WORD.findall(t[:m.start()]), m[0].strip(), t[m.end():]
+    if fav and m[2]:                        # "مطعمي المفضل": mine only with the ya on the thing itself
+        noun = m[2]
+        if before not in ([], ["انا"]) or len(noun) < 4 or not noun.endswith("ي") or noun in RELATIONS:
+            return None
+        return "me", noun
+    thing = ""
+    if fav:     # "favourite coffee" and "favourite coffee shop" are two things
+        head = re.match(r"favou?rite ([a-z' -]+?)(?: is\b| are\b|$)", t[m.start():].rstrip(" .!"))
+        if not head:
+            return None
+        thing = " ".join(stems(head[1]))
+    after: list[str] = []
+    if hit.startswith(("عيد ميلاد", "رقم", "جوال")):    # in Arabic the owner follows: عيد ميلاد امي
+        word = _WORD.findall(t[m.start():])
+        word = word[1:] if word[0] == "عيد" else word
+        if word[0].endswith("ي"):
+            after = ["انا"]
+        elif word[0] in ("ميلاد", "رقم", "جوال") and len(word) > 1:
+            after = ["انا"] if word[1] in ("ميلادي", "رقمي", "جوالي") else [word[1]]
+    if hit == "عمري":
+        after = ["انا"]
+    words = [w for w in before]
+    while words and words[0] in _LEAD:
+        words.pop(0)
+    words += after
+    if not words:       # nobody named before it: "Moved to...", "اسكن في...". An Arabic verb may have its subject after it
+        first = hit.split()[0] if hit else ""
+        if first >= "\u0600" and not (first in _I_DO or first.startswith("وظيفتي") or
+                                      (first in _AT_PLACE and re.match(r"\s*(?:في|ب|ل|الي )", rest))):
+            return None
+        return "me", thing
+    owner, w = None, words.pop(0).removesuffix("'s")
+    if w in _ME:
+        owner = "me"
+        if words and words[0].removesuffix("'s") in RELATIONS:
+            w = words.pop(0).removesuffix("'s")
+    if w in RELATIONS:
+        owner = RELATIONS[w]
+    elif w in names:
+        owner = "them"
+    if owner is None:
+        return None
+    if words and words[0].removesuffix("'s") in names:
+        words.pop(0)
+        owner = "them"
+    if any(x not in _BETWEEN for x in words):
+        return None
+    if names or relation:                   # filed under a person: it must be that person
+        return ("them", thing) if owner == "them" or owner == relation else None
+    return (owner, thing) if owner == "me" or owner in _ONLY_ONE else None
 
 
 def names_in(text: str) -> list[tuple[str, str, str]]:
@@ -704,6 +825,7 @@ class Memory:
         self._q: queue.Queue = queue.Queue()
         self._warm_once, self._learning = threading.Lock(), threading.Lock()
         self._closed = False
+        self._loader: threading.Thread | None = None
         try:
             self._read_note()
         except (OSError, sqlite3.Error) as e:
@@ -735,7 +857,8 @@ class Memory:
 
     def _warm(self) -> None:
         if self._want_mean and self.mean is None and self._warm_once.acquire(blocking=False):
-            threading.Thread(target=self._load_meaning, name="memory-model", daemon=True).start()
+            self._loader = threading.Thread(target=self._load_meaning, name="memory-model", daemon=True)
+            self._loader.start()
 
     def _load_meaning(self) -> None:
         try:
@@ -964,7 +1087,11 @@ class Memory:
         index(c, -i, text)
         old = set(replaces)
         if slot and who:
-            old |= {r[0] for r in c.execute("SELECT id FROM facts WHERE state='now' AND who=? AND slot=? AND id<>? AND t<=?", (who, slot, i, t))}
+            p = c.execute("SELECT * FROM people WHERE id=?", (who[1:],)).fetchone() if who.startswith("p") else None
+            names, rel = ({fold(p["en"]), p["ar"]} - {""}, p["relation"]) if p else (set(), "")
+            if about_whom := _whose(text, slot, names, rel):
+                old |= {r[0] for r in c.execute("SELECT id, text FROM facts WHERE state='now' AND who=? AND slot=? AND id<>? AND t<=?",
+                                                (who, slot, i, t)) if _whose(r[1], slot, names, rel) == about_whom}
         for o in old:       # kept as history; the sentence it came from must not be recalled as if still true
             c.execute("UPDATE facts SET state='old', by=? WHERE id=?", (i, o))
             c.execute("UPDATE lines SET useful=0 WHERE id=(SELECT line FROM facts WHERE id=?)", (o,))
@@ -1033,7 +1160,8 @@ class Memory:
         head = SECTIONS.get(about, SECTIONS["dev"])
         self._safely(self._read_note)
         try:
-            if fold(fact) in fold(self.note.read_text()):
+            said = {fold(re.sub(r"^- (?:\d{4}-\d\d-\d\d: )?", "", ln)).strip(" .!،") for ln in self.note.read_text().splitlines()}
+            if fold(fact).strip(" .!،") in said:
                 return "Already in my memory."
         except OSError:
             pass
@@ -1167,20 +1295,23 @@ class Memory:
 
     def _words(self, q: str) -> dict[int, float]:
         """How much of the question's rare words each stored line holds (0..1)."""
-        qs = [s for s in dict.fromkeys(stems(q)) if s not in _VAGUE][:24]
+        alts = keys(q)
+        qs = [s for s in alts if s not in _VAGUE][:24]
         if not qs:
             return {}
         n = 1 + sum(r[0] for r in self.db.read("SELECT seq FROM sqlite_sequence WHERE name IN ('lines','facts')"))
-        df = {r[0]: r[1] for r in self.db.read(f"SELECT term, doc FROM terms WHERE term IN ({','.join('?' * len(qs))})", qs)}
-        idf = {s: float(np.log((n + 1) / (df.get(s, 0) + 0.5))) + 0.1 for s in qs}
-        rare = [s for s in qs if 0 < df.get(s, 0) <= max(50, n * 0.05)]     # a word in every line finds nothing
+        terms = sorted({a for s in qs for a in alts[s]})
+        counts = {r[0]: r[1] for r in self.db.read(f"SELECT term, doc FROM terms WHERE term IN ({','.join('?' * len(terms))})", terms)}
+        df = {s: sum(counts.get(a, 0) for a in alts[s]) for s in qs}
+        idf = {s: float(np.log((n + 1) / (df[s] + 0.5))) + 0.1 for s in qs}
+        rare = [s for s in qs if 0 < df[s] <= max(50, n * 0.05)]     # a word in every line finds nothing
         if not rare:        # only common words: the least common one, or nothing when he said none she knows
-            rare = sorted((s for s in qs if df.get(s)), key=df.get)[:1]
+            rare = sorted((s for s in qs if df[s]), key=df.get)[:1]
         if not rare:
             return {}
-        rows = self.db.read("SELECT rowid, body FROM fts WHERE fts MATCH ? ORDER BY rank LIMIT 60", (" OR ".join(f'"{s}"' for s in rare),))
+        rows = self.db.read("SELECT rowid, body FROM fts WHERE fts MATCH ? ORDER BY rank LIMIT 60", (" OR ".join(f'"{a}"' for s in rare for a in sorted(alts[s])),))
         total = sum(idf.values())
-        return {r[0]: sum(idf[s] for s in qs if s in set(r[1].split())) / total for r in rows}
+        return {r[0]: sum(idf[s] for s in qs if alts[s] & set(r[1].split())) / total for r in rows}
 
     def _rank(self, q: str, k: int = 40) -> list[dict]:
         seq, epoch = self.db.read("SELECT (SELECT coalesce(max(seq),0) FROM vecs), (SELECT v FROM meta WHERE k='epoch')")[0]
@@ -1282,8 +1413,21 @@ class Memory:
 
     def search(self, query: str, days: float | None = None) -> list[dict]:
         """"What did I tell you about the car last week?" Best first; without a topic, the newest first."""
+        first = self.mean is None
         self._warm()
+        if first and self._want_mean:
+            self._safely(self._wait_for_meaning)
         return self._safely(self._search, " ".join(query.split()), days) or []
+
+    def _wait_for_meaning(self, most: float = 5.0) -> None:
+        """He asked her to look something up: worth the moment the model takes, never more than a few seconds.
+        recall(), the ordinary answer, does not wait."""
+        end = time.time() + most
+        while time.time() < end and self._loader is not None and (
+                self._loader.is_alive() or (self.mean and self._q.unfinished_tasks)):     # loading, then new facts' vectors
+            time.sleep(0.01)
+        if self.mean:
+            self._sync_vectors()
 
     def _search(self, q: str, days: float | None) -> list[dict]:
         self.db.fresh()
@@ -1310,8 +1454,12 @@ class Memory:
                     found.append((h["score"] - (0.1 if asked else 0), h["ref"], r))
             found.sort(key=lambda x: -x[0])
         else:
-            found = [(0.0, r["id"], r) for r in self.db.read(
+            talk = [(0.0, r["id"], r) for r in self.db.read(
                 "SELECT * FROM lines WHERE t BETWEEN ? AND ? AND kind<>'chat' ORDER BY t DESC LIMIT 20", (since, until)) if fold(r["text"]) != t]
+            saved = [(0.0, -r["id"], r) for r in self.db.read(
+                "SELECT * FROM facts WHERE t BETWEEN ? AND ? AND state='now' ORDER BY t DESC, id DESC LIMIT 10", (since, until))]
+            saved = saved[:max(5, 10 - len(talk))]     # ten answers: much talk must not push out what she was told to keep
+            found = sorted(saved + talk[:10 - len(saved)], key=lambda x: -x[2]["t"])
         out, seen = [], set()
         for s, ref, r in found:
             if (key := fold(r["text"])) in seen:
