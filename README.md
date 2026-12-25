@@ -263,23 +263,37 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 ## How it works
 
 ```mermaid
-flowchart LR
-    You([You speak]) --> Hear[Orbit listens<br/>on your Mac]
-    Hear --> Simple{A simple order?}
-    Simple -->|yes| Do[Done at once<br/>on your Mac]
-    Simple -->|no| Claude[Claude thinks<br/>your own account]
-    Claude --> Hands[Orbit works<br/>in your apps]
-    Do --> Check[Looks whether<br/>it worked]
+flowchart TB
+    You([You speak or type]) --> Hear["Orbit listens<br/>on your Mac, in English and Arabic"]
+    Hear --> Turn{"Finished talking?"}
+    Turn -->|"not yet"| Hear
+    Turn -->|"yes"| Simple{"A simple order?"}
+    Simple -->|"yes"| Do["Done at once<br/>on your Mac"]
+    Simple -->|"said in a free way"| Local["Local AI, optional<br/>works out which order you mean"]
+    Local -->|"sure"| Do
+    Local -->|"not sure"| Claude["Claude thinks<br/>through your own account"]
+    Simple -->|"anything bigger"| Claude
+    Memory[("Memory<br/>on your Mac")] <--> Claude
+    Claude --> Hands["Orbit works in your apps<br/>opens, clicks, types, reads"]
+    Claude --> Jobs["Longer jobs<br/>in the background"]
+    Do --> Check["Looks whether it worked"]
     Hands --> Check
-    Check --> Answer([Orbit answers])
+    Jobs --> Check
+    Check --> Answer(["Orbit answers, aloud and in writing"])
 ```
 
 1. **It listens.** Your words appear on the screen while you talk, in both languages. What your Mac itself is playing is taken out first.
 2. **It waits for you to finish.** A pause to think is not the end of a sentence, so it doesn't jump in.
-3. **It decides.** Simple orders happen straight away. If any part of a sentence is unclear, the whole sentence goes to Claude, so nothing is done by half.
+3. **It decides who does it.** The quickest part that is sure takes it, and nothing is done by half:
+   - **Simple orders** happen straight away on your Mac, in under a millisecond of thinking.
+   - **Simple orders in your own words** can be understood by a small AI on your Mac. It never acts by itself: it only says which order it thinks you mean, and that is checked against what you really said.
+   - **Everything else**, and everything that is unclear, goes to Claude.
 4. **It works.** Claude uses Orbit's 89 tools in the apps you already have, with the pointer and keyboard you can see. Touch the mouse, and it lets go.
 5. **It checks.** After opening, moving, playing or typing something, it looks whether that really happened, and says so if it didn't.
 6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
+
+> [!NOTE]
+> **The local AI is optional and not part of the download yet.** Without it, those sentences go to Claude, and Orbit can do everything it can do with it. All numbers on this page are without it. On the author's own Mac, it raises the everyday orders done without Claude from 5,971 to 6,092 of 6,101, answers in about 25 ms and needs about 1.1 GB of memory.
 
 | On your Mac | At Claude, through your account |
 |---|---|
@@ -551,7 +565,7 @@ Orbit is a beta, and these can happen:
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
-| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On the author's 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest, with the local AI and before the voice became lighter. |
 | **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
 | **Which languages?** | English and Arabic, with a Saudi voice. |
 
