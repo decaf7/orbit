@@ -1151,6 +1151,22 @@ def _pause(m, st):
     return st.step("media", act="pause")
 
 
+@_rule("en", rf"let me (?:see|look at|have a look at) (?:my |the )?(?P<n>[\\w ]+?)(?: app)?")
+def _let_me_see(m, st):
+    app = _app(m["n"])
+    return st.step("open", name=app) if app else None    # "let me see my photos"; "let me see" alone is nothing
+
+
+@_rule("en", rf"hold (?:the |this )?(?:music|song|track|video|movie|film|podcast)(?: (?:for|just) (?:a|one) (?:sec|second|moment|minute|bit))?")
+def _hold(m, st):
+    return st.step("media", act="pause")
+
+
+@_rule("en", r"(?:go |take me |scroll )?(?:all the way |right )?(?:down |up )?to the (?:very )?(?P<e>bottom|top)(?: of (?:the|this) page)?")
+def _all_the_way(m, st):
+    return st.on_front("scroll", dir="up" if m["e"] == "top" else "down", to_end=True)
+
+
 @_rule("en", rf"(?:resume|unpause|continue|keep playing|start playing|carry on with)(?: {_TUNE}| playing)", rf"play (?:it|this|(?:the|this|that) (?:music|video|song|track|movie|film|show|podcast|episode))(?: again)?",
        r"unpause(?: it)?", r"(?:press|hit) (?:the )?play(?: button)?", r"resume playback")
 def _play(m, st):
@@ -1871,8 +1887,17 @@ _GO_LAST = re.compile(r"(?i)[\s,.!?؟،]+(?:go(?: go)*|go on|come on|thanks|than
 AR_DONT = re.compile(r"(?:^|[\s،,.])و?لا[\s،,]+(?:عاد )?ت[\u0621-\u064a]{2,}")
 
 
+# What only makes an order kinder. It says neither what nor when: "when you get a second" is not a time.
+_KIND_LAST = re.compile(r"(?i)[\s,،]+(?:when(?:ever)? you (?:get|have|'?ve got) (?:a|one) (?:sec|second|minute|moment|chance)|if you (?:can|could|don'?t mind|would)(?: please)?|if that'?s (?:ok|okay|alright)|before i (?:forget|lose (?:it|this|that|track))|"
+                        r"(?:would|will|could|can) you(?: please)?|for me|يا (?:شيخ[ةه]|حلو[ةه]|قمر|عسل|بنت|قلبي|روحي|حياتي|عمري|عيوني|[اأ]وربت)|الله (?:يعافي\w*|يخلي\w*|يسعد\w*|يرضى علي\w*)|[اإ]ذا (?:ممكن|تقدرين|ما عليك [اأ]مر)|لا هنتي?|بالله|لو تكرمتي?|لو سمحتي?|تكفين)\W*$")
+_KIND_FIRST = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|alright|so|um|uh|listen|orbit|طيب|يلا|هلا)\W+)*(?:(?:could|can|would|will) you (?:maybe|possibly|just|quickly|please|kindly) (?:please )?|do me a favou?r and |be a dear and |لو ما عليك [اأ]مر\W+|بالله\W+|الله يعافيك\W+|ياليت (?=ت))")
+
+
 def _bare(text: str) -> str:
     """The order alone. Only what stands apart is taken off: "let it go" and "make it quick" keep their words."""
+    text = _KIND_FIRST.sub("", text)
+    while (m := _KIND_LAST.search(text)) and len(text[:m.start()].split()) > 1:
+        text = text[:m.start()]
     text = (_NO_FIRST_AR if re.search(r"[\u0621-\u064a]", text) else _NO_FIRST).sub("", text)
     while (m := _GO_LAST.search(text)) and re.search(r"[,.!?؟،]", m[0][:len(m[0]) - len(m[0].lstrip(" ,.!?؟،"))]):
         text = text[:m.start()]
