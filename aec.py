@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+from pathlib import Path
 
 import numpy as np
 
@@ -23,8 +24,8 @@ _lib = None
 def _load():
     global _lib
     if _lib is None:
-        path = ctypes.util.find_library("speexdsp") or "/opt/homebrew/lib/libspeexdsp.dylib"
-        lib = ctypes.CDLL(path)
+        own = Path(__file__).resolve().parent / "native/libspeexdsp.dylib"         # built by setup (app/helpers.py)
+        lib = ctypes.CDLL(str(own) if own.exists() else ctypes.util.find_library("speexdsp") or "/opt/homebrew/lib/libspeexdsp.dylib")
         lib.speex_echo_state_init.restype = ctypes.c_void_p
         lib.speex_echo_state_init.argtypes = [ctypes.c_int, ctypes.c_int]
         lib.speex_echo_cancellation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]

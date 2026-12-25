@@ -8,6 +8,7 @@ __pycache__/
 .orbit/
 native/orbit-ear
 native/orbit-hear
+native/libspeexdsp.dylib
 app/launcher
 tests/
 dist/

@@ -95,17 +95,18 @@ class Page:
 def page(state: str, who: Account = Account(), vault: Path | None = None) -> Page:
     plan = Choice("plan", "Sign in with a Claude plan", "Pro, Max, Ultra, Team or Enterprise", True)
     console = Choice("console", "Use a Claude Console account", "Pay for what you use")
+    without = Choice("without", "Go on without Claude", "Simple things work: apps, music, volume. Sign in any time")
     if state == "looking":
         return Page("Hi, I'm Orbit", "Looking for Claude Code on this Mac…", orb="thinking")
     if state == "no_cli":
         return Page("First, Claude Code", "I think with Claude Code, and it isn't on this Mac yet.",
-                    (Choice("get", "Get Claude Code", "Opens the official instructions", True), Choice("again", "I've installed it", "Look again")))
+                    (Choice("get", "Get Claude Code", "Opens the official instructions", True), Choice("again", "I've installed it", "Look again"), without))
     if state == "signed_in":
         return Page("Hi, I'm Orbit", "Which Claude account should I use?",
                     (Choice("use", who.who or "The account in Claude Code", f"{who.kind} · signed in", True),
                      Choice("other", "Use a different account", "Changes the account for Claude Code, too")))
     if state == "choose":
-        return Page("Hi, I'm Orbit", "Which Claude account should I use?", (plan, console))
+        return Page("Hi, I'm Orbit", "Which Claude account should I use?", (plan, console, without))
     if state == "waiting":
         return Page("Finish in Terminal", "Claude Code opened its own sign-in there. I'll notice when you're done.", (Choice("back", "Go back", "Choose something else"),), "listening")
     if state == "memory":
@@ -143,7 +144,7 @@ class Steps:
             self.browse(GET_CLAUDE)
         elif do in ("again", "back"):
             self.look()
-        elif do == "use":
+        elif do in ("use", "without"):          # without an account she does what needs no thinking; the first time it does, a card offers the sign-in
             self.on()
         elif do == "go":
             TOLD.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -183,7 +184,7 @@ class Steps:
 
 
 # ---- the window ---------------------------------------------------------------------------------------
-W, H = 520, 620
+W, H = 520, 690
 CARD_H, GAP, SIDE = 74, 12, 44
 
 

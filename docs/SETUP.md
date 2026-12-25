@@ -1,6 +1,6 @@
 # Setup
 
-**Install Orbit.app**, the setup window, puts Orbit in `~/.orbit-app` and runs `setup.sh` there, so everything below is true for both. To build it yourself: `.venv/bin/python app/make_setup.py`.
+**Install Orbit.app**, the setup window, puts Orbit in `~/.orbit-app` and runs `setup.sh` there, so everything below is true for both. It needs nothing on the Mac beforehand: Orbit's own Python goes into `~/.orbit/python`, and the helpers are already built inside the window. From a git copy, `setup.sh` builds them with Apple's Command Line Tools. To build it yourself: `.venv/bin/python app/make_setup.py`.
 
 `./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`.
 
@@ -16,7 +16,7 @@
 - **Memory:** setup makes `~/.orbit/learned.md`, the note Orbit remembers with, and `~/.orbit/memory`, the folder its search works in. They start empty.
 - **Orbit's data and models** are in `~/.orbit`. Models from Hugging Face are in its usual cache.
 - **Arabic voice:** the installer creates the reference clip with the Mac's own Arabic voice, Majed, so Orbit sounds different from mine. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use.
-- **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. Restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`.
+- **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. Restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`, or, if it came from the setup window, the way [its maker describes](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
 - **Voice lock:** recognising only your voice needs an extra model that is not installed automatically yet.
 
 ## What has been tested

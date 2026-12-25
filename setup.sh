@@ -8,18 +8,21 @@
 #   ./setup.sh --arabic        with the Arabic voice, also later
 #   ./setup.sh --obsidian      the same, and Orbit's memory and brain live in Obsidian, which is installed if it is missing
 #   ./setup.sh --look          only says what this Mac has; the setup window (app/Setup.swift) asks this first
+#   ./setup.sh --sign-in       opens Claude Code's own sign-in in Terminal
+# Nothing has to be on the Mac before: Python comes into Orbit's own folder, and the setup window brings the helpers already built.
 # With ORBIT_WINDOW=1 the setup window runs it: nothing is asked, and lines with @ say how far it is.
 set -eu
 here=${0:A:h}
 log=$here/setup.log
-: > "$log"
-notes=0 team=0 art=0 brain=0 voice= look=0 window=${ORBIT_WINDOW:-0}
+data=${ORBIT_HOME:-$HOME/.orbit}
+notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 without= window=${ORBIT_WINDOW:-0}
 for a; do case $a in
   --voice-notes) notes=1 ;;
   --claude) team=1 ;;
   --pictures) art=1 ;;
   --obsidian) brain=1 ;;
   --look) look=1 ;;
+  --sign-in) sign=1 ;;
   --english|--arabic) voice=$a ;;
   *) print -u2 -- "Unknown option: $a. Known: --voice-notes, --claude, --pictures, --obsidian, --english, --arabic"; exit 2 ;;
 esac; done
@@ -40,50 +43,71 @@ step() {        # step "what it is" command...: quiet, with a spinner; the detai
     while kill -0 $job 2>/dev/null; do printf '\r  %s%s%s %s' "$c" "${${(s::):-⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏}[$(( i++ % 10 + 1 ))]}" "$n" "$what"; sleep 0.1; done
     printf '\r\e[K'
   fi
-  if wait $job; then good "$what  ${d}$(( SECONDS - began )) s${n}"; else
+  if wait $job; then good "$what  ${d}$(( SECONDS - began )) s${n}"
+  elif [[ -n $without ]]; then print -- "  ${c}!${n} $without"
+  else
     print -u2 -- "  ${r}✗${n} $what\n"; tail -12 "$log" >&2
+    (( window )) && fail "“$what” did not work. Check that this Mac is online, then try again. It goes on from here."
     fail "This step did not work. Run ./setup.sh again to continue from here. Everything it said is in $log"
   fi
 }
-new_enough() { "$1" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))' 2>/dev/null }
-find_python() {
-  for python in ${PYTHON:-} python3 python3.{14,13,12,11} /opt/homebrew/bin/python3; do
-    (( $+commands[$python] )) || [[ -x $python ]] || continue
-    new_enough $python && return
-  done
+# Orbit's own Python, the same on every Mac: only this exact file is taken.
+python=$data/python/bin/python3
+python_from=https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+python_is=31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c
+own_python() {
+  local part=$data/python.part
+  mkdir -p "$part" && chmod 700 "$data" &&
+  curl -fL --no-progress-meter --retry 4 --connect-timeout 20 -o "$part/python.tgz" "$python_from" &&
+  [[ $(shasum -a 256 "$part/python.tgz" | cut -d' ' -f1) == $python_is ]] &&
+  tar -xzf "$part/python.tgz" -C "$part" && mv "$part/python" "$data/python" && rm "$part/python.tgz" && rmdir "$part"
+}
+runs() { [[ -x $1 ]] && "$1" -I -c 'import sys, ssl, venv; raise SystemExit(sys.version_info < (3, 11))' >/dev/null 2>&1 }
+claude_cli() {
+  local c
+  for c in ${commands[claude]:-} ~/.local/bin/claude ~/.npm-global/bin/claude /opt/homebrew/bin/claude /usr/local/bin/claude; do [[ -x $c ]] && print -r -- "$c" && return; done
   return 1
 }
-has_claude() { (( $+commands[claude] )) || [[ -x ~/.local/bin/claude || -x ~/.npm-global/bin/claude ]] }
+has_claude() { claude_cli >/dev/null }
+signed_in() {       # that Claude Code is there says nothing about an account, so it is asked; after 12 seconds without an answer: no
+  local c; c=$(claude_cli) || return 1
+  env -u ANTHROPIC_API_KEY -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT perl -e 'alarm 12; exec @ARGV' "$c" auth status 2>/dev/null </dev/null | grep -qE '"loggedIn": *true'
+}
 
 if (( look )); then
-  tools=0 py=0 claude=0 brew=0 obsidian=0
+  claude=0 account=0 obsidian=0
   [[ -d /Applications/Obsidian.app || -d ~/Applications/Obsidian.app ]] && obsidian=1
-  xcode-select -p >/dev/null 2>&1 && xcrun --find swiftc >/dev/null 2>&1 && tools=1
-  (( tools )) && find_python && py=1            # without Apple's tools, asking for python3 opens a window of its own
-  has_claude && claude=1; (( $+commands[brew] )) && brew=1
-  print -- "chip=$(uname -m) macos=${$(sw_vers -productVersion)%%.*} tools=$tools python=$py claude=$claude brew=$brew obsidian=$obsidian free=$(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 ))"
+  has_claude && claude=1
+  signed_in && account=1
+  print -- "chip=$(uname -m) macos=${$(sw_vers -productVersion)%%.*} claude=$claude account=$account obsidian=$obsidian free=$(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 ))"
   exit 0
 fi
+if (( sign )); then
+  "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f; f.open_sign_in(f.find_cli())' "$here"
+  exit
+fi
+: > "$log"
 print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
 
 # ---- what this Mac needs first ----
 [[ $(uname -sm) == "Darwin arm64" ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
 (( ${$(sw_vers -productVersion)%%.*} >= 26 )) || fail "Orbit needs macOS 26 or later. You can update in System Settings > General > Software Update."
 good "macOS $(sw_vers -productVersion) on $(sysctl -n machdep.cpu.brand_string)"
-xcrun --find swiftc >/dev/null 2>&1 || {
-  xcode-select --install 2>/dev/null || true
-  fail "Apple's Command Line Tools are missing. Finish the window that just opened, then run ./setup.sh again."
-}
-if ! find_python; then
-  if (( $+commands[brew] )) && yes_to "Python is missing or too old. Install it now?"; then step "Python" brew install python@3.14; rehash; fi
-  find_python || { (( person )) && open https://www.python.org/downloads/macos/; fail "Orbit needs Python 3.11 or later. Install it from https://www.python.org/downloads/macos/ and run ./setup.sh again." }
+ready_made() { [[ -x $here/native/orbit-ear && -x $here/native/orbit-hear && -x $here/native/libspeexdsp.dylib && -x $here/app/launcher ]] }
+if (( ! window )) || ! ready_made; then
+  xcrun --find swiftc >/dev/null 2>&1 || {        # only a copy from git has to build its helpers
+    xcode-select --install 2>/dev/null || true
+    fail "Apple's Command Line Tools are missing. Finish the window that just opened, then run ./setup.sh again. Install Orbit, the setup window, works without them."
+  }
 fi
-good "$("$python" --version)"
+if ! runs "$here/.venv/bin/python" && ! runs "$python"; then step "Python" own_python; fi
 if ! has_claude && yes_to "Claude Code is missing. Orbit thinks with it. Install it now?"; then
+  without="Claude Code could not be installed now. Orbit works without it for simple things, and offers it again."
   step "Claude Code" zsh -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'
+  without=
 fi
-if has_claude; then good "Claude Code"; else print -- "  ${c}!${n} Claude Code is missing. Install it before you start Orbit: https://claude.com/claude-code"; fi
-voices=${ORBIT_HOME:-$HOME/.orbit}/voices
+if signed_in; then good "Claude Code, signed in"; elif has_claude; then good "Claude Code. No account yet: Orbit asks you to sign in when it opens"; else print -- "  ${c}!${n} Claude Code is missing. Until it is there, Orbit only does simple things: https://claude.com/claude-code"; fi
+voices=$data/voices
 if [[ -z $voice && ! -f $voices/saudi/model/t3.safetensors && ! -e $voices/english-only ]] && (( person )); then      # asked once
   if asks_for "Will you also speak Arabic with Orbit? The Arabic voice is 2 GB more."; then voice=--arabic; else voice=--english; fi
 fi
@@ -105,23 +129,32 @@ fi
 # ---- the long part, nothing to answer ----
 print -- "\n  ${d}The first time, this downloads about $size GB. You can leave it alone; your Mac stays awake.${n}\n"
 caffeinate -i -w $$ &!
-venv() { [[ -x $here/.venv/bin/python ]] || "$python" -m venv "$here/.venv"; "$here/.venv/bin/python" -m pip install --disable-pip-version-check -r "$here/requirements.txt" &&
+venv() { { runs "$here/.venv/bin/python" || "$python" -m venv --clear "$here/.venv" } &&
+  "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --no-deps mlx-whisper==0.4.3 }       # it asks for PyTorch (700 MB) and never uses it here
-swift() {
-  xcrun swiftc -O -suppress-warnings "$here/native/orbit-ear.swift" -o "$here/native/orbit-ear" &&
-  xcrun swiftc -O -suppress-warnings -parse-as-library "$here/native/orbit-hear.swift" -o "$here/native/orbit-hear"
+helpers() {
+  if (( window )) && ready_made; then codesign --verify "$here/native/orbit-ear" "$here/native/orbit-hear" "$here/native/libspeexdsp.dylib" "$here/app/launcher"
+  else "$here/.venv/bin/python" "$here/app/helpers.py"; fi
 }
 step "Python packages" venv
 ffmpeg() { ln -sf "$("$here/.venv/bin/python" -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())")" "$here/.venv/bin/ffmpeg" && "$here/.venv/bin/ffmpeg" -version }
 step "Sound and video tool (ffmpeg)" ffmpeg
-step "Microphone and speech helpers" swift
+step "Microphone and speech helpers" helpers
 now "Voices and speech models"
-"$here/.venv/bin/python" "$here/install.py" $voice || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."
+models() {
+  if (( window )); then "$here/.venv/bin/python" -u "$here/install.py" $voice 2>&1 | tee -a "$log"; return $pipestatus[1]; fi
+  "$here/.venv/bin/python" "$here/install.py" $voice
+}
+if (( window )); then          # a long download on a shaky line: two more tries before anybody has to do something
+  models || { print -- "  the line broke, going on"; sleep 5; models } || { print -- "  the line broke, going on"; sleep 20; models } ||
+    fail "The voices are not complete yet. Check that this Mac is online, then try again. It goes on from here."
+else models || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."; fi
 good "Voices and speech models"
 step "Orbit app" "$here/.venv/bin/python" "$here/app/make_app.py"
 app=$(tail -1 "$log")
 (( art )) && now "Picture maker"
 if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || print -- "  ${c}!${n} The picture maker is not complete. Continue later with ./setup.sh --pictures"; fi
+has_claude || team=0
 (( team )) && now "Connection to Claude Code"
 if (( team )); then "$here/.venv/bin/python" "$here/connect.py" > >(sed "s/^/  /") || print -- "  ${c}!${n} Claude Code is not connected yet. Try again later with ./setup.sh --claude"; fi
 (( brain )) && now "Memory and brain in Obsidian"

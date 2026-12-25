@@ -5,6 +5,7 @@
 It never replaces an Orbit.app that belongs to another folder: then the app goes into ~/Applications instead."""
 from __future__ import annotations
 
+import hashlib
 import os
 import plistlib
 import shutil
@@ -25,12 +26,21 @@ WHY = {
 }
 
 
-def owner(app: Path) -> str:
-    """The folder an Orbit.app belongs to, or "" when it doesn't say."""
+def says(app: Path, key: str) -> str:
     try:
-        return plistlib.loads((app / "Contents/Info.plist").read_bytes()).get("OrbitFolder", "")
+        return plistlib.loads((app / "Contents/Info.plist").read_bytes()).get(key, "")
     except (OSError, plistlib.InvalidFileException):
         return ""
+
+
+def owner(app: Path) -> str:
+    """The folder an Orbit.app belongs to, or "" when it doesn't say."""
+    return says(app, "OrbitFolder")
+
+
+def version() -> str:
+    """What the app is made of. File dates say nothing: everything from the setup window has the same one."""
+    return hashlib.sha256((HERE / "app/launcher.c").read_bytes() + Path(__file__).read_bytes()).hexdigest()[:16]
 
 
 def place(places=PLACES) -> Path:
@@ -77,13 +87,17 @@ def build(app: Path) -> None:
         new = Path(t) / "Orbit.app"
         for part in ("MacOS", "Resources"):
             (new / "Contents" / part).mkdir(parents=True)
-        folder = str(HERE).replace("\\", "\\\\").replace('"', '\\"')
-        subprocess.run(["xcrun", "clang", "-O2", f'-DORBIT_DIR="{folder}"', HERE / "app/launcher.c", "-o", new / "Contents/MacOS/Orbit"], check=True)
+        if not (HERE / "app/launcher").exists():
+            sys.path.insert(0, str(HERE / "app"))
+            import helpers
+            helpers.build(("app/launcher",))
+        shutil.copy(HERE / "app/launcher", new / "Contents/MacOS/Orbit")
+        (new / "Contents/Resources/folder").write_text(str(HERE))
         icon(new / "Contents/Resources/Orbit.icns")
         (new / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Orbit", "CFBundleDisplayName": "Orbit", "CFBundleExecutable": "Orbit", "CFBundleIconFile": "Orbit",
             "CFBundleIdentifier": "app.orbit.assistant", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.2",
-            "CFBundleVersion": "1", "LSMinimumSystemVersion": "26.0", "LSUIElement": True, "OrbitFolder": str(HERE), **WHY}))
+            "CFBundleVersion": "1", "LSMinimumSystemVersion": "26.0", "LSUIElement": True, "OrbitFolder": str(HERE), "OrbitMade": version(), **WHY}))
         subprocess.run(["codesign", "--force", "--sign", "-", new], check=True, capture_output=True)
         if app.exists():
             shutil.rmtree(app)                          # place() made sure that it is ours
@@ -93,8 +107,6 @@ def build(app: Path) -> None:
 if __name__ == "__main__":
     where = place()
     # The same app again would lose its permissions, so it is only built when something in it changed.
-    marks = [HERE / "app/launcher.c", Path(__file__)]
-    built = where / "Contents/MacOS/Orbit"
-    if not built.exists() or built.stat().st_mtime < max(m.stat().st_mtime for m in marks):
+    if not (where / "Contents/MacOS/Orbit").exists() or says(where, "OrbitMade") != version():
         build(where)
     print(where)

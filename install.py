@@ -16,12 +16,17 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 import urllib.request
 import venv
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardware  # noqa: E402
+
+if os.environ.get("ORBIT_WINDOW") == "1":           # the setup window shows sentences, no progress bars; count() says how far it is
+    os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first download, with and without the Arabic voice
@@ -70,8 +75,40 @@ mx.save_safetensors(target, {rename(k): v.astype(mx.float16) if mx.issubdtype(v.
 SAMPLE = "هلا والله، كيف حالك اليوم؟ أنا هنا إذا احتجت أي شي، وإذا ودك نسولف شوي ما عندي مانع أبدا."
 
 
+DOING = [""]            # what the setup window shows now
+
+
 def say(text: str) -> None:
+    DOING[0] = text
     print(f"  {text}", flush=True)
+
+
+def here_now() -> float:
+    """GB in the folders the downloads go to, counted as they grow. Python's own folders don't matter and would take long to count."""
+    from huggingface_hub.constants import HF_HUB_CACHE
+    total = 0
+    for top in (Path(HF_HUB_CACHE), HOME):
+        for folder, inside, files in os.walk(top):
+            inside[:] = [d for d in inside if not d.endswith("venv") and d != "python"]
+            for f in files:
+                try:
+                    s = os.lstat(os.path.join(folder, f))
+                    total += s.st_blocks * 512
+                except OSError:
+                    pass
+    return total / 1e9
+
+
+def count(began: float) -> None:
+    """The setup window has no progress bars, and minutes of silence look broken: every few seconds it hears how much has arrived."""
+    doing, since = "", 0.0
+    while True:
+        time.sleep(3)
+        if DOING[0] != doing:
+            doing, since = DOING[0], time.monotonic()
+        secs = int(time.monotonic() - since)            # big pieces reach the disk a minute apart, so the clock shows that it goes on
+        got = here_now() - began
+        print(f"  {doing} · {secs // 60}:{secs % 60:02}" + (f" · {got:.1f} GB so far" if got > 0.05 else ""), flush=True)
 
 
 def digest(path: Path) -> str:
@@ -214,7 +251,7 @@ def voice_notes() -> None:
     cable = has_cable()
     chat = any((folder / "WhatsApp.app").exists() for folder in (Path("/Applications"), Path.home() / "Applications"))
     if os.environ.get("ORBIT_WINDOW") == "1":
-        return say("voice messages are ready") if cable else cable_by_window(brew)
+        return say("voice messages are ready") if cable else cable_by_window()
     if not brew and not (cable and chat):
         raise SystemExit("Voice messages need Homebrew to install BlackHole (https://brew.sh), or install it yourself: https://existential.audio/blackhole/")
     if cable:
@@ -232,13 +269,21 @@ def voice_notes() -> None:
     say("voice messages are ready" if cable else "restart your Mac once, then voice messages are ready")
 
 
-def cable_by_window(brew: str | None) -> None:
-    """From the setup window nobody can type a password for Homebrew, so Apple's own installer opens and asks."""
-    if brew and not subprocess.run([brew, "fetch", "--cask", "blackhole-2ch"]).returncode:
-        file = subprocess.run([brew, "--cache", "--cask", "blackhole-2ch"], capture_output=True, text=True).stdout.strip()
-        if file.endswith(".pkg") and Path(file).is_file():
-            subprocess.run(["/usr/bin/open", file])
+def cable_by_window() -> None:
+    """From the setup window nobody can type a password, so Apple's own installer opens and asks. The file is the one Homebrew's
+    public list names, from its makers; Homebrew itself isn't needed."""
+    try:
+        import catalog
+        it, file = catalog.find("blackhole-2ch"), HOME / "BlackHole.pkg"
+        say("getting BlackHole, the sound cable")
+        with urllib.request.urlopen(it["url"], timeout=60) as source, file.open("wb") as out:
+            shutil.copyfileobj(source, out)
+        if it["sha256"] and digest(file) == it["sha256"]:
+            subprocess.run(["/usr/bin/open", file], check=True)
             return say("finish the BlackHole installer that just opened, then restart your Mac once")
+        file.unlink()
+    except Exception as why:  # noqa: BLE001 - whatever it was, its own page still works
+        say(f"BlackHole could not be fetched: {why}")
     subprocess.run(["/usr/bin/open", "https://existential.audio/blackhole/"])
     say("get BlackHole 2ch on the page that just opened, then restart your Mac once")
 
@@ -288,6 +333,8 @@ def main() -> None:
     space = SPACE if wants_arabic() else SPACE_ENGLISH
     if (free := shutil.disk_usage(HOME).free / 1e9) < space:
         raise SystemExit(f"Orbit's voices and listeners need up to {space} GB while installing; {free:.0f} GB are free.")
+    if os.environ.get("ORBIT_WINDOW") == "1":
+        threading.Thread(target=count, args=(here_now(),), daemon=True).start()
     for name in FILES:
         fetch(name)
     speak, _ = room("tts-venv"), room("ears-venv")

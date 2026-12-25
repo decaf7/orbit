@@ -9,12 +9,11 @@ let mark = ".orbit-folder"          // only a folder with this file in it is eve
 let payload = Bundle.main.resourceURL!.appendingPathComponent("orbit.zip")
 let data = ProcessInfo.processInfo.environment["ORBIT_HOME"] ?? NSHomeDirectory() + "/.orbit"
 
-struct Need: Equatable { var chip = "", macos = 0, tools = false, python = false, claude = false, brew = false, obsidian = false, free = 0
-    var fits: Bool { chip == "arm64" && macos >= 26 }
-    var ready: Bool { fits && tools && (python || brew) }
+struct Need: Equatable { var chip = "", macos = 0, claude = false, account = false, obsidian = false, free = 0
+    var fits: Bool { chip == "arm64" && macos >= 26 }        // the only thing setup can't bring itself
 }
 struct Step: Identifiable, Equatable { let id = UUID(); var name: String; var note = ""; var done = false; var skipped = false; let began = Date(); var secs = 0 }
-enum Page { case hello, needs, choose, work, ready, trouble }
+enum Page { case hello, needs, choose, work, account, ready, trouble }
 
 @MainActor final class Setup: ObservableObject {
     @Published var page = Page.hello
@@ -26,7 +25,8 @@ enum Page { case hello, needs, choose, work, ready, trouble }
     @Published var brain = false
     @Published var notes = false
     @Published var team = true
-    var app = "", elsewhere = false, job: Process?, looking = false
+    @Published var signing = false
+    var app = "", elsewhere = false, job: Process?, looking = false, finishing = false
 
     var space: Int { (arabic ? 15 : 12) + (pictures ? 30 : 0) }
     var download: Int { (arabic ? 9 : 7) + (pictures ? 16 : 0) }
@@ -49,7 +49,7 @@ enum Page { case hello, needs, choose, work, ready, trouble }
         let p = shell(["--look"], in: folder), out = Pipe()
         p.standardOutput = out; p.standardError = FileHandle.nullDevice
         DispatchQueue.global().async {
-            try? p.run()
+            do { try p.run() } catch { DispatchQueue.main.async { self.looking = false; self.stop("Setup could not start: \(error.localizedDescription)") }; return }
             let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             var n = Need()
             for pair in text.split(whereSeparator: \.isWhitespace) {
@@ -58,16 +58,20 @@ enum Page { case hello, needs, choose, work, ready, trouble }
                 switch kv[0] {
                 case "chip": n.chip = kv[1]
                 case "macos": n.macos = Int(kv[1]) ?? 0
-                case "tools": n.tools = kv[1] == "1"
-                case "python": n.python = kv[1] == "1"
                 case "claude": n.claude = kv[1] == "1"
-                case "brew": n.brew = kv[1] == "1"
+                case "account": n.account = kv[1] == "1"
                 case "obsidian": n.obsidian = kv[1] == "1"
                 case "free": n.free = Int(kv[1]) ?? 0
                 default: break
                 }
             }
-            DispatchQueue.main.async { self.looking = false; self.need = n }
+            DispatchQueue.main.async {
+                self.looking = false
+                if !n.chip.isEmpty { self.need = n }
+                if self.finishing { self.finishing = false; self.page = n.account ? .ready : .account }       // whatever the answer, it goes on
+                else if self.page == .account, n.account { self.page = .ready }
+                else if self.page == .needs, n.chip.isEmpty { self.stop("I could not look at this Mac. Try again, or download Install Orbit again.") }
+            }
         }
     }
 
@@ -84,7 +88,7 @@ enum Page { case hello, needs, choose, work, ready, trouble }
         fm.createFile(atPath: folder.appendingPathComponent(mark).path, contents: Data())
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        p.arguments = ["-x", "-k", payload.path, folder.path]
+        p.arguments = ["--noqtn", "-x", "-k", payload.path, folder.path]       // without the mark of a download, or macOS stops the helpers
         try p.run(); p.waitUntilExit()
         guard p.terminationStatus == 0 else {
             throw NSError(domain: "Orbit", code: 2, userInfo: [NSLocalizedDescriptionKey: "Orbit could not be unpacked. Download Install Orbit again."])
@@ -140,8 +144,21 @@ enum Page { case hello, needs, choose, work, ready, trouble }
         if code == 0, !app.isEmpty {
             FileManager.default.createFile(atPath: data + "/memory-explained", contents: Data())       // it was told here, while the voices came
             FileManager.default.createFile(atPath: data + "/obsidian-asked", contents: Data())
-            page = .ready
+            finishing = true            // is an account signed in? Asked now, because Claude Code may only just have come
+            looking = false
+            look()
         } else { stop(trouble.isEmpty ? "Setup stopped before it was finished. Try again; it goes on from there." : trouble) }
+    }
+    /// Claude Code's own sign-in, in Terminal. The window looks again and again until it worked.
+    func signIn() {
+        let p = shell(["--sign-in"], in: folder)
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run(); signing = true } catch { stop("The sign-in could not be opened: \(error.localizedDescription)") }
+    }
+    /// No account is fine. Orbit isn't to ask the same question again when it opens; it offers the sign-in once it needs it.
+    func goWithout() {
+        FileManager.default.createFile(atPath: data + "/account-chosen", contents: Data())
+        page = .ready
     }
     func openOrbit() {
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app), configuration: .init()) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
@@ -224,17 +241,18 @@ struct Window: View {
         .padding(.horizontal, 40).padding(.bottom, 30).frame(width: 540, height: 680)
         .background(LinearGradient(colors: [Color(red: 0.075, green: 0.065, blue: 0.13), Color(red: 0.03, green: 0.03, blue: 0.055)], startPoint: .top, endPoint: .bottom))
         .preferredColorScheme(.dark).tint(violet)
-        .onReceive(again) { _ in if s.page == .needs { s.look() } }
+        .onReceive(again) { _ in if s.page == .account { s.look() } }
         .onAppear { Setup.now = s }
     }
 
-    var big: Bool { s.page == .hello || s.page == .ready }
+    var big: Bool { s.page == .hello || s.page == .ready || s.page == .account }
     var title: String {
         switch s.page {
         case .hello: "Hi, I'm Orbit"
-        case .needs: s.need.ready ? "Your Mac is ready" : "First, a quick look"
+        case .needs: s.need.fits ? "Your Mac is ready" : "First, a quick look"
         case .choose: "What would you like?"
         case .work: "Setting up"
+        case .account: "Sign in to Claude"
         case .ready: "I'm ready"
         case .trouble: "That didn't work"
         }
@@ -242,9 +260,10 @@ struct Window: View {
     var text: String {
         switch s.page {
         case .hello: "You talk, and I do it on your Mac. Let me set myself up."
-        case .needs: "What I need before I can start."
+        case .needs: "What is missing, I bring myself."
         case .choose: "You can add or change these later."
         case .work: "You can leave this open and do something else. Your Mac stays awake."
+        case .account: s.signing ? "Finish in Terminal and in your browser. I'll notice when you're done." : "With a paid Claude plan I can think: answer, plan and do bigger things. Without one I still open apps, play music and do other simple things."
         case .ready: s.elsewhere ? "Another Orbit is in your Applications folder. I left it as it is. Quit it before you open this one." : "macOS will ask what I may use. Then just talk to me."
         case .trouble: s.trouble
         }
@@ -252,25 +271,17 @@ struct Window: View {
 
     @ViewBuilder var middle: some View {
         switch s.page {
-        case .hello, .trouble: EmptyView()
+        case .hello, .trouble, .account: EmptyView()
         case .ready: remember
         case .needs:
             Sheet {
-                Row(title: "Mac with an M chip and macOS 26", note: s.need.chip.isEmpty ? "Looking…" : s.need.fits ? "macOS \(s.need.macos)" : "This Mac can't run Orbit yet.") { sign(s.need.fits) }
+                Row(title: "Mac with an M chip and macOS 26", note: s.need.chip.isEmpty ? "Looking…" : s.need.fits ? "macOS \(s.need.macos)" : s.need.chip != "arm64" ? "This Mac has an Intel chip. I need an M chip." : "This Mac has macOS \(s.need.macos). Update it in System Settings, then come back.") { sign(s.need.fits) }
                 Rule()
-                Row(title: "Apple's Command Line Tools", note: s.need.tools ? "Installed" : "Free, from Apple. Its own window opens.") {
-                    if s.need.tools || !s.need.fits { sign(s.need.tools) } else {
-                        Button("Get them") { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select"); p.arguments = ["--install"]; try? p.run() }
-                    }
-                }
+                Row(title: "Everything I run on", note: "Python, my ears and my voice. I'll install it all, in a folder of my own.") { coming }
                 Rule()
-                Row(title: "Python", note: s.need.python ? "Installed" : s.need.brew ? "I'll install it for you." : !s.need.tools ? "Next, after Apple's tools." : "Free, from python.org. Install it, and I'll notice.") {
-                    if s.need.python || s.need.brew || !s.need.tools { sign(s.need.python || (s.need.tools && s.need.brew)) } else {
-                        Button("Get it") { NSWorkspace.shared.open(URL(string: "https://www.python.org/downloads/macos/")!) }
-                    }
-                }
+                Row(title: "Claude Code", note: s.need.claude ? "Installed. It is how I think." : "It is how I think. I'll install it.") { if s.need.claude { sign(true) } else { coming } }
                 Rule()
-                Row(title: "Claude Code", note: s.need.claude ? "Installed. It is how I think." : "It is how I think. I'll install it; you need a paid Claude plan.") { sign(s.need.claude || s.need.fits) }
+                Row(title: "Your Claude account", note: s.need.account ? "Signed in" : "Not signed in. You can do that at the end, or go on without it.") { sign(s.need.account) }
             }
         case .choose:
             Sheet {
@@ -295,6 +306,7 @@ struct Window: View {
     @ViewBuilder func sign(_ ok: Bool) -> some View {
         Image(systemName: ok ? "checkmark.circle.fill" : "circle.dotted").font(.system(size: 18)).foregroundStyle(ok ? Color.green : .white.opacity(0.4)).accessibilityLabel(ok ? "ready" : "not yet")
     }
+    var coming: some View { Image(systemName: "arrow.down.circle").font(.system(size: 18)).foregroundStyle(violet).accessibilityLabel("will be installed") }
     func line(_ st: Step) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if st.done { Image(systemName: st.skipped ? "exclamationmark.circle" : "checkmark").foregroundStyle(st.skipped ? .orange : .green).frame(width: 18) } else { ProgressView().controlSize(.small).frame(width: 18) }
@@ -319,7 +331,7 @@ struct Window: View {
     @ViewBuilder var bottom: some View {
         switch s.page {
         case .hello: Button("Set up Orbit") { s.begin() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
-        case .needs: Button("Continue") { s.page = .choose }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(!s.need.ready)
+        case .needs: Button("Continue") { s.page = .choose }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(!s.need.fits)
         case .choose:
             VStack(spacing: 10) {
                 Text(s.need.free < s.space ? "This needs \(s.space) GB of free space; you have \(s.need.free) GB." : "About \(s.download) GB to download. \(s.need.free) GB are free.")
@@ -327,6 +339,11 @@ struct Window: View {
                 Button("Install") { s.install() }.buttonStyle(Main()).keyboardShortcut(.defaultAction).disabled(s.need.free < s.space)
             }
         case .work: EmptyView()
+        case .account:
+            VStack(spacing: 12) {
+                Button(s.signing ? "Open the sign-in again" : "Sign in") { s.signIn() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
+                Button("Go on without Claude") { s.goWithout() }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.75))
+            }
         case .ready: Button("Open Orbit") { s.openOrbit() }.buttonStyle(Main()).keyboardShortcut(.defaultAction)
         case .trouble:
             VStack(spacing: 12) {

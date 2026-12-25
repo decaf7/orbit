@@ -420,14 +420,13 @@ To add it later: `./setup.sh --obsidian`.
 
 | Page | What it is for |
 |---|---|
-| A quick look | Checks your Mac, Apple's tools, Python and Claude Code. What is missing gets a button, or is installed for you. |
+| A quick look | Checks your Mac, and whether Claude Code is there and signed in. What is missing is installed for you. |
 | What would you like? | Arabic voice, memory in Obsidian, working with Claude Code, voice messages, pictures. It shows how much there is to download. |
-| Setting up | Every step with a tick, while a short text says how Orbit remembers. If something stops, **Try again** goes on from there. |
+| Setting up | Every step with a tick and how much has arrived, while a short text says how Orbit remembers. If something stops, **Try again** goes on from there. |
+| Sign in to Claude | Only if no account is signed in. It opens Claude Code's own sign-in in Terminal, and the window goes on when you're done. Or go on without Claude. |
 | I'm ready | Opens Orbit. |
 
 It runs the same `setup.sh` as the way through Terminal, and puts Orbit's code in `~/.orbit-app`.
-
-If you sign in to Claude for the first time, that one step opens Claude Code's own sign-in in Terminal.
 
 **Or from Terminal:**
 
@@ -442,8 +441,8 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   Talk to your Mac. Orbit gets it done.
 
   ✓ macOS 27.3 on Apple M4 Pro
-  ✓ Python 3.14.7
-  ✓ Claude Code
+  ✓ Python
+  ✓ Claude Code, signed in
   ✓ Python packages
   ✓ Sound and video tool (ffmpeg)
   ✓ Microphone and speech helpers
@@ -455,15 +454,15 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
 
 **Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). 16 GB of memory is comfortable; with less, setup takes a lighter listener. So far Orbit has only been tested on an M4 Pro. If you try it on another Mac, please tell me how it goes.
 
-**Your Claude account, which is a must:** a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. Only simple commands, like "open Safari", don't need Claude.
+**Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. Without an account Orbit still installs and opens, and does simple commands like "open Safari", music and volume. When something needs Claude, it shows a card to sign in.
 
 **Everything else comes with setup:**
 
 | What | Why | How it gets there |
 |---|---|---|
-| Apple's Command Line Tools | Git, and building the microphone helpers | macOS opens its own installer if they are missing |
-| Python 3.11 or later | Orbit is written in it | Setup installs it with Homebrew, or opens the download page |
-| Claude Code | The thinking | Setup offers to install it |
+| Python | Orbit is written in it | Always, in Orbit's own folder. Your Mac's own Python isn't touched |
+| Microphone helpers and echo filter | Hearing you, also in a call | Already inside the setup window. From Terminal, setup builds them, which needs Apple's Command Line Tools; macOS opens its own installer if they are missing |
+| Claude Code | The thinking | Setup installs it. You sign in with your own account |
 | Python packages and ffmpeg | Screen, sound and video | Always, in Orbit's own folders |
 | English voice, speech models, memory search | Talking, listening, remembering | Always |
 | Arabic voice | A natural Saudi voice | **You choose.** 2 GB more to download. Without it, Orbit speaks Arabic with the Mac's own simpler voice |
@@ -476,7 +475,7 @@ The download is about 7 GB, or 9 GB with the Arabic voice, and takes 6.5 or 7.6 
 
 **The first time Orbit opens:**
 
-1. Choose your Claude account. If Claude Code is already signed in on your Mac, you see that account; if not, you sign in through Claude Code itself. Orbit never sees your password.
+1. Choose your Claude account. If Claude Code is already signed in on your Mac, you see that account; if not, you sign in through Claude Code itself, or go on without. Orbit never sees your password.
 2. A short page says how Orbit remembers.
 3. macOS asks what Orbit may use: microphone, speech recognition, screen, keyboard and Accessibility.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
@@ -491,7 +490,7 @@ Orbit can record a voice message in its own voice with the chat app's own microp
 ./setup.sh --voice-notes
 ```
 
-This installs [BlackHole](https://existential.audio/blackhole/), a free audio driver, with [Homebrew](https://brew.sh), and offers to install WhatsApp if you don't have it. macOS may ask for your password. Restart your Mac once afterwards, and link WhatsApp with your phone.
+This installs [BlackHole](https://existential.audio/blackhole/), a free audio driver, with [Homebrew](https://brew.sh) (the setup window does it without), and offers to install WhatsApp if you don't have it. macOS may ask for your password. Restart your Mac once afterwards, and link WhatsApp with your phone.
 
 Then open a chat and say: *"Send a voice message that I'll be there in ten minutes."* Orbit records it, leaves it paused, and asks before sending. Without the cable, or in an app whose microphone button it can't find, it makes an audio file instead.
 

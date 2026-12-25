@@ -4,7 +4,7 @@
                                             somebody sees who downloads the whole repository as a zip
 .venv/bin/python app/make_setup.py <folder>  only the app, into that folder
 
-What goes in is what git would publish: nothing that .gitignore leaves out."""
+What goes in is what git would publish, and the helpers, already built (helpers.py)."""
 from __future__ import annotations
 
 import plistlib
@@ -40,9 +40,11 @@ def orb(target: Path) -> None:
 
 def pack(target: Path) -> None:
     """Orbit's code in one file. Always the same bytes for the same code, so git sees a change only when there is one."""
+    import helpers
+    helpers.build()                                     # ready to run, so that a new Mac doesn't need Apple's tools
     names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=HERE, capture_output=True, text=True, check=True).stdout
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in sorted(set(filter(None, names.split("\0")))):
+        for name in sorted({*filter(None, names.split("\0")), *helpers.MADE}):
             f = HERE / name
             if name.startswith(FIRST) or name.startswith("docs/") and not name.endswith(".md") or not f.is_file():
                 continue                                # itself, and the pictures of the README
@@ -57,10 +59,10 @@ def build(into: Path) -> Path:
     inside = app / "Contents"
     for part in ("MacOS", "Resources"):
         (inside / part).mkdir(parents=True)
+    sys.path.insert(0, str(HERE / "app"))
     pack(inside / "Resources/orbit.zip")
     subprocess.run(["xcrun", "swiftc", "-O", "-swift-version", "5", "-parse-as-library", "-target", "arm64-apple-macos26.0", HERE / "app/Setup.swift",
                     "-o", inside / "MacOS/Install Orbit"], check=True)
-    sys.path.insert(0, str(HERE / "app"))
     import make_app
     make_app.icon(inside / "Resources/Orbit.icns")
     orb(inside / "Resources/orb.webp")
