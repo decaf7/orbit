@@ -31,6 +31,6 @@ On 24 December 2026, on a Mac with an M4 Pro and macOS 27.3, `./setup.sh` ran fr
 - **The picture maker:** 6 minutes, and it made a picture.
 - **The smaller English voice:** its sound was compared with the original, sample by sample, in eight sentences. It is identical.
 
-**On 25 December 2026,** on the same Mac: all of Orbit's own tests, and 149 real requests answered by Claude with pretend apps. The setup window was tried from its first page to its last with a pretend installation: no internet, stop and go on, a part that was left out, no Terminal. The real installation from start to finish was not repeated after the latest changes.
+**On 25 December 2026,** on the same Mac: all of Orbit's own tests, and 149 real requests answered by Claude with pretend apps. The setup window was tried from its first page to its last with a pretend installation: no internet, stop and go on, a part that was left out, no Terminal. The real installation also ran from start to finish in an empty home folder, with real downloads and both voices, but without the window itself, the sound cable, pictures and Obsidian. Small changes came after that.
 
 Not tried yet: a full installation through the setup window, a brand-new Mac, other M chips, a Mac with 8 GB of memory (so the lighter listener has not been installed on one), and the BlackHole installation itself.

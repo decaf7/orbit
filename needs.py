@@ -405,9 +405,11 @@ class Needs:
         """The app from its makers, downloaded, checked and put into Applications by her. False: its own page has to do."""
         import ability_tools
         try:
-            said = ability_tools.get_app("WhatsApp" if key == "whatsapp" else "Spotify", install=True, lang=self.lang())
+            app = "WhatsApp" if key == "whatsapp" else "Spotify"
+            options.clicked_install(app)
+            said = ability_tools.get_app(app, install=True, lang=self.lang())
             self.log(f"[needs: {key}: {said[:120]}]")
-            return not said.startswith("It didn't work")
+            return not said.startswith(("It didn't work", "Nothing was installed"))
         except Exception as e:  # noqa: BLE001
             self.log(f"[needs: {key} could not be fetched: {e}]")
             return False

@@ -673,6 +673,8 @@ class App:
         if on == self.ptt:
             return
         self.ptt = on
+        if self.parts.ears:
+            self.parts.ears.held = on
         if self.working and self.parts.ears:                 # held: she hears this one sentence, then her ears close again
             self.parts.ears.deaf = not on
             getattr(self.parts.ears, "listen", lambda: None)()

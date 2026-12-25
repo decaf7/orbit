@@ -309,7 +309,7 @@ class Cleaner:
 
 
 class Ears:
-    player, players, _usual = False, None, ()          # see __init__
+    player, players, held, _usual = False, None, False, ()          # see __init__
 
     def __init__(self, emit, prefer: str = "en", names=(), sysaudio=None, whisper=None,
                  complete=None, detector=None, turn_end=None, hear=None, log=print, known=(), clips=None) -> None:
@@ -597,7 +597,7 @@ class Ears:
         # Only our own voice or the Mac's sound can leak; then ask for a clearer start.
         loud = her_on or t - her_t < 0.3 or bool(self.sys and self.sys.ok and self.sys.playing(0.5, t))
         bar = max(0.0012, 2.0 * self._floor, 1.3 * self._leak if loud else 0.0)
-        if self.player and self.source == "voice" and len(self._usual) >= 3:       # the singing between his words is not his either
+        if self.player and self.source == "voice" and not self.held and len(self._usual) >= 3:       # the singing between his words is not his either
             bar = max(bar, min(0.008, 0.05 * sorted(self._usual)[len(self._usual) // 2]))
         voiced = p > 0.5 and rms > bar
         if p < 0.2:
@@ -652,6 +652,8 @@ class Ears:
     def _faint(self, u: Utt, conf: float = 0.0) -> bool:
         """Far quieter than he ever is. macOS takes the Mac's music out of the microphone, but a trace of the singing stays: 0.003 to 0.009
         where his own words were 0.028 and more."""
+        if self.held:                               # the talk key: he means her, however softly he speaks
+            return False
         if len(self._usual) < 3:
             return u.peak < 0.008 or u.peak < 0.012 and conf < 0.6            # just started: how loud he is isn't known yet
         his = sorted(self._usual)[len(self._usual) // 2]
@@ -892,7 +894,7 @@ class Ears:
         if not named and not (len(toks) <= 3 and STOPS.search(mine)) and self._sung(u, live_conf):
             self.log(f"[ears: left to the song: “{mine[:50]}”] (loud {u.peak:.3f})")
             return self._drop(u, "words of a song", mine)
-        if conf >= 0.5 and not u.over_her and not self.player:
+        if conf >= 0.5 and not u.over_her and (not self.player or u.peak > 0.012):      # a silent browser tab counts as a player for hours: she still gets to know him
             self._usual.append(u.peak)
         self._stats["turns"] += 1
         self._stats["wait"].append(time.time() - u.t_end)

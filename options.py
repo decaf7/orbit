@@ -120,9 +120,12 @@ INTERPRET = WORKDIR / "interpret"          # there while she interprets between 
 
 # Something new on his Mac only when he said so himself: "install it", "download X", or a yes to her question about it. "Do it now" about something else is none.
 MAY_INSTALL = WORKDIR / "may_install"                 # its time is when he last said it
-_GET = re.compile(r"(?i)\b(?:re-?)?install(?:ing)?\b|\bdownload(?:ing)?\b|\bset (?:it |that |this )?up\b|\bput (?:it|that|this|\w+(?: \w+){0,3}) on (?:my|this|the) (?:mac|computer|laptop)\b"
-                  r"|\b(?:get|grab|add) (?:me |us )?(?:the |an? )?(?:\w+ ){0,3}(?:app|program|software)\b|\bupdate \w+|(?:^|[\s،.])(?:و|ف)?(?:ثبت|حمل|نزل|ركب|سطب)(?:ي|يه|يها|ه|ها|وه|لي|يلي|هالي|هولي)?(?=$|[\s،.؟?!])(?!\s+(?:ال|على)?\s*(?:صوت|اضاء|إضاء|سطوع|شاش|نافذ|تحت))|تثب(?:ت|يت)|تنزيل|تحميل")
-_NOT_GET = re.compile(r"(?i)\b(?:don'?t|do not|never|didn'?t|did not|no need to|stop|cancel|without|not|un)\b.{0,30}?(?:install|download)|\bwhy\b.{0,40}(?:install|download)|(?:لا|ما|مو|ليش|وقف|الغ)\S*\s.{0,20}?(?:ثبت|حمل|نزل|تثب|تنزيل|تحميل)")
+_GET = re.compile(r"(?i)\b(?:re-?)?install(?:ing)?\b|\bdownload(?:ing)?\b|\bset (?:it|that|this) up\b|\bset up (?!(?:an?|my|the|our|this|some)\b)\w+|\bput (?:it|that|this|\w+(?: \w+){0,3}) on (?:my|this|the) (?:mac|computer|laptop)\b"
+                  r"|\b(?:get|grab|add) (?:me |us )?(?:the |an? )?(?:\w+ ){0,3}(?:app|program|software)\b|\bupdate (?!(?:me|my|the|your|our|us|it|him|her|them|this|that|on)\b)\w+|(?:^|[\s،.])(?:و|ف)?(?:ثبت|حمل|نزل|ركب|سطب)(?:ي|يه|يها|ه|ها|وه|لي|يلي|هالي|هولي)?(?=$|[\s،.؟?!])(?!\s+(?:ال|على)?\s*(?:صوت|اضاء|إضاء|سطوع|شاش|نافذ|تحت))|تثب(?:ت|يت)|تنزيل|تحميل")
+_NOT_GET = re.compile(r"(?i)\b(?:don'?t(?! have)|do not(?! have)|never|didn'?t|did not|no need to|stop|cancel|without|not(?! have)|un)\b[^,،.;]{0,30}?(?:install|download)|\bwhy\b.{0,40}(?:install|download)|(?:لا|ما|مو|ليش|وقف|الغ)\S*\s.{0,20}?(?:ثبت|حمل|نزل|تثب|تنزيل|تحميل)")
+# How she offers it herself: "Shall I get it for you?", "تبيني أثبته لك؟". Only ever read together with his yes.
+_OFFER = re.compile(r"(?i)\b(?:get|grab|fetch|add) (?:it|that|this|them) for you\b|\bput (?:it|that|this|\w+(?: \w+){0,3}) on (?:your|this|the) (?:mac|computer|laptop)\b"
+                    r"|(?:^|[\s،.])(?:و|ف)?[أاتن]?(?:ثبت|نزل|حمل|ركب|سطب)(?:ه|ها|هم|لك|ه لك|ها لك)?(?=$|[\s،.؟?!])(?!\s+(?:ال|على)?\s*(?:صوت|اضاء|إضاء|سطوع|شاش|نافذ|تحت))")
 _YES = re.compile(r"(?i)\W*(?:(?:oh|ok|okay|uh|um|please|orbit)\W+)*(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|do that|please do|of course|absolutely|why not|fine|"
                   r"ايه|إيه|اي|أي|نعم|ايوه|أيوه|تمام|طيب|اوكي|أوكي|يلا|يالله|سويه|سويها|اكيد|أكيد)\b.{0,40}")
 
@@ -132,11 +135,20 @@ def about_install(text: str, she_said: str = "") -> None:
     try:
         if _NOT_GET.search(text) or re.match(r"(?i)\W*(?:no|nope|cancel|stop|لا|وقف|الغ)\b", text) and not _GET.search(text):
             MAY_INSTALL.unlink(missing_ok=True)
-        elif _GET.search(text) or _YES.fullmatch(text.strip()) and "?" in she_said.replace("؟", "?") and _GET.search(she_said):
-            MAY_INSTALL.write_text(text[:300])
-            MAY_INSTALL.chmod(0o600)
+        elif _GET.search(text) or _YES.fullmatch(text.strip()) and "?" in she_said.replace("؟", "?") and (_GET.search(she_said) or _OFFER.search(she_said)):
+            _allow(text)
     except OSError:
         pass
+
+
+def _allow(said: str) -> None:
+    MAY_INSTALL.write_text(said[:300])
+    MAY_INSTALL.chmod(0o600)
+
+
+def clicked_install(name: str) -> None:
+    """A click on the button that installs it is his word as well."""
+    _allow(f"install {name}")
 
 
 def may_install(name: str = "") -> bool:

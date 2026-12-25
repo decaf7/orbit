@@ -450,6 +450,8 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | Bigger jobs: what you asked for and what came out | You start one | Until you delete the `jobs` folder |
 | Speed, memory and tokens, in numbers. Never your words | Always | The newest ones, in `facts.jsonl` and `tokens.jsonl` |
 | What was protected: when, what kind of thing, whether it asked, your answer and what came of it. Never your words, a text, a name or an address | Something is sent, paid for, deleted or run | The newest 900 to 1,800, in `guarded.jsonl`, for your eyes only. Read it with `.venv/bin/python -I guarded.py`. `"guard_list": false` in `settings.json` switches it off |
+| Your last yes to installing an app, in your words | You ask for an app, or agree to one | Until the next one, or until you say no, in `may_install` |
+| The piece of your screen its hands held up last | You ask it to hold a window | Until it holds the next one, in `held.png` |
 
 - **Claude Code keeps its own record.** Orbit thinks through Claude Code, and that saves its conversations on your Mac, in `~/.claude/projects`, as it does for everything you do with it. Orbit doesn't clear them.
 - **Your conversations are not its memory.** What you say in passing is not turned into facts about you. If you ask another day, Orbit says that it doesn't know, and offers to save it.
@@ -827,8 +829,8 @@ These are locks in Orbit's own code, not only instructions to Claude:
 | Before it | What happens |
 |---|---|
 | Presses a button that pays, buys or can't be taken back | A window asks you. This can't be switched off |
-| Runs a command that deletes or moves files, touches keys or sign-ins, sends data away, changes who may do what, ends programs, or runs something it just downloaded | A window asks you and says why. Cancel is the default |
-| Opens a file that would run something | A window asks you |
+| Runs a command that deletes or moves files, touches keys or sign-ins, sends data away, changes who may do what, ends programs, or runs something it just downloaded | A window asks you and says why. Cancel is the default. You can switch this off in the settings |
+| Opens a file that would run something | A window asks you. You can switch this off in the settings |
 | Keeps a rule for good that sends things, or stops it from asking | You see the rule and decide |
 | Presses Send | It says so, and you have two seconds to say "stop" |
 | Sends a voice message | It waits for your yes |

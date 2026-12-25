@@ -999,7 +999,8 @@ class Orbit:
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
         if d.kind != "ignore":
-            options.about_install(text, self.last_said)
+            c = self.cut                                # his yes may have come in the middle of her question
+            options.about_install(text, f"{c.said} {c.current} {c.rest}" if c and self.now() - c.t < 30 else self.last_said)
         self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ''})")
         if self.p.slips and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
