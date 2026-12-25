@@ -47,6 +47,8 @@ import ax_watch  # noqa: E402
 from computer import ActionError, Computer, HandsOff, _in_terminal  # noqa: E402
 from overlay_client import Overlay, shapes_to_logical  # noqa: E402
 from options import asked_at, halt_now, halted, theirs  # noqa: E402
+import halfway  # noqa: E402
+import sighted  # noqa: E402
 from safety import ask_user  # noqa: E402
 from takeover import Takeover, mouse_idle  # noqa: E402
 
@@ -470,11 +472,14 @@ def _line(i: int, it: ax_tree.Item) -> str:
 
 def _controls(limit: int = 40) -> str:
     """A short list of what can be pressed right now, to go with a picture. Empty when the app has none."""
+    global _scanned
+    _scanned = []
     try:
         app, items = ax_tree.scan(pid=_pid(), budget=0.35, menus=False, far=False)
     except Exception as e:
         print(f"[hands] no control list: {e}", file=sys.stderr, flush=True)
         return ""
+    _scanned = items
     can = [it for it in items if "AX" + it.role in ax_tree.ACTIONABLE and it.role != "Image"]
     if len(can) < 2:
         return ""
@@ -483,31 +488,73 @@ def _controls(limit: int = 40) -> str:
     return f"Controls in {app}, for press(id) or press_text:\n" + "\n".join(_line(i, it) for i, it in rows) + more
 
 
-_seen: tuple | None = None            # (the last big picture she got, when): what she aims with
-_moved_t = -1e9
+_seen: sighted.Look | None = None     # what she aims with: the last picture or list with places that she got
+_scanned: list = []                   # the controls of the last list
+_sent_back: tuple = (-1e9, 0.0, 0.0)      # (when, where) she was last sent back to look again
 
 
-def _spot_changed(x: float, y: float) -> bool:
-    """Does the place she wants to click look different from the picture she chose it in? Then something came or went while she was thinking.
-    Asked once: a place that never stands still (a film, a game) is clicked at the second try. After an action of her own it is meant to differ."""
-    global _moved_t
-    now = time.monotonic()
-    if _seen is None or _desk() or now - _seen[1] > 25 or _acted_at > _seen[1] or now - _moved_t < 15:
-        return False
+def _saw(pic=None, items=None) -> None:
+    """She was just shown places on the screen: from now on they are good for aiming, until the screen changes."""
+    global _seen
+    if _desk():
+        return
     try:
-        box = (max(0, int(x) - 45), max(0, int(y) - 16), min(comp.shot_w, int(x) + 45), min(comp.shot_h, int(y) + 16))
-        a, b = (_grey(im.crop(box)) for im in (_seen[0], comp.screenshot_image()))
-        if a.shape != b.shape or not a.size or float((abs(a.astype("float32") - b.astype("float32")) > 40).mean()) < 0.18:
-            return False
+        pid = ax_tree.front_pid()
+        _seen = sighted.Look(pic or comp.screenshot_image(), pid, ax_tree.window_frame(pid), sighted.names_of(_scanned if items is None else items, comp.to_shot))
     except Exception as e:
-        print(f"[hands] can't compare the spot: {e}", file=sys.stderr, flush=True)
-        return False
-    _moved_t = now
-    return True
+        _seen = None
+        print(f"[hands] nothing to aim with: {e}", file=sys.stderr, flush=True)
+
+
+def _cant_aim(x: float, y: float) -> str:
+    """Why this place must not be clicked now, or "". The picture she chose it in has to be there, not old, and the place has to look
+    and be named the same, also after an action of her own. Only a place that never stands still (a film, a game) goes through at the
+    second try, from a new picture."""
+    global _sent_back
+    if _desk():
+        return ""
+    look, now = _seen, time.monotonic()
+    if look is None:
+        return "you have not looked at the screen yet, so this place would be a guess"
+    if now - look.t > sighted.OLD:
+        return "your picture is too old to aim with"
+    again = now - _sent_back[0] < sighted.AGAIN and look.t > _sent_back[0] and abs(x - _sent_back[1]) < sighted.NEAR and abs(y - _sent_back[2]) < sighted.NEAR
+    why = ""
+    try:
+        pid = ax_tree.front_pid()
+        other = pid != look.pid or ax_tree.window_frame(pid) != look.window
+        if sighted.differs(look.pic, comp.screenshot_image(), x, y, wide=other):
+            why = "that place looks different now than in your picture"
+        elif was := look.name_at(x, y):
+            el = ax_tree.at(*comp.to_logical([x, y]))[0]
+            if el is not None and not sighted.same_name(was, name := str(ax_tree._label(el) or "")):
+                why = f"“{name[:60]}” is there now, not “{was[:60]}”"
+    except Exception as e:
+        print(f"[hands] can't compare the place: {e}", file=sys.stderr, flush=True)
+        return "the screen can't be read at the moment"
+    if not why or again:
+        return ""
+    _sent_back = now, x, y
+    return why
+
+
+def _aim(*places) -> None:
+    """Stops a step whose places are not what she saw any more."""
+    for x, y in places:
+        if why := _cant_aim(x, y):
+            raise ActionError(f"Not done: {why}. Look again and choose a new place, or press it by its words.")
+
+
+def _still(it: ax_tree.Item) -> tuple[ax_tree.Item | None, str]:
+    """The control behind a number, as long as it is the one she was shown: lists fill the same row with something else, Play turns into Pause."""
+    name = str(ax_tree._label(it.el) or "")
+    if not it.label or not name or sighted.same_name(it.label, name):
+        return it, ""
+    same = next((n for n in ax_tree.scan(it.label, _pid())[1] if n.role == it.role and ax_tree.norm(n.label) == ax_tree.norm(it.label)), None)
+    return same, "" if same else f"Not pressed: that was “{it.label[:60]}”, and now it says “{name[:60]}”. List the controls again."
 
 
 def _shot(controls: bool = True) -> list:
-    global _seen
     ov.status("acting", "Looking at the screen")
     listed = [s for s in [_controls() if controls else ""] if s]
     if _desk():
@@ -516,7 +563,7 @@ def _shot(controls: bool = True) -> list:
         return [_img(desk.screenshot()), f"YOUR OWN screen {desk.SHOT_W}x{desk.SHOT_H}"
                 + (f" (working in {app})." if app else " (empty: use open_on_my_screen)."), *listed]
     pic = comp.screenshot_image()
-    _seen = (pic, time.monotonic())
+    _saw(pic, None if controls else [])
     return [_img(pic), f"Screenshot {comp.shot_w}x{comp.shot_h}.", *listed]
 
 
@@ -541,6 +588,7 @@ def _check() -> list:
         pil = desk.screenshot()
     else:
         pil = comp.screenshot_image()
+        _saw(pil)                               # the places in the list, or in the full picture, are from this moment
     now, was = _grey(pil), _checked
     _checked = now
     if was is not None and was.shape == now.shape and int((abs(now - was) > 8).sum()) < 6:
@@ -623,6 +671,11 @@ def zoom(x0: float, y0: float, x1: float, y1: float) -> list:
     ov.status("acting", "Looking closer")
     note = "That part, close up. Go on using positions from the whole picture."
     if not _desk():
+        if _seen is not None:                   # this part is fresh now; the rest is still as old as her picture
+            box = tuple(int(v) for v in (max(0, min(x0, x1)), max(0, min(y0, y1)), min(comp.shot_w, max(x0, x1)), min(comp.shot_h, max(y0, y1))))
+            if box[2] > box[0] and box[3] > box[1]:
+                _seen.pic = _seen.pic.copy()
+                _seen.pic.paste(comp.screenshot_image().crop(box), box[:2])
         return [_img(comp.zoom_image((x0, y0, x1, y1))), note]
     import desk
     (left, right), (top, bottom) = sorted((int(x0), int(x1))), sorted((int(y0), int(y1)))
@@ -1260,6 +1313,7 @@ def _do_drag(start, to, timeout: float, stop: Stop) -> tuple[bool, str]:
         return False, "Dragging isn't possible on your own screen."
     if to is None:
         return False, "Say where to: {\"drag\": \"report.pdf\", \"to\": \"Archive\"}."
+    _aim(*(_spot(v, {}) for v in (start, to) if not isinstance(v, str)))
     a, b = _point(start, stop, timeout), _point(to, stop, timeout)
     place.show(*b)
     comp.run("left_click_drag", {"start_coordinate": comp.to_shot(*a), "coordinate": comp.to_shot(*b)}, stop)
@@ -1283,12 +1337,14 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
     if verb == "press":
         if isinstance(v, int):
             it = ax_tree.item(v)
-            return _press_item(it, stop) if it else (False, f"No control {v}: ids change, press by text instead.")
+            it, why = _still(it) if it else (None, f"No control {v}: ids change, press by text instead.")
+            return _press_item(it, stop) if it else (False, why)
         return _press_text(str(v or ""), stop, str(o.get("role") or ""), int(o.get("nth") or 0), timeout)
     if verb == "click":
         if isinstance(v, str) and v:
             return _press_text(v, stop, str(o.get("role") or ""), int(o.get("nth") or 0), timeout)
         x, y = _spot(v, o)
+        _aim((x, y))
         said = _do_click(x, y, str(o.get("button") or "left"), int(o.get("clicks") or 1),
                          str(o.get("modifiers") or ""), stop)
         return not said.startswith("No app"), "Clicked." if said == "OK" else said
@@ -1384,7 +1440,14 @@ def _listed(x) -> list:
 
 
 def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
-    """The whole batch: one after the other, stopping at the first real failure."""
+    """The whole batch: one after the other, stopping at the first real failure. How far it got is written down for the case that he stops it."""
+    said = _row(steps, screenshot_after, stop)
+    if not stop.is_set():
+        halfway.over()
+    return said
+
+
+def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
     try:
         plan = [_parse(s) for s in steps]
     except ActionError as e:
@@ -1393,6 +1456,7 @@ def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
         return [f"Nothing was done: give 1 to {MAX_STEPS} steps."]
     ov.status("acting")
     end, done, failed, waited = time.monotonic() + MAX_SECONDS, [], "", _aside_time[0]
+    labels = [halfway.label(*p) for p in plan]
     with _hands(stop):
         for n, (verb, v, o) in enumerate(plan, 1):
             try:
@@ -1406,12 +1470,13 @@ def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
                     _breath(stop)
                 if words := _doing(verb, v, o):
                     ov.status("acting", words)
+                halfway.at(labels, n)
                 run = functools.partial(_one, verb, v, o, stop)
                 ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
                     else run()
             except HandsOff as e:
                 if stop.is_set():
-                    return ["Called off."]
+                    return ["Called off." + (f" Done before that: {'; '.join(done)}" if done else "")]
                 ok, said = False, str(e)
             except (ActionError, ValueError, TypeError, OSError, subprocess.SubprocessError) as e:
                 ok, said = False, str(e)
@@ -1428,6 +1493,7 @@ def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
     said = f"{failed}\n" + (f"Done before that:\n{out}\n" if out else "Nothing was done before that.\n") + \
         (f"Not done: the last {rest}. " if rest else "") + "Go on from what the screen shows now."
     seen = "" if screenshot_after else _controls()
+    seen and _saw()
     return [said, seen] if seen else _done(True, said)
 
 
@@ -1464,8 +1530,8 @@ async def do_steps(steps: list[dict], screenshot_after: bool = False) -> list:
     Never include a step that sends, posts, pays or deletes unless Dev asked for exactly that."""
     cancel = threading.Event()
     first = steps[0].get("click") if steps and isinstance(steps[0], dict) else None
-    if isinstance(first, (list, tuple)) and len(first) == 2 and all(isinstance(v, (int, float)) for v in first) and _spot_changed(*first):
-        return ["Nothing done: the spot of the first click looks different now than in your picture. This is how it is now; choose again.", *_shot()]
+    if isinstance(first, (list, tuple)) and len(first) == 2 and all(isinstance(v, (int, float)) for v in first) and (why := _cant_aim(*first)):
+        return [f"Nothing done: {why}. This is how it is now; choose again.", *_shot()]
     try:
         return await anyio.to_thread.run_sync(
             functools.partial(_batch, steps, screenshot_after, Stop(cancel)), abandon_on_cancel=True)
@@ -1482,8 +1548,8 @@ def click(x: float, y: float, button: str = "left", clicks: int = 1, modifiers: 
     """Click one spot of the picture. button is left, right or middle; clicks 2 is a double click, 3 a triple one; modifiers are keys
     held meanwhile, joined by +, like 'super' or 'shift+super'. If the control has words on it, press_text is surer. The same click again uses the real pointer."""
     ov.status("acting", "Clicking")
-    if _spot_changed(x, y):
-        return ["Not clicked: that spot looks different now than in your picture. This is how it is now; choose again.", *_shot()]
+    if why := _cant_aim(x, y):
+        return [f"Not clicked: {why}. This is how it is now; choose again.", *_shot()]
     with _hands() as stop:
         said = _acted(_what("click", [x, y], {"button": button, "clicks": clicks, "modifiers": modifiers}),
                       lambda: (True, _do_click(x, y, button, clicks, modifiers, stop)), stop)[1]
@@ -1506,6 +1572,8 @@ def drag(x1: float, y1: float, x2: float, y2: float, screenshot_after: bool = Fa
     """Take hold of what is at (x1, y1), carry it to (x2, y2) and let go there."""
     if _desk():
         return "Dragging isn't possible on your own screen; say so, or ask the user to switch it off for this."
+    if why := _cant_aim(x1, y1) or _cant_aim(x2, y2):
+        return [f"Not moved: {why}. This is how it is now; choose again.", *_shot()]
     ov.status("acting", "Carrying it over")
     with _hands() as stop:
         place.show(*comp.to_logical([x2, y2]))
@@ -1537,6 +1605,7 @@ def elements(query: str = "") -> str:
     app, items = ax_tree.scan(query, pid, 2.0)
     if not items:
         return f"{app}: no matching controls exposed. Use screenshot/zoom or read_screen instead."
+    _saw(items=items)
     return "\n".join([f"{app} (ids valid until the next list):"] + [_line(i, it) for i, it in ax_tree.number(items)])
 
 
@@ -1554,6 +1623,7 @@ def read_screen(query: str = "") -> str:
     screenshot pixels, in reading order. Works on images, videos, games and web pages that elements()
     can't see. Give `query` to find where a word or phrase is, then click its position."""
     ov.status("acting", "Reading the screen")
+    _desk() or _saw(items=[])                   # before the reading, which takes a moment: a place that changes meanwhile is noticed
     rows = _see_text(query, rows=True)
     if not rows:
         return "No matching text on screen." if query else "No text on screen."
@@ -2028,6 +2098,9 @@ def press(id: int, screenshot_after: bool = False) -> list | str:
     it = ax_tree.item(id)
     if it is None:
         return f"No element {id}; call elements() again (the list changes as the screen does), or use press_text."
+    it, why = _still(it)
+    if it is None:
+        return why
     with _hands() as stop:
         said = _acted(f"press {it.role} {it.label}", lambda: _press_item(it, stop), stop)[1]
     return _done(screenshot_after, said, check=True)

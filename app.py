@@ -247,6 +247,7 @@ class App:
         self.parts.spare = optional("spare mind", lambda: Spare(log))
         threading.Thread(target=self.watch_claude, daemon=True).start()
         import sight
+        self.parts.halfway = __import__("halfway").told
         self.parts.see = lambda text: sight.see(self.comp) if sight.about(text) and getattr(self, "comp", None) else ""
         glance = sight.Glance()
         self.parts.glance = glance.start

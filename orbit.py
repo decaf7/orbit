@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import hearing
 import quick
 import together
+import unfinished
 from actions import Step
 from dialogue import NOD, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
@@ -141,7 +142,10 @@ NEEDS_NET = {"en": "That one needs the internet.", "ar": "هذا يحتاج نت
 ABOUT_NET = re.compile(r"(?i)\b(?:offline|without (?:the )?(?:wi-?fi|internet)|no (?:wi-?fi|internet)|(?:wi-?fi|internet) (?:is )?(?:down|off|gone|back|working))\b|بدون (?:ال)?(?:نت|واي)|(?:ال)?نت (?:مقطوع|شغال|رجع|طافي)|فيه نت|اوف ?لاين")
 SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عربي."}
 # What the ears make of "close" and "open" when he says them fast. Only looked at when the sentence is no order as it stands and is one with the right word.
-MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|plus|closed|closer)\s+(?=\w)"), "close "), (re.compile(r"(?i)^(?:opened|hoping|oben|upon|opens|opening)\s+(?=\w)"), "open "))
+MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|plus|closed|closer)\s+(?=\w)"), "close "), (re.compile(r"(?i)^(?:opened|hoping|oben|upon)\s+(?=\w)"), "open "))
+# A guess about what he said never closes anything by itself: she asks, and only a yes right after that does it.
+SURE_OF = {"en": "Did you say “{}”?", "ar": "تقصد “{}”؟"}
+SURE_FOR = 12.0
 NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
 NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
 MIC_DOWN = {"en": "I've lost the microphone. Trying to get it back. You can still type to me.", "ar": "ضاع مني المايك وأحاول أرجعه. تقدر تكتب لي."}
@@ -269,6 +273,7 @@ class Parts:
     warm: object = None              # live_open.Warm: what he names starts loading, unseen
     routine: object = None           # routines.match
     halt: object = None              # () -> None: stop a routine that is running
+    halfway: object = None           # () -> str: how far a row of steps got that was stopped in the middle, told once
     tidy: object = None              # () -> None: a lighter chat that keeps the last exchanges
     before: object = None            # before(text) -> str: a word for her mind when a big job may outlast his plan
     unmark: object = None            # unmark(): what she has marked on his screen goes
@@ -334,6 +339,7 @@ class Orbit:
         self.paused = self.in_call = False
         self.unsounded = ("", 0.0)                      # a short "yes" she kept back because he spoke again: (which, when)
         self.stop_t = -1e9                              # when he last stopped everything
+        self.dropped = False                            # he stopped work that had begun: her next task hears how far it got
         self.sounds = False                             # a voice of hers can be heard now (the mouth says "speaking" from the first word it is given)
         self.took = ""                                  # what the sentence in hand was taken for, for the rescue
         self.path: dict = {}                            # request -> when it was asked, when her first word was written: where the time goes
@@ -376,6 +382,7 @@ class Orbit:
         self.apart = False                              # Claude Code was closed: their card and list are away until one of them speaks again
         self.chat: list[str] = []                       # the last lines between the two
         self.mates: list[dict] = []                     # what Claude Code asked and she hasn't begun
+        self.unsure: tuple | None = None                # (when, words, steps) she guessed from something heard badly, until he says yes
         self.offer: tuple[float, str] | None = None     # "stop that and do yours first?": when she asked, and what he wants
         self.mate_job: dict = {}                        # what Claude Code asked for, to go back to
         self.mate: tuple[int, str] = (0, "")            # the turn that is for Claude Code, and its number there
@@ -818,11 +825,19 @@ class Orbit:
                           + ". Don't do it again; do only the rest.]")
                 if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
                     d = Decision("ask", text, note=d.note)
+        if self.unsure and d.kind != "ignore":          # "Did you say “close Google”?"
+            (t, what, steps), self.unsure = self.unsure, None
+            if self.now() - t < SURE_FOR and unfinished.YES.match(text):
+                d = Decision("instant", what, steps=steps, why="he said yes")
+            elif self.now() - t < SURE_FOR and unfinished.NO.match(text):
+                d = Decision("hush", text, ack="ok")
         if d.kind == "ask" and not typed and len(text.split()) <= 5 and (mended := next((rx.sub(w, text) for rx, w in MISHEARD if rx.match(text)), "")):
             d2 = decide(mended, lang, s, named, over_her, conf, self._match)
-            if d2.kind == "instant":                    # "clause Google", "plus Google"
+            if d2.kind == "instant" and all(x.op == "open" for x in d2.steps):      # "hoping Spotify": seen at once, and undone with a word
                 self.log(f"[orbit] taken for “{mended}”")
                 text, d, alt = mended, d2, ""
+            elif d2.kind == "instant":                  # "clause Google", "plus Google"
+                d, alt = Decision("sure", " ".join(re.sub(r"[.!?]+", "", mended).split()), steps=d2.steps, why="heard roughly: she asks first"), ""
         if alt and d.kind in ("ask", "extend", "steer", "aside"):
             # The other reading is a plain control word or command: nobody says "mute yourself till I tell you" by chance.
             alt_lang = "ar" if re.search(r"[\u0621-\u064a]", alt) else "en"
@@ -991,6 +1006,11 @@ class Orbit:
             return Decision("offer", text)
         return d
 
+    def do_sure(self, d, t) -> None:
+        self.owed = None
+        self.unsure = (self.now(), d.text, d.steps)
+        self.say(SURE_OF[self.lang].format(d.text))
+
     def do_offer(self, d, t) -> None:
         self.offer = (self.now(), d.text)
         self.todo = [x for x in self.todo if x != d.text][-3:] + [d.text]       # without an answer it comes right after: never forgotten
@@ -1130,6 +1150,7 @@ class Orbit:
         """The mind, waiting quick actions and a running routine all stop. Background jobs go on: they have their own stop."""
         if self.p.halt:
             self.p.halt()               # first and always: her hands may still be busy with something the mind has let go of
+        self.dropped = self.dropped or bool(self.busy_id and self.acting)
         self.p.mind.interrupt()
         while not self.hands.empty():
             self.hands.get_nowait()
@@ -1634,6 +1655,9 @@ class Orbit:
         self.asked, self.again = False, 0
         if self.p.before and (word := self.p.before(text)):
             note = f"{note}\n{word}" if note else word
+        if self.dropped and self.p.halfway and (word := self.p.halfway()):
+            note = f"{note}\n{word}" if note else word
+        self.dropped = False
         self.p.left and self.p.left.begin(text)
         if self.p.ahead and not self.asks and tasky(text) and (word := self.p.ahead.ready()):
             note = f"{note}\n{word}" if note else word
