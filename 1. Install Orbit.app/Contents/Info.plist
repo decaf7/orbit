@@ -20,9 +20,13 @@
 	<string>3</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Setup is finished. This window moves itself from your Desktop to the Trash.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Setup is finished. This window moves itself from your Downloads to the Trash.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>OrbitCode</key>
-	<string>cdc500</string>
+	<string>d309eb</string>
 </dict>
 </plist>
