@@ -813,7 +813,11 @@ class Ears:
         second, alt = None, ""
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
         sure = 0.93 if len(text.split()) >= 4 else 0.8                          # "something more" for "something warm", and 0.85 sure of it
-        if self.whisper and (not live or ready or ((conf < sure or lang == "ar") and u.voiced > 0.3 * SEC) or (not text and u.voiced > 0.5 * SEC)):
+        # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep: on a slower Mac that was most of the time it took.
+        clear = live and lang == "en" and conf >= 0.6 and not ready and getattr(self.whisper, "coming", False) and self.complete(self._his(text, u), lang)
+        if clear:
+            pass
+        elif self.whisper and (not live or ready or ((conf < sure or lang == "ar") and u.voiced > 0.3 * SEC) or (not text and u.voiced > 0.5 * SEC)):
             fresh = u.early and u.early[0] == u.voiced and u.early[1]          # nothing was said since: the same words
             second = u.early[1] if fresh else self._second_opinion(audio, 4.0 if not live else 3.0 if getattr(self.whisper, "coming", False) else 1.2)
             if second:

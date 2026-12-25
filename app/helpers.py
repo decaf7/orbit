@@ -1,4 +1,4 @@
-"""Builds Orbit's small programs: her ear, the listener that uses Apple's speech recognition, the echo filter for calls (SpeexDSP,
+"""Builds Orbit's small programs: her ear, the listener that uses Apple's speech recognition, her spare mind, the echo filter for calls (SpeexDSP,
 native/speexdsp) and the launcher inside Orbit.app.
 
 .venv/bin/python app/helpers.py       needs Apple's Command Line Tools
@@ -15,6 +15,7 @@ FOR = ("-target", "arm64-apple-macos26.0")
 MADE = {
     "native/orbit-ear": ("swiftc", "-O", "-suppress-warnings", "native/orbit-ear.swift"),
     "native/orbit-hear": ("swiftc", "-O", "-suppress-warnings", "-parse-as-library", "native/orbit-hear.swift"),
+    "native/orbit-chat": ("swiftc", "-O", "-suppress-warnings", "-parse-as-library", "native/orbit-chat.swift"),
     "native/libspeexdsp.dylib": ("clang", "-O3", "-w", "-dynamiclib", "-install_name", "@rpath/libspeexdsp.dylib", "-DFLOATING_POINT", "-DUSE_SMALLFT", "-DEXPORT=", "-Inative/speexdsp",
                                  "native/speexdsp/mdf.c", "native/speexdsp/preprocess.c", "native/speexdsp/fftwrap.c",
                                  "native/speexdsp/filterbank.c", "native/speexdsp/smallft.c"),

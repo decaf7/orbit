@@ -7,6 +7,7 @@ import re
 import subprocess
 import urllib.parse
 import urllib.request
+import zlib
 
 from spotify import _words, like
 
@@ -17,6 +18,19 @@ def _get(url: str, timeout: float = 6.0) -> str:
     r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en,ar;q=0.8", "Cookie": "SOCS=CAI"})
     with urllib.request.urlopen(r, timeout=timeout) as f:
         return f.read(4_000_000).decode("utf-8", "replace")
+
+
+def _results(url: str, timeout: float = 6.0, enough: int = 9) -> str:
+    """The beginning of a YouTube results page, packed and only as far as it is needed: the whole page took 5 s, this less than 2."""
+    r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en,ar;q=0.8", "Cookie": "SOCS=CAI", "Accept-Encoding": "gzip"})
+    got = b""
+    with urllib.request.urlopen(r, timeout=timeout) as f:
+        un = zlib.decompressobj(31) if f.headers.get("Content-Encoding") == "gzip" else None
+        while len(got) < 6_000_000 and (part := f.read1(65536)):
+            got += un.decompress(part) if un else part
+            if got.count(b'"videoRenderer":{') > enough:
+                break
+    return got.decode("utf-8", "replace")
 
 
 def _open(url: str) -> str:
@@ -42,7 +56,7 @@ def videos(page: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def play_video(what: str, get=_get, show=_open) -> tuple[bool, str]:
+def play_video(what: str, get=_results, show=_open) -> tuple[bool, str]:
     what = " ".join(what.split())
     if not what:
         return False, "Say what to play."

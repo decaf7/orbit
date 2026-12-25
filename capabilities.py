@@ -17,8 +17,8 @@ ORDERS = {
     "site_tab": ("close or show the tab of one site", True), "page": ("back, forward, reload", True), "scroll": ("scroll", False), "zoom": ("zoom, text size", False),
     "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False),
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
-    "brightness": ("brightness", True), "appearance": ("dark or light mode", True), "media": ("play, pause, next, previous", False), "song": ("play a song by name", True),
-    "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery", True), "undo_last": ("undo what she just did", True)}
+    "brightness": ("brightness", True), "appearance": ("dark or light mode", True), "media": ("play, pause, next, previous", False), "song": ("play a song by name, one she likes, or another one", True),
+    "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
 
 
 @dataclass(frozen=True)

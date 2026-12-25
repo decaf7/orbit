@@ -57,7 +57,8 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 | **On the page** | Scroll, zoom, click something by its name, show numbers and click one, point at something |
 | **Text and keys** | Type what you say, press a key, copy, paste, undo, redo, save, select all |
 | **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen |
-| **Music and video** | Play, pause, next, previous; a song on Spotify by name; a video on YouTube by name |
+| **Music and video** | Play, pause, next, previous; a song by name, one Orbit picks, or "another one", on Spotify or, without it, on YouTube; a video by name |
+| **Little things** | Weather, timers and reminders, sums, what song is on, free space, Wi-Fi |
 | **Small questions** | Time, date, battery |
 | **Orbit** | Check the setup and connect things, undo what it just did, wave and other gestures |
 
@@ -169,7 +170,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 
 | Tool | What it does |
 |---|---|
-| `play_song` | Play music in Spotify |
+| `play_song` | Play music in Spotify, or on YouTube without it |
 | `play_video` | Play a YouTube video |
 | `player` | Control the open player |
 | `now_playing` | Say what is playing, pause or skip |
@@ -281,7 +282,7 @@ flowchart TB
 6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
 
 > [!NOTE]
-> **The local AI is optional and not part of the download yet.** Without it, those sentences go to Claude, and Orbit can do everything it can do with it. All numbers on this page are without it. On my Mac, it raises the everyday orders done without Claude from 5,971 to 6,092 of 6,101, answers in about 25 ms and needs about 1.1 GB of memory.
+> **The local AI now comes with the download.** It turns orders in your own words into commands on your Mac, also without internet. In my test it raised the everyday orders done without Claude from 5,971 to 6,092 of 6,101. It answers in about 40 ms and needs about 1.1 GB of memory. All other numbers on this page were measured without it.
 
 | On your Mac | At Claude, through your account |
 |---|---|
@@ -454,7 +455,17 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
 
 **Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). 16 GB of memory is comfortable; with less, setup takes a lighter listener. So far Orbit has only been tested on an M4 Pro. If you try it on another Mac, please tell me how it goes.
 
-**Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. Without an account Orbit still installs and opens, and does simple commands like "open Safari", music and volume. When something needs Claude, it shows a card to sign in.
+**Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. [Without an account](#without-a-claude-account) Orbit still installs, opens and does a good part of it.
+
+### Without a Claude account
+
+| Works | Needs Claude |
+|---|---|
+| Orders for apps, windows, music, sound, brightness and browser tabs, also in your own words; weather, timers and sums | Writing texts, messages and code |
+| Your name, greetings, jokes and what Orbit can do, in English and Arabic | Reading your screen and working in apps and websites for you |
+| A bit of conversation in English, through Apple's own small AI. It needs Apple Intelligence turned on | Real conversation in Arabic, and everything that has to be looked up |
+
+The small AI can be wrong about facts. When something needs Claude, Orbit says so and shows a card to sign in.
 
 **Everything else comes with setup:**
 
@@ -465,13 +476,14 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
 | Claude Code | The thinking | Setup installs it. You sign in with your own account |
 | Python packages and ffmpeg | Screen, sound and video | Always, in Orbit's own folders |
 | English voice, speech models, memory search | Talking, listening, remembering | Always |
+| Quick brain | Orders in your own words, also offline | Always, unless the Mac has less than 8 GB of memory |
 | Arabic voice | A natural Saudi voice | **You choose.** 2 GB more to download. Without it, Orbit speaks Arabic with the Mac's own simpler voice |
 | Picture maker | New pictures from a description | **You choose.** 16 GB more to download, 9 GB stay |
-| BlackHole, WhatsApp | Voice messages in chat apps | **You choose** |
+| BlackHole | Voice messages in chat apps, and Orbit's voice in your calls | **You choose.** Setup installs it, and your Mac asks for its password |
 | Obsidian | Orbit's memory and brain as notes you can read | **You choose** |
 | Connection to Claude Code | [Working together](#working-with-claude-code) | **You choose** |
 
-The download is about 7 GB, or 9 GB with the Arabic voice, and takes 6.5 or 7.6 GB on your Mac. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
+The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 or 8.3 GB on your Mac. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
 
 **The first time Orbit opens:**
 
@@ -545,8 +557,8 @@ Orbit is a beta. These things can happen:
 
 | Question | Answer |
 |---|---|
-| **What does it cost?** | Orbit is free. Claude is not: you need a paid plan or credit, and what Orbit asks Claude counts towards your own limit. |
-| **Does it work without internet?** | Simple orders, listening and both voices do. Everything that needs Claude, the web or streaming doesn't. |
+| **What does it cost?** | Orbit is free. Claude is not: for the full Orbit you need a paid plan or credit, and what Orbit asks Claude counts towards your own limit. |
+| **Does it work without internet?** | Orders, listening, both voices and a bit of conversation do. Everything that needs Claude, the web or streaming doesn't. |
 | **Is my voice sent anywhere?** | No. It is turned into words on your Mac. The words go to Claude when the request needs it. |
 | **Will it send things by itself?** | It is told to send only what you asked for, to say to whom first, and to check the name. Voice messages always wait for your yes. |
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |

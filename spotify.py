@@ -179,7 +179,10 @@ def pick(what: str, kind: str, links: list[tuple[str, str, str]]) -> tuple[str, 
 
 
 def _tell(script: str, *a: str) -> str:
-    r = subprocess.run(["osascript", "-e", script, *a], capture_output=True, text=True, timeout=6)
+    try:
+        r = subprocess.run(["osascript", "-e", script, *a], capture_output=True, text=True, timeout=6)
+    except subprocess.TimeoutExpired:                   # still starting
+        return ""
     return r.stdout.strip() if not r.returncode else ""
 
 
@@ -205,8 +208,9 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
         until = clock() + 4
         while closed() and clock() < until and not stop():
             sleep(0.1)
+    cold = look is page and _root() is None             # it has to start first
     go(uri)
-    end, last, found, again, see = clock() + 9, [], None, clock() + 2.5, clock() + 0.9
+    end, last, found, again, see = clock() + (14 if cold else 9), [], None, clock() + 2.5, clock() + 0.9
     while clock() < end:                                # the page fills itself: enough once two looks agree
         if stop():
             return False, "Stopped."
@@ -262,7 +266,7 @@ def anything(stop=lambda: False, tell=_tell, state=now, clock=time.monotonic, sl
 def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sleep) -> tuple[bool, str]:
     before = state()
     tell("on run a\ntell application \"Spotify\" to play track (item 1 of a)\nend run", f"spotify:{k}:{ident}")
-    name, end = f"“{title}”" + (f" by {by}" if by and k != "artist" else "") + f" ({'song' if k == 'track' else k})", clock() + 3
+    name, end = f"“{title}”" + (f" by {by}" if by and k != "artist" else "") + f" ({'song' if k == 'track' else k})", clock() + (3 if before else 8)      # nothing in it yet: it may still be starting
     while clock() < end:
         n = state()
         if n.get("state") == "playing" and (n != before or before.get("state") == "playing" and fold(title) in fold(" ".join(n.values()))):

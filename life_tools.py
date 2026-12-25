@@ -150,10 +150,10 @@ def now_playing(act: str = "") -> str:
 def play_song(what: str, kind: str = "") -> str:
     """Play a song, album, artist or playlist in Spotify in one step (it searches, picks, plays and checks by itself, in the background).
     what: title and artist as they are really spelled ("Blonde Frank Ocean"), also when he was heard badly. kind: song, album, artist,
-    playlist, or "" when he didn't say. Always this for music, never by clicking in Spotify; it needs no check afterwards."""
-    import spotify
+    playlist, or "" when he didn't say. what "" = another one than now. Without Spotify it plays on YouTube. Always this for music, never by clicking in Spotify; it needs no check afterwards."""
+    import music
     from mac_mcp import Stop
-    return spotify.play(what, kind, Stop().is_set)[1]
+    return (music.play(what, kind, Stop().is_set) if what.strip() else music.swap(Stop().is_set))[1]
 
 
 def play_video(what: str) -> str:

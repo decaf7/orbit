@@ -7,7 +7,7 @@
 - **The app** is `Orbit.app` in Applications. It is made on your Mac for the folder you installed from, so keep that folder where it is, or run `./setup.sh` again after moving it. An Orbit.app from another folder is never replaced.
 - **From Terminal:** `./run.sh` starts Orbit too, and shows what it is doing.
 
-- **Space:** about 7 GB to download and 6.5 GB in place, or 9 GB and 7.6 GB with the Arabic voice. The installer asks for 12 or 15 GB free, because the voices are converted on your Mac and the originals are deleted afterwards.
+- **Space:** about 8 GB to download and 7.2 GB in place, or 10 GB and 8.3 GB with the Arabic voice. The installer asks for 12 or 15 GB free, because the voices are converted on your Mac and the originals are deleted afterwards.
 - **Without the Arabic voice:** `./setup.sh --english`. Orbit still understands Arabic, and speaks it with the Mac's own voice, Majed. `./setup.sh --arabic` adds the better voice later.
 - **A Mac with less than 16 GB of memory** gets a lighter listener, about 2 GB less to download.
 - **Pictures from a description:** `./setup.sh --pictures` gets FLUX.2 klein 4B (16 GB to download, 30 GB free while installing, 9 GB in place).
@@ -15,8 +15,9 @@
 - **What is missing?** `.venv/bin/python install.py --check` looks at the files. For everything else, say *"check yourself"* or choose *Check my setup* in the menu.
 - **Memory:** setup makes `~/.orbit/learned.md`, the note Orbit remembers with, and `~/.orbit/memory`, the folder its search works in. They start empty.
 - **Orbit's data and models** are in `~/.orbit`. Models from Hugging Face are in its usual cache.
-- **Arabic voice:** the installer creates the reference clip with the Mac's own Arabic voice, Majed, so Orbit sounds different from mine. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use.
-- **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. Restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`, or, if it came from the setup window, the way [its maker describes](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
+- **Both voices** are the ones my own Orbit speaks with. They follow two short clips in `voices/`, invented voices and nobody's recordings. An earlier setup made the Arabic clip with the Mac's own voice, Majed; running setup again puts the right one in place. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use, and setup leaves yours alone.
+- **Quick brain:** a small AI in `~/.orbit/localmind` that understands orders in your own words. 0.6 GB, or half of that on a Mac with less than 12 GB of memory. To go without it, put `"local_mind": false` in `~/.orbit/settings.json`.
+- **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. From the setup window your Mac asks for its password, then it is ready; from Terminal it comes through Homebrew, and you restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`, or, if it came from the setup window, the way [its maker describes](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
 - **Voice lock:** recognising only your voice needs an extra model that is not installed automatically yet.
 
 ## What has been tested

@@ -457,12 +457,12 @@ def _get(url: str, **q: Any) -> dict:
         raise Refused("I can't reach the weather service.", "ما أقدر أوصل لخدمة الطقس.") from None
 
 
-def weather(city: str = "") -> dict:
+def weather(city: str = "", lang: str = "") -> dict:
     """Now, today and tomorrow from open-meteo.com (free, no key). Only the city's name leaves the Mac."""
     # Without a city: the one the Mac's own time zone is named after.
     city = city.strip() or os.path.realpath("/etc/localtime").rsplit("/", 1)[-1].replace("_", " ")
-    lang = "en" if city.isascii() else "ar"
-    hit = (_patient(f"city {city}", lambda: _get("https://geocoding-api.open-meteo.com/v1/search", name=city, count=1, language=lang), keep=86400)
+    lang = lang or ("en" if city.isascii() else "ar")
+    hit = (_patient(f"city {city} {lang}", lambda: _get("https://geocoding-api.open-meteo.com/v1/search", name=city, count=1, language=lang), keep=86400)
            .get("results") or [None])[0]
     if not hit:
         raise Refused(f"I don't know a city called {city}.", f"ما أعرف مدينة اسمها {city}.")

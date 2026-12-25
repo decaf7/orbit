@@ -30,7 +30,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     var app = "", elsewhere = false, job: Process?, looking = false, finishing = false
 
     var space: Int { (arabic ? 15 : 12) + (pictures ? 30 : 0) }
-    var download: Int { (arabic ? 9 : 7) + (pictures ? 16 : 0) }
+    var download: Int { (arabic ? 10 : 8) + (pictures ? 16 : 0) }
 
     func shell(_ args: [String], in place: URL) -> Process {
         let p = Process()
@@ -299,7 +299,7 @@ struct Window: View {
                 choice("Arabic voice", "A natural Saudi voice. 2 GB more. Without it I use the Mac's own.", $s.arabic); Rule()
                 choice("Keep my memory and brain in Obsidian", s.need.obsidian ? "As notes you can read and change, in your own vault." : "As notes you can read and change. I'll install Obsidian, free, and make a vault.", $s.brain); Rule()
                 choice("Work with Claude Code", "It can ask me to open, click and test things on your screen.", $s.team); Rule()
-                choice("Voice messages", "Recorded in my voice in WhatsApp. Adds BlackHole, a free audio driver.", $s.notes); Rule()
+                choice("Voice messages", "Recorded in my voice in WhatsApp. I'll install BlackHole, a free audio driver; your Mac asks for its password.", $s.notes); Rule()
                 choice("Make pictures", "From a description. 16 GB more to download, 9 GB stay.", $s.pictures)
             }
         case .work:

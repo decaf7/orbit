@@ -283,9 +283,31 @@ def _return_sends(keys: str) -> bool:
     return bool(CHATS.search(app)) and "Search" not in (role or "") and bool(str(value or "").strip())
 
 
+def trusted() -> bool:
+    """Does macOS let her click and type? Without it every click is thrown away silently: she said "Clicked", looked, and tried again for minutes."""
+    try:
+        import ApplicationServices as AX
+        return bool(AX.AXIsProcessTrusted())
+    except Exception:  # noqa: BLE001 - not knowing is no reason to stop
+        return True
+
+
+def _may() -> None:
+    if not os.environ.get("OVERLAY_SOCK") or trusted():
+        return
+    from options import WORKDIR
+    try:
+        (WORKDIR / "hands.off").touch()                 # app.py opens the card for it
+    except OSError:
+        pass
+    raise ActionError("NOTHING was clicked or typed: macOS does not let Orbit control this Mac (Accessibility). A card that fixes it is opening by itself. "
+                      "Stop here: no other tool, no second try. Tell him in one short sentence to switch Orbit on there and ask you again")
+
+
 @contextmanager
 def _hands(stop: Stop | None = None):
     """Hold this around anything that clicks, types or presses on Dev's screen."""
+    _may()
     stop = stop or Stop(_called_off.get())
     with _lock:
         if stop.is_set():

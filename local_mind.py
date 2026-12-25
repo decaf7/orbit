@@ -5,7 +5,7 @@ go to Claude, and it answers in about 50 ms. It never acts. It names commands fr
 what the last command was about); then the command is read by the same quick rules as his own words, so there is one way to act and one set of checks.
 Whatever does not pass is Claude's, exactly as before. Without a model, without memory for it, or when it is slow, nothing changes for him.
 
-It is optional and does not come with Orbit: without a model in ~/.orbit/localmind she works by her quick rules and Claude."""
+install.py brings it (`BRAIN`). Without it, she works by her quick rules and Claude."""
 from __future__ import annotations
 
 import json
@@ -258,7 +258,7 @@ class LocalMind:
     """think() never raises and never takes longer than WAIT."""
 
     def __init__(self, log=print, model: Path | None = None, python: Path | None = None, cmd: list[str] | None = None) -> None:
-        self.log, self.model, self.python = log, model or model_for(), python or HOME / "venv/bin/python"
+        self.log, self.model, self.python = log, model or model_for(), python or HOME.parent / "tts-venv/bin/python"
         self.cmd = cmd or [str(self.python), "-I", str(Path(__file__).with_name("local_server.py")), str(self.model)]
         self.p: subprocess.Popen | None = None
         self.ready, self.n, self.used, self.slow = False, 0, time.monotonic(), 0

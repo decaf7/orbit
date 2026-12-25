@@ -1443,7 +1443,8 @@ def _appearance(a: dict, ar: bool) -> Result:
 
 # ---- running a step ----------------------------------------------------------------------------------------------
 def _song(a: dict, ar: bool) -> Result:
-    """Music he asks for by name. When Spotify has nothing that fits, her mind looks at it."""
+    """Music: by name, one she chooses, or another one. When Spotify has nothing that fits a name, her mind looks at it."""
+    import music
     import spotify
     import os
     import options
@@ -1453,10 +1454,18 @@ def _song(a: dict, ar: bool) -> Result:
         except OSError:
             return 0.0
     was = mark()
-    if a.get("any"):
-        ok, said = spotify.anything(lambda: mark() != was)
-        return Result(ok, "", "cancelled" if said == "Stopped." else said)
-    ok, said = spotify.play(a["what"], a.get("kind", ""), lambda: mark() != was)
+    stop = lambda: mark() != was                        # noqa: E731
+    lang = "ar" if ar else "en"
+    if a.get("swap"):
+        ok, said = music.swap(stop, lang)
+    elif a.get("mine"):
+        ok, said = music.choose(stop, lang)
+    elif a.get("any"):
+        ok, said = spotify.anything(stop) if music.here() else (False, "")
+        if not ok and said != "Stopped.":               # nothing paused and none of his own: hers, or another one than this
+            ok, said = music.swap(stop, lang)
+    else:
+        ok, said = music.play(a["what"], a.get("kind", ""), stop, only=bool(a.get("only")))
     return Result(ok, "", "cancelled" if said == "Stopped." else said)
 
 
@@ -1525,6 +1534,12 @@ def _tell(a: dict, ar: bool) -> Result:
         day = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[now.tm_wday]
         month = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")[now.tm_mon - 1]
         return Result(True, f"اليوم {day}، {now.tm_mday} {month}." if ar else time.strftime("It's %A, %B ", now) + f"{now.tm_mday}.", time.strftime("%Y-%m-%d", now))
+    if what != "battery":
+        import little
+        try:
+            return Result(*little.tell(a, ar))
+        except Exception as e:  # noqa: BLE001 - no internet, say: her mind may know another way
+            return Result(False, "", f"{type(e).__name__}: {e}"[:200])
     from watch import power
     if (p := power()) is None:
         return _no(ar, "I can't read a battery on this Mac.", "ما أقدر أقرأ البطارية.", "no battery found")
@@ -1536,7 +1551,14 @@ def _tell(a: dict, ar: bool) -> Result:
     return Result(True, says, f"battery {n}%, {state}")
 
 
+def _pane(a: dict, ar: bool) -> Result:
+    import little
+    ok = little.pane(a["name"])
+    return Result(ok, "", f"the {a['name']} settings are open" if ok else "System Settings did not open")
+
+
 OPS: dict[str, Handler] = {
+    "pane": _pane,
     "tell": _tell,
     "numbers": _numbers, "pick": _pick, "type": _type,
     "touch": _touch, "point": _point, "setup": _setup,

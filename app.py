@@ -70,9 +70,11 @@ def permissions() -> list[str]:
         import ApplicationServices as access
         return bool(access.AXIsProcessTrustedWithOptions({access.kAXTrustedCheckOptionPrompt: True}))
 
+    import needs
     missing = []
-    for name, allowed in (("Screen & System Audio Recording", screen), ("Input Monitoring", keys), ("Accessibility", controls)):
+    for name, allowed, key in (("Screen & System Audio Recording", screen, "screen"), ("Input Monitoring", keys, "keys"), ("Accessibility", controls, "hands")):
         try:
+            needs.forget_old(key)
             if allowed():
                 continue
         except Exception as why:
@@ -165,6 +167,10 @@ class App:
         quiet = bool(self.set.get("silent"))
         while not self.closing:
             time.sleep(2)
+            try:
+                self.hands_off()
+            except Exception as e:  # noqa: BLE001
+                log(f"✗ [hands: {type(e).__name__}: {e}]")
             self.stay_awake()
             self.night.look()
             data = load_settings()
@@ -220,6 +226,9 @@ class App:
         from memory import Memory
         self.parts.memory = optional("memory", lambda: Memory(told=self.set.get("memory") != "all"))
         self.parts.look = self.look
+        from spare import Spare
+        self.parts.spare = optional("spare mind", lambda: Spare(log))
+        threading.Thread(target=self.watch_claude, daemon=True).start()
         import sight
         self.parts.see = lambda text: sight.see(self.comp) if sight.about(text) and getattr(self, "comp", None) else ""
         glance = sight.Glance()
@@ -386,6 +395,9 @@ class App:
         if key == "claude":
             self.parts.mind.renew()                     # a fresh process reads the new sign-in
             self.parts.side and self.parts.side.renew()
+        elif key == "cable":
+            log("[the sound cable is new: opening her again, so that she sees it]")
+            return self.reopen()
         elif key in ("hands", "screen", "keys") and getattr(self, "lacks", None) and not self.needs.missing(("hands", "screen")):
             log("[everything is allowed now: opening her again, macOS only gives it to a fresh start]")
             self.lacks = []
@@ -778,6 +790,27 @@ class App:
             if on != self.core.film:
                 self.core.post({"ev": "film", "on": on})
 
+    def watch_claude(self) -> None:
+        """Whether there is a Claude account, looked up at the start, so that the first sentence doesn't wait for a no. While there is none it looks
+        again now and then: somebody may sign in without the card."""
+        import needs
+        alone = False
+        while not self.closing:
+            state = needs.claude()[0]
+            if state == needs.OFF and not alone:
+                alone = True
+                log("[no Claude account: her quick rules, her quick brain and her spare mind are on their own]")
+                self.core.post({"ev": "claude", "on": False})
+                self.parts.spare and self.parts.spare.warm()
+            elif state == needs.OK:
+                if alone:
+                    self.connected("claude", "")
+                return
+            for _ in range(120):
+                if self.closing:
+                    return
+                time.sleep(1)
+
     def watch_local(self) -> None:
         """Her local mind: loaded after everything she needs to talk, and put away when the Mac needs the memory."""
         time.sleep(4)
@@ -896,6 +929,15 @@ class App:
                 self.reopen()
             except Exception as e:
                 log(f"✗ [guard: {type(e).__name__}: {e}]")
+
+    def hands_off(self) -> None:
+        """Her mind wanted to click and macOS does not let her (mac_mcp.py found out): the card, and afterwards she goes on with it."""
+        flag = WORKDIR / "hands.off"
+        if flag.exists():
+            flag.unlink(missing_ok=True)
+            log("? [she may not click here: Accessibility is off]")
+            self.needs.opened.pop("hands", None)        # he is waiting for exactly this, so not "again in a few minutes"
+            self.needs.open("hands", self.core.ask_text)
 
     def first_look(self) -> None:
         """Something she cannot do without is missing: the list of everything, with its real state, instead of a voice that fails later."""

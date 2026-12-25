@@ -1,0 +1,2 @@
+ref-en.wav and ref-ar.wav: the voices Orbit's English and Arabic follow. Invented voices, made from a written description with VoxCPM2 (OpenBMB,
+Apache License 2.0). They are nobody's recordings.

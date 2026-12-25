@@ -103,7 +103,7 @@ print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
 [[ $(uname -sm) == "Darwin arm64" ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
 (( ${$(sw_vers -productVersion)%%.*} >= 26 )) || fail "Orbit needs macOS 26 or later. You can update in System Settings > General > Software Update."
 good "macOS $(sw_vers -productVersion) on $(sysctl -n machdep.cpu.brand_string)"
-ready_made() { [[ -x $here/native/orbit-ear && -x $here/native/orbit-hear && -x $here/native/libspeexdsp.dylib && -x $here/app/launcher ]] }
+ready_made() { [[ -x $here/native/orbit-ear && -x $here/native/orbit-hear && -x $here/native/orbit-chat && -x $here/native/libspeexdsp.dylib && -x $here/app/launcher ]] }
 if (( ! window )) || ! ready_made; then
   xcrun --find swiftc >/dev/null 2>&1 || {        # only a copy from git has to build its helpers
     xcode-select --install 2>/dev/null || true
@@ -121,7 +121,7 @@ voices=$data/voices
 if [[ -z $voice && ! -f $voices/saudi/model/t3.safetensors && ! -e $voices/english-only ]] && (( person )); then      # asked once
   if asks_for "Will you also speak Arabic with Orbit? The Arabic voice is 2 GB more."; then voice=--arabic; else voice=--english; fi
 fi
-size=9; [[ $voice == --english || ( -z $voice && -e $voices/english-only ) ]] && size=7
+size=10; [[ $voice == --english || ( -z $voice && -e $voices/english-only ) ]] && size=8
 if (( person && ! notes )) && ! system_profiler SPAudioDataType 2>/dev/null | grep -qiE 'blackhole|loopback|vb-cable|soundflower'; then
   yes_to "Should Orbit be able to send voice messages in WhatsApp? This adds BlackHole, a free audio driver." && notes=1
 fi
@@ -143,7 +143,7 @@ venv() { { own_room || "$python" -m venv --clear "$here/.venv" } &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --no-deps mlx-whisper==0.4.3 }       # it asks for PyTorch (700 MB) and never uses it here
 helpers() {
-  if (( window )) && ready_made; then codesign --verify "$here/native/orbit-ear" "$here/native/orbit-hear" "$here/native/libspeexdsp.dylib" "$here/app/launcher"
+  if (( window )) && ready_made; then codesign --verify "$here/native/orbit-ear" "$here/native/orbit-hear" "$here/native/orbit-chat" "$here/native/libspeexdsp.dylib" "$here/app/launcher"
   else "$here/.venv/bin/python" "$here/app/helpers.py"; fi
 }
 step "Python packages" venv

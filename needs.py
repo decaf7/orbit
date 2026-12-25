@@ -60,8 +60,8 @@ ALL = {n.key: n for n in (
     Need("voice", "speaker.slash.fill", (1.0, 0.62, 0.30), ("My voice is off", "صوتي مقفل"),
          ("I only write at the moment, so nobody can hear me.", "أكتب بس الحين، فما أحد يسمعني."), ("Voice on", "شغّل الصوت")),
     Need("cable", "waveform", (0.36, 0.72, 0.68), ("Let the others hear me", "خليهم يسمعوني"),
-         ("To speak in your calls I need BlackHole, a free sound cable. You hear me without it.", "عشان أتكلم في مكالماتك أحتاج BlackHole، كيبل صوت مجاني. أنت تسمعني بدونه."), ("Get BlackHole", "نزّل BlackHole"), False,
-         ("Install the 2ch version. I'll notice when it's there.", "ثبّت نسخة 2ch، وبعرف لما يجهز.")),
+         ("To speak in your calls I need BlackHole, a free sound cable. You hear me without it.", "عشان أتكلم في مكالماتك أحتاج BlackHole، كيبل صوت مجاني. أنت تسمعني بدونه."), ("Install it", "ثبّته"), False,
+         ("Your Mac asks for its password. I do the rest.", "الماك بيطلب كلمة سره، والباقي علي.")),
     Need("local", "cpu.fill", (0.42, 0.78, 0.52), ("Quick brain on this Mac", "العقل السريع على الماك"),
          ("A small AI on this Mac that understands simple orders at once, also without internet.", "ذكاء صغير على الماك يفهم الأوامر البسيطة على طول، حتى بدون نت."), ("Start it", "شغّله")),
     Need("myvoice", "person.wave.2.fill", (0.95, 0.45, 0.72), ("Know your voice", "أعرف صوتك"),
@@ -71,18 +71,18 @@ ALL = {n.key: n for n in (
     Need("contacts", "person.crop.circle.fill", (0.55, 0.47, 1.0), ("Your contacts", "جهات اتصالك"),
          ("So I know who you mean when you say a name.", "عشان أعرف مين تقصد لما تقول اسم."), ("Allow", "اسمح"), False, ("Answer the question macOS asks.", "جاوب على سؤال الماك.")),
     Need("spotify", "music.note", (0.20, 0.78, 0.42), ("Get Spotify", "نزّل سبوتيفاي"),
-         ("I play music with the Spotify app, and it isn't on this Mac.", "أشغل الأغاني من تطبيق سبوتيفاي، وهو مو على هالماك."), ("Get Spotify", "نزّل سبوتيفاي"), False,
-         ("Install it and sign in there. I'll notice when it's there.", "ثبّته وسجّل دخولك فيه، وبعرف لما يجهز.")),
+         ("I play music with the Spotify app, and it isn't on this Mac.", "أشغل الأغاني من تطبيق سبوتيفاي، وهو مو على هالماك."), ("Install it", "ثبّته"), False,
+         ("I'm installing it. When it's there, sign in to it.", "قاعدة أثبّته. لما يجهز سجّل دخولك فيه.")),
     Need("whatsapp", "message.fill", (0.20, 0.78, 0.42), ("Get WhatsApp", "نزّل واتساب"),
-         ("I write messages with the WhatsApp app, and it isn't on this Mac.", "أكتب الرسايل من تطبيق واتساب، وهو مو على هالماك."), ("Get WhatsApp", "نزّل واتساب"), False,
-         ("Install it and link your phone. I'll notice when it's there.", "ثبّته واربطه بجوالك، وبعرف لما يجهز.")),
+         ("I write messages with the WhatsApp app, and it isn't on this Mac.", "أكتب الرسايل من تطبيق واتساب، وهو مو على هالماك."), ("Install it", "ثبّته"), False,
+         ("I'm installing it. When it's there, link your phone.", "قاعدة أثبّته. لما يجهز اربطه بجوالك.")),
 )}
 NAMES = {"claude": ("Claude account", "حساب كلود"), "mic": ("Microphone", "المايك"), "hands": ("Hands", "اليدين"), "screen": ("Screen", "الشاشة"), "keys": ("Talk key", "زر الكلام"),
          "ears": ("Listening", "السمع"), "voice": ("Voice", "الصوت"), "cable": ("Voice in your calls", "الصوت في مكالماتك"), "local": ("Quick brain on this Mac", "العقل السريع على الماك"),
          "myvoice": ("Knows your voice", "أعرف صوتك"), "calendar": ("Calendar", "التقويم"), "contacts": ("Contacts", "جهات الاتصال"), "spotify": ("Spotify", "سبوتيفاي"), "whatsapp": ("WhatsApp", "واتساب")}
 GET = {"claude": "https://code.claude.com/docs/en/setup", "cable": "https://existential.audio/blackhole/", "spotify": "https://www.spotify.com/download/mac/", "whatsapp": "https://www.whatsapp.com/download"}
 PANES = {"mic": "Microphone", "hands": "Accessibility", "screen": "ScreenCapture", "keys": "ListenEvent", "calendar": "Calendars", "contacts": "Contacts"}
-NO_CLI = ("Get Claude Code", "نزّل Claude Code"), ("I think with Claude Code, and it isn't on this Mac yet.", "أفكر عن طريق Claude Code، وهو مو على هالماك للحين.")
+NO_CLI = ("Install it", "ثبّته"), ("I think with Claude Code, and it isn't on this Mac yet. I install it, then you sign in.", "أفكر عن طريق Claude Code، وهو مو على هالماك للحين. أثبّته لك وبعدها تسجل دخولك.")
 
 
 # ---- the real checks. Each gives (state, a few words) ---------------------------------------------------------------------------------
@@ -145,7 +145,23 @@ def _app(name: str) -> tuple[str, str]:
     return (OK, "") if t and t.where and Path(t.where).exists() else (OFF, "not installed")
 
 
+def forget_old(key: str) -> bool:
+    """A new copy of the app is somebody else to macOS: the switch of the old copy still shows "on" but counts for nothing, and he can't see why.
+    Only ever for this app, and only when macOS says no anyway: then its old entry goes, and switching it on works."""
+    service = {"hands": "Accessibility", "screen": "ScreenCapture", "keys": "ListenEvent"}.get(key)
+    app = os.environ.get("ORBIT_APP") or "/Applications/Orbit.app"
+    try:
+        import plistlib
+        mine = plistlib.loads((Path(app) / "Contents/Info.plist").read_bytes()).get("CFBundleIdentifier")
+        if not service or mine != "app.orbit.assistant" or _allowed(key)[0] != OFF:
+            return False
+        return subprocess.run(["/usr/bin/tccutil", "reset", service, mine], capture_output=True, timeout=8).returncode == 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _pane(key: str) -> None:
+    forget_old(key)
     if key == "screen":
         import Quartz
         Quartz.CGRequestScreenCaptureAccess()           # puts her on the list, so there is something to switch on
@@ -158,12 +174,16 @@ def _pane(key: str) -> None:
     subprocess.run(["/usr/bin/open", PANE + PANES[key]], check=False)
 
 
-def _sign_in() -> None:
-    """Claude Code's own sign-in, in Terminal. She never sees a password or a key."""
+def _sign_in(fresh: bool = False) -> None:
+    """Claude Code's own sign-in, in Terminal; with `fresh` its own installer first. She never sees a password or a key."""
     import mind
     options.WORKDIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     script = options.WORKDIR / "sign-in.command"
-    script.write_text(f"#!/bin/zsh\nclear\n{shlex.quote(mind.find_cli())} auth login && echo && echo 'Done. You can go back to Orbit.'\n")
+    cli = shlex.quote(mind.find_cli())
+    if fresh:                       # Anthropic's own installer puts it into ~/.local/bin
+        cli = "~/.local/bin/claude"
+    get = "set -o pipefail\ncurl -fsSL https://claude.ai/install.sh | bash || { echo; echo 'That did not work. Is the internet on?'; exit 1 }\n" if fresh else ""
+    script.write_text(f"#!/bin/zsh\nclear\n{get}{cli} auth login && echo && echo 'Done. You can go back to Orbit.'\n")
     script.chmod(0o700)
     subprocess.run(["/usr/bin/open", "-a", "Terminal", str(script)], check=False)
 
@@ -296,12 +316,18 @@ class Needs:
                 elif self.app and self.app.fix(key):
                     pass
                 elif key == "claude":
-                    _sign_in() if st[1] != "not installed" else subprocess.run(["/usr/bin/open", GET["claude"]], check=False)
+                    _sign_in(fresh=st[1] == "not installed")
+                elif key == "cable":
+                    if not self._cable():
+                        return
+                    return self._done(key)              # the sound system only shows it to a program that starts now: app.connected() opens her again
                 elif key in PANES and not (key in ("calendar", "contacts") and st[1] == "not asked yet"):
                     _pane(key)
                 elif key in PANES:
                     import maclife
                     maclife._child("ask", kind=key)
+                elif key in ("spotify", "whatsapp") and self._app(key):
+                    pass
                 elif key in GET:
                     subprocess.run(["/usr/bin/open", GET[key]], check=False)
             self._watch(key)
@@ -312,6 +338,30 @@ class Needs:
             if self.card or self.list:
                 self.draw()
 
+    def _app(self, key: str) -> bool:
+        """The app from its makers, downloaded, checked and put into Applications by her. False: its own page has to do."""
+        import ability_tools
+        try:
+            said = ability_tools.get_app("WhatsApp" if key == "whatsapp" else "Spotify", install=True, lang=self.lang())
+            self.log(f"[needs: {key}: {said[:120]}]")
+            return not said.startswith("It didn't work")
+        except Exception as e:  # noqa: BLE001
+            self.log(f"[needs: {key} could not be fetched: {e}]")
+            return False
+
+    def _cable(self) -> bool:
+        """BlackHole, put in place by her. False when he closed the password question; when it can't be done here, its own page opens."""
+        import cable
+        try:
+            cable.install(options.WORKDIR, "ar" if self.lang() == "ar" else "en")
+            return True
+        except cable.NotNow:
+            return False
+        except Exception as e:  # noqa: BLE001
+            self.log(f"[needs: BlackHole could not be installed: {e}]")
+            subprocess.run(["/usr/bin/open", GET["cable"]], check=False)
+            return False
+
     def _watch(self, key: str) -> None:
         was, end = self.states.get(key, ("", ""))[1], self.now() + PATIENCE
         while self.now() < end:
@@ -320,7 +370,7 @@ class Needs:
                 return self._done(key)
             if key == "claude" and was == "not installed" and detail == "signed out":      # the program is there now: next, the account
                 was = detail
-                self.fixes[key]() if key in self.fixes else _sign_in()
+                self.fixes[key]() if key in self.fixes else None         # the same Terminal window goes on with the sign-in
                 self.draw()
             if self.card != key and not self.list:       # he put the card away: she stops looking
                 return

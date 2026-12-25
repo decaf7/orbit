@@ -58,7 +58,7 @@ YOURS = {"en": ["All yours.", "Go ahead, I'll wait.", "You drive.", "Sure, after
          "ar": ["تفضل، لك الجهاز.", "خذ راحتك، أنتظرك.", "طيب، كمل أنت.", "تفضل أنت أول."]}
 MINE = {"en": ["Okay, back to it.", "Carrying on.", "Thanks, picking up where I was."],
         "ar": ["طيب، أكمل شغلي.", "أرجع أكمل.", "يلا، أكمل من وين وقفت."]}
-SHOWN = {"setup", "reopen", "desktop", "song", "video", "open", "quit", "hide", "window", "appearance", "brightness", "volume", "undo_last", "media", "tab", "site_tab", "key", "numbers", "pick", "type"}
+SHOWN = {"setup", "pane", "reopen", "desktop", "song", "video", "open", "quit", "hide", "window", "appearance", "brightness", "volume", "undo_last", "media", "tab", "site_tab", "key", "numbers", "pick", "type"}
 ASIDE_AGAIN = 40.0         # he touches the Mac again soon after: she steps aside without announcing it every time
 # Her language changes only when he asks for it. Not when he speaks another one, not by a word that sounds like it.
 _TONGUE = r"(?:arabic|english|عربي|العربي|العربية|انجليزي|إنجليزي|الإنجليزي|الانجليزي|انقليزي|إنجلش|انجلش|انقلش)"
@@ -142,6 +142,8 @@ HAND = {"en": "You took the mouse, so I stopped. Say “go on” and I'll contin
 JOBS_ENDED = {"en": "Stopped, and so did the work in the background: {}.", "ar": "وقفت، ووقف معه الشغل اللي في الخلفية: {}."}
 MIND_BACK = {"en": "I can think again.", "ar": "رجعت أفكر عادي."}
 NOT_HEARD = {"en": "The others can see me, but my voice did not get into the call. Unhide me once more to try again.", "ar": "الباقين يشوفوني بس صوتي ما دخل المكالمة. اضغط إظهار مرة ثانية ونجرب."}
+CONNECT_AGAIN = {"en": ("That one needs Claude too. Opening apps, music, windows and a bit of talk work without it.", "I can't do that one without Claude. The card is still there when you want it."),
+                 "ar": ("هذي بعد تحتاج كلود. التطبيقات والأغاني والنوافذ تشتغل بدونه.", "هذي ما أقدر عليها بدون كلود. البطاقة موجودة متى ما بغيت.")}
 CONNECT = {"en": "I need your Claude account for that. I opened a card for you, just press Sign in.", "ar": "أحتاج حساب كلود حقك عشان هذي. فتحت لك بطاقة، اضغط تسجيل الدخول."}
 
 
@@ -253,6 +255,7 @@ class Parts:
     local: object = None             # local_mind.think: a small model on this Mac, asked before Claude is
     begun: object = None             # instant.begun: what can be done while he is still talking
     act: object = None               # actions.run
+    spare: object = None             # spare.Spare: what she can still say without Claude
     need: object = None              # need(key, ask, byself): the card that connects something (needs.py)
     warm: object = None              # live_open.Warm: what he names starts loading, unseen
     routine: object = None           # routines.match
@@ -327,6 +330,8 @@ class Orbit:
         self.path: dict = {}                            # request -> when it was asked, when her first word was written: where the time goes
         self.drawn = False                              # something of hers is painted on his screen
         self.notes: list[str] = []                      # things the mind doesn't know yet (done without it)
+        self.alone = False                              # no Claude account here: her quick rules, her quick brain and her spare mind are all there is
+        self.spare_n, self.connect_t = 0, -1e9          # the question her spare mind has now; when she last asked for Claude
         self.meeting = False                            # she has just met this person and doesn't have the name yet
         self.steps_t = -1e9
         self.steps: list = []                           # last instant steps, for "again"
@@ -763,11 +768,12 @@ class Orbit:
         t = self.now()
         sp = self._talking() or bool(self.held)
         cut = self.cut
-        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front()}
+        on = bool(self.p.media and self.p.media())
+        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front(), "sound": on, "alone": self.alone}
         return State(speaking=sp, said=cut.said if cut else self.last_said, current=cut.current if cut else "", rest=cut.rest if cut else "",
                      cut_ago=t - cut.t if cut else 1e9, spoke_ago=0 if sp else t - self.last_voice_t, asked=self.asked and t - self.last_voice_t < 120,
                      busy=bool(self.busy_id or self.handling), acting=self.acting or bool(self.handling), paused=self.paused, in_call=self.in_call and not self._among(),
-                     media=bool(self.p.media and self.p.media()), ask_text=self.ask_text if self.busy_id else "",
+                     media=on, ask_text=self.ask_text if self.busy_id else "",
                      ask_gap=t_end - self.ask_end, answered=self.answered, talked_ago=t - self.talked_t, ctx=ctx)
 
     def _front(self) -> str:
@@ -1402,7 +1408,7 @@ class Orbit:
     def on_connected(self, e) -> None:
         """He has connected it. What he had asked for goes on by itself."""
         if e["key"] == "claude":
-            self.trouble = ""
+            self.trouble, self.alone = "", False
             self._face("problem", False)
             self.note("mind", "", "good")
         if e.get("ask") and not self.busy_id:
@@ -1413,7 +1419,7 @@ class Orbit:
             self.p.mouth.stop()                         # "one sec" was about to be said, and there is nothing to wait for
         self.waiting = 0
         self._face("problem", True)
-        again = kind in LASTING and self.trouble == kind and self.now() - self.trouble_t < 120
+        again = not (self.p.spare and kind in ("login", "missing")) and kind in LASTING and self.trouble == kind and self.now() - self.trouble_t < 120
         if again and not self.offline:                  # it stands there; once is enough
             return
         self.trouble_t = self.now()
@@ -1422,9 +1428,49 @@ class Orbit:
             return                                      # the note about the net says it already
         self.trouble = kind or "other"
         if kind in ("login", "missing") and self.p.need:     # nothing to read and to remember: one card with one button, and then what he asked goes on
-            self.p.need("claude", self.ask_text, True)
-            return self.say(CONNECT[self.lang])
+            self.alone = True
+            if self._without(self.ask_text):
+                return
+            return self._connect()
         self.note("mind", text or LOST[self.lang], "problem", 0.0 if kind in LASTING else 15.0)
+
+    def _connect(self) -> None:
+        """This one really needs Claude: the card, and one sentence. The whole explanation only now and then."""
+        self.p.need("claude", self.ask_text, True)
+        first, self.connect_t = self.now() - self.connect_t > 600, self.now()
+        self.say(CONNECT[self.lang] if first else random.choice(CONNECT_AGAIN[self.lang]))
+
+    def on_claude(self, e) -> None:                     # from the app: is there an account she can think with?
+        self.alone = not e["on"]
+
+    def _without(self, text: str) -> bool:
+        """Claude can't be asked. True when she answers it herself: her own words now, or those of the small model in a second."""
+        import options
+        if not self.p.spare or not text:
+            return False
+        self.spare_n, n = self.spare_n + 1, self.spare_n + 1
+        if words := self.p.spare.small(text, self.lang, self.meeting):
+            self.meeting = self.meeting and not options.owner()
+            self.answered = True
+            self.say(words)
+            return True
+        if not self.p.spare.talks(text, self.lang):
+            return False
+        self._face("thinking", True)
+        self.p.spare.ask(text, lambda words: self.post({"ev": "spare", "n": n, "text": words}))
+        return True
+
+    def on_spare(self, e) -> None:
+        if e["n"] != self.spare_n:                      # he said something else meanwhile, or stopped her
+            return
+        self._face("thinking", False)
+        self.answered = True
+        if e["text"]:
+            self.say(e["text"])
+        elif self.offline:
+            self._no_net()
+        elif self.p.need:
+            self._connect()
 
     def do_steer(self, d, t) -> None:
         if self._no_net():
@@ -1533,8 +1579,14 @@ class Orbit:
         return "[You still don't know this person's name. If they say it here in any way, save it with call_me before you answer, and use it. If not, do what they want first and ask again at a good moment.]"
 
     def _ask(self, text: str, note: str = "", t: float | None = None, ack: str = "") -> None:
+        if (self.alone or self.offline) and self.p.spare:
+            self.ask_text, self.ask_end, self.answered = text, t if t is not None else self.now(), False
+            if self._without(text):
+                return
         if self._no_net():
             return
+        if self.alone and self.p.spare and self.p.need:   # Claude would only say after a while that nobody is signed in
+            return self._connect()
         self.ask_text, self.ask_end, self.answered = text, t if t is not None else self.now(), False
         self.asked, self.again = False, 0
         if self.p.before and (word := self.p.before(text)):
@@ -1586,6 +1638,7 @@ class Orbit:
 
     def _idle(self) -> None:
         self.busy_id, self.acting, self.answered = 0, False, True
+        self.spare_n += 1                               # an answer that is still on its way is not wanted any more
         if self.hurried:
             self.hurried = False
             self.p.hurry(False)                         # the next task has her usual calm again

@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.request
@@ -24,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardware  # noqa: E402
+import local_mind  # noqa: E402
 
 if os.environ.get("ORBIT_WINDOW") == "1":           # the setup window shows sentences, no progress bars; count() says how far it is
     os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
@@ -36,7 +38,7 @@ FILES = {           # file: (where from, its SHA-256)
     "vad/silero_vad.onnx": ("https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
                             "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
 }
-ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
+ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
 HEAR = ("mlx-community/cohere-transcribe-2.0-8bit", "062c60e1cbad7fdb2591235b569fb8ba6b709f8b")
 if 0 < hardware.this().memory < 15.5:        # a Mac with little memory gets the small listener; second.py chooses the same way
@@ -47,6 +49,12 @@ MODELS = (          # (repository, version or None for the newest, only these fi
     ("onnx-community/embeddinggemma-300m-ONNX", "5090578d9565bb06545b4552f76e6bc2c93e4a66", ["tokenizer.model", "onnx/model_q4.onnx*"]),
 )
 ENGLISH = "mlx-community/chatterbox-turbo-fp16"
+BRAIN_FROM = "https://github.com/decaf7/orbit/releases/download/v0.2.0/"
+BRAIN = ("quick-brain.tar", "ca28fd230745537bfb6f4a90a2de51ec35f1c439eb4bcda0403aa73818630d7f", "model")          # (file, its SHA-256, folder)
+if hardware.this().memory < 12:              # as local_mind.py chooses: half the size on a Mac with little memory, none where it doesn't fit
+    BRAIN = ("quick-brain-small.tar", "9e057dc4394b41cdc53dc2d8980d84efe2c0a30123cf665efe13340532f282e6", "model-small")
+if local_mind.fits():
+    BRAIN = ("", "", "")
 SMALL = """import json, sys; from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import mlx.core as mx, mlx.nn as nn
@@ -196,17 +204,42 @@ def english(python: Path) -> None:
     shutil.rmtree(VOICE / "download", ignore_errors=True)
 
 
-def arabic_sample() -> bool:
-    """The model needs a voice to follow: one that this Mac makes itself, nobody's recording. False when it has no Arabic voice at all."""
-    clip = SAUDI / "ref-ar.wav"
-    if clip.is_file():
-        return True
+def arabic_sample() -> None:
+    """The voice the model follows: Orbit's own, an invented one (voices/ABOUT.txt). An earlier setup let the Mac speak the sample, so she sounded like
+    somebody else; that one is replaced. A voice somebody put there on purpose stays."""
+    clip, own = SAUDI / "ref-ar.wav", Path(__file__).with_name("voices") / "ref-ar.wav"
+    if clip.is_file() and digest(clip) != digest(own):
+        from_the_mac = clip.with_name("compare.wav")
+        try:
+            said = subprocess.run(["/usr/bin/say", "-v", "Majed", "-o", from_the_mac, "--file-format=WAVE", "--data-format=LEI16@24000", SAMPLE]).returncode == 0
+            if not (said and from_the_mac.is_file() and abs(from_the_mac.stat().st_size - clip.stat().st_size) < 4800):
+                return
+        finally:
+            from_the_mac.unlink(missing_ok=True)
     clip.parent.mkdir(parents=True, exist_ok=True)
-    speak = lambda name: not subprocess.run(["/usr/bin/say", "-v", name, "-o", clip, "--file-format=WAVE", "--data-format=LEI16@24000", SAMPLE]).returncode and clip.is_file()
-    if speak("Majed"):
-        return True
-    names = subprocess.run(["/usr/bin/say", "-v", "?"], capture_output=True, text=True).stdout.splitlines()
-    return any(speak(line.split("  ")[0].strip()) for line in names if " ar_" in line)
+    shutil.copyfile(own, clip)
+
+
+def quick_brain() -> None:
+    """Her quick brain: a small AI that turns an order in anybody's words into a command, in a moment and without internet. Published with Orbit itself."""
+    name, want, folder = BRAIN
+    target = HOME / "localmind" / folder
+    if (target / "model.safetensors").is_file() or not name:
+        return
+    say("getting the quick brain")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    file, part = target.parent / f"{name}.part", target.with_name(folder + ".part")
+    try:
+        with urllib.request.urlopen(BRAIN_FROM + name, timeout=60) as source, file.open("wb") as out:
+            shutil.copyfileobj(source, out, 1 << 20)
+        if digest(file) != want:
+            raise SystemExit("The quick brain did not arrive whole. Run setup again and it is fetched anew.")
+        shutil.rmtree(part, ignore_errors=True)
+        with tarfile.open(file) as box:
+            box.extractall(part, filter="data")
+        part.replace(target)
+    finally:
+        file.unlink(missing_ok=True)
 
 
 def arabic(python: Path) -> None:
@@ -282,22 +315,19 @@ def voice_notes() -> None:
 
 
 def cable_by_window() -> None:
-    """From the setup window nobody can type a password, so Apple's own installer opens and asks. The file is the one Homebrew's
-    public list names, from its makers; Homebrew itself isn't needed."""
-    try:
-        import catalog
-        it, file = catalog.find("blackhole-2ch"), HOME / "BlackHole.pkg"
-        say("getting BlackHole, the sound cable")
-        with urllib.request.urlopen(it["url"], timeout=60) as source, file.open("wb") as out:
-            shutil.copyfileobj(source, out)
-        if it["sha256"] and digest(file) == it["sha256"]:
-            subprocess.run(["/usr/bin/open", file], check=True)
-            return say("finish the BlackHole installer that just opened, then restart your Mac once")
-        file.unlink()
-    except Exception as why:  # noqa: BLE001 - whatever it was, its own page still works
-        say(f"BlackHole could not be fetched: {why}")
-    subprocess.run(["/usr/bin/open", "https://existential.audio/blackhole/"])
-    say("get BlackHole 2ch on the page that just opened, then restart your Mac once")
+    """From the setup window nobody can type a password, so macOS asks for it in its own window. Homebrew isn't needed."""
+    import cable
+    say("getting BlackHole, the sound cable")
+    for last in (False, True):                          # the net can stumble once
+        try:
+            say("your Mac asks for its password now, to add BlackHole")
+            cable.install(HOME)
+            return say("voice messages are ready")
+        except cable.NotNow:
+            return say("! BlackHole was left out, because the password window was closed. Orbit offers it again when you need it.")
+        except Exception as why:  # noqa: BLE001 - everything else goes on without it
+            if last:
+                say(f"! BlackHole could not be installed ({why}). Everything else works; Orbit offers it again when you need it.")
 
 
 def missing() -> list[str]:
@@ -306,6 +336,8 @@ def missing() -> list[str]:
     gone += [n for n in ("voices/english/model.safetensors",) if not (HOME / n).is_file()]
     if wants_arabic():
         gone += [n for n in ("voices/saudi/model/t3.safetensors", "voices/saudi/model/tokenizer.json", "voices/saudi/ref-ar.wav") if not (HOME / n).is_file()]
+    if BRAIN[0] and not (HOME / "localmind" / BRAIN[2] / "model.safetensors").is_file():
+        gone.append("localmind/" + BRAIN[2])
     for repo, version, only in MODELS:
         try:
             model(repo, version, only, here=True)
@@ -338,6 +370,8 @@ def main() -> None:
     if "--check" in sys.argv:
         print("\n".join(gone) or "Everything is here.")
         raise SystemExit(bool(gone))
+    if has_arabic():
+        arabic_sample()
     if not gone:
         return say("everything is already here")
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -355,11 +389,9 @@ def main() -> None:
         model(repo, version, only)
     english(speak)
     if wants_arabic():
-        if arabic_sample():
-            arabic(speak)
-        elif not has_arabic():
-            NO_ARABIC.touch()                   # everything else goes on; ./setup.sh --arabic gets it later
-            say("! This Mac has no Arabic voice to start from, so Orbit's Arabic voice was left out.")
+        arabic_sample()
+        arabic(speak)
+    quick_brain()
     if gone := missing():
         raise SystemExit("Still missing: " + ", ".join(gone))
     say("voices and listeners are ready")

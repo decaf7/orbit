@@ -1376,6 +1376,9 @@ ENGLISH = "~/.orbit/voices/english"         # the English model as install.py ke
 MAC_ARABIC = "Majed"        # the Mac's own Arabic voice speaks where the better one was not installed
 MHM_DB, MHM_SEC = -9.0, 0.5     # a sound of listening: under his voice, and over before he notices it
 DEFAULT_VOICE = "playful"
+# her English voice comes with her, see voices/ABOUT.txt; without it the model speaks in its own plain one
+OWN_ENGLISH = (Path(__file__).with_name("voices") / "ref-en.wav", "Okay, so, funny story. I was going through your notes this morning, and I found that list you made, like, two years ago? "
+               "And honestly... half of it is done. You should be a little proud of that.")
 RECIPE = 6          # change it when clips must be made again although the voice is the same
 
 
@@ -2260,7 +2263,7 @@ class Mouth:
         """The voice he chose (settings.json), else the default one, else what she had before that."""
         folder = self.home / "voices"
         read = lambda f: json.loads(f.read_text()) if f.exists() else {}
-        old = {"en": {"path": ""}, "ar": {"path": str(folder / "saudi" / "ref-ar.wav") if engine_for("ar") != MAC_ARABIC else ""}}
+        old = {"en": {"path": str(OWN_ENGLISH[0]) if OWN_ENGLISH[0].is_file() else "", "text": OWN_ENGLISH[1]}, "ar": {"path": str(folder / "saudi" / "ref-ar.wav") if engine_for("ar") != MAC_ARABIC else ""}}
         try:
             chosen, default = read(self.home / "settings.json"), read(folder / DEFAULT_VOICE / "voice.json")
         except ValueError as e:

@@ -1,5 +1,5 @@
 """The local mind's own process: one small language model on this Mac, answering in a few words. Started by local_mind.py with its own Python
-(localmind/venv), so that neither its memory nor its work on the graphics chip can ever hold Orbit up.
+(the one of her voice, tts-venv), so that neither its memory nor its work on the graphics chip can ever hold Orbit up.
 
 in   {"id": 7, "ask": "front app: ...\\nlast command: ...\\nhe says: ..."}        one JSON line
 out  {"ready": true, "s": 0.9}   then   {"id": 7, "out": "open Safari", "p": 0.98, "ms": 31}

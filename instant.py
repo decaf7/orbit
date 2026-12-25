@@ -15,6 +15,8 @@ import urllib.parse
 from typing import Any
 
 import actions
+import little
+import music
 from actions import Step, norm
 
 MAX_CHARS = 140
@@ -146,6 +148,11 @@ class _State:
             self.app = r    # opened a moment ago and still starting: "make it full screen" is about that one
         self.site = False
         self.repeated = False
+        self.alone = bool(ctx.get("alone"))             # no Claude to ask
+        last = getattr(steps[-1], "op", "") if steps else ""
+        self.sound = bool(ctx.get("sound"))
+        self.asked_music = last in ("song", "media", "video")
+        self.tune = self.asked_music and (self.sound or self.last is not None) or self.front in ("Spotify", "Music")    # "another one" is about music
 
     def step(self, kind: str, /, **args) -> Step:
         if self.ar:
@@ -287,6 +294,147 @@ def _tell(m, st):
              r"(?P<b>كم (?:صارت )?(?:البطاريه|الشحن|شحن الماك|بطاريه الماك)|(?:البطاريه|الشحن) كم|كم باقي (?:في |ب)?(?:البطاريه|الشحن|شحن))(?: اليوم)?")
 def _ar_tell(m, st):
     return st.step("tell", what="time" if m["t"] else "date" if m["d"] else "battery")
+
+
+_N = r"(?:\d{1,4}(?:\.\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty five)"
+_LONG = rf"(?P<n>{_N})[ -]?(?P<u>seconds?|secs?|minutes?|mins?|hours?)"
+_AR_LONG = r"(?P<n>\d{1,4}|نص|ربع|خمس|عشر)? ?(?P<u>ثانيه|ثواني|دقيقتين|دقيقه|دقايق|دقائق|ساعتين|ساعه|ساعات)"
+
+
+def _later(st, m, about: str = ""):
+    long = little.minutes(m["n"], m["u"])
+    about = (about or "").strip(" .,")
+    if not long or not 0.15 <= long <= 24 * 60 or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless)\b|كل |واذا| لما ", about):
+        return None
+    if about and st.ar and not st.alone:
+        return None                                     # said back to him it needs other words: "أكلم أمي" -> "تكلم أمك"
+    return st.step("tell", what="timer", minutes=round(long, 3), **({"about": about} if about else {}))
+
+
+@_rule("en", rf"(?:(?:set|start|put|make)(?: me)?(?: on)? (?:a |an |the )?)?(?:timer|alarm|countdown) (?:for |of |in )?{_LONG}(?: from now)?", rf"(?:set|start|put|make)(?: me)?(?: on)? (?:a |an )?{_LONG}(?:'s)? (?:timer|countdown)", rf"(?:wake|remind) me in {_LONG}")
+def _timer(m, st):
+    return _later(st, m)
+
+
+@_rule("en", rf"remind me in {_LONG} (?:to|about|that) (?P<w>.+)", rf"remind me (?:to|about|that) (?P<w>.+) in {_LONG}")
+def _remind(m, st):
+    return _later(st, m, m["w"])
+
+
+@_rule("ar", rf"(?:(?:حط|حطي|شغل|شغلي|سو|سوي)(?: لي)? )?(?:مؤقت|موقت|تايمر|منبه) (?:ل|بعد )?{_AR_LONG}")
+def _ar_timer(m, st):
+    return _later(st, m)
+
+
+@_rule("ar", rf"(?:ذكرني|ذكريني|نبهني|نبهيني) بعد {_AR_LONG}(?: (?P<w>.+))?")
+def _ar_remind(m, st):
+    return _later(st, m, m["w"] or "")
+
+
+_NOW = r"(?: (?:right now|now|today|outside|like|out there|please))*"
+
+
+@_rule("en", rf"(?:(?:tell me |check )?(?:what's|what is|how's|how is|whats) the (?:weather|temperature)|(?:check |tell me |show me )?the weather|weather)(?: like)?(?P<d> tomorrow)?(?: (?:in|for) (?P<c>(?!the\b|my\b|here)[a-z' -]{{3,30}}?))?(?P<d2> tomorrow)?{_NOW}", rf"how (?:hot|cold|warm) is it(?: in (?P<c>(?!the\b|my\b|here)[a-z' -]{{3,30}}?))?{_NOW}")
+def _weather(m, st):
+    g = m.groupdict()
+    return st.step("tell", what="weather", **({"day": "tomorrow"} if g.get("d") or g.get("d2") else {}), **({"city": g["c"].strip()} if g.get("c") else {}))
+
+
+@_rule("en", r"(?:will|is) it (?:going to |gonna )?rain(?:ing)?(?: (?P<d>tomorrow|today))?|do i need an umbrella(?: (?P<d2>tomorrow|today))?")
+def _rain(m, st):
+    return st.step("tell", what="rain", **({"day": "tomorrow"} if "tomorrow" in (m["d"], m["d2"]) else {}))
+
+
+@_rule("ar", r"(?:كيف|وش|شلون|كم) (?:ال)?(?:جو|طقس|حراره|درجه الحراره)(?: (?:برا|الحين|اليوم))*(?P<d> بكره?)?", r"(?:ال)?(?:جو|طقس)(?: (?:اليوم|الحين))?(?P<d> بكره?)?", r"(?P<r>(?:بيجي |فيه |بتمطر|هل ستمطر|تمطر)(?:مطر)?)(?: اليوم)?(?P<d> بكره?)?")
+def _ar_weather(m, st):
+    g = m.groupdict()
+    return st.step("tell", what="rain" if g.get("r") else "weather", **({"day": "tomorrow"} if g.get("d") else {}))
+
+
+@_rule("en", r"what (?:song|track|music) is (?:this|that|playing|it)(?: called)?(?: (?:right )?now)?|(?:what's|what is) (?:this song|that song|playing|this song called|the name of (?:this|the) song|the song)(?: (?:right )?now)?|who (?:sings|is singing|made) (?:this|that|it)(?: song)?|who is this (?:song )?by|(?:what's|what is) (?:the )?(?:song )?name of this song")
+def _what_song(m, st):
+    return st.step("tell", what="playing") if not st.opened else None
+
+
+@_rule("ar", r"(?:وش|ايش|ما) (?:اسم )?(?:هال|هذي ال|ال)\s?اغنيه(?: هذي)?|(?:مين|من) (?:يغني|المغني)(?: هذي)?|وش (?:شغال|اسم الاغنيه)(?: الحين)?")
+def _ar_what_song(m, st):
+    return st.step("tell", what="playing") if not st.opened else None
+
+
+@_rule("en", r"how much (?:storage|space|disk space|free space)(?: (?:do i have|is|have i got|is there))?(?: (?:left|free|available))?(?: on (?:my|the|this) (?:mac|disk|laptop|computer))?|(?:check|what's|what is) my (?:storage|disk space|free space)")
+def _space(m, st):
+    return st.step("tell", what="space")
+
+
+@_rule("ar", r"كم (?:باقي |فاضي )?(?:لي |عندي )?(?:مساحه|من المساحه|المساحه)(?: (?:باقيه|فاضيه|بالماك|في الماك|عندي))*")
+def _ar_space(m, st):
+    return st.step("tell", what="space")
+
+
+_WIFI = r"(?:the |my )?(?:wifi|wi-fi|wi fi)"
+
+
+@_rule("en", rf"(?:turn|switch) (?P<a>on|off) {_WIFI}", rf"(?:turn|switch) {_WIFI} (?P<a>on|off)", rf"(?:disable|disconnect)(?: from)? (?P<off>{_WIFI})", rf"enable (?P<on>{_WIFI})", rf"is {_WIFI} (?:on|off|connected|working)")
+def _wifi(m, st):
+    g = m.groupdict()
+    want = True if g.get("on") or g.get("a") == "on" else False if g.get("off") or g.get("a") == "off" else None
+    return st.step("tell", what="wifi", **({} if want is None else {"on": want}))
+
+
+@_rule("ar", r"(?P<on>شغل|شغلي|افتح|افتحي) (?:ال)?واي ?فاي", r"(?P<off>طف|طفي|سكر|سكري|اقفل|اقفلي) (?:ال)?واي ?فاي", r"(?:ال)?واي ?فاي (?:شغال|طافي|شابك)")
+def _ar_wifi(m, st):
+    g = m.groupdict()
+    return st.step("tell", what="wifi", **({"on": True} if g.get("on") else {"on": False} if g.get("off") else {}))
+
+
+_ASK = r"(?:what's |what is |whats |how much is |calculate |tell me )?"
+_NUM = r"(-?\d{1,12}(?:,\d{3})*(?:\.\d+)?)"
+
+
+@_rule("en", rf"{_ASK}{_NUM} ?(?P<o>times|x|\*|multiplied by|plus|\+|minus|-|divided by|over|/) ?{_NUM}", rf"{_ASK}{_NUM} ?(?:%|percent|per cent) (?P<p>of|off) {_NUM}", rf"(?:what's |what is )?half (?P<h>of) {_NUM}")
+def _sum(m, st):
+    g, nums = m.groupdict(), [float(x.replace(",", "")) for x in re.findall(r"(?<![\d.])-?\d[\d,]*(?:\.\d+)?", re.sub(r"(?<=\d) ?- ?(?=\d)", " minus ", m[0]))]
+    if g.get("h") and len(nums) == 1:
+        return st.step("tell", what="sum", of=m[0], **{"is": nums[0] / 2})
+    if len(nums) != 2:
+        return None
+    a, b = nums
+    if g.get("p"):
+        return st.step("tell", what="sum", of=m[0], **{"is": a * b / 100 if g["p"] == "of" else b - a * b / 100})
+    o = g["o"]
+    if o in ("over", "/") and (not re.match(r"what|how much|calc", m[0]) or b == 0) or o == "divided by" and b == 0 or o == "-":
+        return None                                     # "24/7", "9-11"
+    return st.step("tell", what="sum", of=m[0], **{"is": a * b if o in ("times", "x", "*", "multiplied by") else a + b if o in ("plus", "+") else a - b if o in ("minus", "-") else a / b})
+
+
+@_rule("ar", r"كم (?:يساوي |يطلع )?(?P<a>\d{1,9}) ?(?P<o>ضرب|في|زايد|زائد|جمع|ناقص|تقسيم|على|علي|قسمه) ?(?P<b>\d{1,9})")
+def _ar_sum(m, st):
+    a, b, o = int(m["a"]), int(m["b"]), m["o"]
+    if o in ("تقسيم", "على", "علي", "قسمه") and not b:
+        return None
+    return st.step("tell", what="sum", of=m[0], **{"is": a * b if o in ("ضرب", "في") else a + b if o in ("زايد", "زائد", "جمع") else a - b if o == "ناقص" else a / b})
+
+
+@_rule("en", r"(?:flip|toss) a coin(?: for me)?|heads or tails|(?P<r>roll (?:a |the )?(?:dice|die))(?: for me)?|(?:pick|give me|choose|say) a (?:random )?number (?:between|from) (?P<a>\d{1,6}) (?:and|to) (?P<b>\d{1,6})")
+def _dice(m, st):
+    if m["a"]:
+        a, b = sorted((int(m["a"]), int(m["b"])))
+        return st.step("tell", what="number", low=a, high=b)
+    return st.step("tell", what="number", low=1, high=6) if m["r"] else st.step("tell", what="coin")
+
+
+_PANE = {"wi-fi": "wifi", "wi fi": "wifi", "wifi": "wifi", "network": "wifi", "bluetooth": "bluetooth", "sound": "sound", "audio": "sound", "display": "display", "screen": "display", "battery": "battery",
+         "notification": "notification", "notifications": "notification", "keyboard": "keyboard", "wallpaper": "wallpaper"}
+
+
+@_rule("en", rf"(?:open|show|go to)(?: me)? (?:the |my )?(?P<p>{'|'.join(_PANE)}) (?:settings|preferences)")
+def _open_pane(m, st):
+    return st.step("pane", name=_PANE[m["p"]])
+
+
+@_rule("ar", r"(?:افتح|افتحي)(?: لي)? (?:اعدادات|ضبط) (?:ال)?(?P<p>واي ?فاي|بلوتوث|صوت|شاشه|بطاريه|كيبورد|خلفيه)")
+def _ar_open_pane(m, st):
+    return st.step("pane", name={"بلوتوث": "bluetooth", "صوت": "sound", "شاشه": "display", "بطاريه": "battery", "كيبورد": "keyboard", "خلفيه": "wallpaper"}.get(m["p"], "wifi"))
 
 
 # windows
@@ -765,12 +913,70 @@ def _ar_check_setup(m, st):
     return st.step("setup", **({"key": _CONNECT[w]} if w else {})) if not st.opened else None
 
 
-@_rule("en", r"(?:play|put on|start) (?:me )?(?:(?:a|some|any|another) (?:song|songs|music|tunes?|track)|something)(?: on spotify)?", r"play (?:me )?music(?: on spotify)?")
+@_rule("en", r"(?:play|put on|start) (?:me )?(?:(?:a|some|any) (?:song|songs|music|tunes?|track)|something)(?: on spotify)?", r"play (?:me )?music(?: on spotify)?")
 def _any_song(m, st):
     return st.step("song", what="", any=True)
 
 
-def _song(st, what: str, sure: bool, kind: str = ""):
+_MUSIC = r"(?:songs?|music|tracks?|tunes?)"
+
+
+@_rule("en", rf"(?:open|play|put on|start|give me|pick|choose|put)(?: me)?(?: a| any| some| the)?(?: (?:good|nice|random|cool|great))? {_MUSIC}(?: on)?(?: (?:that is|that'?s|which is|what'?s|what is|that))?(?: (?:on|in|from) (?:your|ur) (?:mind|head|choice|taste)| (?:that )?you (?:like|love|want|feel like|think of|have (?:on|in) (?:your|ur) (?:mind|head))(?: (?:most|best|right now|now))?| of your choice| for me)",
+       rf"(?:open|play|put on|start)(?: me)? (?:(?:your|ur) (?:favou?rite|best|own)(?: {_MUSIC}| one)?|something (?:that )?you (?:like|love)|(?:a |any |some )?(?:random|good|nice|great|cool) {_MUSIC}|(?:whatever|anything) you (?:like|want))",
+       rf"surprise me with (?:a |some )?{_MUSIC}", rf"(?:pick|choose|open|start) (?:a|any|some) {_MUSIC}")
+def _her_song(m, st):
+    return st.step("song", what="", mine=True) if not st.opened else None
+
+
+@_rule("ar", r"(?:شغل|شغلي|حط|حطي|افتح|افتحي|سمعني|سمعيني|اختار|اختاري)(?: لي)?(?: اي)? (?:اغنيه|شي|موسيقي)(?: حلوه| حلو)?(?: (?:علي|من) (?:ذوقك|كيفك|بالك|مزاجك)| (?:في )?ببالك| في بالك| تحبينها| تحبها| تحبين| تعجبك)",
+       r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?:اغنيتك المفضله|علي ذوقك|علي كيفك|اغنيه حلوه)", r"(?:افتح|افتحي|اختار|اختاري)(?: لي)? (?:اغنيه|موسيقي)")
+def _ar_her_song(m, st):
+    return st.step("song", what="", mine=True) if not st.opened else None
+
+
+@_rule("en", rf"(?:change|swap|switch|replace)(?: up)?(?: (?:the|this|that|my))? {_MUSIC}(?: (?:for me|to (?:another|a different|something else|a new)(?: (?:one|{_MUSIC}))?))?",
+       rf"(?:(?:play|put on|give me|start|i want|open|find)(?: me)? )?(?:another|a different|a new|some other|different|new) {_MUSIC}", rf"i (?:don'?t|do not) (?:like|want) (?:this|that|the) {_MUSIC}", rf"i hate this {_MUSIC}", rf"not this {_MUSIC}",
+       rf"skip (?:the|that) {_MUSIC}")
+def _swap_song(m, st):
+    if "music" in m[0] and not st.tune and not st.sound:
+        return None                                     # it may be the music of a film she is making
+    return st.step("song", what="", swap=True) if not st.opened else None
+
+
+@_rule("en", r"(?:next|skip)(?: one)?|(?:skip|swap|change|switch) (?:it|this|that)(?: one)?|(?:play |put on |give me )?(?:another|a different|the next) one|another|(?:play|put on) something else|put something else on|not this(?: one)?|i (?:don'?t|do not) like (?:it|this|that)(?: one)?")
+def _swap_it(m, st):
+    if m[0] in ("next", "skip") and not (st.sound and st.asked_music):
+        return None                                     # alone it may be her own words he wants to skip, or the next thing on a list
+    return st.step("song", what="", swap=True) if st.tune and not st.opened else None
+
+
+@_rule("ar", r"(?:غير|غيري|بدل|بدلي|تخطي|سكب|سكبي)(?: لي)?(?: هال| ال| هذي ال| هالا?)?\s?(?:اغنيه|موسيقي)(?: هذي)?", r"(?:(?:شغل|شغلي|حط|حطي|ابي|ابغي|عطني|عطيني)(?: لي)? )?اغنيه (?:ثانيه|غيرها|غير|جديده)",
+       r"(?:ما عجبتني|ما احب|ما ابي|مو حلوه)(?: هال| ال| هذي ال)?\s?اغنيه")
+def _ar_swap_song(m, st):
+    return st.step("song", what="", swap=True) if not st.opened else None
+
+
+@_rule("ar", r"(?:غيرها|غيريها|بدلها|بدليها|التالي|التاليه|اللي بعدها|ما عجبتني|مو هذي|(?:(?:شغل|شغلي|حط|حطي|عطني|عطيني)(?: لي)? )?(?:غيرها|وحده ثانيه|شي ثاني))")
+def _ar_swap_it(m, st):
+    return st.step("song", what="", swap=True) if st.tune and not st.opened else None
+
+
+@_rule("en", rf"(?:go back to|play|put on)(?: the)? (?:last|previous|one before)(?: {_MUSIC})?(?: again)?")
+def _song_before(m, st):
+    return st.step("media", act="previous") if not st.opened and (st.tune or re.search(_MUSIC, m[0])) else None
+
+
+@_rule("ar", r"(?:رجع|رجعي)(?: لي)? (?:ال)?اغنيه(?: اللي (?:قبل|قبلها|راحت))?")
+def _ar_song_before(m, st):                             # alone it may also mean "go on with the song"
+    return st.step("media", act="previous") if not st.opened and "اللي" in m[0] else None
+
+
+@_rule("en", rf"(?:play|put on|start)(?: me)?(?: some)? (?P<w>{music.MOODS}(?: {music.MOODS})?) (?:songs|music|tunes|vibes|playlist)", rf"(?:play|put on)(?: me)? something (?P<w>{music.MOODS})")
+def _mood(m, st):
+    return st.step("song", what=m["w"] + " music", kind="playlist") if not st.opened else None
+
+
+def _song(st, what: str, sure: bool, kind: str = "", only: bool = False):
     """By name: at once when he says that it is music, or when she has played it before. Everything else is for her mind."""
     import spotify
     what = what.strip()
@@ -779,19 +985,20 @@ def _song(st, what: str, sure: bool, kind: str = ""):
     if re.match(r"(?:about|for when|that (?:you|makes|fits)|you |عن |تناسب|تحبين|انت[يى]? |من ذوقك|علي ذوقك|علي كيفك|حلوه?$|حزين|رايق|هادي|حماسي)", what):
         return None                                     # what it should be like, not what it is called: searched as a name it cost 9 seconds and found nothing
     where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})      # "open YouTube and play X" means there; "open Discord and play X" is two things
+    sure = sure or what in music.ARTISTS or st.alone
     if where or not what or re.fullmatch(r"(?:it|this|that|me|something|anything|a|some|any|another|the|my|شي|اي|لي|ثاني|ثانيه|علي ذوقك)(?: .*)?", what):
         return None
-    return st.step("song", what=what, **({"kind": kind} if kind else {})) if sure or spotify.known(what) else None
+    return st.step("song", what=what, **({"kind": kind} if kind else {}), **({"only": True} if only else {})) if sure or spotify.known(what) else None
 
 
 @_rule("en", r"(?:play|put on)(?: me)?(?: the)? (?P<k>song|album|artist|playlist) (?P<w>.+?)(?: (?:on|in|from) spotify)?", r"(?:play|put on)(?: me)? (?P<w>.+?)(?P<s> (?:on|in|from) spotify)",
-       r"(?:play|put on)(?: me)? (?P<w>.+ by .+)", r"(?:play|put on)(?: me)? (?P<w>.+)")
+       r"(?:play|put on)(?: me)? (?P<w>.+ by .+)", r"(?:play|put on)(?: me)? some (?P<k2>(?P<w>(?!of\b|more\b|video|movie|youtube|game).+))", r"(?:play|put on)(?: me)? (?P<w>.+)")
 def _play_song(m, st):
     g = m.groupdict()
-    return _song(st, m["w"], bool(g.get("k") or g.get("s") or " by " in m["w"]), g.get("k") or "")
+    return _song(st, m["w"], bool(g.get("k") or g.get("k2") or g.get("s") or " by " in m["w"]), g.get("k") or "", bool(g.get("s")) or m[0].endswith("spotify"))
 
 
-@_rule("ar", r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?:اغنيه|اغاني|موسيقي|موسيقا|اي اغنيه|اغنيه ثانيه)(?: (?:في|ب|علي) ?سبوتي?فاي)?")
+@_rule("ar", r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?:اغنيه|اغاني|موسيقي|موسيقا|اي اغنيه)(?: (?:في|ب|علي) ?سبوتي?فاي)?")
 def _ar_any_song(m, st):
     return st.step("song", what="", any=True)
 
@@ -802,6 +1009,11 @@ def _ar_play_song(m, st):
     if re.search(r"يوتيوب|مقطع|فيديو", m["w"]):
         return None
     return _song(st, m["w"], bool(g.get("k")), "album" if g.get("k") == "البوم" else "artist" if g.get("k") == "اغاني" else "")
+
+
+@_rule("en", r"(?:play|put on|show|open)(?: me)? (?:an? |some )?(?P<w>(?:funny|cute|cool|short|relaxing|scary|cat|dog|car|cooking|football|soccer|nature|space|science|magic|baby|animal)(?: \w+)?) (?:videos?|clips?)(?: on youtube)?")
+def _some_video(m, st):
+    return st.step("video", what=m["w"] + " videos") if not st.opened else None
 
 
 @_rule("en", r"(?:play|put on)(?: me)? (?P<w>.+) (?:on|in|from) youtube", r"play (?P<w>(?!youtube).+) youtube video")
@@ -1540,6 +1752,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     text = re.sub(r"(?i)\b((?:open|close|play|put|move|go to|show)(?: the| my)?)(?:[ ,]+(?:uh+|um+|er+|أه))*[ ,]+\1\b", r"\1", text)
     # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one (2 s each in her mind).
     text = re.sub(r"(?i)(\w)[.,]+ (?:let me (?:see|look|check)|so i can see)\W*$", r"\1", text)
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     if (ctx or {}).get("last_steps") and getattr(ctx["last_steps"][-1], "op", "") == "scroll":
         text = re.sub(r"(?i)^\W*(?:no+\W+)+(?=(?:scroll|go|move) (?:up|down|to the)\b)", "", text)
     # "Move it left. No, keep moving it.": the last one is what he wants.
