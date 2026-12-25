@@ -5,6 +5,7 @@ then the voice. She can already be typed to while the voice is still loading.
 """
 from __future__ import annotations
 
+import functools
 import fcntl
 import json
 import os
@@ -231,9 +232,10 @@ class App:
         self.overlay.on_back = lambda: (self.push_config(), self.core.post({"ev": "new_face"}))
         actions.CARRY = lambda m: self.overlay.send(op="grip", **m)
         self.running_routine = None
-        self.parts = Parts(face=Face(self.overlay), opened=lambda s: __import__("actions").newest(s), match=instant.match, begun=instant.begun, act=self.act, routine=self.routine, halt=self.halt, tidy=lambda: self.parts.mind.tidy(), unmark=self.overlay.clear, before=self.before_job, talk=heard_talk, between=self.between,
+        self.parts = Parts(face=Face(self.overlay), opened=lambda s: __import__("actions").newest(s), running=lambda n: __import__("actions").running(n), match=instant.match, begun=instant.begun, act=self.act, routine=self.routine, halt=self.halt, tidy=lambda: self.parts.mind.tidy(), unmark=self.overlay.clear, before=self.before_job, talk=heard_talk, between=self.between,
                            front=lambda: actions._name(actions.front_pid()))
         self.routines = None
+        self.parts.still = self.still
         self.core = Orbit(self.parts, self.lang, log=log, save=self.set.save)
         post = self.core.post
         self.push_config()
@@ -439,8 +441,24 @@ class App:
         if key:
             self.needs.open(key)
 
+    @functools.cached_property
+    def can(self):
+        """What is true on this Mac at this moment, for the question whether an order can work at all (can.py)."""
+        import actions
+        import can
+        return can.See(online=lambda: not self.core.offline, claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
+
+    def still(self, ar: bool) -> str:
+        import can
+        return can.still(self.can, ar)
+
     def act(self, step):
-        r = self._act(step)
+        import actions
+        import can
+        if (no := can.stop(step, self.can)) is not None:            # nothing is tried that can't work: she says at once what is in the way
+            r = actions.Result(False, no.ar if step.args.get("lang") == "ar" else no.en, f"{can.BLOCKED}{no.en}")
+        else:
+            r = self._act(step)
         if not r.ok and r.detail != "cancelled":
             try:
                 self.lacking(step)

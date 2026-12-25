@@ -317,6 +317,12 @@ def _pid_of(t: Target) -> int | None:
     return None
 
 
+def running(name: str) -> bool:
+    """Whether this app is open now."""
+    t = resolve(name, ("app",))
+    return bool(t and _pid_of(t))
+
+
 def _ax(pid: int):
     el = AX.AXUIElementCreateApplication(pid)
     AX.AXUIElementSetMessagingTimeout(el, AX_TIMEOUT)

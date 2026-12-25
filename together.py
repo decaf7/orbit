@@ -33,6 +33,10 @@ def _unglue(clause: str) -> list[str]:
     return [m["a"], *_unglue(m["b"])]
 
 
+# "close Safari and open Notes is what he kept saying": somebody else's order, told to her
+_TOLD = re.compile(r"(?i)\b(?:is|was|that'?s|were) (?:exactly |just |all )?what (?:he|she|they|i|we|you|\w+) (?:\w+ ){0,3}?(?:said|says?|saying|told|asked|wrote|meant|wanted|heard|shouted|repeated)\b"
+                   r"|(?:هذا|هذي|هو) (?:اللي|الي) (?:\w+ ){0,2}?(?:قال|قالت|قالوا|قلت|يقول|تقول|طلب|طلبت|كتب)")
+
 # What may stand beside "quit Notes": another order, or why. Anything else ("that's what I told Ali") may mean that it was no order at all.
 _BESIDE = re.compile(r"(?i)^(?:(?:and|then|also|please|now|can you|could you|will you|i want you to|i need you to|just) )*(?:write|send|tell|open|close|quit|find|search|look|show|play|make|create|remind|set|turn|put|move|read|check|"
                      r"give|get|go|start|call|text|email|message|reply|add|delete|save|type|say|help|explain|summari[sz]e|translate|book|order|download|install|draw|take|record|scroll|click|press|pause|stop|mute|lower|raise|sort|clean|fix|do)\b"
@@ -40,10 +44,16 @@ _BESIDE = re.compile(r"(?i)^(?:(?:and|then|also|please|now|can you|could you|wil
                      r"|^(?:و ?|ثم |بعدين |وبعدين |ممكن |ابيك |ابغاك |لو سمحتي? )*(?:اكتب|ارسل|أرسل|قول|افتح|سكر|قفل|ابحث|دور|ور|شغل|سو|ذكر|حط|شيل|اقر|شوف|عط|جيب|رد|ضيف|احفظ|اشرح|لخص|ترجم|نزل|ارفع|وقف|كبر|صغر|رتب|انقل|خلصت|ما احتاج|ما ابي|شكرا|وش|كم|متى|وين)")
 
 
+def _about_else(before: str) -> bool:
+    """A plain statement that says nothing of sound or light: the "it" after it is that thing."""
+    import local_mind
+    return bool(local_mind.A_WHY.match(before)) and not any(local_mind.PROOF[k].search(before) for k in ("volume", "brightness", "song", "video"))
+
+
 def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tuple[list[Step], list[str]]:
     """(steps to do now, what is left for her mind). Nothing left = all of it was understood; no steps = leave the sentence alone."""
     clauses = [c for x in instant._once(instant._clauses(text) or []) for c in _unglue(x)]
-    if len(clauses) < 2 or _ONE.search(text):
+    if len(clauses) < 2 or _ONE.search(text) or _TOLD.search(text):
         return [], []
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     st = instant._State("ar" if arabic else "en", ctx or {})
@@ -62,9 +72,14 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
         if not got or not all(s.op in (AFTER if rest else AHEAD) for s in got) or any(s.op == "quit" and not s.args.get("app") for s in got):
             rest.append(clause)
             continue
+        if rest and _POINTS.search(clause) and _about_else(" ".join(rest)):
+            rest.append(clause)                         # "the soup is too hot, turn it down": not the sound
+            continue
         asked += [(len(rest), s, clause) for s in got if s.op == "tell"]
         now += got
         st.last = got[-1]
+    if {s.args.get("name") for s in now if s.op == "open"} & {s.args.get("app") for s in now if s.op == "quit"}:
+        return [], []                                    # "open Safari close Safari open Safari": nobody knows what he ends up wanting
     for g in guessed:                                    # "my ears hurt, make it quieter": the first part is why, not a second order
         if sum(s == g for s in now) > 1:
             now = [s for s in now if s is not g]
