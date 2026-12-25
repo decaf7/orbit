@@ -346,6 +346,9 @@ class Ears:
         self._pre: deque = deque(maxlen=PREROLL)
         self._recent: deque = deque(maxlen=7)
         self._floor, self._leak, self._lvl = 0.0008, 0.004, 0
+        self.player = False                         # another app is playing something (app.py looks every moment)
+        self.players = None                         # asks that at once; for the end of a sentence
+        self._usual: deque = deque(maxlen=30)       # how loud he was in his last clear sentences
         self._finals: list[dict] = []
         self._part: dict[str, dict] = {}
         self._jobs: queue.Queue = queue.Queue()
@@ -592,6 +595,8 @@ class Ears:
         # Only our own voice or the Mac's sound can leak; then ask for a clearer start.
         loud = her_on or t - her_t < 0.3 or bool(self.sys and self.sys.ok and self.sys.playing(0.5, t))
         bar = max(0.0012, 2.0 * self._floor, 1.3 * self._leak if loud else 0.0)
+        if self.player and self.source == "voice" and len(self._usual) >= 3:       # the singing between his words is not his either
+            bar = max(bar, min(0.008, 0.05 * sorted(self._usual)[len(self._usual) // 2]))
         voiced = p > 0.5 and rms > bar
         if p < 0.2:
             self._floor += (min(rms, 0.01) - self._floor) * (0.1 if rms < self._floor else 0.004)
@@ -642,7 +647,27 @@ class Ears:
         self.emit({"ev": "speech_start", "utt": u.n, "t": u.t0, "over_her": over_her})
         self.words.feed(np.concatenate(pre))
 
+    def _faint(self, u: Utt, conf: float = 0.0) -> bool:
+        """Far quieter than he ever is. macOS takes the Mac's music out of the microphone, but a trace of the singing stays: 0.003 to 0.009
+        where his own words were 0.028 and more."""
+        if len(self._usual) < 3:
+            return u.peak < 0.008 or u.peak < 0.012 and conf < 0.6            # just started: how loud he is isn't known yet
+        his = sorted(self._usual)[len(self._usual) // 2]
+        return u.peak < min(0.015, 0.1 * his) or u.peak < min(0.025, 0.2 * his) and conf < 0.5
+
+    def _sung(self, u: Utt, conf: float) -> bool:
+        """Words of a song or a video that plays on this Mac."""
+        if self.source != "voice" or not self._faint(u, conf):
+            return False
+        try:
+            return bool(self.players()) if self.players else self.player
+        except Exception as e:
+            self.log(f"[ears: what is playing: {type(e).__name__}: {e}]")
+            return self.player
+
     def _sure(self, u: Utt) -> None:
+        if self.player and self.source == "voice" and self._faint(u):
+            return                                  # asked again with his next word: as soon as it is loud enough to be his
         u.sure = True
         self.emit({"ev": "sure", "utt": u.n, "over_her": u.over_her})
 
@@ -752,6 +777,8 @@ class Ears:
                 return
             if not STOPS.search(mine) and self._only_her(u, time.time()):
                 return
+            if self.player and self.source == "voice" and self._faint(u):
+                return
             u.shown = mine
             if not u.sure and len(norm(mine)) >= 1 and u.voiced >= ONSET + 2:
                 self._sure(u)
@@ -812,7 +839,7 @@ class Ears:
         with self._lock:
             lang, text, conf = self._text(u)
         audio = np.concatenate(u.audio)
-        second, alt, alt_conf = None, "", 0.0
+        second, alt, alt_conf, live_conf = None, "", 0.0, conf
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
         sure = 0.93 if len(text.split()) >= 4 else 0.8                          # "something more" for "something warm", and 0.85 sure of it
         # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep: on a slower Mac that was most of the time it took.
@@ -860,6 +887,11 @@ class Ears:
         named = any(like(w, n) for w in toks for n in self.names)
         if not named and not STOPS.search(mine) and self._macs_own_sound(audio, u, conf):
             return self._drop(u, "the Mac's own sound", mine)
+        if not named and not (len(toks) <= 3 and STOPS.search(mine)) and self._sung(u, live_conf):
+            self.log(f"[ears: left to the song: “{mine[:50]}”] (loud {u.peak:.3f})")
+            return self._drop(u, "words of a song", mine)
+        if conf >= 0.5 and not u.over_her and not self.player:
+            self._usual.append(u.peak)
         self._stats["turns"] += 1
         self._stats["wait"].append(time.time() - u.t_end)
         self.emit({"ev": "turn", "utt": u.n, "text": mine, "lang": lang, "conf": round(conf, 2), "t_end": u.t_end,

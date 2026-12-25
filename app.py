@@ -343,6 +343,7 @@ class App:
 
     def _ears(self, post):
         from ears import Ears
+        import actions
         import dialogue
         import hearing
         import instant
@@ -357,6 +358,7 @@ class App:
                     clips=hearing.Clips(lambda: bool(self.set.get("keep_clips")), log=log), log=log)
         ears.complete = lambda text, lang: instant.whole(text, lang) or dialogue.whole(text, lang)
         ears.whisper = optional("second opinion", self._second)
+        ears.players = actions.playing
         if own:
             ears.tap_voice = lambda on: self.parts.mouth and self.parts.mouth.tap(*own.listen(on))
         self.working = ears.deaf = bool(self.set.get("ears_closed"))      # closed before the first sound comes in
@@ -760,6 +762,8 @@ class App:
             try:
                 apps, sys_ = actions.playing() or [], getattr(self.parts.ears, "sys", None)
                 line = bool(apps)
+                if self.parts.ears:
+                    self.parts.ears.player = line
                 silent_t = time.time() if line else silent_t
                 if not line and time.time() - silent_t > 30:
                     music.mark(False)                           # the song is over: what comes next may be a film
