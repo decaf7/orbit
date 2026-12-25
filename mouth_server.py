@@ -278,7 +278,9 @@ class English:
         # she then made ever smaller ones and fell ever further behind (7 pieces and 4.6 s for a sentence that needs 1.7).
         least = lambda: min(60, int(1.5 * cost["sound"] / max(0.04 - cost["token"], 0.008)) + 2)      # noqa: E731
         # The first one must also last until the second is there: 9 tokens more, for what is held back and for its silent beginning.
-        step = max(20 if cost["sound"] < 0.22 else 30, least() + 9, min(int(lead * 60), int((lead - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))))
+        # On the slowest ones, and hot without a fan, she begins a moment later instead of breaking off in the middle.
+        more = 0 if lead > 0 else int(max(0.0, cost["sound"] - 0.45) * 90)
+        step = max(20 if cost["sound"] < 0.22 else 30, least() + 9 + more, min(int(lead * 60), int((lead - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))))
         need = len(toks) + step
         began, n0 = time.monotonic(), 0
         ends = began + lead                             # when the sound made so far is over: what waits to be heard comes first

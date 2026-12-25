@@ -454,7 +454,7 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   Orbit is ready. From now on, open it like any app.
 ```
 
-**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). 16 GB of memory is comfortable; with less, setup takes a lighter listener. So far Orbit has only been tested on an M4 Pro. If you try it on another Mac, please tell me how it goes.
+**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). Everything of Orbit together takes about 7 GB of memory while you talk, so 24 GB leaves plenty for your other apps and 16 GB should be enough. With less than 12 GB, setup takes a lighter listener, and it will be tight. So far Orbit has only been tested on an M4 Pro with 24 GB; for the others I calculated it. If you try it on another Mac, please tell me how it goes.
 
 **Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. [Without an account](#without-a-claude-account) Orbit still installs, opens and does a good part of it.
 
@@ -569,7 +569,7 @@ Orbit is a beta. These things can happen:
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
-| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs about 2 GB of memory, for moments up to 2.8. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest. |
 | **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
 | **Which languages?** | English and Arabic, with a Saudi voice. |
 
