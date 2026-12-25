@@ -776,7 +776,9 @@ def _saw(pic=None, items=None) -> None:
     _own.clear()
     try:
         pid, window = _where(own)
-        _seen = sighted.Look(pic or _shown(own), pid, window, sighted.names_of(_scanned if items is None else items, _to_shot), own=own)
+        shown = _scanned if items is None else items
+        _seen = sighted.Look(pic or _shown(own), pid, window, sighted.names_of(shown, _to_shot), own=own,
+                             off=[f for f, _ in sighted.names_of([it for it in shown if not it.enabled], _to_shot)])
     except Exception as e:
         _seen = None
         print(f"[hands] nothing to aim with: {e}", file=sys.stderr, flush=True)
@@ -798,11 +800,14 @@ def _cant_aim(x: float, y: float) -> str:
         other = _where(own) != (look.pid, look.window)
         hers = not other and any(now - t < sighted.HERS and abs(x - a) <= sighted.SPOT and abs(y - b) <= sighted.SPOT for t, a, b in _own)
         was = look.names_at(x, y)
-        if not hers and sighted.differs(look.pic, _shown(own), x, y, wide=other):
-            why = "that place looks different now than in your picture"
-        elif was or hers:
+        el, role, name = None, "", ""
+        if was or hers:
             el, role = ax_tree.at(*_on_screen(x, y))[:2]
             name = str(ax_tree._label(el) or "") if el is not None else ""
+        woke = not other and bool(name) and look.was_off(x, y) and any(sighted.same_name(w, name) for w in was)      # grey then, and her typing has switched it on
+        if not hers and not woke and sighted.differs(look.pic, _shown(own), x, y, wide=other):
+            why = "that place looks different now than in your picture"
+        elif was or hers:
             if was and name and not (hers and role in ax_tree.FIELDS) and not any(sighted.same_name(w, name) for w in was):
                 why = f"“{name[:60]}” is there now, not “{was[0][:60]}”"
             elif hers and not was and name and role in ("AXButton", "AXMenuItem", "AXMenuButton"):

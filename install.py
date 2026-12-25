@@ -23,6 +23,7 @@ import sys
 import tarfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import venv
 from pathlib import Path
@@ -33,6 +34,7 @@ import local_mind  # noqa: E402
 import made_of  # noqa: E402
 from made_of import Part  # noqa: E402
 
+os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"      # everything here is public. An account left on this Mac is not sent along, and one that ran out would be refused
 if os.environ.get("ORBIT_WINDOW") == "1":           # the setup window shows sentences, no progress bars; count() says how far it is
     os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
 
@@ -396,6 +398,8 @@ def prove_brain(folder: Path) -> None:
     if not before.exists():
         return
     wrong = trial(folder)
+    if wrong and trial(before) != "":
+        wrong = None                        # the one that has worked for weeks fails as well: it is the engine or the moment, not the new one
     if wrong and go_back(folder):
         return say(f"! the new quick brain is no good on this Mac: {wrong}. The one before is back")
     size = sum(f.stat().st_size for f in before.iterdir() if f.is_file()) / 1e9
@@ -416,9 +420,20 @@ def quick_brain() -> None:
     say("getting the quick brain")
     target.parent.mkdir(parents=True, exist_ok=True)
     file = target.parent / f"{name}.part"
+    have = file.stat().st_size if file.is_file() else 0
+    if not have or digest(file) != want:              # a line that breaks leaves what came so far, and the next try asks only for the rest
+        ask = urllib.request.Request(BRAIN_FROM + name, headers={"Range": f"bytes={have}-"}) if have else BRAIN_FROM + name
+        try:
+            with urllib.request.urlopen(ask, timeout=60) as source, file.open("ab" if have and source.status == 206 else "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 20)
+                size = source.headers.get("Content-Length")
+                if size and out.tell() < int(size) + (have if source.status == 206 else 0):
+                    raise SystemExit("The line broke while the quick brain came. Run setup again and it goes on from there.")
+        except urllib.error.HTTPError as e:
+            if e.code == 416:                         # there is no rest: what lies here is something else
+                file.unlink()
+            raise
     try:
-        with urllib.request.urlopen(BRAIN_FROM + name, timeout=60) as source, file.open("wb") as out:
-            shutil.copyfileobj(source, out, 1 << 20)
         if digest(file) != want:
             raise SystemExit("The quick brain did not arrive whole. Run setup again and it is fetched anew.")
         with fresh(target, keep=is_whole(target)) as new, tarfile.open(file) as box:
@@ -529,6 +544,17 @@ def space_for(gone: list[str]) -> float:
     return min(SPACE if wants_arabic() else SPACE_ENGLISH, 1 + sum(big.get(n, 1.3 if n.startswith("localmind") else 0) for n in gone))
 
 
+def half() -> float:
+    """GB of downloads that stopped on the way. They go on where they are, so their room is not needed again."""
+    try:
+        from huggingface_hub.constants import HF_HUB_CACHE
+    except ImportError:
+        HF_HUB_CACHE = HOME                     # not there yet: then nothing of it is on the disk either
+    lying = [f for top in (VOICE.with_name("english.download"), SAUDI / "download") for f in top.rglob("*")]
+    lying += [f for p in MODELS for f in (Path(HF_HUB_CACHE) / f"models--{p.place.replace('/', '--')}" / "blobs").glob("*.incomplete")]
+    return sum(f.stat().st_blocks * 512 for f in lying if f.is_file()) / 1e9
+
+
 def main() -> None:
     if "--voice-notes" in sys.argv:
         return voice_notes()
@@ -570,7 +596,7 @@ def main() -> None:
         return say("everything is already here")
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     HOME.chmod(0o700)
-    space = space_for(gone)
+    space = max(1, space_for(gone) - half())
     if (free := shutil.disk_usage(HOME).free / 1e9) < space:
         raise SystemExit(f"Orbit's voices and listeners need up to {space:.0f} GB while installing; {free:.0f} GB are free.")
     if os.environ.get("ORBIT_WINDOW") == "1":

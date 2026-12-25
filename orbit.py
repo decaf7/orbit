@@ -468,13 +468,13 @@ class Orbit:
 
     def step(self, ev: dict | None = None) -> None:
         self.beat = time.monotonic()
+        if self.tick_t - (t := self.now()) > 5:         # before the event: what it sets is by the new clock already
+            self._set_back(self.tick_t - t)
         if ev is not None:
             before, self.took = self.busy_id, ""
             if not self._safe(lambda: getattr(self, "on_" + ev["ev"], self._unknown)(ev)):
                 self._safe(lambda: self._rescue(ev, before))
         t = self.now()
-        if self.tick_t - t > 5:
-            self._set_back(self.tick_t - t)
         self.tick_t = t
         ready = sorted((x for x in self.timers if x[0] <= t), key=lambda x: x[:2])
         self.timers = [x for x in self.timers if x[0] > t]
@@ -499,6 +499,10 @@ class Orbit:
         for k, v in list(vars(self).items()):
             if isinstance(v, float) and v > t:
                 setattr(self, k, v - back)
+        if self.owed:
+            self.owed = (self.owed[0] - back, self.owed[1])
+        if self.cut and self.cut.t > t:
+            self.cut.t -= back
 
     def _safe(self, fn) -> bool:
         try:

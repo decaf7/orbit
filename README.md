@@ -258,7 +258,7 @@ flowchart TB
     Turn -->|"not yet"| Hear
     Turn -->|"yes"| Simple{"A simple order?"}
     Simple -->|"yes"| Do["Done at once<br/>on your Mac"]
-    Simple -->|"said in a free way"| Local["Local AI, optional<br/>works out which order you mean"]
+    Simple -->|"said in a free way"| Local["Quick brain<br/>works out which order you mean"]
     Local -->|"sure"| Do
     Local -->|"not sure"| Claude["Claude thinks<br/>through your own account"]
     Simple -->|"anything bigger"| Claude
@@ -275,14 +275,14 @@ flowchart TB
 2. **It waits for you to finish.** A pause to think is not the end of a sentence, so it doesn't jump in.
 3. **It decides who does it.** The quickest part that is sure takes it, and nothing is done by half:
    - **Simple orders** happen straight away on your Mac, in under a millisecond of thinking.
-   - **Simple orders in your own words** can be understood by a small AI on your Mac. It never acts by itself: it only says which order it thinks you mean, and that is checked against what you really said.
+   - **Simple orders in your own words** can be understood by the quick brain, a small AI on your Mac. It never acts by itself: it only says which order it thinks you mean, and that is checked against what you really said.
    - **Everything else**, and everything that is unclear, goes to Claude.
 4. **It works.** Claude uses Orbit's 89 tools in the apps you already have, with the pointer and keyboard you can see. Touch the mouse, and it lets go.
 5. **It checks.** After opening, moving, playing or typing something, it looks whether that really happened, and says so if it didn't.
 6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
 
 > [!NOTE]
-> **The local AI now comes with the download.** It turns orders in your own words into commands on your Mac, also without internet. In my test it raised the everyday orders done without Claude from 5,971 to 6,092 of 6,101. It answers in about 40 ms and needs about 1.1 GB of memory. All other numbers on this page were measured without it.
+> **The quick brain comes with the download,** unless your Mac has less than 8 GB of memory. It turns orders in your own words into commands on your Mac, also without internet. It answers in about 30 ms and needs about 1 GB of memory, for moments 1.3. The numbers for real requests and simple orders [below](#numbers) were measured without it.
 
 | On your Mac | At Claude, through your account |
 |---|---|
@@ -337,13 +337,17 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | Reminders, and "tell me when…" | You ask | Until they are done or cancelled |
 | Pinned cards | You pin one | Until you close it |
 | Your taste in music and videos | You play something for a while. Private windows are left out | 400 days. Say "forget my taste" or ask it to stop keeping it |
-| The recent conversation | You talk | 12 hours, so it can pick up where you stopped |
+| The recent conversation | You talk | Used for 12 hours, so it can pick up where you stopped. The next conversation replaces it |
 | An unfinished task | A task is running | 24 hours |
 | Short requests, to learn what you usually want next | A request was carried out | The last 400, in `habits.json` |
 | Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most. A few short lessons about how it works stay |
-| Its log, with what it heard | Always, to find mistakes | This session and the last five |
-| What was protected: when, what kind of thing, whether it asked, your answer and what came of it. Never your words, a text, a name or an address | Something is sent, paid for, deleted or run | The newest 1,500 or so, in `guarded.jsonl`, for your eyes only. Read it with `.venv/bin/python -I guarded.py`. `"guard_list": false` in `settings.json` switches it off |
+| Its log, with what it heard | Always, to find mistakes | Two weeks, and always at least the last five sessions |
+| What Orbit and Claude Code say to each other | They work together | Until you delete `crew.jsonl` |
+| Bigger jobs: what you asked for and what came out | You start one | Until you delete the `jobs` folder |
+| Speed, memory and tokens, in numbers. Never your words | Always | The newest ones, in `facts.jsonl` and `tokens.jsonl` |
+| What was protected: when, what kind of thing, whether it asked, your answer and what came of it. Never your words, a text, a name or an address | Something is sent, paid for, deleted or run | The newest 900 to 1,800, in `guarded.jsonl`, for your eyes only. Read it with `.venv/bin/python -I guarded.py`. `"guard_list": false` in `settings.json` switches it off |
 
+- **Claude Code keeps its own record.** Orbit thinks through Claude Code, and that saves its conversations on your Mac, in `~/.claude/projects`, as it does for everything you do with it. Orbit doesn't clear them.
 - **Your conversations are not its memory.** What you say in passing is not turned into facts about you. If you ask another day, Orbit says that it doesn't know, and offers to save it.
 - **You can read and change it.** What it remembers is a plain text file, `~/.orbit/learned.md`. To clear anything else, quit Orbit and delete its file.
 - **Not for secrets.** Orbit is made to refuse passwords, codes and card numbers.
@@ -375,7 +379,7 @@ To add it later: `./setup.sh --obsidian`.
 
 **Hands.** Two hands grow out of the orb when you ask, and go back in by themselves. They are for showing: Orbit waves when it meets you, points at the button you are looking for, counts on its fingers or claps when something works out. Say *"wave"*, *"clap"*, *"make a heart"*, or describe a move and Orbit makes it up. Clicking and typing don't need them.
 
-**Pace.** How fast Orbit moves the pointer, types and goes from step to step. Choose it in Orbit's menu, or say *"work carefully"*.
+**Pace.** How fast Orbit moves the pointer and goes from step to step. With Careful it also types letter by letter, so you can follow; otherwise text appears at once. Choose it in Orbit's menu, or say *"work carefully"*.
 
 | Pace | For | A long pointer move |
 |---|---|---:|
@@ -454,7 +458,7 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   Orbit is ready. From now on, open it like any app.
 ```
 
-**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). Everything of Orbit together takes about 7 GB of memory while you talk, so 24 GB leaves plenty for your other apps and 16 GB should be enough. With less than 12 GB, setup takes a lighter listener, and it will be tight. So far Orbit has only been tested on an M4 Pro with 24 GB; for the others I calculated it. If you try it on another Mac, please tell me how it goes.
+**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). Everything of Orbit together takes about 7 GB of memory while you talk, so 24 GB leaves plenty for your other apps and 16 GB should be enough. With less than 16 GB, setup takes a lighter listener. With 16 or 18 GB it gets both, and the lighter one listens while your Mac is nearly full. With less than 12 GB the quick brain is a smaller one, too. By my calculation, Orbit and macOS together fill an 8 GB Mac completely, so expect it to be slow there. So far Orbit has only been tested on an M4 Pro with 24 GB; for the others I calculated it. If you try it on another Mac, please tell me how it goes.
 
 **Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. [Without an account](#without-a-claude-account) Orbit still installs, opens and does a good part of it.
 
@@ -484,7 +488,7 @@ The small AI can be wrong about facts. When something needs Claude, Orbit says s
 | Obsidian | Orbit's memory and brain as notes you can read | **You choose** |
 | Connection to Claude Code | [Working together](#working-with-claude-code) | **You choose** |
 
-The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 or 8.3 GB on your Mac. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
+The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 or 8.3 GB on your Mac. With less than 16 GB of memory it is about 2 GB less, with 16 or 18 GB about half a GB more. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
 
 **The first time Orbit opens:**
 
@@ -493,7 +497,7 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 3. macOS asks what Orbit may use: microphone, speech recognition, screen, keyboard, and control of your Mac. That last one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
 
-**To update:** download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.
+**To update:** quit Orbit first. Then download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.
 
 **To remove it:** quit Orbit and run `./uninstall.sh` in its folder (`~/.orbit-app`, or the one you cloned). It shows you what goes and asks first. Then it asks whether Orbit should also forget you. Everything goes to the Trash, so you can still change your mind. The shared downloads stay in `~/.cache/huggingface`, because other programs may use them.
 
@@ -505,7 +509,7 @@ Orbit can record a voice message in its own voice with the chat app's own microp
 ./setup.sh --voice-notes
 ```
 
-This installs [BlackHole](https://existential.audio/blackhole/), a free audio driver, with [Homebrew](https://brew.sh) (the setup window does it without), and offers to install WhatsApp if you don't have it. macOS may ask for your password. Restart your Mac once afterwards, and link WhatsApp with your phone.
+This installs [BlackHole](https://existential.audio/blackhole/), a free audio driver, with [Homebrew](https://brew.sh) (the setup window does it without), and offers to install WhatsApp if you don't have it. macOS may ask for your password. If you did it from Terminal, restart your Mac once afterwards. Then link WhatsApp with your phone.
 
 Then open a chat and say: *"Send a voice message that I'll be there in ten minutes."* Orbit records it, leaves it paused, and asks before sending. Without the cable, or in an app whose microphone button it can't find, it makes an audio file instead.
 
@@ -538,7 +542,7 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
 | Something is missing | `.venv/bin/python install.py --check` names it, also when a file is damaged or too old, and `./setup.sh` gets it. |
-| A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` brings it back. |
+| A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` in the Orbit folder brings it back. Then quit Orbit and open it again. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
 
@@ -552,10 +556,10 @@ Orbit is a beta. These things can happen:
 | **Loud, long noise** | A noise that comes exactly when Orbit wants to speak can hold its answer back. This happened in 4 of 2,400 simulated conversations. Say it again. |
 | **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed. |
 | **Some tasks are slow** | Sending a chat message or circling something takes 8 to 10 seconds, and finding one exact web page took 17. |
-| **The first sentence after a rest** | The voice goes to sleep when unused and needs 2.5 to 3.6 seconds to come back, once even 7.5. |
+| **The first sentence after a rest** | The voice goes to sleep when unused and needs 2 to 3 seconds to come back. |
 | **The Arabic voice** | It sometimes says a word strangely. |
 | **Apps and sites change** | After an update, Orbit may click the wrong thing or not find a button. Say "stop" and use the name on the button. |
-| **Other Macs** | Everything was measured on one M4 Pro with 24 GB. Orbit is made for every M chip, but nobody has tried it on an M1 or with 8 GB yet. |
+| **Other Macs** | Everything was measured on one M4 Pro with 24 GB. Orbit is made for every M chip, but nobody has tried it on an M1 or with 8 GB yet. By my calculation, the voice needs about 1.3 seconds to begin on an M1, not 0.2, and longer when the Mac is hot. |
 | **Not tried in a real call yet** | The new messages about being heard in calls were tested with a simulated call. |
 
 ## Quick answers
@@ -569,7 +573,7 @@ Orbit is a beta. These things can happen:
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
-| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs about 2 GB of memory, for moments up to 2.8. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs about 2 GB of memory, for moments up to 2.8. On my 24 GB Mac, the voice, the listener and the quick brain together took 5.4 to 5.7 GB, for moments up to 7. The rest of Orbit adds about 1.4. |
 | **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
 | **Which languages?** | English and Arabic, with a Saudi voice. |
 
@@ -588,10 +592,11 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `obsidian` | `"auto"` or a path | Your Obsidian vault, if you use one |
 | `ask_before_risky` | `true`, `false` | Ask before risky shell commands. On unless you turn it off |
 | `guard_list` | `true`, `false` | Keep the private list of protected actions. On unless you turn it off |
+| `local_mind` | `true`, `false` | Use the quick brain. On unless you turn it off |
 
 ## Numbers
 
-Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them.
+Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them. The real requests and the simple orders were measured early that day. Orbit has changed since, and I have not repeated them yet.
 
 **Real requests to Claude.** 149 requests of all kinds, answered by the real Claude Sonnet 5.6, with pretend apps instead of a real screen:
 
@@ -613,16 +618,16 @@ Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 
 | Trick sentences it should not act on, but did | 0 of 4,836 |
 | Time to understand one | under 1 ms |
 
-The other 2% go to Claude, so they are slower but not lost.
+The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 3 were done wrong.
 
-**Voice, memory and long runs,** measured on my own copy, which has the same voice code:
+**Voice, memory and long runs:**
 
 | What | Result |
 |---|---:|
 | First sound of the voice | 0.2 s |
-| Memory of the voice, both languages | 2.0 GB |
-| Memory of the voice, English only | 1.4 to 1.6 GB |
-| Growth in 40 hours of simulated talk, without the voice | from 44 to 52 MB |
+| Memory of the voice, both languages | 1.8 to 2.1 GB, for moments 2.8 |
+| Memory of the voice, English only | 1.3 GB, for moments 2.5 |
+| Growth in 40 hours of simulated talk, without the voice, on my own copy | from 44 to 52 MB |
 
 **What these numbers leave out:** the time you speak, the short wait until Orbit is sure you have finished, and real apps that load slowly. In everyday use of an earlier build, the first spoken word came typically 4.0 seconds after people stopped talking, and between 2.4 and 9.7 seconds in most cases. It should be quicker now, but I have not measured that in everyday use yet.
 
@@ -632,7 +637,7 @@ The other 2% go to Claude, so they are slower but not lost.
 - **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text, screenshots and memory it needs.
 - **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
-- **Some features use the internet:** Hugging Face and GitHub for models, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
+- **Some features use the internet:** Hugging Face, GitHub and Python's package index for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
 - **Risky shell commands ask first.** Deleting files, for example, opens a window where Cancel is the default. This catches the usual cases, not every one, so keep backups.
 
 ## Contributing
@@ -641,4 +646,4 @@ Bug reports and small pull requests are welcome.
 
 ## License
 
-Copyright © 2026 Meshal (Dev). [GNU AGPL v3](LICENSE), except `orb.py`, which has [its own terms](licenses/CHATCN-NOTICE.md). Please keep the credit and give your fork its own name. Details: [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 Meshal. [GNU AGPL v3](LICENSE), except `orb.py`, which has [its own terms](licenses/CHATCN-NOTICE.md). Please keep the credit and give your fork its own name. Details: [NOTICE.md](NOTICE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

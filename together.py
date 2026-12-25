@@ -40,7 +40,7 @@ _TOLD = re.compile(r"(?i)\b(?:is|was|that'?s|were) (?:exactly |just |all )?what 
 # What may stand beside "quit Notes": another order, or why. Anything else ("that's what I told Ali") may mean that it was no order at all.
 _BESIDE = re.compile(r"(?i)^(?:(?:and|then|also|please|now|can you|could you|will you|i want you to|i need you to|just) )*(?:write|send|tell|open|close|quit|find|search|look|show|play|make|create|remind|set|turn|put|move|read|check|"
                      r"give|get|go|start|call|text|email|message|reply|add|delete|save|type|say|help|explain|summari[sz]e|translate|book|order|download|install|draw|take|record|scroll|click|press|pause|stop|mute|lower|raise|sort|clean|fix|do)\b"
-                     r"|^(?:and )?(?:thanks|thank you|please|i'?m (?:done|finished)|i am (?:done|finished)|i don'?t need|it'?s (?:slow|stuck|frozen|not responding)|what|when|where|who|how|is|are)\b"
+                     r"|^(?:and )?(?:thanks|thank you|please|i'?m (?:done|finished)|i am (?:done|finished)|i don'?t need|it'?s (?:too \w+|slow|stuck|frozen|not responding)|what|when|where|who|how|is|are)\b"
                      r"|^(?:و ?|ثم |بعدين |وبعدين |ممكن |ابيك |ابغاك |لو سمحتي? )*(?:اكتب|ارسل|أرسل|قول|افتح|سكر|قفل|ابحث|دور|ور|شغل|سو|ذكر|حط|شيل|اقر|شوف|عط|جيب|رد|ضيف|احفظ|اشرح|لخص|ترجم|نزل|ارفع|وقف|كبر|صغر|رتب|انقل|خلصت|ما احتاج|ما ابي|شكرا|وش|كم|متى|وين)")
 
 

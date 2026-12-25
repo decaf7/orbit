@@ -65,10 +65,13 @@ python_from=https://github.com/astral-sh/python-build-standalone/releases/downlo
 python_is=31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c
 own_python() {
   local part=$data/python.part
+  [[ ! -e $part ]] || find "$part" -delete || return 1            # what an interrupted try left
   mkdir -p "$part" && chmod 700 "$data" &&
   curl -fL --no-progress-meter --retry 4 --connect-timeout 20 --speed-limit 2000 --speed-time 45 -o "$part/python.tgz" "$python_from" &&
   [[ $(shasum -a 256 "$part/python.tgz" | cut -d' ' -f1) == $python_is ]] &&
-  tar -xzf "$part/python.tgz" -C "$part" && mv "$part/python" "$data/python" && rm "$part/python.tgz" && rmdir "$part"
+  tar -xzf "$part/python.tgz" -C "$part" &&
+  { [[ ! -e $data/python ]] || mv "$data/python" "$part/damaged" } &&        # it is only fetched when the one there doesn't run
+  mv "$part/python" "$data/python" && find "$part" -delete
 }
 own_room() {        # is .venv made from that Python? An older setup made it from whatever the Mac had, and the packages don't exist for every Python
   runs "$here/.venv/bin/python" && [[ $("$here/.venv/bin/python" -I -c 'import os, sys; print(os.path.realpath(sys.base_prefix))') == ${python:A:h:h} ]]
@@ -85,25 +88,46 @@ signed_in() {       # that Claude Code is there says nothing about an account, s
   env -u ANTHROPIC_API_KEY -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT perl -e 'alarm 12; exec @ARGV' "$c" auth status 2>/dev/null </dev/null | grep -qE '"loggedIn": *true'
 }
 
+fetched() {         # KB of Orbit's voices, engines and models that are already on this Mac, finished or half
+  local hub=${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub} p all; all=($data/voices $data/localmind $data/tts-venv $data/ears-venv $data/python $here/.venv)
+  for p in $(sed -nE 's/^[A-Z_]+ = Part\("[^"]*", "([^"\/ ]+\/[^"\/ ]+)".*/\1/p' "$here/made_of.py" 2>/dev/null); do all+=$hub/models--${p//\//--}; done
+  all=($^all(N)); (( $#all )) && du -skc $all 2>/dev/null | awk 'END {print $1}' || print 0
+}
+room() { print $(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 )) }        # GB free
 if (( look )); then
   claude=0 account=0 obsidian=0
   [[ -d /Applications/Obsidian.app || -d ~/Applications/Obsidian.app ]] && obsidian=1
   has_claude && claude=1
   signed_in && account=1
-  print -- "chip=$(uname -m) macos=${$(sw_vers -productVersion)%%.*} claude=$claude account=$account obsidian=$obsidian free=$(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 ))"
+  print -- "chip=$(uname -m) macos=${$(sw_vers -productVersion)%%.*} claude=$claude account=$account obsidian=$obsidian free=$(room) here=$(( $(fetched) / 1000000 ))"
   exit 0
 fi
 if (( sign )); then
   "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f; f.open_sign_in(f.find_cli())' "$here"
   exit
 fi
+# One setup at a time: two would throw away each other's half finished folders. The lock goes with this program, however it ends.
+mkdir -p "$data" && chmod 700 "$data"; : >> "$data/setup.lock"
+zmodload zsh/system 2>/dev/null && { zsystem flock -t 0 "$data/setup.lock" 2>/dev/null || fail "Orbit is already being set up. Let it finish, then try again." }
+# Stopped from the window or with ctrl-C: what it started stops too, or it would go on downloading with nobody watching.
+setopt traps_async
+below() { local p; for p in $(pgrep -P $1); do below $p; print -- $p; done; return 0 }
+trap 'trap - INT TERM HUP; kill $(below $$) 2>/dev/null; exit 130' INT TERM HUP
 : > "$log"
 print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
+
+# An open Orbit would go on with the old code, and lose files it has not read yet.
+running=$(ps -Axo command=)
+if [[ $running == *"$here/overlay.py"* || $running == *"$here/mouth_server.py"* ]]; then fail "Orbit is open. Quit it from its menu, then run setup again."; fi
 
 # ---- what this Mac needs first ----
 [[ $(uname -s) == Darwin && $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
 (( ${$(sw_vers -productVersion)%%.*} >= 26 )) || fail "Orbit needs macOS 26 or later. You can update in System Settings > General > Software Update."
 good "macOS $(sw_vers -productVersion) on $(sysctl -n machdep.cpu.brand_string)"
+if [[ ! -f $data/voices/english/model.safetensors ]]; then       # the first time: said now, not after an hour. Later install.py knows exactly what it needs
+  need=$(( 12 - $(fetched) / 1000000 )) free=$(room)
+  (( free >= need )) || fail "Orbit needs $need GB of free space to set itself up, 15 with the Arabic voice; $free GB are free."
+fi
 ready_made() { [[ -x $here/native/orbit-ear && -x $here/native/orbit-hear && -x $here/native/orbit-chat && -x $here/native/libspeexdsp.dylib && -x $here/app/launcher ]] }
 if (( ! window )) || ! ready_made; then
   xcrun --find swiftc >/dev/null 2>&1 || {        # only a copy from git has to build its helpers
@@ -141,6 +165,7 @@ fi
 print -- "\n  ${d}The first time, this downloads about $size GB. You can leave it alone; your Mac stays awake.${n}\n"
 caffeinate -i -w $$ &!
 venv() { { own_room || "$python" -m venv --clear "$here/.venv" } &&
+  { "$here/.venv/bin/python" -m pip --version || "$python" -m venv --clear "$here/.venv" } &&       # stopped while it was made: there, but without pip
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --no-deps mlx-whisper==0.4.3 }       # it asks for PyTorch (700 MB) and never uses it here
 helpers() {

@@ -9,7 +9,7 @@ let mark = ".orbit-folder"          // only a folder with this file in it is eve
 let payload = Bundle.main.resourceURL!.appendingPathComponent("orbit.zip")
 let data = ProcessInfo.processInfo.environment["ORBIT_HOME"] ?? NSHomeDirectory() + "/.orbit"
 
-struct Need: Equatable { var chip = "", macos = 0, claude = false, account = false, obsidian = false, free = 0
+struct Need: Equatable { var chip = "", macos = 0, claude = false, account = false, obsidian = false, free = 0, here = 0        // here: GB that an earlier try already fetched
     var fits: Bool { chip == "arm64" && macos >= 26 }        // the only thing setup can't bring itself
 }
 struct Step: Identifiable, Equatable { let id = UUID(); var name: String; var note = ""; var done = false; var skipped = false; let began = Date(); var secs = 0 }
@@ -29,7 +29,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     @Published var copied = false
     var app = "", elsewhere = false, job: Process?, looking = false, finishing = false
 
-    var space: Int { (arabic ? 15 : 12) + (pictures ? 30 : 0) }
+    var space: Int { max(1, (arabic ? 15 : 12) - need.here) + (pictures ? 30 : 0) }
     var download: Int { (arabic ? 10 : 8) + (pictures ? 16 : 0) }
 
     func shell(_ args: [String], in place: URL) -> Process {
@@ -63,6 +63,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
                 case "account": n.account = kv[1] == "1"
                 case "obsidian": n.obsidian = kv[1] == "1"
                 case "free": n.free = Int(kv[1]) ?? 0
+                case "here": n.here = Int(kv[1]) ?? 0
                 default: break
                 }
             }
@@ -79,6 +80,12 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     /// Orbit's code goes into its own folder. What an earlier setup made there (.venv) stays.
     func unpack() throws {
         let fm = FileManager.default
+        let open = Process()                // an open Orbit would lose the files it has not read yet, and go on with the old ones
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); open.arguments = ["-qf", folder.path + "/(overlay|mouth_server)\\.py"]
+        try open.run(); open.waitUntilExit()
+        guard open.terminationStatus != 0 else {
+            throw NSError(domain: "Orbit", code: 3, userInfo: [NSLocalizedDescriptionKey: "Orbit is open. Quit it from its menu, then try again."])
+        }
         if fm.fileExists(atPath: folder.path) {
             let old = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             guard old.isEmpty || fm.fileExists(atPath: folder.appendingPathComponent(mark).path) else {

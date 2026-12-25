@@ -38,6 +38,12 @@ def owner(app: Path) -> str:
     return says(app, "OrbitFolder")
 
 
+def left(app: Path) -> bool:
+    """Is it the app of a folder that was moved or deleted? Then it can't start any more and nobody else's is taken. A disk that is only not plugged in doesn't count."""
+    was = owner(app)
+    return bool(was) and not was.startswith("/Volumes/") and not (Path(was) / "main.py").exists()
+
+
 def version() -> str:
     """What the app is made of. File dates say nothing: everything from the setup window has the same one."""
     return hashlib.sha256((HERE / "app/launcher.c").read_bytes() + Path(__file__).read_bytes()).hexdigest()[:16]
@@ -46,7 +52,7 @@ def version() -> str:
 def place(places=PLACES) -> Path:
     for folder in places:
         app = folder / "Orbit.app"
-        if app.exists() and owner(app) != str(HERE):
+        if app.exists() and owner(app) != str(HERE) and not left(app):
             continue                                    # somebody else's
         if folder == places[-1]:
             folder.mkdir(exist_ok=True)
@@ -107,6 +113,6 @@ def build(app: Path) -> None:
 if __name__ == "__main__":
     where = place()
     # The same app again would lose its permissions, so it is only built when something in it changed.
-    if not (where / "Contents/MacOS/Orbit").exists() or says(where, "OrbitMade") != version():
+    if not (where / "Contents/MacOS/Orbit").exists() or owner(where) != str(HERE) or says(where, "OrbitMade") != version():
         build(where)
     print(where)

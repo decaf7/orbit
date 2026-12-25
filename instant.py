@@ -1151,7 +1151,7 @@ def _pause(m, st):
     return st.step("media", act="pause")
 
 
-@_rule("en", rf"let me (?:see|look at|have a look at) (?:my |the )?(?P<n>[\\w ]+?)(?: app)?")
+@_rule("en", rf"let me (?:see|look at|have a look at) (?:my |the )?(?P<n>[\w ]+?)(?: app)?")
 def _let_me_see(m, st):
     app = _app(m["n"])
     return st.step("open", name=app) if app else None    # "let me see my photos"; "let me see" alone is nothing
@@ -1314,7 +1314,7 @@ def _all_the_way(m, st):
     return st.on_front("scroll", dir=m["d"], to_end=True)
 
 
-_GOOGLE_DID = re.compile(r"(?!(?:how|what|who|why|when|where|which|whose) )(?:\S+ )?(?<!that )(?<!which )(?<!who )(?:is|isn'?t|was|wasn'?t|were|are|has|hasn'?t|had|have|does|doesn'?t|did|didn'?t|can|can'?t|could|will|won'?t|would|should|might|may|must)(?: |$)"
+_GOOGLE_DID = re.compile(r"(?!(?:how|what|who|why|when|where|which|whose) |(?:is|are|was|were|can|could|does|do|did|has|have|will|would|should) (?:it|there|he|she|they|you|we|i|my|this|that) )(?:\S+ )?(?<!that )(?<!which )(?<!who )(?:is|isn'?t|was|wasn'?t|were|are|has|hasn'?t|had|have|does|doesn'?t|did|didn'?t|can|can'?t|could|will|won'?t|would|should|might|may|must)(?: |$)"
                         r"|(?:just|also|already|never|always|really|still|knows?|pays?|owns?|says?|said|wants?|makes?|made|bought|launched|released|announced|changed|killed|closed|opened|fired|hired|keeps|gives|gave|got|lost|works|crashed|plus)(?: |$)")
 
 

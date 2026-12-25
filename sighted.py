@@ -21,10 +21,14 @@ class Look:
     t: float = field(default_factory=time.monotonic)
     own: bool = False                                       # a picture of her own screen says nothing about his, and the other way round
     board: float = 0.0                                      # when a game last showed her its board (ability_tools._turn)
+    off: list[tuple] = field(default_factory=list)           # frames of the buttons that were grey then: what she types may switch them on
 
     def names_at(self, x: float, y: float) -> list[str]:
         """What she read at this place, the smallest first: the word on a button, then the button itself."""
         return [n for (l, t, w, h), n in self.names if l <= x <= l + w and t <= y <= t + h][:4]
+
+    def was_off(self, x: float, y: float) -> bool:
+        return any(l <= x <= l + w and t <= y <= t + h for l, t, w, h in self.off)
 
 
 def names_of(items, to_shot) -> list[tuple[tuple, str]]:

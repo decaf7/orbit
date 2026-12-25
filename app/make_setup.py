@@ -4,7 +4,7 @@
                                             somebody sees who downloads the whole repository as a zip
 .venv/bin/python app/make_setup.py <folder>  only the app, into that folder
 
-What goes in is what git would publish, and the helpers, already built (helpers.py)."""
+What goes in is what is in git, and the helpers, already built (helpers.py)."""
 from __future__ import annotations
 
 import hashlib
@@ -43,7 +43,10 @@ def pack(target: Path) -> None:
     """Orbit's code in one file. Always the same bytes for the same code, so git sees a change only when there is one."""
     import helpers
     helpers.build()                                     # ready to run, so that a new Mac doesn't need Apple's tools
-    names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=HERE, capture_output=True, text=True, check=True).stdout
+    listed = lambda *how: subprocess.run(["git", "ls-files", "-z", *how], cwd=HERE, capture_output=True, text=True, check=True).stdout
+    if new := [*filter(None, listed("--others", "--exclude-standard").split("\0"))]:         # a note or a list of names must not go out by accident
+        raise SystemExit("These files are not in git. Add them, or put them in .gitignore, then build again:\n  " + "\n  ".join(new))
+    names = listed("--cached")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted({*filter(None, names.split("\0")), *helpers.MADE}):
             f = HERE / name

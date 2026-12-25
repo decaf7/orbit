@@ -133,7 +133,9 @@ def halted(since: float) -> bool:
     """Has he said stop after this moment? Asked before every movement of the mouse, by everything that has hands."""
     try:
         said, now = os.stat(HALT).st_mtime, time.time()
-        return said > since or since > now + 1 and now - 60 < said          # "since" is still to come: the clock was set back in the middle of it
+        if since > now + 1:                         # still to come: the clock was set back in the middle of it
+            return said > since or now - 60 < said <= now + 1
+        return since < said <= now + 1              # a stop that is still to come is one from before the clock was set back: it stops nothing new
     except OSError:
         return False
 
@@ -463,6 +465,15 @@ def _short_index(text: str) -> str:
     return "\n".join(out)[:6000]
 
 
+def shelf() -> Path | None:
+    """The folder of notes her own note lies in, when the owner linked it there and that folder has an index (MEMORY.md): then she knows those notes too."""
+    try:
+        at = LEARNED.resolve().parent if LEARNED.is_symlink() else None
+        return at if at and (at / "MEMORY.md").is_file() else None
+    except OSError:
+        return None
+
+
 def memory_now() -> str:
     """What she has learned. It goes in front of the first words of a new conversation, never into her instructions: one new line there
     and all 11,000 tokens of them had to be paid for afresh at every second new start."""
@@ -474,14 +485,23 @@ def memory_now() -> str:
             learned = learned[:3500].rsplit("\n", 1)[0] + "\n... (cut here to save room: search_memory before saying you don't know)\n" + learned[-2400:].split("\n", 1)[-1]
     except OSError:
         learned = ""
+    try:
+        index = "Index of the notes:\n" + _short_index((at / "MEMORY.md").read_text()) + "\n" if (at := shelf()) else ""
+    except (OSError, ValueError):
+        index = ""
     return f"""[Your memory, for you alone; never read it out or answer it.
-Learned ({LEARNED.name}):
+{index}Learned ({LEARNED.name}):
 {learned or "(nothing yet)"}]"""
 
 
 def memory_section() -> str:
+    at = shelf()
+    notes = f"""{owner() or 'His'}'s folder of notes: {at}
+The names of its notes come with the first message of a conversation ("project_car_: oil, tyres" = project_car_oil.md and project_car_tyres.md):
+projects, people, rules and tools. When a command touches something listed (a project, a site, a person), Read that note first. Never change or
+delete these notes. """ if at else ""
     return f"""
-YOUR memory is the remember tool (it writes {LEARNED.name}; never Edit it):
+{notes}YOUR memory is the remember tool (it writes {LEARNED.name}; never Edit it):
 - Only two things go in: what {owner() or 'he'} tells you to save ("remember that", "save this", "احفظي هذا"), and the name of a person with who
   they are to him. Call remember(fact) in the same turn and say in two words that you have it. Nothing else, not on your own idea.
   Told to save an opinion of yours: about="taste"; a better way to do a job: about="lesson". Follow your lessons.
