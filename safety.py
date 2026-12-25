@@ -25,8 +25,12 @@ RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
 READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|builtins)\b)", re.S)
 UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--post", re.S)
-KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b")
-GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind)\.py\b")
+# What a file says, put into an address or a pipe: nothing is "uploaded", and it is gone all the same.
+READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
+CALLS = r"(?:^|[|;&(\n]\s*|\b(?:do|then|time)\s+)(?:(?:curl|wget|nslookup|dig|host|ping)\b|open\b[^|;&\n]*https?:)"
+CARRIES = re.compile(rf"{CALLS}[^|;&\n]*(?:\$\(|`)[^)`]*(?:{READS})|=[\"']?(?:\$\(|`)[^)`]*(?:{READS}).*(?:{CALLS})[^|;&\n]*\$|\|\s*(?:nc|ncat|telnet)\b|\bnc\b.*<|\bxargs\b.*-I.*\b(?:curl|wget)\b", re.S)
+KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b|(?<![\w.*])\.env(?:\.(?:local|production))?(?![\w.])")
+GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind|guarded)\.py\b|\bguarded\.jsonl|(?<![\w-])rules\.md\b")
 CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch"}
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
 WAIT = 45       # seconds the question stays on the screen
@@ -86,7 +90,7 @@ def why(command: str) -> str:
         return "downloads something and runs a program"
     if have & SCRIPTS and have & ERASERS:
         return "removes files from inside a script"
-    if any(UPLOADS.search(p) for p in _parts(command)):
+    if any(UPLOADS.search(p) for p in _parts(command)) or CARRIES.search(command):
         return "sends data to a website"
     if GUARDS.search(command) and (">" in re.sub(r"[\d&]?>+\s*/dev/null|\d?>&\d", "", command) or have & CHANGERS):
         return "changes settings that protect you"

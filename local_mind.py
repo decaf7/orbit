@@ -12,6 +12,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -31,6 +32,8 @@ WAIT_SLOW = 0.7          # on a chip that needs longer for every answer: still f
 SURE = 0.5               # how likely its own words must be, set from the test below
 ROOMY = 12.0             # GB in the Mac from which the bigger copy is used
 MIN_MEMORY = 7.5         # GB in the Mac; under that she leaves it out
+BEFORE = ".before"       # install.py keeps the model before the newest one under this name
+TRUST, TRUSTED = 3 * 86400.0, 10        # after so many seconds beside it, and so many right ideas in one go without a "no", the new one has shown that it works
 IDLE = 1800.0            # seconds without a question: the memory goes back to the Mac
 WORDS = 18
 SOON = 12.0              # seconds in which "no, not that" is about what she just did
@@ -619,6 +622,11 @@ _INTO_FULL = re.compile(r"(?i)رجع\w*\s+(?:ل|الى |على )?(?:full|فل)")
 _OF_WINDOW = {"fullscreen", "exit_fullscreen", "maximize", "minimize", "left", "right", "topleft", "topright", "bottomleft", "bottomright", "center", "close"}
 
 
+_OPENS = re.compile(r"(?i)^\W*(?:(?:can|could|would|will) you |please |just |now )*(?:open|launch|start)\b|^\W*(?:ممكن )?(?:ا?فتح\w*|شغل\w*)")
+_ON_IT = re.compile(r"(?i)\b(?:button|menu|link|tab|icon|item|result|option|setting|dropdown|picture|video|one|first|second|third|last|email|mail|message|chat|file|folder)s?\b|زر|قائم|القائمة|رابط|اول|أول|ثاني|ثالث|اخر|آخر|رسال|ايميل|ملف|مجلد|محادث|صور|فيديو|مقطع|خيار")
+_TABS = re.compile(r"(?i)\b(?:tabs?|windows?|apps?|door)\b|تبويب|تاب|نوافذ|نافذ|صفح|برنامج|برامج|تطبيق")
+
+
 def _not_so(out: str, text: str, ctx: dict) -> str:
     """Why this sentence is no order for now, for her, or for this whole thing, although verb and name stand in it."""
     parts = [" ".join(p.split()) for p in out.strip().strip(".").lower().split(", ")]
@@ -664,6 +672,10 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "which one?"                              # "the game is over, close it"
     if any((m := re.fullmatch(r"(?:quit|hide|restart) (.+)", p)) and not _meant(m[1], text) for p in acts):
         return "something in it"
+    if any(p.startswith("press") for p in acts) and _OPENS.search(text) and not _ON_IT.search(text):
+        return "an app she doesn't know"                # "open sef ari" is no button by that name: her mind knows what he means
+    if "lock" in acts and _TABS.search(text):
+        return "something else"                         # "close all the tabs": the Arabic word for it is the one for locking, too
     return ""
 
 
@@ -957,6 +969,11 @@ class LocalMind:
         if self.p and (hardware.pressure() >= 4 or time.monotonic() - self.used > self.idle):
             self.log("[local mind] resting: " + ("the Mac needs the memory" if time.monotonic() - self.used <= self.idle else "not needed for a while"))
             self.stop()
+        if self.did >= TRUSTED and not self.strikes:
+            self.did, before = 0, self.model.with_name(self.model.name + BEFORE)          # counted anew, so this looks at the disk only now and then
+            if before.is_dir() and time.time() - before.stat().st_mtime > TRUST:
+                self.log("[local mind] the new model works: the one before goes")
+                threading.Thread(target=shutil.rmtree, args=(before, True), daemon=True).start()
 
     def wake(self) -> None:
         """He has begun to talk: by the time he has finished it is there."""

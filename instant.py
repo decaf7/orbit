@@ -1910,7 +1910,7 @@ _STRAY = re.compile(r"(?i)^(\W*(?:(?:ok|okay|now|please|hey|orbit|so|and|then)[\
 
 # He takes it back before he has finished: "lock the screen, hold on, not yet". Only a new value for the same thing is still an order.
 TAKES_BACK = re.compile(r"(?i)\w\W*[,،.…!;]\s*(?:(?:oh|um|uh|ah)\s+)?(?:no(?! more\b| problem\b| rush\b| hurry\b)|nope|nah|wait|hold on|hang on|actually|never ?mind|not yet|scratch that|forget (?:it|that)|i mean|i meant|(?:just )?kidding|leave it|let it (?:play|be))\b"
-                        r"|\S\s*[,،.…!]\s*(?:و?لا [اأ]?قول|[اأ]قول|لا لا|لا(?=\s*[,،.]|$)|لحظ[ةه]|[اأ]?قصدي|[اأ]قصد|خلاص لا|مو الحين)(?!\w)|\S\s+خلي?[هي]ا? كذا(?!\w)")
+                        r"|\S\s*[,،.…!]\s*(?:و?لا [اأ]?قول|[اأ]قول|لا لا|لا(?=\s*[,،.]|$)|لحظ[ةه]|[اأ]?قصدي|[اأ]قصد|خلاص لا|مو الحين|(?:[اأ]و )?(?:تدرين |تدري )?(?:خلاص )?بلاش)(?!\w)|\S\s+خلي?[هي]ا? كذا(?!\w)")
 ONCE_THAT = re.compile(r"(?i)\bthe (?:second|moment|minute|instant) (?:this|that|it|he|she|they|i|we|my|the)\b|(?<!\w)(?:[اأ]ول ما|وقت ما)(?!\w)")
 _LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
 _SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")

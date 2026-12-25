@@ -342,6 +342,7 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | Short requests, to learn what you usually want next | A request was carried out | The last 400, in `habits.json` |
 | Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most. A few short lessons about how it works stay |
 | Its log, with what it heard | Always, to find mistakes | This session and the last five |
+| What was protected: when, what kind of thing, whether it asked, your answer and what came of it. Never your words, a text, a name or an address | Something is sent, paid for, deleted or run | The newest 1,500 or so, in `guarded.jsonl`, for your eyes only. Read it with `.venv/bin/python -I guarded.py`. `"guard_list": false` in `settings.json` switches it off |
 
 - **Your conversations are not its memory.** What you say in passing is not turned into facts about you. If you ask another day, Orbit says that it doesn't know, and offers to save it.
 - **You can read and change it.** What it remembers is a plain text file, `~/.orbit/learned.md`. To clear anything else, quit Orbit and delete its file.
@@ -533,9 +534,11 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | The Arabic voice says a word strangely | Ask it to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
 | Orbit clicks the wrong thing | Say "stop", or just take the mouse: Orbit lets go. Then say it with the exact name on the button. |
 | Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. |
+| "This Mac can't look up website addresses" | The internet is there, but DNS isn't. Turn Wi-Fi off and on, or look at the DNS servers in System Settings, Wi-Fi, Details. |
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
 | Something is missing | `.venv/bin/python install.py --check` names it, also when a file is damaged or too old, and `./setup.sh` gets it. |
+| A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` brings it back. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
 
@@ -584,6 +587,7 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `silent` | `true`, `false` | Write instead of speaking |
 | `obsidian` | `"auto"` or a path | Your Obsidian vault, if you use one |
 | `ask_before_risky` | `true`, `false` | Ask before risky shell commands. On unless you turn it off |
+| `guard_list` | `true`, `false` | Keep the private list of protected actions. On unless you turn it off |
 
 ## Numbers
 

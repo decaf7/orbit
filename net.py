@@ -8,23 +8,12 @@ import threading
 import time
 
 HOST, PORT = "api.anthropic.com", 443
+NUMBER = ("17.253.144.10", 443)          # Apple's own front door by its number: reached without looking up a name
 
 
 def reach(limit: float = 3.0) -> bool:
     """Looking up a name can hang far longer than any timeout, so it gets a thread that may be left behind."""
-    box: queue.Queue = queue.Queue()
-
-    def run() -> None:
-        try:
-            socket.create_connection((HOST, PORT), timeout=limit).close()
-            box.put(True)
-        except OSError:
-            box.put(False)
-    threading.Thread(target=run, daemon=True, name="net-try").start()
-    try:
-        return box.get(timeout=limit)
-    except queue.Empty:
-        return False
+    return _done(lambda: socket.create_connection((HOST, PORT), timeout=limit).close(), limit)
 
 
 def routed() -> bool:
@@ -50,7 +39,7 @@ def routed() -> bool:
 
 def why(limit: float = 2.5) -> str:
     """Claude can't be reached though this Mac has a way out. "claude": the internet works, only Claude doesn't answer. "portal": the Wi-Fi of a hotel or a
-    cafe wants its own page signed first. "": no internet. Asked of the little page macOS itself uses for this; nothing about him is sent."""
+    cafe wants its own page signed first. "dns": the way out works, but no name is found. "": no internet. Asked of the little page macOS itself uses for this; nothing about him is sent."""
     import urllib.error
     import urllib.request
     box: queue.Queue = queue.Queue()
@@ -61,13 +50,33 @@ def why(limit: float = 2.5) -> str:
                 box.put("claude" if b"Success" in r.read(2000) else "portal")
         except urllib.error.HTTPError:
             box.put("portal")                           # somebody in between answers instead
-        except (OSError, ValueError):
-            box.put("")
+        except (OSError, ValueError) as e:
+            box.put("name" if isinstance(getattr(e, "reason", e), socket.gaierror) else "")
     threading.Thread(target=run, daemon=True, name="net-why").start()
     try:
-        return box.get(timeout=limit + 0.5)
+        got = box.get(timeout=limit + 0.5)
+    except queue.Empty:                                 # a lookup that hangs is as broken as one that fails
+        got = "" if _done(lambda: socket.getaddrinfo("captive.apple.com", 80), 0.5) else "name"
+    if got != "name":
+        return got
+    return "dns" if _done(lambda: socket.create_connection(NUMBER, timeout=1.5).close(), 1.5) else ""         # without a way out names fail as well
+
+
+def _done(what, limit: float) -> bool:
+    """Did this work within so many seconds? In a thread that may be left behind."""
+    box: queue.Queue = queue.Queue()
+
+    def run() -> None:
+        try:
+            what()
+            box.put(True)
+        except OSError:
+            box.put(False)
+    threading.Thread(target=run, daemon=True, name="net-try").start()
+    try:
+        return box.get(timeout=limit)
     except queue.Empty:
-        return ""
+        return False
 
 
 class Net:
@@ -109,7 +118,7 @@ class Net:
         self.misses = 0 if ok else self.misses + 1
         if ok != self.up and (ok or self.misses >= self.FAILS):
             self.up, self.looks, self.kind = ok, 0, "" if ok else self.why()
-            self.log(f"[net: {'back' if ok else 'Claude cannot be reached' + {'claude': ', the internet works', 'portal': ', this Wi-Fi wants a sign-in'}.get(self.kind, '')}]")
+            self.log(f"[net: {'back' if ok else 'Claude cannot be reached' + {'claude': ', the internet works', 'portal': ', this Wi-Fi wants a sign-in', 'dns': ', names are not found (DNS)'}.get(self.kind, '')}]")
             self.emit({"ev": "net", "up": ok, **({"why": self.kind} if self.kind else {})})
         elif not self.up:
             self.looks += 1

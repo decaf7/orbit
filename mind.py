@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Callable
 
 import tokens
-from options import load_settings, BIN, LEARNED, MEMORY, MODELS, SETTINGS, WORKDIR, identity_section, installed_apps, memory_now, memory_section, obsidian_section, rules_section, theirs
+from options import load_settings, BIN, LEARNED, MEMORY, MODELS, RULES, SETTINGS, WORKDIR, identity_section, installed_apps, memory_now, memory_section, obsidian_section, rules_section, theirs
 
 HERE = Path(__file__).resolve().parent
 WHILE_WORKING = "[he said this while you were working]"
@@ -73,10 +73,11 @@ def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list
              f"Edit(/{MEMORY})", f"Edit(/{LEARNED})"]
     # Off limits: the coding assistant's own settings and memory (hers go through the remember tool).
     home = Path.home()
-    own = [f"{home}/.claude/**", str(SETTINGS), f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**",       # and what guards him from her
+    own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**",       # and what guards him from her
            *(f"{home}/{f}" for f in (".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile"))]
     deny = [*DENY, *(f"{tool}(/{p})" for p in own for tool in ("Edit", "Write")),
-            *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**"))]
+            *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**")),
+            *(f"Read(//**/{p})" for p in (".env", ".env.local", ".env.production"))]           # with the shell she can still ask him
     if vault:
         allow += [f"Edit(/{vault}/**)"]
         deny += [f"Edit(/{vault}/.obsidian/**)", f"Edit(/{vault}/Claude*/**)"]

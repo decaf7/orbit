@@ -19,6 +19,8 @@ class Look:
     window: tuple | None = None                             # where its front window was
     names: list[tuple[tuple, str]] = field(default_factory=list)      # (frame in the picture, words on it), the small ones first
     t: float = field(default_factory=time.monotonic)
+    own: bool = False                                       # a picture of her own screen says nothing about his, and the other way round
+    board: float = 0.0                                      # when a game last showed her its board (ability_tools._turn)
 
     def names_at(self, x: float, y: float) -> list[str]:
         """What she read at this place, the smallest first: the word on a button, then the button itself."""

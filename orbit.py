@@ -146,7 +146,9 @@ BLOCKED = "not possible now: "      # can.BLOCKED: her hands did not even try, a
 NET_KIND = {"claude": {"en": ("Claude doesn't answer right now. The internet works, so quick things and websites do too.", "The internet works, but Claude doesn't answer right now. Until then I can only do quick things, like {}.", "For that one I need Claude, and it doesn't answer right now."),
                        "ar": ("كلود ما يرد الحين. النت شغال، والأشياء السريعة والمواقع شغالة.", "النت شغال بس كلود ما يرد الحين. لين يرجع أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج كلود، وهو ما يرد الحين.")},
             "portal": {"en": ("This Wi-Fi wants you to sign in on its page first.", "This Wi-Fi wants you to sign in on its own page first. Until then I can do quick things, like {}.", "That one needs the internet, and this Wi-Fi wants its sign-in first."),
-                       "ar": ("هالواي فاي يبيك تسجل دخول في صفحته أول.", "هالواي فاي يبيك تسجل دخول في صفحته أول. لين تخلص أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج نت، والواي فاي يبي تسجيل دخول أول.")}}
+                       "ar": ("هالواي فاي يبيك تسجل دخول في صفحته أول.", "هالواي فاي يبيك تسجل دخول في صفحته أول. لين تخلص أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج نت، والواي فاي يبي تسجيل دخول أول.")},
+            "dns": {"en": ("The internet is there, but this Mac can't look up website addresses (DNS).", "The internet is there, but this Mac can't look up addresses right now. Until then I can only do quick things, like {}.", "That one needs the internet, and this Mac can't look up addresses right now."),
+                    "ar": ("النت موجود، بس الماك ما يقدر يلقى عناوين المواقع (DNS).", "النت موجود، بس الماك ما يقدر يلقى عناوين المواقع الحين. لين يرجع أقدر على الأشياء السريعة بس، مثل {}.", "هذا يحتاج نت، والماك ما يقدر يلقى عناوين المواقع الحين.")}}
 NEEDS_NET = {"en": "That one needs the internet.", "ar": "هذا يحتاج نت."}
 ABOUT_NET = re.compile(r"(?i)\b(?:offline|without (?:the )?(?:wi-?fi|internet)|no (?:wi-?fi|internet)|(?:wi-?fi|internet) (?:is )?(?:down|off|gone|back|working))\b|بدون (?:ال)?(?:نت|واي)|(?:ال)?نت (?:مقطوع|شغال|رجع|طافي)|فيه نت|اوف ?لاين")
 SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عربي."}
@@ -360,7 +362,7 @@ class Orbit:
         self.hurried = False                            # he wants this task faster
         self.follow = 0                                 # a turn that began the moment the one before it ended
         self.slow_t = 0.0                               # when he was told that an app is slow to answer
-        self.net_kind = ""                              # what is wrong when it is not the internet itself: "claude", "portal"
+        self.net_kind = ""                              # what is wrong when it is not the internet itself: "claude", "portal", "dns"
         self.offline, self.net_lost, self.net_told = False, False, False      # no internet; he asked for something meanwhile; she has said what still works
         self.trouble = ""                               # why her mind last failed, while that note is up
         self.passed: list[tuple[float, str]] = []       # what he said that she let go by in silence

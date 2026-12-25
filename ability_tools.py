@@ -27,6 +27,8 @@ from routines import Refused
 NAMES = ("how_to", "download", "downloads", "install_app", "get_app", "player", "play_turn", "hold_keys", "react_keys")
 ABILITIES = Path(__file__).resolve().parent / "abilities"
 _hands = None  # mac_mcp's, set by register(): one pair of hands for every tool
+_allowed = None  # its questions before a click, a key or a word that pays, sends or runs something
+_board = None  # and its look at the window of a game, before a click
 
 
 # ---- know-how ---------------------------------------------------------------------------------------------------
@@ -264,14 +266,22 @@ def _turn(raw, region, grid, black, opponent, wait, stop, screen=Screen):
         s = screen(opponent)
         grab, _ = s.look(region)
         first = grab()
+        first_click = True
         for step in todo:
             if stop.is_set() or not s.there():
                 raise Refused("Stopped before the turn was finished; another app is in front or it was called off.", "وقفت قبل أخلص الدور.")
+            if _board and step[0] in ("click", "drag"):         # an old picture opens nothing here either
+                _board(first=first_click)
+                first_click = False
+            if _allowed and step[0] != "drag":
+                _allowed(*step, stop)
             s.do(step, stop)
             stop.wait(0.12)
         # Mine first, then the answer: a slow opponent leaves the board still in between.
         mine, moved = games.settle(grab, first, 3.0 if todo else 0.1, stop)
         after, answered = games.settle(grab, mine, max(0.0, min(float(wait), 45.0)), stop) if wait else (mine, False)
+        if _board:
+            _board(seen=True)
     say = []
     if todo:
         a = board.changed(first, mine)
@@ -307,10 +317,18 @@ async def play_turn(region: list[float], moves: list | None = None, grid: str = 
     return await _off_thread(_turn, moves or [], region, grid, black, opponent, wait)
 
 
+def _may_press(keys: str, stop) -> None:
+    """Return and space also press buttons. Once before the game begins: in the middle of it there is no time."""
+    for k in ("return", "enter", "space"):
+        if _allowed and re.search(rf"(?i)\b{k}\b", keys):
+            _allowed("key", k, stop)
+
+
 def _hold(keys, seconds, stop, screen=Screen) -> str:
     steps = games.plan(keys, seconds)
     with _hands(stop) if _hands else nullcontext():
         s = screen()
+        _may_press(str(keys), stop)
         return games.play_keys(steps, games.Keys(s.send, s.there), stop)
 
 
@@ -325,6 +343,7 @@ def _react(raw, seconds, end_still, start_key, stop, screen=Screen) -> str:
     box, _ = games.rules(raw)  # wrong rules show before anything is touched
     with _hands(stop) if _hands else nullcontext():
         s = screen()
+        _may_press(" ".join([str(start_key), *(str(r.get("key")) for r in raw)]), stop)
         grab, scale = s.look(box)
         _, rs = games.rules(raw, scale)
         keys = games.Keys(s.send, s.there)
@@ -370,10 +389,11 @@ def _plain(fn):
     return run
 
 
-def register(mcp, hands=None) -> tuple[str, ...]:
-    """hands: mac_mcp's _hands, held while keys and clicks go out so they don't mix with other tools'."""
-    global _hands
-    _hands = hands
+def register(mcp, hands=None, board=None, allowed=None) -> tuple[str, ...]:
+    """hands: mac_mcp's _hands, held while keys and clicks go out so they don't mix with other tools'. board: its _board, asked before a click in a game.
+    allowed: its _play_gate, the questions that every other click and key goes through too."""
+    global _hands, _board, _allowed
+    _hands, _board, _allowed = hands, board, allowed
     for name in NAMES:
         mcp.tool()(_plain(globals()[name]))
     return NAMES

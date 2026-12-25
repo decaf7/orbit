@@ -110,7 +110,7 @@ class Switch:
         Quartz.CATransaction.commit()
 
 
-AWAY = {"offline": "Offline: quick things only", "claude": "Claude is away: quick things only", "portal": "Wi-Fi wants its sign-in first",
+AWAY = {"offline": "Offline: quick things only", "claude": "Claude is away: quick things only", "portal": "Wi-Fi wants its sign-in first", "dns": "Addresses fail: quick things only",
         "alone": "No Claude account: quick things"}         # she still listens, and these say how far she gets
 
 

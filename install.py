@@ -5,6 +5,7 @@ because what is already there and whole is left alone. What is damaged, half fin
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
 .venv/bin/python install.py --arabic   with it, also when it was left out before
 .venv/bin/python install.py --check    only says what is missing
+.venv/bin/python install.py --back     the quick brain before the newest one, while it is still kept
 .venv/bin/python install.py --pictures     also makes pictures from a description: 16 GB more to download, 9 GB kept
 .venv/bin/python install.py --obsidian     keeps her memory and brain in Obsidian; gets Obsidian and makes a vault if they are missing
 .venv/bin/python install.py --voice-notes    only sets up voice messages for WhatsApp and other chat apps
@@ -44,6 +45,10 @@ MODELS = (made_of.CLIP, *made_of.ears(hardware.this().memory), made_of.MEANING) 
 _brain = made_of.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else made_of.BRAIN       # as local_mind.py chooses: none where it doesn't fit
 BRAIN_FROM = _brain.place + _brain.version + "/"
 BRAIN = ("", "", "") if local_mind.fits() else (_brain.file, _brain.sum, Path(_brain.folder).name)         # (file, its SHA-256, folder)
+REFUSED = "refused"               # beside the quick brain: the version that was no good on this Mac, so that it is not fetched again and again
+TIGHT = 5                         # GB: with less than this left, the brain before goes as soon as the new one has passed its check
+EXAM = (("Finder", "Open Safari", "open safari"), ("Finder", "Unmute the laptop", "unmute"), ("Finder", "Exit out of Discord", "quit discord"), ("Google Chrome", "Reload the paste", "reload"),
+        ("Finder", "وطي صوت الماك", "volume down"), ("Finder", "خذي screenshot للشاشة", "screenshot"))         # what the first one could do already; one slip is allowed
 READY = ".orbit-ready"          # lies in every finished folder: which version it is, and for a model the checksum of each file
 SMALL = """import json, sys; from pathlib import Path
 sys.path.insert(0, sys.argv[1])
@@ -132,14 +137,17 @@ def fetch(name: str) -> None:
 def back(folder: Path) -> None:
     """The Mac went off in the one moment between two versions: the old one goes back to its place."""
     old = folder.with_name(folder.name + ".old")
-    if old.exists() and not folder.exists():
-        old.replace(folder)
+    for was in (old, folder.with_name(folder.name + local_mind.BEFORE)):
+        if was.exists() and not folder.exists():
+            was.replace(folder)
 
 
 @contextlib.contextmanager
-def fresh(folder: Path):
+def fresh(folder: Path, keep: bool = False):
     """A new version is made beside the one she uses and takes its place only when it is whole. If anything goes wrong before, the old one is still there.
-    For that moment both lie on the disk: 1.6 GB more for the English voice, about 1 for the others."""
+    For that moment both lie on the disk: 1.6 GB more for the English voice, about 1 for the others.
+    keep: the old one stays beside it as "….before", until the new one has shown that it works. Never more than one: when the one that goes was
+    still on trial itself, the one before it is the last that is known to work."""
     part, old = (folder.with_name(folder.name + end) for end in (".part", ".old"))
     back(folder)
     shutil.rmtree(part, ignore_errors=True)
@@ -155,6 +163,10 @@ def fresh(folder: Path):
     finally:
         back(folder)
         shutil.rmtree(part, ignore_errors=True)
+    before = folder.with_name(folder.name + local_mind.BEFORE)
+    if keep and old.exists() and not before.exists():
+        old.replace(before)
+        os.utime(before)                    # its days are counted from now
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -258,8 +270,14 @@ def made_here() -> list[tuple[str, Path, str, tuple[str, ...]]]:
     if wants_arabic():
         out.append(("voices/saudi/model/t3.safetensors", SAUDI / "model", made_of.ARABIC.version, ("t3.safetensors", "tokenizer.json")))
     if BRAIN[0]:
-        out.append(("localmind/" + BRAIN[2], HOME / "localmind" / BRAIN[2], BRAIN[1], ("model.safetensors",)))
+        at = HOME / "localmind" / BRAIN[2]
+        out.append(("localmind/" + BRAIN[2], at, version_of(at) if no_good() == BRAIN[1] else BRAIN[1], ("model.safetensors",)))
     return out
+
+
+def is_whole(folder: Path) -> bool:
+    """Worth keeping? A damaged one is no way back."""
+    return (folder / "model.safetensors").is_file() and ready(folder, version_of(folder), ("model.safetensors",))
 
 
 def is_ready(folder: Path) -> bool:
@@ -326,12 +344,75 @@ def arabic_sample() -> None:
     shutil.copyfile(own, clip)
 
 
+def version_of(folder: Path) -> str:
+    try:
+        return (folder / READY).read_text().split("\n")[0]
+    except (OSError, ValueError):
+        return ""
+
+
+def no_good() -> str:
+    try:
+        return (HOME / "localmind" / REFUSED).read_text().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def trial(folder: Path) -> str | None:
+    """The new quick brain is started once, the way Orbit starts it, and asked a few easy things. "" = fine, None = it can't be tried now, else what is wrong."""
+    if not room_ready("tts-venv") or hardware.pressure() >= 4:
+        return None
+    ask = "".join(json.dumps({"id": i, "ask": local_mind.question(said, {"front_app": app})}) + "\n" for i, (app, said, _) in enumerate(EXAM))
+    try:
+        r = subprocess.run([HOME / "tts-venv/bin/python", "-I", Path(__file__).with_name("local_server.py"), folder], input=ask, capture_output=True, text=True, timeout=120)
+        got = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return f"it did not start ({type(e).__name__})"
+    if not any(d.get("ready") for d in got):
+        return "it did not start"
+    out = {d.get("id"): str(d.get("out", "")).casefold() for d in got}
+    right = sum(out.get(i, "").startswith(want) for i, (_, _, want) in enumerate(EXAM))
+    return "" if right >= len(EXAM) - 1 else f"it understood {right} of {len(EXAM)} easy orders"
+
+
+def go_back(folder: Path) -> bool:
+    """The quick brain before this one takes its place again. The newer one goes, and is remembered as no good for this Mac."""
+    before, bad = folder.with_name(folder.name + local_mind.BEFORE), version_of(folder)
+    if not (before / "model.safetensors").is_file():
+        return False
+    out = folder.with_name(folder.name + ".part")
+    shutil.rmtree(out, ignore_errors=True)
+    if folder.exists():
+        folder.replace(out)
+    before.replace(folder)
+    shutil.rmtree(out, ignore_errors=True)
+    (folder.parent / REFUSED).write_text(bad)
+    return True
+
+
+def prove_brain(folder: Path) -> None:
+    """While the brain before is still there: is the new one good enough to stay?"""
+    before = folder.with_name(folder.name + local_mind.BEFORE)
+    if not before.exists():
+        return
+    wrong = trial(folder)
+    if wrong and go_back(folder):
+        return say(f"! the new quick brain is no good on this Mac: {wrong}. The one before is back")
+    size = sum(f.stat().st_size for f in before.iterdir() if f.is_file()) / 1e9
+    if wrong is None:
+        return say(f"the new quick brain could not be tried now. The one before is kept too ({size:.1f} GB); the next setup tries again")
+    if shutil.disk_usage(HOME).free / 1e9 < TIGHT:
+        shutil.rmtree(before, ignore_errors=True)
+        return say("the new quick brain works. The one before is gone, because the disk is nearly full")
+    say(f"the new quick brain works. The one before is kept for some days ({size:.1f} GB), then it goes by itself")
+
+
 def quick_brain() -> None:
     """Her quick brain: a small AI that turns an order in anybody's words into a command, in a moment and without internet. Published with Orbit itself."""
     name, want, folder = BRAIN
     target = HOME / "localmind" / folder
     if not name or is_ready(target):
-        return
+        return prove_brain(target) if name else None
     say("getting the quick brain")
     target.parent.mkdir(parents=True, exist_ok=True)
     file = target.parent / f"{name}.part"
@@ -340,9 +421,10 @@ def quick_brain() -> None:
             shutil.copyfileobj(source, out, 1 << 20)
         if digest(file) != want:
             raise SystemExit("The quick brain did not arrive whole. Run setup again and it is fetched anew.")
-        with fresh(target) as new, tarfile.open(file) as box:
+        with fresh(target, keep=is_whole(target)) as new, tarfile.open(file) as box:
             box.extractall(new, filter="data")
             finish(new, want)
+        prove_brain(target)
     finally:
         file.unlink(missing_ok=True)
 
@@ -455,6 +537,10 @@ def main() -> None:
         raise SystemExit(not brain.set_up(say))
     if "--pictures" in sys.argv:
         return pictures()
+    if "--back" in sys.argv:
+        if not BRAIN[2] or not go_back(HOME / "localmind" / BRAIN[2]):
+            raise SystemExit("There is no earlier quick brain on this Mac: it goes when the new one has worked for some days.")
+        return say(f"the quick brain before is back. Quit Orbit and open it again. To try the newer one once more, delete {HOME / 'localmind' / REFUSED} and run setup")
     if "--english" in sys.argv:
         if has_arabic():
             say("the Arabic voice is already here, so it stays")
@@ -480,6 +566,7 @@ def main() -> None:
         if name not in gone and not (folder / READY).is_file():
             finish(folder, version)
     if not gone:
+        quick_brain()                       # one that could not be tried last time
         return say("everything is already here")
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     HOME.chmod(0o700)

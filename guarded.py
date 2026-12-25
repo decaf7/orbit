@@ -1,0 +1,94 @@
+"""What was protected, for him to read: when, what kind of thing, whether she asked, what he said, what came of it. One line each in ~/.orbit/guarded.jsonl, which only
+he can open; the oldest go by themselves. It never holds a word he said, a command, a text, an address or a name: the kind comes from the closed list below, and
+what is not in it is written as "something else". Nothing reads it but him, and it goes nowhere.
+"guard_list": false in settings.json switches it off (she can't write there herself).
+Read it: .venv/bin/python -I guarded.py [how many]"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+FILE, MOST = "guarded.jsonl", 200_000         # letters: some 1,500 lines
+PAYS, SENDS, RUNS, TYPED, RULE, ASKED = ("pays, or can't be taken back", "sends something", "opens a file that runs", "types a command in Terminal", "a new standing rule", "asks him first")
+KINDS = {PAYS, SENDS, RUNS, TYPED, RULE, ASKED, "removes or moves files", "changes who may do what", "writes to a disk directly", "ends programs or the session", "runs by itself later",
+         "reaches somebody else", "writes to a file outside this folder", "downloads something and runs a program", "removes files from inside a script", "sends data to a website",
+         "touches keys or sign-ins", "changes settings that protect you", "tells the Mac to do something", "git or defaults", "could not be read"}       # the later ones are safety.why's own words
+WENT = {"done", "no change seen", "not done", "stopped", "not known"}
+_open: dict = {}                              # one pair of hands: one at a time
+
+
+def kind(why: str) -> str:
+    """safety.why's reason without what stands in brackets: which program it was is more than the kind."""
+    bare = re.sub(r"\s*\(.*$", "", why, flags=re.S)
+    bare = "tells the Mac to do something" if bare.startswith("tells the Mac to") else "git or defaults" if re.match(r"(?:git|defaults) \w+$", bare) else bare
+    return bare if bare in KINDS else "something else"
+
+
+def on() -> bool:
+    try:
+        return json.loads((HOME / "settings.json").read_text()).get("guard_list") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def write(what: str, asked: bool, answer: str, went: str) -> None:
+    """Never raises: a list must not be the reason that something else fails."""
+    try:
+        if not on():
+            return
+        row = {"t": round(time.time()), "kind": what if what in KINDS else "something else", "asked": bool(asked), "answer": answer if answer in ("allowed", "refused", "none") else "none",
+               "went": went if went in WENT else "not known"}
+        fd = os.open(HOME / FILE, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a+") as f:
+            os.fchmod(fd, 0o600)
+            f.write(json.dumps(row) + "\n")
+            f.flush()
+            if f.tell() > MOST:
+                f.seek(0)
+                rows = f.read().splitlines()
+                f.truncate(0)
+                f.write("\n".join(rows[len(rows) // 2:]) + "\n")
+    except (OSError, ValueError) as e:
+        print(f"[guarded: {type(e).__name__}]", file=sys.stderr, flush=True)
+
+
+def begin(what: str, asked: bool) -> None:
+    """Her hands are about to do something protected. The line is written when it is known what came of it."""
+    close()
+    _open.update(what=what, asked=asked, answer="none" if asked else "allowed")
+
+
+def answered(yes: bool) -> bool:
+    if _open:
+        _open["answer"] = "allowed" if yes else "refused"
+        if not yes:
+            close("not done")
+    return yes
+
+
+def close(went: str = "not known") -> None:
+    if _open:
+        write(_open["what"], _open["asked"], _open["answer"], went)
+        _open.clear()
+
+
+def show(most: int = 40, folder: Path = HOME) -> list[str]:
+    rows = []
+    for line in (folder / FILE).read_text().splitlines()[-max(1, most):]:
+        try:
+            r = json.loads(line)
+            said = {"allowed": "you allowed it", "refused": "not allowed", "none": "no answer"}[r["answer"]] if r["asked"] else "no question"
+            rows.append(f"{time.strftime('%d %b %H:%M', time.localtime(r['t']))}  {r['kind']:42} {said:15} {r['went']}")
+        except (ValueError, KeyError, TypeError):
+            continue
+    return rows
+
+
+if __name__ == "__main__":
+    n = (sys.argv[1:] or ["40"])[0]
+    print(*(show(int(n) if n.isdigit() else 40) if (HOME / FILE).exists() else ["Nothing yet."]), sep="\n")
