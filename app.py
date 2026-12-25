@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+import hardware
 import tastes
 from allowance import Allowance
 from night import Night
@@ -269,7 +270,7 @@ class App:
         self._voices()
 
         from jobs import Jobs
-        self.parts.jobs = optional("jobs", lambda: Jobs(self.on_job, vault=self.vault, model=self.model()))
+        self.parts.jobs = optional("jobs", lambda: Jobs(self.on_job, vault=self.vault, model=self.model(), most=3 if hardware.this().memory > 18 else 1))
 
         from crew import Crew
         self.parts.crew = optional("crew", lambda: Crew(post))
@@ -775,14 +776,21 @@ class App:
 
     def watch_film(self) -> None:
         """Does something really play? A browser tab can hold the loudspeaker for hours without a sound, so sound itself is measured."""
-        film = Film()
+        import actions
+        import music
+        film, silent_t = Film(), time.time()
+        music.mark(False)
         while not self.closing:
             time.sleep(1.5)
             try:
-                line, sys_ = self.media(), getattr(self.parts.ears, "sys", None)
+                apps, sys_ = actions.playing() or [], getattr(self.parts.ears, "sys", None)
+                line = bool(apps)
+                silent_t = time.time() if line else silent_t
+                if not line and time.time() - silent_t > 30:
+                    music.mark(False)                           # the song is over: what comes next may be a film
                 mine = self.parts.mouth.speaking() or self.core.now() - self.core.last_voice_t < 3        # her own voice is no film
                 loud = bool(line and not mine and sys_ is not None and sys_.ok and sys_.playing(1.4))
-                on = film.look(time.time(), bool(line), loud, mine)
+                on = film.look(time.time(), line, loud, mine) and not music.only_music(apps)
             except Exception as e:
                 log(f"[film] {e!r}")
                 time.sleep(60)

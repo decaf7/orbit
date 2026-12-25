@@ -1533,6 +1533,7 @@ class Mouth:
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
     AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
     TIGHT = 25              # per cent of free memory below which that is not done
+    FULL = 8                # the same for somebody who speaks Arabic with her: 0.6 GB is less trouble than seconds of silence
     ACKS_REST = 3.0         # a pause after every take
     ACKS_IDLE = 300.0       # clips are made only when nobody has talked for this long, and no take is begun before that again
 
@@ -1552,6 +1553,7 @@ class Mouth:
         self._en_ready, self._woken = 0.0, time.monotonic()        # just opened: he is about to talk
         self.coming: set[str] = set()           # voices the engine is loading
         self._ar_used = 0.0
+        self._speaks_ar = (self.home / "voices" / "arabic-spoken").exists()      # then her Arabic is kept ready
         self.asleep = False                     # her voice rests: out of the memory until somebody talks
         self.falls, self.restart_at, self.excused = 0, 0.0, False
         self.last_sound, self.ducked = 0.0, 0.0
@@ -1622,14 +1624,20 @@ class Mouth:
                 self.engine.send(op="warm", lang=lang)
             self._need(lang)
 
-    def _need(self, lang: str) -> None:
+    def _need(self, lang: str, hurry: bool = True) -> None:
         """English is always there. Arabic follows by itself when there is room, else the first time somebody speaks it: 0.6 GB."""
         if lang == "en":
             return
         self._ar_used = time.monotonic()
+        if hurry and not self._speaks_ar:
+            self._speaks_ar = True
+            try:
+                (self.home / "voices" / "arabic-spoken").touch()
+            except OSError:
+                pass
         if self.engine and "en" in self.ready_langs and lang not in self.ready_langs | self.coming:
             self.coming.add(lang)
-            self.engine.send(op="load", lang=lang)
+            self.engine.send(op="load", lang=lang, hurry=hurry)
 
     def feed(self, id: int, delta: str) -> None:
         with self.lock:
@@ -2225,15 +2233,15 @@ class Mouth:
                 self._show(head, " ".join(p.text for p in head.pieces if not p.told))
                 self._end(head, True, lost=True)
         if e and "ar" in self.ready_langs and not self.line and not self._wanted and self.first == "en" and now - self._ar_used > self.AR_REST \
-                and free_memory() < self.TIGHT:
+                and free_memory() < (self.FULL if self._speaks_ar else self.TIGHT):
             self.ready_langs.discard("ar")
             e.send(op="unload", lang="ar")
             self._log("nobody speaks Arabic at the moment: its voice leaves the memory")
         if now - self._watched > 4:
             self._watched = now
             if e and "en" in self.ready_langs and not self.line and "ar" not in self.ready_langs | self.coming and now - self._en_ready > self.AR_AHEAD \
-                    and free_memory() > self.TIGHT + 15:
-                self._need("ar")
+                    and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15):
+                self._need("ar", hurry=False)
             self._watch_voices()
         if not self.line and now - max(self.last_sound, self._woken) > self.ACKS_IDLE:
             for lang in ("en", "ar"):

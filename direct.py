@@ -60,6 +60,8 @@ def play_video(what: str, get=_results, show=_open) -> tuple[bool, str]:
     what = " ".join(what.split())
     if not what:
         return False, "Say what to play."
+    import music
+    music.mark(False)                                   # music.py says so itself when it is a song
     link = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(what)
     try:
         found = videos(get(link))[:8]

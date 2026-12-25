@@ -7,6 +7,9 @@ import time
 from collections import deque
 
 import spotify
+from options import WORKDIR
+
+SONG = WORKDIR / "song.on"
 
 # (title, by, Spotify id, YouTube id, language): what she puts on when the choice is hers. Every id was looked up.
 SONGS = [("Blinding Lights", "The Weeknd", "0VjIjW4GlUZAMYd2vXMi3b", "4NRXx6U8ABQ", "en"), ("Levitating", "Dua Lipa", "39LLxExYz6ewLAcYrzQQyP", "TUVcZfQe-Kw", "en"),
@@ -42,14 +45,31 @@ def here() -> bool:
         return False
 
 
+def mark(song: bool) -> None:
+    """What sounds in the browser now is a song she put on (or no longer). Her tools run in another process, so it stands in a file."""
+    try:
+        SONG.touch() if song else SONG.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def only_music(apps: list[str] | None) -> bool:
+    """Nothing but music plays. A song is no film: she keeps her voice and hears him without her name."""
+    import actions
+    return bool(apps) and all(a in ("Spotify", "Music") or a in actions.BROWSERS and SONG.exists() for a in apps)
+
+
 def _tube(what: str) -> tuple[bool, str]:
     import direct
-    return direct.play_video(what)
+    ok, said = direct.play_video(what)
+    mark(ok)
+    return ok, said
 
 
 def _show(name: str, video: str) -> tuple[bool, str]:
     import direct
     bad = direct._open(f"https://www.youtube.com/watch?v={video}")
+    mark(not bad)
     return not bad, bad or f"Opened “{name}” on YouTube; it starts by itself."
 
 

@@ -15,6 +15,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")        # the models are here alread
 os.environ.setdefault("TQDM_DISABLE", "1")
 
 import gc
+import hashlib
 import math
 import queue
 import re
@@ -113,6 +114,7 @@ class English:
         self.phase = mx.concatenate([mx.zeros((1, 1, 1)), mx.random.uniform(-math.pi, math.pi, (1, 1, 8), key=keys[1])], axis=2)
         self.hiss = mx.random.normal((1, frames * self.HOP, 9), key=keys[2])
         self.builtin = self.m._conds
+        self.cost = {"token": 0.004, "sound": 0.15}     # seconds, learned while she talks
         mx.eval(self.noise, self.phase, self.hiss)
 
     def study(self, path: str):
@@ -231,8 +233,10 @@ class English:
             yield from self.tokens(ref, text, seed, min(self.MAX, int(seconds * 25)))
             yield None
         toks, mel, done, seam = [self.SIL, self.SIL], None, 0, None     # the vocoder's first 40 ms are not clean: let them be silence
-        step = max(20, int(lead * 60))
+        cost = self.cost                                # what this Mac needs for a token, and for turning tokens into sound
+        step = max(20 if cost["sound"] < 0.22 else 30, int(lead * 60))
         need = len(toks) + step
+        ends, began, n0 = None, time.monotonic(), 0     # ends: when the sound made so far is over, if it plays from the first piece on
         for t in flow():
             if t is not None:
                 if t < self.SPEECH:
@@ -240,6 +244,9 @@ class English:
                 if len(toks) < need:
                     yield None
                     continue
+            drawn = time.monotonic()
+            if len(toks) - n0 >= 12:
+                cost["token"] += 0.3 * ((drawn - began) / (len(toks) - n0) - cost["token"])
             m = self._mel(ref, toks, t is None)
             if mel is None:
                 mel = m
@@ -256,9 +263,15 @@ class English:
                 w = np.linspace(0, 1, n, dtype=np.float32)
                 out[:n] = out[:n] * w + seam[:n] * (1 - w)
             seam, done = a[end - base:end - base + self.BLEND].copy(), end
-            step = min(80, int(step * 1.5))
-            need = len(toks) + step
+            now = time.monotonic()
+            cost["sound"] += 0.3 * (now - drawn - cost["sound"])
+            ends = (now if ends is None else max(ends, now)) + len(out) / self.SR
+            # The next piece is as long as can be finished before this one is over: on a smaller Mac she used to run dry in mid-sentence.
+            in_time = int((ends + lead - now - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))
+            step = min(80, int(step * 1.5), max(10, in_time))
+            need, n0 = len(toks) + step, len(toks)
             yield out
+            began = time.monotonic()
 
     def wake(self, ref) -> None:
         next(self.tokens(ref, "Yes.", 1, 2), None)
@@ -269,6 +282,7 @@ class Arabic:
     English spectrogram and vocoder turn them into sound with the same code: only the token model is extra."""
     WARM = "تمام، فتحتها لك الحين."
     CFG, TEMP, FEELING = 0.5, 0.7, 0.3
+    KEPT = "v1"                 # another way of listening to the clip needs another number here
 
     def __init__(self, en, folder: str) -> None:
         from mlx_audio.tts.models.chatterbox.config import T3Config
@@ -283,13 +297,28 @@ class Arabic:
         self.pick = mx.compile(self._pick)
 
     def read(self, path: str):
+        """What her Arabic clip says about the voice, kept next to it: listening to it again took a second at every start."""
         from mlx_audio.tts.models.chatterbox.t3.cond_enc import T3Cond
+        kept = Path(path).with_name(f"{Path(path).stem}.{hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]}.{self.KEPT}.safetensors")
+        try:
+            d = dict(mx.load(str(kept)))
+            spk, cond = d.pop("ar.spk"), d.pop("ar.cond")
+            mx.eval(spk, cond, d)
+            return d, spk, cond
+        except Exception:  # noqa: BLE001  not there yet, or broken: listen to the clip
+            pass
         c = self.en.study(path)
         g = c.gen
         spk = self.en.s3.spk_embed_affine_layer(g["embedding"] / (mx.linalg.norm(g["embedding"], axis=-1, keepdims=True) + 1e-8))
         cond = self.t3.prepare_conditioning(T3Cond(speaker_emb=c.t3.speaker_emb, cond_prompt_speech_tokens=c.t3.cond_prompt_speech_tokens[:, :150],
                                                    emotion_adv=mx.ones((1, 1, 1)) * self.FEELING))
         mx.eval(spk, cond)
+        try:                                            # whole or not at all: a half written file would be her voice from then on
+            part = kept.with_name(f"{os.getpid()}.part.safetensors")
+            mx.save_safetensors(str(part), {**{k: v for k, v in g.items() if isinstance(v, mx.array)}, "ar.spk": spk, "ar.cond": cond})
+            os.replace(part, kept)
+        except Exception as e:  # noqa: BLE001
+            say(ev="log", text=f"what her Arabic clip says could not be kept: {e}")
         return g, spk, cond
 
     def _pick(self, h, seen, key):
@@ -407,7 +436,9 @@ class Engine:
             seen = self.steps
             time.sleep(0.5)
 
-    def load(self, lang: str) -> None:
+    def load(self, lang: str, hurry: bool = False) -> None:
+        """hurry: a sentence is waiting for this voice. Then that sentence itself is what warms it up: rehearsing first took
+        3 s here and 8 s on a smaller Mac, and it looked as if she had frozen."""
         v = English() if lang == "en" else MacArabic() if engine_for("ar") == MAC_ARABIC else Arabic(self.voice["en"], ENGINES["ar"])
         refs = self.want.get(lang) or {"": {"path": ""}}
         try:
@@ -419,10 +450,14 @@ class Engine:
             self.refs[lang] = {"": v.read("")}
         self.voice[lang] = v
         mx.clear_cache()
+        if hurry:
+            return say(ev="ready", lang=lang)
         for each in (lang, *(k for k in self.voice if k != lang)):             # compiles, fills the caches; and the
             v, t = self.voice[each], time.monotonic()                          # voice loaded before has gone cold meanwhile
             for _ in v.stream(self.refs[each][""], v.WARM, 1, 6):
                 self.steps += 1
+                if not self.jobs.empty() and lang != "en":                       # he wants something now: enough rehearsed
+                    break
                 time.sleep(min(0.1, time.monotonic() - t))                      # as long a rest as the work took
                 t = time.monotonic()
             mx.clear_cache()
@@ -446,7 +481,7 @@ class Engine:
                     self.moods("en")
                 elif op == "load":                      # Arabic comes when somebody speaks it...
                     if m["lang"] not in self.voice:
-                        self.load(m["lang"])
+                        self.load(m["lang"], m.get("hurry", False))
                         self.moods(m["lang"])
                 elif op == "unload":                    # ... and goes when nobody has for a while
                     self.voice.pop(m["lang"], None)
@@ -468,7 +503,7 @@ class Engine:
                         say(ev="end", key=m["key"], why="cancelled")
                     else:
                         if m["lang"] not in self.voice:
-                            self.load(m["lang"])
+                            self.load(m["lang"], True)
                         self.speak(epoch, m)
             except Exception as e:
                 import traceback

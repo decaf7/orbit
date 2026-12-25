@@ -2215,7 +2215,9 @@ def _job(op: str, **args) -> str:
 def start_background_job(title: str, prompt: str) -> str:
     """Hand a longer task that doesn't need Dev's screen (research, writing or converting files, going
     through a folder) to a second worker, and go on talking. title: a few words. prompt: everything it
-    needs to know, with full names and paths: it can't see this conversation. You hear when it's done."""
+    needs to know, with full names and paths: it can't see this conversation. You hear when it's done.
+    Never for changing yourself (your voice, your speed, your program), here or through a Claude Code in Terminal: tell him in one
+    sentence that this comes with an update, and that Settings has your loudness and pace."""
     return _job("start", title=title, prompt=prompt)
 
 

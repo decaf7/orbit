@@ -17,6 +17,7 @@ import math
 import re
 import struct
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -1330,6 +1331,40 @@ def _sounding() -> bool | None:
         return None
 
 
+def _on_page(act: str, app: str) -> bool | None:
+    """A video in a browser that macOS doesn't know as a player: its own player does it. True = seen to have happened,
+    False = it did not, None = no way to it from here (its tab is behind another one, say)."""
+    try:
+        import player
+        w = player.where(app)
+        if (got := player.page(w, "status")) and act in ("play", "pause"):
+            if got["paused"] == (act == "pause"):
+                return None                             # this page is not the one that sounds
+            player.page(w, act)
+            time.sleep(0.2)
+            got = player.page(w, "status")
+            return bool(got) and got["paused"] == (act == "pause")
+        b = player._buttons(w).get(act)
+        if b is None or not player._press(b):
+            return None
+        if act not in ("play", "pause"):
+            return True
+        return _wait(lambda: (app in (playing() or [])) == (act == "play"), 2.0, 0.1)
+    except Exception as e:  # noqa: BLE001
+        print(f"[media] {app}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return None
+
+
+def _player_app() -> str | None:
+    """The app macOS would give the play key to. "" = nobody: then the key opens Apple Music. None = can't tell."""
+    try:
+        import maclife
+        p = maclife.now_playing()
+        return p["app"] if p else ""
+    except Exception:  # noqa: BLE001
+        return None
+
+
 _paused_app = ""  # what she paused last, so "play" brings back that and not something else
 
 
@@ -1352,6 +1387,14 @@ def _media(a: dict, ar: bool) -> Result:
             return Result(True, "", f"{act} in {app}: {out}")
     if act == "play" and now is None:
         return _no(ar, "I can't tell what's playing.", "ما أقدر أعرف وش شغال.")
+    web = next((n for n in now or [] if n in BROWSERS), "") or (_paused_app if act == "play" and _paused_app in BROWSERS else "")
+    if web and (takes := _player_app()) is not None and takes != web:   # the key would go to somebody else, or open Apple Music
+        done = _on_page(act, web)
+        if done:
+            _paused_app = web if act == "pause" else ""
+            return Result(True, "", f"{act} in {web}, on the page")
+        return _no(ar, f"I can't reach the player in {web}. Bring its tab to the front and tell me again.", "ما أقدر أوصل للمشغل. طلع صفحته قدام وقل لي مرة ثانية.",
+                   detail=f"nothing was pressed blindly: macOS would have given the key to {takes or 'Apple Music'}. The {act} did not happen in {web}")
     _media_key({"play": 16, "pause": 16, "next": 17, "previous": 18}[act])
     _paused_app = (now or [""])[0] if act == "pause" else ""
     if act in ("play", "pause"):
