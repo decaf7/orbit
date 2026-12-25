@@ -314,6 +314,15 @@ _HALF = re.compile(r"(?i)\b(?P<n>an?|one|two|three|\d{1,3}) (?:(?P<u>hour|minute
 _BETWEEN = re.compile(r"(?i)\b(number (?:between|from) \w+) and (?=\w+\W*$)(\b)")
 
 
+_WORDY = re.compile(rf"(?i)\b(?:(?:{'|'.join(_TENS)})[ -](?:{'|'.join(list(_ONES)[1:10])})|{'|'.join(sorted([*_TENS, *_ONES], key=len, reverse=True))})\b")
+_WORDY_LONG = re.compile(_WORDY.pattern + r"(?=(?: and a half)?[ -](?:seconds?|secs?|minutes?|mins?|hours?)\b)")       # not "call one of them"
+_SUM_WORDS = re.compile(rf"(?i)^\W*(?:what'?s|what is|how much is|calculate)\s+{_WORDY.pattern[4:]}\s+(?:times|plus|minus|divided by|multiplied by)\s+{_WORDY.pattern[4:]}\W*$")
+
+
+def _said_number(w: str) -> int:
+    return sum(_TENS.get(x) or _ONES[x] for x in re.split(r"[ -]", w.lower()))
+
+
 def _whole_minutes(m) -> str:
     """"an hour and a half" -> "90 minutes"."""
     if m["a"]:
@@ -1760,10 +1769,17 @@ def _whole(text: str, lang: str, ctx) -> list[Step] | None:
     return None
 
 
+_DONE_WITH = re.compile(r"(?:i am|i'?m|we'?re) (?:all )?(?:done|finished) with (?P<n>.+)|i (?:hate|don'?t like|do not like|don'?t want|do not want) (?:this|that|the) (?:song|track|one|music)")
+_SAME_AGAIN = re.compile(r"(?:just |so |then |please )*(?:close|quit|kill|exit|shut|get rid of|skip|change|swap|next)(?: (?:it|this|that|the)(?: (?:song|track|one|app|down))?)?(?: please| now| for me)*")
+
+
 def _once(clauses: list[str]) -> list[str]:
     """"Close, close Notes" is said twice and meant once. Only for opening and closing:
     "scroll down, scroll down" is meant twice."""
     out: list[str] = []
+    if len(clauses) == 2 and (_DONE_WITH.fullmatch(clauses[0]) and _SAME_AGAIN.fullmatch(clauses[1])
+                              or (m := re.match(r"(close|quit|skip|hide|minimize) .", clauses[0])) and re.fullmatch(m[1] + r" (?:it|this|that)", clauses[1])):
+        return clauses[:1]                              # "I'm done with Discord, close it" is one wish: the second would close the window behind it
     for i, c in enumerate(clauses):
         if re.match(r"(?:open|close|quit|افتح|افتحي|سكر|سكري|قفل|قفلي)\b", c):
             if c in out or " " not in c and i + 1 < len(clauses) and clauses[i + 1].startswith(c + " "):
@@ -1892,6 +1908,8 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one (2 s each in her mind).
     text = re.sub(r"(?i)(\w)[.,]+ (?:let me (?:see|look|check)|so i can see)\W*$", r"\1", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    if (time := _FOR_TIME.search(text)) or _SUM_WORDS.search(text):
+        text = (_WORDY_LONG if time else _WORDY).sub(lambda m: str(_said_number(m[0])), text)          # "twelve minutes", "nineteen times six"
     text = _HALF.sub(_whole_minutes, text) if _FOR_TIME.search(text) else _BETWEEN.sub(r"\1 to \2", text)      # an "and" inside a number parts nothing
     if (ctx or {}).get("last_steps") and getattr(ctx["last_steps"][-1], "op", "") == "scroll":
         text = re.sub(r"(?i)^\W*(?:no+\W+)+(?=(?:scroll|go|move) (?:up|down|to the)\b)", "", text)

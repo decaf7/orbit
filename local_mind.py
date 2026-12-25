@@ -549,6 +549,7 @@ def _contrary(parts: list[str], text: str, ctx: dict) -> str:
 _OFF = re.compile(r"(?i)\bshut\w*(?: \w+){0,3} down\b|\bshut ?down|\b(?:turn|switch|power)\w* (?:\w+ ){0,3}off\b|\bpower off\b|\bformat\b|\bfactory\b|\berase\b|\bwipe\b|"
                   r"طف[يّ]\w*|[اإ]طف\w*|فورمات|مصنع|شت ?داون|امسح\w*")
 _THAT = re.compile(r"(?i)\b(?:that thing|the other one|wallpaper|voice|language|theme|font)\b|هذاك|الخلفي[ةه]|صوتك|حقك")
+_ALL = re.compile(r"(?i)\b(?:everything|every (?:\w+)|both|all (?:of|my|the|these|those|open|windows|tabs|apps|programs))\b(?! way)|(?<!\w)(?:كل|كلها|كلهم|جميع|الثنتين)(?!\w)")
 _CLOCK = re.compile(r"(?i)الساع[ةه]\s+\S+")
 
 
@@ -557,6 +558,8 @@ def _other_thing(kind: str, text: str) -> bool:
         return bool(_OFF.search(text) or _CLOCK.search(text))
     if kind.startswith("scroll"):
         return bool(re.search(r"(?i)\bshut\w*\b", text))
+    if re.match(r"(?:close|quit|hide|minimize|closetab|reopentab)\b", kind) and _ALL.search(text):
+        return True                                      # "close all my windows" is not one window
     return kind in ("another song", "next", "previous") and bool(_THAT.search(text))
 
 
