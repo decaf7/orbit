@@ -2184,6 +2184,35 @@ class Mouth:
         child.kill()
         self._log(f"nobody has talked for {idle / 60:.0f} min: her voice leaves the memory")
 
+    def mb(self) -> float:
+        import hardware
+        got = hardware.of(self.engine.proc.pid) if self.engine else None
+        return got[0] if got else 0.0
+
+    def used(self, lang: str = "") -> float:
+        """time.monotonic() of the last time her voice, or this language of it, was needed."""
+        return self._ar_used if lang == "ar" else max(self.last_sound, self._woken, self._en_ready)
+
+    def in_use(self) -> bool:
+        return bool(self.line or self.making or self._wanted or self.coming)
+
+    def has(self, lang: str) -> bool:
+        return self.engine is not None and lang in self.ready_langs
+
+    def give_back(self, lang: str = "") -> None:
+        """The Mac is short of memory (keeper.py). "ar": only that voice; "": all of it. The first sound he makes brings it back."""
+        with self.lock:
+            if self.engine is None or self.in_use():
+                return
+            if lang == "ar":
+                if "ar" in self.ready_langs and self.first == "en":
+                    self.ready_langs.discard("ar")
+                    self.engine.send(op="unload", lang="ar")
+                return
+            self.asleep, child, self.engine = True, self.engine, None
+            self.ready_langs.clear()
+        child.kill()
+
     def _look(self, now: float) -> bool:
         if now - self._watched > 4:
             self._nap(now)

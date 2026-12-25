@@ -42,6 +42,9 @@ def fix_name(text: str, name: str = OWNER) -> str:
     return re.sub(rf"(?<!\w)(?:يا\s+{loose}|ي{bones})(?!\w)", f"يا {name}", text)
 
 
+NOW = ("now",)         # to its writer: look at once whether it can go
+
+
 class Whisper:
     """The plain second listener, for a Mac without the better model."""
 
@@ -59,7 +62,7 @@ class Second:
         """The big listener on a Mac with 8 GB would push everything else out of the memory."""
         import hardware
         hub = Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub"
-        small = 0 < hardware.this().memory < cls.ROOM and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
+        small = (0 < hardware.this().memory < cls.ROOM or hardware.memory().tight) and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
         return {**os.environ, **({"ORBIT_SECOND_MODEL": cls.SMALL} if small and "ORBIT_SECOND_MODEL" not in os.environ else {})}
 
     def __init__(self, limit: float = 3.0, log=print, command=None, fallback=None, retry: float = RETRY, rest: float = 0.0) -> None:
@@ -111,6 +114,21 @@ class Second:
     def coming(self) -> bool:
         """Not in memory now, but it can be in two seconds."""
         return bool(self.rest) and not self._up and self._old is None
+
+    def mb(self) -> float:
+        import hardware
+        got = hardware.of(self._p.pid) if self._up and self._p else None
+        return got[0] if got else 0.0
+
+    def used(self) -> float:
+        """time.monotonic() of the last question."""
+        return time.monotonic() - (time.time() - self._used)
+
+    def give_back(self) -> None:
+        """The Mac is short of memory: out of it within seconds. The next question brings it back, the small one while it stays tight."""
+        if self.rest and not self._wait:
+            self._used = 0.0
+            self._out.put(NOW)
 
     def expect(self) -> None:
         """It will be needed in a moment (he speaks Arabic, or the live words look wrong): load it already."""
@@ -210,6 +228,8 @@ class Second:
         while not self._closing.is_set():
             try:
                 item = self._out.get(timeout=min(5.0, self.rest / 4) if self.rest else None)
+                if item is NOW:
+                    raise queue.Empty
             except queue.Empty:
                 if self._up and not self._wait and time.time() - self._used > self.rest:
                     self._need.clear()

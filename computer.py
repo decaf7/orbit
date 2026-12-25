@@ -560,9 +560,9 @@ class Computer:
         with self._holding("+".join(dict.fromkeys(mods))) as held:
             go(held)
 
-    def _write(self, text: str, abort=None) -> None:
-        """Type by sending the characters themselves, so any layout and any alphabet comes out right."""
-        size = 1 if len(text) <= TYPED_MAX else 16
+    def _write(self, text: str, abort=None, size: int = 0) -> None:
+        """Type by sending the characters themselves, so any layout and any alphabet comes out right. size: letters in one key event."""
+        size = size or (1 if len(text) <= TYPED_MAX else 16)
         for n, line in enumerate(text.replace("\r\n", "\n").split("\n")):
             if n:
                 self._press(["return"])
@@ -580,11 +580,12 @@ class Computer:
                     i = j
                     self._sleep(0.006)
 
-    def by_hand(self, text: str, abort=None, quick: bool = False) -> None:
+    def by_hand(self, text: str, abort=None, quick: bool = False, careful: bool = False) -> None:
         """Type like a person: the right keyboard for each language, a living rhythm, a breath after a word and a longer one after a
-        sentence. A long text goes faster, so that nobody waits more than about three seconds; quick: about one, the answers of a form."""
+        sentence. A long text goes faster, so that nobody waits more than about three seconds; quick: about one, the answers of a form;
+        careful: slow enough to follow every word."""
         rnd, n = random.Random(), max(1, len(text))
-        beat = min(0.018 if quick else 0.045, max(0.005, (1.0 if quick else 2.6) / n / 1.35)) * pace(0.4)
+        beat = min(0.018 if quick else 0.045, max(0.005, (1.0 if quick else 2.6) / n / 1.35)) * (max(1.6, pace(0.4)) if careful else pace(0.4))
         drift, before = 1.0, ""
         try:
             for lang, words in keyboards.pieces(text):
@@ -609,11 +610,14 @@ class Computer:
         finally:
             self.boards.back()
 
-    def _type(self, text: str, abort=None, hand: bool | str = False) -> None:
+    def _type(self, text: str, abort=None, hand: bool | str = False, way: str = "") -> None:
+        """way: clipboard, batched or single, chosen by insert.py; without it by the length of the text."""
         self._check(abort)
         if hand and len(text) <= BY_HAND:
-            return self.by_hand(text, abort, hand == "quick")
-        if "\n" not in text and (len(text) <= TYPED_MAX or _in_terminal()):
+            return self.by_hand(text, abort, hand == "quick", hand == "careful")
+        if way in ("batched", "single"):
+            return self._write(text, abort, 16 if way == "batched" else 1)
+        if way != "clipboard" and "\n" not in text and (len(text) <= TYPED_MAX or _in_terminal()):
             return self._write(text, abort)          # Claude Code in the Terminal takes every typed word and no Cmd+V at all
         pb = self._pb
         if pb is None:
@@ -689,7 +693,7 @@ class Computer:
         words = inp.get("text")
         if not isinstance(words, str):
             raise ActionError("typing needs the words, as text")
-        self._type(words, abort, inp.get("hand") or False)
+        self._type(words, abort, inp.get("hand") or False, str(inp.get("way") or ""))
 
     def _do_key(self, inp, abort):
         keys = _combo(inp.get("text"))

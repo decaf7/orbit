@@ -64,6 +64,15 @@ def hurrying() -> bool:
 PACE = {"careful": 1.6, "fast": 0.72}       # how long her pointer and her typing take, against the normal pace
 
 
+def typing_mode() -> str:
+    """How text gets into a field. fast (what she does unless told otherwise): at once. normal: letter by letter like a person. careful: the same,
+    slow enough to follow. His own choice wins; the careful Pace in her menu means careful typing too."""
+    now = load_settings()
+    if hurrying():
+        return "fast"
+    return now["typing"] if now.get("typing") in ("fast", "normal", "careful") else "careful" if now.get("speed") == "careful" else "fast"
+
+
 def pace(hurry: float = 0.62) -> float:
     """The Pace in her menu. "Faster!", said for one task, wins."""
     return hurry if hurrying() else PACE.get(str(load_settings().get("speed")), 1.0)

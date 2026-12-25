@@ -261,7 +261,8 @@ class LocalMind:
         self.log, self.model, self.python = log, model or model_for(), python or HOME.parent / "tts-venv/bin/python"
         self.cmd = cmd or [str(self.python), "-I", str(Path(__file__).with_name("local_server.py")), str(self.model)]
         self.p: subprocess.Popen | None = None
-        self.ready, self.n, self.used, self.slow = False, 0, time.monotonic(), 0
+        self.ready, self.n, self.used, self.slow, self.began = False, 0, time.monotonic(), 0, -1e9
+        self.idle = IDLE if hardware.this().memory > 18 else 300           # it is loaded again while he speaks, so on a smaller Mac it needn't wait in the memory
         self.box: queue.Queue = queue.Queue()
         self.lock, self.off = threading.Lock(), ""
         self.asked = self.did = 0
@@ -273,12 +274,12 @@ class LocalMind:
         if self.p and self.p.poll() is None:
             return True
         self.off = fits() or ("" if self.model.is_dir() and self.python.exists() or self.cmd[0] != str(self.python) else "no model here")
-        if not self.off and hardware.pressure() >= 2:
+        if not self.off and hardware.pressure() >= 4:         # only getting tight is no reason: without it every small order takes seconds (keeper.py weighs that)
             self.off = "the Mac is short of memory"
         if self.off:
             self.log(f"[local mind] off: {self.off}")
             return False
-        self.ready, self.box = False, queue.Queue()
+        self.ready, self.box, self.began = False, queue.Queue(), time.monotonic()
         try:
             self.p = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         except OSError as e:
@@ -312,10 +313,15 @@ class LocalMind:
                 p.kill()
 
     def look_after(self) -> None:
-        """Every half minute or so: give the memory back when the Mac needs it or nobody asks. The next question brings it back."""
-        if self.p and (hardware.pressure() >= 2 or time.monotonic() - self.used > IDLE):
-            self.log("[local mind] resting: " + ("the Mac needs the memory" if time.monotonic() - self.used <= IDLE else "not needed for a while"))
+        """Every half minute or so: give the memory back when the Mac has none left or nobody asks. His next word brings it back."""
+        if self.p and (hardware.pressure() >= 4 or time.monotonic() - self.used > self.idle):
+            self.log("[local mind] resting: " + ("the Mac needs the memory" if time.monotonic() - self.used <= self.idle else "not needed for a while"))
             self.stop()
+
+    def wake(self) -> None:
+        """He has begun to talk: by the time he has finished it is there."""
+        if self.off != "no model here" and not (self.p and self.p.poll() is None):
+            threading.Thread(target=self.start, daemon=True).start()
 
     def ask(self, text: str, ctx: dict) -> tuple[str, float]:
         """Its raw words and how sure they are; ("", 0) when there is no answer in time."""
@@ -325,6 +331,8 @@ class LocalMind:
                 if self.off != "no model here":
                     threading.Thread(target=self.start, daemon=True).start()      # ready for the next sentence
                 return "", 0.0
+            while not self.ready and self.p and self.p.poll() is None and time.monotonic() - self.began < 3.0 and time.monotonic() - self.used < 0.6:
+                time.sleep(0.01)                          # nearly loaded: half a second here is less than the seconds Claude takes
             if not self.ready:
                 return "", 0.0
             self.n += 1

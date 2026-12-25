@@ -1,0 +1,123 @@
+"""Text into the field that has the keyboard, by the quickest way that really works there, and read back every time.
+
+ 1. direct     the field itself is given the words (Accessibility). Native Mac apps: a thousand letters in about 20 ms, no key, no clipboard.
+ 2. clipboard  one Cmd+V, then his clipboard is back as it was. Longer text on web pages and in apps built like one: they ignore 1 while macOS says OK.
+ 3. batched    key events that carry 16 letters each. Short text there, terminals, and everything while his clipboard can't be put back.
+ 4. single     one letter at a time: only where the others lost something, or where nothing can be read back.
+
+What an app really took is remembered while Orbit runs, so the second time goes straight to the way that works."""
+from __future__ import annotations
+
+import time
+
+import ApplicationServices as AX
+
+import ax_tree
+
+DIRECT, PASTE, BATCH, SINGLE = "direct", "clipboard", "batched", "single"
+WAYS = (DIRECT, PASTE, BATCH, SINGLE)
+SHORT = 60              # up to here a web page gets key events: quicker than a paste, and his clipboard is never touched
+WEB = ("com.google.chrome", "com.apple.safari", "org.mozilla.", "com.microsoft.edgemac", "com.brave.", "company.thebrowser.", "com.operasoftware.", "com.electron.",
+       "com.hnc.discord", "com.tinyspeck.slackmacgap", "com.microsoft.vscode", "md.obsidian", "notion.id", "com.spotify.client", "com.microsoft.teams")
+_works: dict[tuple[str, bool], str] = {}        # (app, short text?) -> the way that worked there last
+
+
+def units(s: str) -> int:
+    return len(s.encode("utf-16-le")) // 2      # macOS counts an emoji as two
+
+
+def splice(before: str, at: int, much: int, text: str) -> str:
+    """What a field must say once `much` units from `at` on are replaced by the text."""
+    raw = before.encode("utf-16-le")
+    return (raw[:2 * at] + text.encode("utf-16-le") + raw[2 * (at + much):]).decode("utf-16-le", "replace")
+
+
+def _range(el) -> tuple[int, int] | None:
+    v = ax_tree._attr(el, "AXSelectedTextRange")
+    try:
+        ok, r = AX.AXValueGetValue(v, AX.kAXValueCFRangeType, None)
+        return (int(r[0]), int(r[1])) if ok else None
+    except Exception:  # noqa: BLE001 - a field without a cursor
+        return None
+
+
+def _settable(el) -> bool:
+    try:
+        err, yes = AX.AXUIElementIsAttributeSettable(el, "AXSelectedText", None)
+        return err == 0 and bool(yes)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def app_of(pid: int | None = None) -> tuple[str, str]:
+    """(bundle id, where it lies) of the app that has the keyboard."""
+    try:
+        from AppKit import NSRunningApplication
+        a = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid or ax_tree.front_pid())
+        return str(a.bundleIdentifier() or "").lower(), str(a.bundleURL().path() if a.bundleURL() else "")
+    except Exception:  # noqa: BLE001
+        return "", ""
+
+
+_kind: dict[str, bool] = {}
+
+
+def webby(el, app: str, path: str) -> bool:
+    """A web page, or an app that is one inside or comes from the iPad: these hear about new text only through keys or a paste."""
+    if app.startswith(WEB) or ax_tree._attr(el, "AXDOMIdentifier") is not None or ax_tree._attr(el, "AXDOMClassList") is not None:
+        return True
+    if app not in _kind:
+        import plistlib
+        from pathlib import Path
+        made = Path(path) / "Contents"
+        try:
+            info = plistlib.loads((made / "Info.plist").read_bytes())
+        except Exception:  # noqa: BLE001
+            info = {}
+        _kind[app] = "UIDeviceFamily" in info or any((made / "Frameworks" / f).exists() for f in ("Electron Framework.framework", "Chromium Embedded Framework.framework"))
+    return _kind[app]
+
+
+def order(text: str, el, role: str, app: str, path: str, terminal: bool, readable: bool) -> list[str]:
+    """The ways to try here, best first."""
+    if terminal:
+        return [BATCH, SINGLE] if readable else [BATCH]                 # Claude Code there takes typed words and no paste at all
+    short = len(text) <= SHORT and "\n" not in text
+    if not readable:
+        return [SINGLE if short else PASTE]                             # nobody could notice a loss, so nothing is risked
+    ways = [BATCH, SINGLE] if short else [PASTE, SINGLE]
+    if role in ax_tree.FIELDS and not ("\n" in text and role != "AXTextArea") and not webby(el, app, path) and _settable(el):
+        ways.insert(0, DIRECT)
+    best = _works.get((app, short))
+    return sorted(ways, key=lambda w: w != best) if best in ways else ways
+
+
+def direct(el, text: str, clear: bool = False, wait: float = 0.25) -> str:
+    """"yes": it stands there exactly. "no": the field is as it was. "odd": something else happened. macOS says OK in every case, so only the field counts."""
+    before, at = ax_tree._attr(el, "AXValue"), _range(el)
+    if not isinstance(before, str) or at is None:
+        return "no"
+    if clear:
+        at = (0, units(before))
+        if at[1]:
+            AX.AXUIElementSetAttributeValue(el, "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, at))
+            if _range(el) != at:
+                return "no"
+    want = splice(before, *at, text)
+    AX.AXUIElementSetAttributeValue(el, "AXSelectedText", text)
+    end, now = time.monotonic() + wait, before
+    while True:
+        now = ax_tree._attr(el, "AXValue")
+        if now == want:
+            return "yes"
+        if time.monotonic() > end:
+            return "no" if now == before else "odd"
+        time.sleep(0.004)
+
+
+def learned(app: str, text: str, way: str) -> None:
+    _works[app, len(text) <= SHORT and "\n" not in text] = way
+
+
+def forget() -> None:
+    _works.clear()

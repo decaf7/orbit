@@ -252,6 +252,7 @@ class Parts:
     jobs: object = None
     match: object = None             # instant.match
     local_heard: object = None       # local_mind.heard: every sentence, so a "no" right after its idea counts against it
+    waken: object = None             # () -> None: he has begun to talk, load what left the memory
     local: object = None             # local_mind.think: a small model on this Mac, asked before Claude is
     begun: object = None             # instant.begun: what can be done while he is still talking
     act: object = None               # actions.run
@@ -474,6 +475,7 @@ class Orbit:
             del self.starts[old]
         self.later(NOISE_AFTER, lambda: self._only_noise(u))
         self.later(HOLD_MAX, lambda: self._patience(u))
+        self.p.waken and self.p.waken()
         wake = getattr(self.p.mouth, "wake", None)
         if wake and not self.paused:
             wake(self.lang)                             # her voice is ready by the time he has finished
@@ -1841,7 +1843,7 @@ class Orbit:
             asked, wrote = self.path.pop(mid, (0.0, 0.0))
             parts = f" (hearing {asked - (self.now() - t):.1f}, thinking {wrote - asked:.1f}, voice {self.now() - wrote:.1f})" if asked and wrote else ""
             self.log(f"🔊 first word {t:.2f}s after he stopped talking{parts}")
-            self.p.facts and self.p.facts.note("word", s=t, lang=self.lang)
+            self.p.facts and self.p.facts.note("word", s=t, lang=self.lang, **({"hear": asked - (self.now() - t), "think": wrote - asked, "voice": self.now() - wrote} if parts else {}))
 
     def on_voice_time(self, e) -> None:
         """How long the piece that sounds now really lasts: her words keep in step with her voice."""

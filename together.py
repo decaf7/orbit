@@ -42,6 +42,7 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     st = instant._State("ar" if arabic else "en", ctx or {})
     now: list[Step] = []
     rest: list[str] = []
+    guessed: list[Step] = []                             # what the local mind read into a part of it
     asked: list[tuple[int, Step, str]] = []              # the time, the battery: an answer. With something left for her mind, it all comes from there
     for i, clause in enumerate(clauses):
         if rest and _DICTATES.search(" ".join(rest)):
@@ -50,12 +51,16 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
         got = instant._one(clause, st, i == 0)
         if got is None and think and not _POINTS.search(clause) and not _DICTATES.search(clause):
             got = think(clause, "ar" if arabic else "en", ctx)
+            guessed += got or []
         if not got or not all(s.op in (AFTER if rest else AHEAD) for s in got) or any(s.op == "quit" and not s.args.get("app") for s in got):
             rest.append(clause)
             continue
         asked += [(len(rest), s, clause) for s in got if s.op == "tell"]
         now += got
         st.last = got[-1]
+    for g in guessed:                                    # "my ears hurt, make it quieter": the first part is why, not a second order
+        if sum(s == g for s in now) > 1:
+            now = [s for s in now if s is not g]
     if rest and asked:
         now = [s for s in now if s.op != "tell"]
         rest += [c for _, _, c in asked]

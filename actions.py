@@ -55,6 +55,8 @@ class Result:
 _MARKS = re.compile(r"[\u064b-\u065f\u0670\u0640\u200e\u200f]")
 _LETTERS = str.maketrans("أإآٱىةؤئ٠١٢٣٤٥٦٧٨٩", "اااايهوي0123456789")
 
+FACTS = None              # app.py puts her numbers here
+
 
 def norm(text: str) -> str:
     """One spelling for matching: lower case, no accents or tashkeel, أإآ->ا, ة->ه, ى->ي, plain digits."""
@@ -1558,12 +1560,29 @@ def _type(a: dict, ar: bool) -> Result:
 
     class Off:
         is_set = staticmethod(lambda: halted(since))
+    import insert
+    from computer import _in_terminal
+    from options import typing_mode
+    mode, app = typing_mode(), insert.app_of()
+    plain = lambda s: "".join(ch for ch in (s or "").casefold() if ch.isalnum())      # noqa: E731
+    arrived = lambda: (now := ax_tree.focused()[2]) is not None and now != was and plain(a["text"]) in plain(now)      # noqa: E731
+    there = False
     try:
-        _fingers[0].run("type", {"text": a["text"], "hand": True}, Off)
+        for way in insert.order(a["text"], el, role, *app, _in_terminal(), True) if mode == "fast" else [mode]:
+            if way == insert.DIRECT:
+                got = "no" if halted(since) else insert.direct(el, a["text"])
+                there = got == "yes" or got == "odd" and arrived()
+            else:
+                _fingers[0].run("type", {"text": a["text"], **({"way": way} if mode == "fast" else {"hand": way})}, Off)
+                there = _wait(arrived, 0.8, 0.02)
+            if there and mode == "fast":
+                insert.learned(app[0], a["text"], way)
+            if there or way != insert.DIRECT or ax_tree.focused()[2] != was:
+                break                                       # it stands there, or it may: once more would write it twice
+        if not there and mode == "fast" and way == insert.BATCH:
+            insert.learned(app[0], a["text"], insert.SINGLE)          # this app seems to miss those: letter by letter the next time
     except HandsOff:
         return Result(False, "", "cancelled")
-    plain = lambda s: "".join(ch for ch in (s or "").casefold() if ch.isalnum())      # noqa: E731
-    there = _wait(lambda: (now := ax_tree.focused()[2]) is not None and now != was and plain(a["text"]) in plain(now), 0.8, 0.03)
     return Result(True, "", f"typed “{a['text']}”" + ("" if there else " (not seen in the field)"), sure=bool(there))
 
 
@@ -1664,6 +1683,8 @@ def run(step: Step) -> Result:
         _opened = (t.name if t and t.kind == "app" and "not in front yet" in r.detail else "", _ran_at)
     elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (together.py) changes nothing about it
         _opened = ("", _ran_at)
+    if FACTS:
+        FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)))
     print(f"·  [{step.op} {'ok' if r.ok else 'FAILED'} {(time.monotonic() - t0) * 1000:.0f} ms] {r.detail}", flush=True)
     return r
 

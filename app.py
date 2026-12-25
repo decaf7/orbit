@@ -244,10 +244,12 @@ class App:
         self.parts.ahead = optional("one step ahead", lambda: Ahead(WORKDIR / "habits.json"))
         from facts import Facts
         self.parts.facts = optional("numbers", lambda: Facts(WORKDIR, log))
+        import actions
+        actions.FACTS = self.parts.facts
         from local_mind import LocalMind
         self.local = optional("local mind", lambda: LocalMind(log)) if self.set.get("local_mind", True) else None
         if self.local:
-            self.parts.local, self.parts.local_heard = self.local.think, self.local.heard
+            self.parts.local, self.parts.local_heard, self.parts.waken = self.local.think, self.local.heard, self.local.wake
             threading.Thread(target=self.watch_local, daemon=True).start()
         if mem := self.parts.memory:
             self.parts.slips = optional("lessons", lambda: Slips(WORKDIR, mem.run, lambda text: mem.remember(text, "lesson")))
@@ -819,6 +821,23 @@ class App:
                     return
                 time.sleep(1)
 
+    def keep_room(self) -> None:
+        """When the Mac gets short of memory, the part that he will miss least goes (keeper.py). Sizes are read, the seconds were measured on an M4 Pro."""
+        import keeper
+        from options import talking
+        mouth, ear, local = self.parts.mouth, getattr(self.parts.ears, "whisper", None), self.local
+        parts = []
+        if mouth and hasattr(mouth, "give_back"):
+            parts += [keeper.Part("her voice", mouth.mb, mouth.used, mouth.give_back, back=3.0, felt=2.0, busy=mouth.in_use),
+                      keeper.Part("her Arabic voice", lambda: 600.0 if mouth.has("ar") and mouth.first == "en" else 0.0, lambda: mouth.used("ar"), lambda: mouth.give_back("ar"),
+                                  back=1.0, felt=1.5, busy=mouth.in_use)]
+        if ear and hasattr(ear, "give_back"):
+            parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait)))
+        if local:
+            parts.append(keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
+        self.keeper = keeper.Keeper(parts, log, self.parts.facts and self.parts.facts.note, talking=talking)
+        self.keeper.start()
+
     def watch_local(self) -> None:
         """Her local mind: loaded after everything she needs to talk, and put away when the Mac needs the memory."""
         time.sleep(4)
@@ -1021,7 +1040,7 @@ class App:
         import net
         self.net = net.Net(self.core.post, lambda: bool(self.core.busy_id or self.core.side_ids) and self.parts.mind.busy()
                            or bool(self.parts.side and self.parts.side.busy()), log=log).start()
-        for job in (self.hello, self.reminders, self.learning, self.watch_film, self.watch_taste, self.follow_settings, self.guard, self.mac_health, self.first_look):
+        for job in (self.hello, self.keep_room, self.reminders, self.learning, self.watch_film, self.watch_taste, self.follow_settings, self.guard, self.mac_health, self.first_look):
             threading.Thread(target=job, daemon=True, name=job.__name__).start()
         log(f"[Orbit is up in {time.time() - t:.1f}s]")
         try:

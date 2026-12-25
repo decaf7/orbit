@@ -13,8 +13,11 @@ import threading
 import time
 from pathlib import Path
 
+import hardware
+
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 KEEP, EVERY, JUMP = 20000, 10.0, 40.0            # lines; seconds between two looks; % of the GPU that counts as a jump
+PARTS = {"voice": "voice", "second listener": "listener", "local mind": "local", "picture": "picture", "hands": "hands", "mind": "claude", "app": "app"}
 
 
 def gpu() -> dict[int, float]:
@@ -39,8 +42,23 @@ def family(root: int) -> dict[int, tuple[str, float]]:
         more = {p for p, r in rows.items() if r[0] in mine} - mine
         mine |= more
         grew = bool(more)
-    parts = (("mouth_server", "voice"), ("second_server", "second listener"), ("overlay", "picture"), ("mac_mcp", "hands"), ("claude", "mind"))
+    parts = (("mouth_server", "voice"), ("second_server", "second listener"), ("local_server", "local mind"), ("overlay", "picture"), ("mac_mcp", "hands"), ("claude", "mind"))
     return {p: (next((n for k, n in parts if k in rows[p][2]), "app" if p == root else "other"), rows[p][1]) for p in mine if p in rows}
+
+
+def room(root: int, cpu: dict[int, float], secs: float) -> dict[str, float]:
+    """The memory of each of her parts (graphics memory included), her processor use since the last look, and how full the Mac is. cpu is updated."""
+    out: dict[str, float] = collections.Counter()
+    used = 0.0
+    for pid, (part, _) in family(root).items():
+        if got := hardware.of(pid):
+            name = PARTS.get(part, "other")
+            out[name] += got[0]
+            out["mb"] += got[0]
+            used += max(0.0, got[2] - cpu.get(pid, got[2]))
+            cpu[pid] = got[2]
+    m = hardware.memory()
+    return {**{k: round(v) for k, v in out.items()}, "cpu": round(100 * used / max(secs, 0.1), 1), "pressure": m.pressure, "free": m.free, "packed": m.packed, "swap": m.swap}
 
 
 class Facts:
@@ -68,9 +86,16 @@ class Facts:
         """Every ten seconds, in its own thread: a line for each jump, and one every five minutes."""
         def run() -> None:
             before, last, shares, n = None, 0.0, [], 0
+            cpu, looked, was, most = {}, time.monotonic(), 1, 0.0
             while not self.stop.wait(EVERY):
                 try:
                     now, t = gpu(), time.monotonic()
+                    if n % 3 == 0:                      # twice a minute: her memory; written down every five minutes, at a new peak, and when the Mac gets fuller
+                        r = room(os.getpid(), cpu, t - looked)
+                        looked = t
+                        if n % 30 == 0 or r["pressure"] != was or r.get("mb", 0) > most * 1.15:
+                            self.note("room", doing=busy(), **r)
+                        was, most = r["pressure"], max(most, r.get("mb", 0))
                     if before is not None:
                         used = {p: 100 * (v - before.get(p, v)) / (t - last) for p, v in now.items() if v > before.get(p, v)}
                         all_ = sum(used.values())

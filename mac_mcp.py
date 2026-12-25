@@ -204,17 +204,28 @@ _aside_time = [0.0]              # seconds spent waiting for him: a batch doesn'
 _called_off: ContextVar[threading.Event | None] = ContextVar("called_off", default=None)
 
 
+def _note(kind: str, **numbers) -> None:
+    """One line of numbers for the speed report. Never a word of his."""
+    try:
+        from facts import Facts
+        from options import WORKDIR
+        Facts(WORKDIR, log=lambda *_: None).note(kind, **numbers)
+    except Exception:  # noqa: BLE001 - a missing number must never cost him anything
+        pass
+
+
 def _stoppable(fn):
     """Every tool ends at once when Dev says stop: the request being called off reaches its Stop. Server does this
     for all of them, so that no tool can be forgotten (the pencil was, and drew on)."""
     @functools.wraps(fn)
     async def tool(*a, **kw):
-        cancel = threading.Event()
+        cancel, t = threading.Event(), time.monotonic()
         _called_off.set(cancel)                 # the thread below gets a copy of this context
         try:
             return await anyio.to_thread.run_sync(functools.partial(_tool(fn), *a, **kw), abandon_on_cancel=True)
         finally:
             cancel.set()
+            _note("tool", what=fn.__name__[:24], ms=round((time.monotonic() - t) * 1000))
     return tool
 
 
@@ -928,18 +939,21 @@ def _put_right(before: str, now: str, text: str, clear: bool) -> bool:
     return False
 
 
-def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, hand: bool | str = False) -> tuple[bool, str]:
-    """Type into the focused field and see that it arrived. hand: letter by letter like a person; what the app made of it is put right."""
+def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, hand: bool | str | None = None) -> tuple[bool, str]:
+    """Type into the focused field and see that it arrived. hand: None = the way he chose (options.typing_mode), True = letter by letter like a
+    person, False = at once. What the app made of it is put right."""
     import crew_hook
+    from options import typing_mode
     crew_hook.sent(text)                     # typed to Claude Code in Terminal, it belongs in their chat with the answer
     if _desk():
         import desk
         if clear:
             desk.key("super+a")
         return _desk_type(desk, text)
+    began, el = time.monotonic(), None
     if check:  # a page that has just opened puts the cursor in its field a moment later
         for _ in range(20):
-            _, role, before = ax_tree.focused()
+            el, role, before = ax_tree.focused()
             if role and role not in NOT_TEXT:
                 break
             if stop.wait(0.05):
@@ -947,30 +961,83 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
         if role in NOT_TEXT:
             return False, f"No text field has the keyboard (a {role.removeprefix('AX')} does). Press the field first."
     else:
-        before = None
-    if clear:
+        el, role, before = ax_tree.focused()
+    mode = typing_mode() if hand is None else "fast" if not hand else "careful" if typing_mode() == "careful" else hand if hand == "quick" else "normal"
+    if mode == "fast":
+        ok, said, way = _type_fast(text, stop, clear, el, role, before)
+    else:
+        if clear:
+            comp.run("key", {"text": "super+a"}, stop)
+        comp.run("type", {"text": text, "hand": mode}, stop)
+        ok, said = _arrived(text, before, clear, stop, again=True) if check else (True, "Typed.")
+        way = "by hand"
+    _typed_note(text, mode, way, ok and said != BLIND, time.monotonic() - began)
+    return ok, said
+
+
+def _typed_note(text: str, mode: str, way: str, seen: bool, s: float) -> None:
+    """How long it took and which way it went, for the speed report. Never a letter of it."""
+    _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen))
+
+
+def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None) -> tuple[bool, str, str]:
+    """The quickest way that works in this app (insert.py), the next one when the field stayed as it was. -> (ok, what to say, the way)"""
+    import insert
+    app, path = insert.app_of()
+    ways = insert.order(text, el, role or "", app, path, _in_terminal(), before is not None)
+    ok, said, way = False, "The text did not arrive in the field.", ways[0]
+    for way in ways:
+        if stop.is_set():
+            raise HandsOff("stopped")
+        if way == insert.DIRECT:
+            got = insert.direct(el, text, clear)
+            if got == "no":
+                continue
+            ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop)
+        else:
+            if clear:
+                comp.run("key", {"text": "super+a"}, stop)
+            comp.run("type", {"text": text, "way": way}, stop)
+            ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE)
+        if ok:
+            if said != BLIND:
+                insert.learned(app, text, way)
+            break
+        for _ in range(35 if way != insert.DIRECT else 0):      # a browser may be late to say what its field holds
+            if (ax_tree.focused()[2] or "") != (before or "") or stop.wait(0.02):
+                break
+        now = ax_tree.focused()[2]
+        if now != before:                    # something of it stands there: once more would write it twice
+            if now is not None and _letters(text[:4000]) in _letters(now):
+                ok, said = True, "Typed."
+            break
+    return ok, said, way
+
+
+def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False) -> tuple[bool, str]:
+    """Read the field until the whole text stands in it. again: letters that got lost may be written once more, one by one."""
+    if before is None or not text.strip():
+        return True, BLIND if text.strip() else "Typed."
+    want = _letters(text[:4000])
+    for _ in range(40):
+        now = ax_tree.focused()[2]
+        if now is None:
+            return True, BLIND
+        if want in _letters(now) and (want or now != before) or set(now) <= set("•●*") and now != before:
+            return True, "Typed."                   # dots: a password field
+        time.sleep(0.02)
+    if now == before:
+        if _in_terminal():
+            return False, ("The Terminal did not take the text. Don't paste with Cmd+V there. Send it once with osascript: tell application \"Terminal\" to "
+                           "do script \"...\" in selected tab of front window, and check that it stands there once.")
+        return False, "The text did not arrive in the field."
+    if _put_right(before, now, text, clear):
+        return True, "Typed."
+    if again and not (before or "").strip():        # it was empty, so all of it is hers: write it again, letter by letter
         comp.run("key", {"text": "super+a"}, stop)
-    comp.run("type", {"text": text, "hand": hand}, stop)
-    if check and before is not None and text.strip():
-        want = _letters(text[:4000])
-        for _ in range(40):
-            now = ax_tree.focused()[2]
-            if now is None:
-                return True, BLIND
-            if want in _letters(now) and (want or now != before) or set(now) <= set("•●*") and now != before:
-                return True, "Typed."               # dots: a password field
-            time.sleep(0.02)
-        if now == before:
-            if _in_terminal():
-                return False, ("The Terminal did not take the text. Don't paste with Cmd+V there. Send it once with osascript: tell application \"Terminal\" to "
-                               "do script \"...\" in selected tab of front window, and check that it stands there once.")
-            return False, "The text did not arrive in the field."
-        if _put_right(before, now, text, clear):
-            return True, "Typed."
-        if hand and not (before or "").strip():          # it was empty, so all of it is hers: write it again in one go
-            return _do_type(text, stop, clear=True)
-        return False, f"The field does not hold exactly what was typed; it now ends with “{now[-80:]}”. Look, and correct it first."
-    return True, BLIND if check and text.strip() else "Typed."
+        comp.run("type", {"text": text, "way": "single"}, stop)
+        return _arrived(text, before, True, stop)
+    return False, f"The field does not hold exactly what was typed; it now ends with “{now[-80:]}”. Look, and correct it first."
 
 
 def _do_scroll(direction: str, amount: float, x: float | None, y: float | None, stop: Stop) -> str:
@@ -1230,7 +1297,7 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
             ok, said = _press_text(str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout)
             if not ok:
                 return ok, said
-        ok, said = _do_type(str(v or ""), stop, bool(o.get("clear")), hand=bool(o.get("hand")))
+        ok, said = _do_type(str(v or ""), stop, bool(o.get("clear")), hand=bool(o["hand"]) if o.get("hand") is not None else None)
         if ok and o.get("enter"):
             _key("Return", 1, stop)
             said = "Typed and pressed Return."
@@ -1799,12 +1866,13 @@ def voice_note(text: str) -> str:
 
 
 @mcp.tool()
-def action_speed(speed: str) -> str:
-    """How fast you do steps on his screen: careful (he can follow and stop each one), balanced, or fast."""
+def action_speed(speed: str = "", typing: str = "") -> str:
+    """How fast you do steps on his screen: careful (he can follow and stop each one), balanced, or fast. typing, alone or with it: fast (at once),
+    normal (letter by letter like a person) or careful (the same, slowly)."""
     from options import SETTINGS, load_settings
-    if speed not in SPEEDS:
-        return "speed is careful, balanced or fast."
-    now = load_settings() | {"speed": speed}
+    if speed and speed not in SPEEDS or typing not in ("", "fast", "normal", "careful") or not (speed or typing):
+        return "speed is careful, balanced or fast; typing is fast, normal or careful."
+    now = load_settings() | ({"speed": speed} if speed else {}) | ({"typing": typing} if typing else {})
     tmp = SETTINGS.with_suffix(".speed")
     tmp.write_text(json.dumps(now, indent=2, ensure_ascii=False))
     os.replace(tmp, SETTINGS)
@@ -1977,13 +2045,12 @@ def press_text(text: str, role: str = "", nth: int = 0, screenshot_after: bool =
 
 
 @mcp.tool()
-def type_text(text: str, screenshot_after: bool = False, hand: bool = True) -> list | str:
-    """Write into the focused field like a person: letter by letter, with the Arabic or English keyboard as the words need, and
-    read back. For searches, addresses and code: hand=false, at once. Over 600 letters it is pasted. Several paragraphs: only where
-    Return makes a new line, never in a chat. To send it off, key('Return') comes after it."""
+def type_text(text: str, screenshot_after: bool = False, hand: bool | None = None) -> list | str:
+    """Write into the focused field, all of it at once, and read back. hand=true only when he wants to watch it being typed letter by
+    letter. Several paragraphs: only where Return makes a new line, never in a chat. To send it off, key('Return') comes after it."""
     ov.status("acting", "Typing")
     with _hands() as stop:
-        ok, said = _do_type(text, stop, check=hand, hand=hand)
+        ok, said = _do_type(text, stop, hand=hand)
     return _done(screenshot_after, "OK" if ok and said != BLIND else said, check=True)
 
 
@@ -2092,7 +2159,7 @@ class _ChatHands:
         return None, "", []
 
     def type(self, text: str) -> tuple[bool, str]:
-        return _do_type(text, self.stop, hand=len(text) <= 60)
+        return _do_type(text, self.stop)
 
     def title(self) -> str:
         win = ax_tree._attr(ax_tree.front_app()[1], "AXFocusedWindow")
@@ -2585,7 +2652,7 @@ def fill_form(answers: list[dict]) -> str:
     and passwords, cards and codes it leaves to Dev. Only what you know or he told you: never make up a fact about him."""
     ov.status("acting", "Filling in the form")
     with _hands() as stop:
-        return forms.fill(answers, stop, _press_item, lambda words, s, sure=False: _do_type(words, s, check=False, hand=False if sure or len(words) > 400 else "quick"))
+        return forms.fill(answers, stop, _press_item, lambda words, s, sure=False: _do_type(words, s, check=False, hand=False if sure or len(words) > 400 else None))
 
 
 if __name__ == "__main__":

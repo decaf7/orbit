@@ -55,5 +55,55 @@ def pressure() -> int:
     return _int(_sysctl("kern.memorystatus_vm_pressure_level")[0]) or 1
 
 
+@dataclass(frozen=True)
+class Memory:
+    """How full this Mac is right now, in GB. free: what macOS itself calls free, in percent of all of it."""
+    pressure: int = 1         # 1 fine, 2 getting tight, 4 critical
+    free: int = 100
+    packed: float = 0.0       # what macOS squeezes together to make room
+    swap: float = 0.0         # what it had to put on the disk
+
+    @property
+    def tight(self) -> bool:
+        return self.pressure >= 2
+
+
+def _gb(text: str, name: str) -> float:
+    m = re.search(name + r"\s*=\s*([\d.]+)([KMG])", text)
+    return round(float(m[1]) * {"K": 1 / 1024 ** 2, "M": 1 / 1024, "G": 1.0}[m[2]], 2) if m else 0.0
+
+
+def memory() -> Memory:
+    level, free, packed, swap = _sysctl("kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "vm.compressor_bytes_used", "vm.swapusage")
+    return Memory(_int(level) or 1, _int(free) if free.strip() else 100, round(_int(packed) / GB, 2), _gb(swap, "used"))
+
+
+def of(pid: int) -> tuple[float, float, float] | None:
+    """(MB now, MB at its highest, seconds of processor so far) of one of his processes, graphics memory included: ps leaves that out, and it is
+    where the models live. None when it is gone or not ours to look at."""
+    import ctypes
+    raw = (ctypes.c_uint64 * 64)()
+    try:
+        if ctypes.CDLL(None).proc_pid_rusage(ctypes.c_int(pid), 4, ctypes.byref(raw)) != 0:
+            return None
+    except (AttributeError, OSError):
+        return None
+    v = raw[2:]                                         # the first 16 bytes are its id
+    return v[7] / 1024 ** 2, v[28] / 1024 ** 2, (v[0] + v[1]) * _tick() / 1e9
+
+
+_ticks: list[float] = []
+
+
+def _tick() -> float:
+    """Nanoseconds in one tick of the processor's clock."""
+    if not _ticks:
+        import ctypes
+        base = (ctypes.c_uint32 * 2)()
+        ctypes.CDLL(None).mach_timebase_info(ctypes.byref(base))
+        _ticks.append(base[0] / (base[1] or 1) if base[0] else 1.0)
+    return _ticks[0]
+
+
 if __name__ == "__main__":
-    print(this(), "| pressure", pressure())
+    print(this(), "|", memory())
