@@ -11,7 +11,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 
 مساعدة صوتية تعيش في جهازك، تسولف معك وتنجز لك.
 
-Hi, I'm **Meshal**, but you can call me Dev. I made Orbit because I wanted to talk to my Mac, in Arabic too, and have it actually do things. I built it with Claude Code. More of my stuff is on [my GitHub](https://github.com/decaf7).
+Hi, I'm **Meshal**, but you can call me Dev. I made Orbit because I wanted to talk to my Mac, in Arabic too, and have it actually do things. 
 
 [Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
 
