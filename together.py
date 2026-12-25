@@ -55,7 +55,7 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     clauses = [c for x in instant._once(instant._clauses(text) or []) for c in _unglue(x)]
     if len(clauses) < 2 or _ONE.search(text) or _TOLD.search(text):
         return [], []
-    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.TAKES_BACK.search(instant._bare(text)):
+    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text) or instant.TAKES_BACK.search(instant._bare(text)):
         return [], []                                    # "turn it up, nah, it's fine": no half of it is an order
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     st = instant._State("ar" if arabic else "en", ctx or {})

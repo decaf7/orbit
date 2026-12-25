@@ -786,7 +786,7 @@ Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 
 | Trick sentences it should not act on, but did | 0 of 4,836 |
 | Time to understand one | under 1 ms |
 
-The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 1 was done wrong.
+The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 1 was done wrong. The hardest test had 300 sentences Orbit had never seen, half of them no order for it, like "give it ten minutes and then mute". At first 9 of them led to a wrong action, all small ones like the volume. I fixed those kinds of mistakes and now it is 0, but new sentences can still surprise it. Of the 150 real orders in it, 58 were done without Claude.
 
 **Voice, memory and long runs:**
 
@@ -818,7 +818,7 @@ After opening, the English voice is ready in about 2 seconds, the Arabic one in 
 - **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text and memory it needs, and a small picture of your screen when that has changed. Orbit saves no such picture. `"eyes": false` in the [settings](#settings) keeps it to the pictures a task needs.
 - **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
-- **Some features use the internet:** Hugging Face, GitHub and Python's package index for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
+- **Some features use the internet:** Hugging Face, GitHub, Python's package index, Anthropic and the makers of BlackHole for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
 
 ### When it asks first
 

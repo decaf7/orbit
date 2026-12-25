@@ -916,6 +916,8 @@ def _by(op: str, thing: str):
            rf"(?:turn|crank) (?:{thing}|(?P<it>it)) (?:all the way (?P<e>up|down)|(?:up|down) to (?P<k>[\w -]+))")
     def exact(m, st):
         g = m.groupdict()
+        if g.get("n") == "one" and not re.search(r"\b(?:to|at|on|set|put|make|turn)\b", m[0]):
+            return None                                  # "the music one, what's it called": a thing, not a number
         n = {"up": 100, "down": 0}[g["e"]] if g.get("e") else _number(g.get("n") or g.get("k") or "")
         if n is None or n > 100 or (g.get("it") and op == "brightness" and not _last_op(st, "brightness")) or (
                 g.get("it") and op == "volume" and _last_op(st, "brightness")):
@@ -1933,10 +1935,32 @@ TO_SOMEBODY = re.compile(r"\W*(?:(?i:hey|hi|yo|يا)\s+)?(?:(?i:mom|mum|mama|dad
                          r"|Ahmed|Ahmad|Mohammed|Muhammad|Mohamed|Khaled|Khalid|Omar|Ali|Fahad|Fahd|Saud|Saad|Faisal|Abdullah|Abdulaziz|Turki|Sultan|Nasser|Yousef|Youssef|Hassan|Hussein|Ibrahim|John|James|Mike|Michael|David|Tom|Emma|Anna|Maria|Lisa|Kate"
                          r"|ماما|بابا|يمه|يبه|حبيبي|حبيبتي|ليلى|ساره|سارة|نورة|نوره|فاطمة|مريم|عايشة|هدى|ريم|لمى|دانة|حصة|مها|هند|أحمد|احمد|محمد|خالد|عمر|فهد|سعود|سعد|فيصل|عبدالله|تركي|سلطان|ناصر|يوسف|حسن|إبراهيم)\s*[,،]\s*\S")
 ONCE_THAT = re.compile(r"(?i)\bthe (?:second|moment|minute|instant) (?:this|that|it|he|she|they|i|we|my|the)\b|(?<!\w)(?:[اأ]ول ما|وقت ما)(?!\w)")
+# First a time or an "if", then the order: "give it ten minutes and then mute", "إن خلصت الأغنية وقفي". Nothing of it is for now.
+_FIRST_WAIT = re.compile(r"(?i)\b(?:give|leave|let) (?:it|him|her|them|this|that|me|us)(?: \w+){1,4} (?:seconds?|secs?|minutes?|mins?|hours?)\b\W*(?:and|then|before)\b|\bwait(?: for)?(?: \w+){1,3} (?:seconds?|secs?|minutes?|mins?|hours?)\b\W*(?:and|then|before)\b"
+                         r"|^\W*(?:(?:طيب|يلا|بس|[اأ]وربت)\W+)*و?(?:إن (?!شاء)|ان (?=\w{2,}ت\b(?! شاء)))\S|(?:^|\s)(?:انتظري?|اصبري?|استني?)\s(?:\S+\s){0,3}(?:ثاني[ةه]|ثواني|دقيق[ةه]|دقيقتين|دقايق|دقائق|ساع[ةه])\W*(?:و|ثم|بعدين)")
+# Spoken to somebody by what they are: "waiter, turn the music down a little, please".
+_TO_A_ROLE = re.compile(r"(?i)^\W*(?:(?:hey|hi|excuse me|sorry|pardon|يا|لو سمحت|عفوا)[\s,،]+)*(?:waiter|waitress|sir|ma'?am|madam|driver|doctor|nurse|teacher|professor|officer|uncle|aunt(?:ie|y)?|grandma|grandpa|(?:يا )?(?:سواق|دكتور[ةه]?|[اأ]ستاذ[ةه]?|عمي|عمتي|خالي|خالتي|جدي|جدتي|ولد))\s*[,،]\s*\S")
+# Words of a song, a sign or a book are nobody's order.
+_READ_OUT = re.compile(r"(?i)\b(?:chorus|lyrics?|verse|refrain|slogan|headline|sign|poster|proverb|saying|poem|label|t-?shirt)\b(?: \w+){0,3} (?:goes|go|says?|said|reads?|is|are|was)\b|\b(?:it|song|line) goes\s*(?:like\b|[,:])|(?:^|\s)(?:كلمات|الكورس|اللافت[ةه]|القصيد[ةه])(?=\s)")
+
+
+def not_hers(text: str) -> str:
+    """Why nothing in this sentence is an order to her for now, whatever verb stands in it. Her mind hears it and decides."""
+    return "later" if _FIRST_WAIT.search(text) else "somebody else" if _TO_A_ROLE.match(text) else "read out" if _READ_OUT.search(text) else ""
+
+
+# Things with a sound or a light of their own that are not this Mac.
+_NOT_THE_MAC = re.compile(r"(?i)\b(?:tv|telly|television|radio|alarm clock|lamps?|kitchen|bedroom|living room|bathroom|upstairs|downstairs)\b|(?:^|\s)(?:و|ب|ل)?(?:ال|لل)?(?:تلفزيون|تلفاز|راديو|مطبخ|صال[ةه]|لمب[ةه])(?=\s|$|[،,.؟!])")
 _LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
 _SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
 _IT_UP = re.compile(r"(?i)\b(?:turn|bring|crank|put|take) it (?:up|down)\b|\b(?:turn|bring|crank) (?:up|down) it\b")
 _FLIP = {"up": 1, "higher": 1, "louder": 1, "brighter": 1, "down": -1, "lower": -1, "quieter": -1, "darker": -1}
+
+
+def _said_in(piece: str) -> set[int]:
+    """The number a piece of his sentence ends with, if it does."""
+    words = piece.split()
+    return next(({n} for k in (3, 2, 1) if len(words) >= k and (n := _number(" ".join(words[-k:]))) is not None), set())
 
 
 def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
@@ -1945,6 +1969,10 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
         return got
     if len(got) == 2 and got[0] == got[1] and got[0].op == "song" and got[0].args.get("swap"):
         return got[:1]                                   # "ما عجبتني، اللي بعدها": the reason and the wish
+    if all(s.op in ("volume", "brightness") for s in got) and _NOT_THE_MAC.search(text):
+        return None                                      # "the radio in the kitchen is too loud, turn it down"
+    if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and len({n for x in re.split(r"[,،.;!]", text) for w in [norm(x)] for n in _said_in(w)}) > 1:
+        return None                                      # "الصوت ستين، كثير، خليه خمسين": which one he means in the end is not the first one
     if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _SOUND.search(text):
         rest = text[:m.start()] + text[m.end():]
         if _LIGHT.search(rest) and "phone" not in rest.lower():
@@ -1958,7 +1986,7 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     """The steps this sentence asks for, or None when it needs thinking: as he said it, then without the small words around it."""
     if not isinstance(text, str):
         return _matched(text, lang, ctx)
-    if ONCE_THAT.search(text) or TO_SOMEBODY.match(text):
+    if ONCE_THAT.search(text) or TO_SOMEBODY.match(text) or not_hers(text):
         return None                                      # "the second this song ends, lock the screen"
     if len(text) <= MAX_CHARS and TAKES_BACK.search(_bare(text)):
         return _typed(text, ctx) or _mended(text, lang, ctx)
@@ -2039,7 +2067,7 @@ def begun(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     """The steps she can already do while he is still speaking: whole commands at the start of his sentence that he has left
     behind him ("open Safari and then ..."). Only gentle ones, and nothing when the next words could change their meaning."""
     parts = _clauses(text) if isinstance(text, str) and len(text) <= MAX_CHARS else None
-    if not parts or len(parts) < 2 or TO_SOMEBODY.match(text) or any(_WAITS.match(x) for x in parts[1:]) or len(parts[-1].split()) < 2 and len(parts) == 2:
+    if not parts or len(parts) < 2 or TO_SOMEBODY.match(text) or not_hers(text) or any(_WAITS.match(x) for x in parts[1:]) or len(parts[-1].split()) < 2 and len(parts) == 2:
         return []
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     st = _State("ar" if arabic else "en", ctx or {})

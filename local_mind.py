@@ -457,7 +457,7 @@ _IN_A_WHY = {"quit", "open", "hide", "reopen", "window", "volume", "brightness",
 
 
 # There are windows in the wall as well: "it's freezing in here, close the window".
-OUTDOORS = re.compile(r"(?i)\b(?:cold|freezing|chilly|hot|warm|wind(?:y|s)?|rain\w*|dust\w*|smoke|smell\w*|mosquito\w*|flies|birds?|outside|in here|the room|draft|breeze|street|neighbou?rs?|air)\b|(?:^|\s)(?:ال)?(?:جو|برد|بارد[ةه]?|حر|حار|هوا\w*|غبار|مطر|ريح[ةه]?|دخان|ذبان|بعوض|شارع|غرف[ةه]|برا|جيران)(?=\s|[،,.]|$)")
+OUTDOORS = re.compile(r"(?i)\b(?:stuffy|stale|suffocat\w*|fresh air|ventilat\w*|air (?:it|this) out|cold|freezing|chilly|hot|warm|wind(?:y|s)?|rain\w*|dust\w*|smoke|smell\w*|mosquito\w*|flies|birds?|outside|in here|the room|draft|breeze|street|neighbou?rs?|air)\b|(?:^|\s)(?:ال)?(?:خنق[ةه]|كتم[ةه]|مكتوم|جو|برد|بارد[ةه]?|حر|حار|هوا\w*|غبار|مطر|ريح[ةه]?|دخان|ذبان|بعوض|شارع|غرف[ةه]|برا|جيران)(?=\s|[،,.]|$)")
 
 
 _IT = re.compile(r"(?i)\b(?:it|this|that|one|them|there)\b|(?<=\w\w)(?:يه|يها|ها|ه)(?=\s|$|\W)")
@@ -492,7 +492,7 @@ OPENS_EN = re.compile(r"(?i)^\W*(?:open|launch|start|close|quit|kill|exit|hide|p
 
 def because(text: str, ctx: dict) -> list[Step] | None:
     """The order at the end of a sentence that begins with the reason for it, when the quick rules know that order whole and nothing else in it is a wish."""
-    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.TAKES_BACK.search(instant._bare(text)):
+    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text) or instant.TAKES_BACK.search(instant._bare(text)):
         return None
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     text = re.sub(r"(?<=\s)(خلصت|انهيت|عندي|من|في|عن|كل) شغلي(?=\s)", r"\1 الشغل", " " + text).strip()      # "my work", no "play"
@@ -538,7 +538,7 @@ def _contrary(parts: list[str], text: str, ctx: dict) -> str:
         return "both ways"
     if len(parts) == 1 and re.match(r"open |quit ", parts[0]) and any(re.search(r"(?i)\bopen\b", x) and re.search(r"(?i)\b(?:close|quit)\b", x) for x in _pieces(text)):
         return "both ways"
-    if {"close", "restore"} & set(parts) and OUTDOORS.search(text):
+    if {"close", "restore", "newwindow"} & set(parts) and OUTDOORS.search(text):
         return "which window?"
     last = ([s for s in ctx.get("last_steps") or [] if hasattr(s, "op")] or [None])[-1] if float(ctx.get("last_age") or 0) < 90 else None
     ops = {{"nudge": "window", "volume": "volume", "brightness": "brightness", "scroll": "scroll", "zoom": "zoom"}.get(p.split()[0], "window" if p.split()[0] in WINDOWS else p) for p in parts}
@@ -643,6 +643,8 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "later"
     if instant.TAKES_BACK.search(instant._bare(SOFT.sub("", text.strip()))) or _TAKES_BACK.search(re.sub(r"(?i)^\W*(?:(?:no|nope|wait|لا)\W+)+|\bone i mean(?:t)?\b", "", SOFT.sub("", text.strip()))):
         return "taken back"
+    if why := instant.not_hers(text):
+        return why
     if ELSEWHERE.search(text):
         return "not on the Mac"
     for m in _MADE_TO.finditer(text):
@@ -699,6 +701,8 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
         return None, "something else"
     if why := _not_so(out, text, ctx):
         return None, why
+    if (m := re.fullmatch(r"((?:top|bottom)?(?:left|right)|top|bottom|center|maximize|fullscreen) (.+)", out.strip().strip("."))) and _OPENS.search(text):
+        out = f"open {m[2]}, {out.strip().strip('.')}"   # "open Notes on the right": both, not only the place
     got, why = _judge(out, text, lang, ctx)
     if got is None and why in ("no order", "more than that", "part of it is Claude's", "not in his words", "later") and (two := _why_first(text)):
         bare, order = two
@@ -1046,7 +1050,7 @@ class LocalMind:
             elif len(text.split()) > WORDS:
                 self.why = "long"
             else:
-                self.why = no_ask(text)
+                self.why = instant.not_hers(text) or no_ask(text)
             if (not self.why or self.why in ("no order", "later")) and len(text) <= instant.MAX_CHARS and (got := because(text, ctx)):
                 if not any(self.strikes.get(k, 0) >= STRIKES for k in map(_kind, got)):
                     self.why, self.last = "", (said, _kind(got[0]), time.monotonic())
