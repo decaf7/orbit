@@ -66,7 +66,7 @@ def build(into: Path) -> Path:
     orb(inside / "Resources/orb.webp")
     (inside / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "Install Orbit", "CFBundleDisplayName": "Install Orbit", "CFBundleExecutable": "Install Orbit", "CFBundleIconFile": "Orbit",
-        "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.1", "CFBundleVersion": "1",
+        "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.2", "CFBundleVersion": "2",
         "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True}))
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True, capture_output=True)
     return app

@@ -20,6 +20,9 @@ import urllib.request
 import venv
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hardware  # noqa: E402
+
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first download, with and without the Arabic voice
 FILES = {           # file: (where from, its SHA-256)
@@ -31,6 +34,8 @@ FILES = {           # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
 HEAR = ("mlx-community/cohere-transcribe-2.0-8bit", "062c60e1cbad7fdb2591235b569fb8ba6b709f8b")
+if 0 < hardware.this().memory < 15.5:        # a Mac with little memory gets the small listener; second.py chooses the same way
+    HEAR = ("mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f")
 MODELS = (          # (repository, version or None for the newest, only these files or None for all)
     ("mlx-community/S3TokenizerV2", None, ["model.safetensors", "config.json"]),
     (*HEAR, None),

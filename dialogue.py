@@ -1,4 +1,4 @@
-"""What should happen with what he just said? (see docs/ARCHITECTURE.md)
+"""What should happen with what he just said?
 
 Pure logic: a turn and the state of things in, one decision out. No sound, no screen, no AI, so every
 situation that ever went wrong can be replayed in a test.
@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 
 from ears import HANGING, like, norm
+from instant import AR_DONT
 
 
 @dataclass
@@ -418,7 +419,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if s.busy and said in WRONG:
         return Decision("redirect", text, ack="ok", note="[That was wrong for him. Stop, and fix it; ask in a few words only if you can't tell what he meant.]")
 
-    turned = TURNS.match(text)
+    turned = None if AR_DONT.search(text) else TURNS.match(text)          # "لا تفتحين الواتساب": that no belongs to the verb. Cut off, it opened WhatsApp
     rest = text[turned.end():].strip() if turned else text
     if turned and s.busy and (QUESTION.search(rest) and not REQUEST.match(rest) or SMALL.match(rest)
                               or SOFT.match(text) and _norm(text)[0] == "خلاص" and not tasky(rest)):
@@ -432,7 +433,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if s.busy and re.match(r"^\W*(?:not|مو|مب)\s", text, re.I):
         return Decision("redirect", text, ack="ok", note="[He corrects the running task. Do it the way he says now.]")
 
-    if match and not HANGING.search(text):
+    if match and not HANGING.search(text) and not AR_DONT.search(text):
         body = rest if turned and len(norm(rest)) >= 2 else text
         if not (s.busy and (s.acting or tasky(s.ask_text)) and PRONOUN.search(body)):   # "make it full screen" belongs to what she is opening
             steps = match(body, lang, s.ctx)

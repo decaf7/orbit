@@ -195,6 +195,7 @@ SITES = {
     "Netflix": ("https://www.netflix.com", "netflix, net flix, نتفلكس, نتفليكس"),
     "Shahid": ("https://shahid.mbc.net", "shahid, شاهد"),
     "Twitch": ("https://www.twitch.tv", "twitch, تويتش"),
+    "Kick": ("https://kick.com", "kick, kick.com, كيك"),
     "Amazon": ("https://www.amazon.sa", "amazon, امازون"),
     "Noon": ("https://www.noon.com", "noon.com, موقع نون"),
     "Wikipedia": ("https://www.wikipedia.org", "wikipedia, ويكيبيديا"),
@@ -1007,7 +1008,13 @@ def _tab(a: dict, ar: bool) -> Result:
     elif act == "reopen":
         if name not in BROWSERS:
             return _no(ar, "I can only bring back a browser tab.", "أقدر أرجع تبويب المتصفح بس.")
+        every = f'tell application "{name}"\nset n to 0\nrepeat with w in windows\nset n to n + (count of tabs of w)\nend repeat\nreturn n\nend tell'
+        had = _osa(every) if scripted else (False, "")
         done = shortcut(pid, "cmd+shift+t")
+        if done and had[0] and had[1].strip().isdigit():
+            if _wait(lambda: (x := _osa(every))[0] and x[1].strip().isdigit() and int(x[1]) > int(had[1]), 1.5, 0.1):
+                return Result(True, "", f"brought back a tab in {name}")
+            return _no(ar, "There was no tab to bring back.", "ما فيه تبويب أرجعه.")
     elif act == "close":
         if scripted:
             what = "current tab" if name == "Safari" else "active tab"
@@ -1035,6 +1042,65 @@ def _tab(a: dict, ar: bool) -> Result:
             return _no(ar, "I can't reach that tab.", "ما أوصل لهالتبويب.")
         done = "keys" if _bring(pid) and _post_key(key) else ""
     return Result(True, "", f"{act} tab in {name} ({done})", sure=False) if done else _no(ar, "That didn't go through.", "ما ضبطت.")
+
+
+# ---- one site's tab, by its name ("close the Twitch", "go to the YouTube tab") ---------------------------------
+_ALSO_AT = {"X": ("twitter.com",), "Amazon": ("amazon.com", "amazon.ae"), "Google Maps": ("google.com/maps",), "Noon": ("noon.com",)}
+_ONLY_AT = {"Google", "GitHub"}                 # mail.google.com is Gmail, not Google
+
+
+def _at_site(url: str, name: str) -> bool:
+    """Whether this page belongs to the site he named. The place in the address counts, never a word in it."""
+    u = urllib.parse.urlsplit(url if "://" in url else "")
+    host, path = (u.hostname or "").removeprefix("www."), u.path
+    if name == "Google" and path.startswith("/maps"):
+        return False
+    for place in (urllib.parse.urlsplit(SITES[name][0]).hostname or "", *_ALSO_AT.get(name, ())):
+        want, _, under = place.removeprefix("www.").partition("/")
+        if (host == want or name not in _ONLY_AT and host.endswith("." + want)) and (not under or path.startswith("/" + under)):
+            return True
+    return False
+
+
+def _tabs_of(app: str) -> list[tuple[str, int, bool, str]]:
+    """(window id, place, is it the one showing, address) of every tab in one browser. Only the addresses are read."""
+    now = "index of current tab of w" if app == "Safari" else "active tab index of w"
+    ok, out = _osa(f'tell application "{app}"\nset r to ""\nrepeat with w in windows\ntry\nset i to {now}\nset u to URL of tabs of w\n'
+                   f'repeat with k from 1 to count of u\nset r to r & (id of w) & " " & k & " " & (k = i) & " " & (item k of u) & linefeed\n'
+                   f'end repeat\nend try\nend repeat\nreturn r\nend tell')
+    rows = [line.split(" ", 3) for line in out.splitlines()] if ok else []
+    return [(w, int(k), on == "true", url) for w, k, on, url in (r for r in rows if len(r) == 4) if k.isdigit() and w.isdigit()]
+
+
+def _site_tab(a: dict, ar: bool) -> Result:
+    """Close or show the tab of one site. With several of them open nothing is closed: he says which."""
+    name, act = a["name"], a["act"]
+    front = _name(front_pid())
+    apps = [n for n in sorted(CHROMIUM | {"Safari"}, key=lambda n: (n != front, n))
+            if (t := resolve(n, ("app",))) and t.name == n and _pid_of(t)]
+    found = [(app, *t) for app in apps for t in _tabs_of(app) if _at_site(t[3], name)]
+    shown = [f for f in found if f[3] and f[0] == front] or [f for f in found if f[3]]
+    if not found:
+        if act == "show":
+            return _open({"name": name, "url": SITES[name][0]}, ar)
+        return _no(ar, f"There's no {name} tab open.", f"ما فيه تبويب {name} مفتوح.")
+    if act == "close" and len(found) > 1:
+        return _no(ar, f"There are {len(found)} {name} tabs open. All of them?", f"فيه {len(found)} تبويبات {name}. كلها؟", detail="nothing closed")
+    app, w, k, _, url = (shown or found)[0]
+    tab = f"tab {k} of window id {w}"
+    want = url.replace("\\", "\\\\").replace('"', '\\"')
+    same = f'if URL of {tab} is not "{want}" then return "moved"\n'        # the tabs may have changed since they were read
+    if act == "close":
+        ok, out = _osa(f'tell application "{app}"\n{same}close {tab}\nend tell')
+        if ok and out != "moved" and _wait(lambda: not any(t[3] == url for t in _tabs_of(app)), 1.0, 0.1):
+            return Result(True, "", f"closed the {name} tab in {app}")
+        return _no(ar, f"The {name} tab is still there.", f"تبويب {name} للحين موجود.", detail=out[:200])
+    put = f"set current tab of window id {w} to {tab}" if app == "Safari" else f"set active tab index of window id {w} to {k}"
+    ok, out = _osa(f'tell application "{app}"\n{same}{put}\nset index of window id {w} to 1\nend tell')
+    pid = _pid_of(resolve(app, ("app",)))
+    if ok and out != "moved" and pid and _bring(pid):
+        return Result(True, "", f"showing the {name} tab in {app}")
+    return _no(ar, "I couldn't switch tabs.", "ما قدرت أبدل التبويب.", detail=out[:200])
 
 
 def _page(a: dict, ar: bool) -> Result:
@@ -1163,6 +1229,7 @@ def _press_keys(a: dict, ar: bool) -> Result:
 
 # ---- sound ------------------------------------------------------------------------------------------------------
 # ---- taking it back ------------------------------------------------------------------------------------------
+_mine = threading.local()                                     # did this very step say how to take it back? Steps may run side by side
 _back: list[tuple[float, Callable[[], bool] | None]] = []     # the newest last; None = this one can't be taken back
 BACK_S = 600.0
 CHANGES = {"reopen", "window", "volume", "brightness", "appearance", "hide", "quit"}
@@ -1170,6 +1237,7 @@ CHANGES = {"reopen", "window", "volume", "brightness", "appearance", "hide", "qu
 
 def _can_undo(fn: Callable[[], bool]) -> None:
     _back.append((time.monotonic(), fn))
+    _mine.kept = True
     del _back[:-12]
 
 
@@ -1385,6 +1453,9 @@ def _song(a: dict, ar: bool) -> Result:
         except OSError:
             return 0.0
     was = mark()
+    if a.get("any"):
+        ok, said = spotify.anything(lambda: mark() != was)
+        return Result(ok, "", "cancelled" if said == "Stopped." else said)
     ok, said = spotify.play(a["what"], a.get("kind", ""), lambda: mark() != was)
     return Result(ok, "", "cancelled" if said == "Stopped." else said)
 
@@ -1403,6 +1474,10 @@ def _touch(a: dict, ar: bool) -> Result:
 
 def _point(a: dict, ar: bool) -> Result:                # app.py draws the ring; without her overlay there is nothing to show
     return Result(False, "", "no overlay here to point with")
+
+
+def _setup(a: dict, ar: bool) -> Result:                # app.py opens the cards
+    return Result(False, "", "no overlay here to show it on")
 
 
 def _numbers(a: dict, ar: bool) -> Result:              # app.py draws them
@@ -1440,13 +1515,35 @@ def _type(a: dict, ar: bool) -> Result:
     return Result(True, "", f"typed “{a['text']}”" + ("" if there else " (not seen in the field)"), sure=bool(there))
 
 
+def _tell(a: dict, ar: bool) -> Result:
+    """The clock, the date, the battery: read from the Mac this moment, so they are never guessed and need no thinking."""
+    now, what = time.localtime(), a["what"]
+    if what == "time":
+        t = f"{now.tm_hour % 12 or 12}:{now.tm_min:02d}"
+        return Result(True, f"الساعة {t}." if ar else f"It's {t}.", f"the clock says {time.strftime('%H:%M', now)}")
+    if what == "date":
+        day = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[now.tm_wday]
+        month = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")[now.tm_mon - 1]
+        return Result(True, f"اليوم {day}، {now.tm_mday} {month}." if ar else time.strftime("It's %A, %B ", now) + f"{now.tm_mday}.", time.strftime("%Y-%m-%d", now))
+    from watch import power
+    if (p := power()) is None:
+        return _no(ar, "I can't read a battery on this Mac.", "ما أقدر أقرأ البطارية.", "no battery found")
+    n, state = p
+    if ar:
+        says = f"البطارية {n} بالمية، " + {"charging": "وتشحن.", "full": "وعلى الشاحن.", "held": "على الشاحن بس ما تشحن الحين.", "battery": "ومو على الشاحن."}[state]
+    else:
+        says = f"{n} percent, " + {"charging": "and charging.", "full": "and plugged in.", "held": "plugged in, but not charging right now.", "battery": "not plugged in."}[state]
+    return Result(True, says, f"battery {n}%, {state}")
+
+
 OPS: dict[str, Handler] = {
+    "tell": _tell,
     "numbers": _numbers, "pick": _pick, "type": _type,
-    "touch": _touch, "point": _point,
+    "touch": _touch, "point": _point, "setup": _setup,
     "reopen": _reopen, "desktop": _desktop,
     "video": _video,
     "song": _song,
-    "open": _open, "hide": _hide, "quit": _quit, "window": _window_step, "tab": _tab, "page": _page,
+    "open": _open, "hide": _hide, "quit": _quit, "window": _window_step, "tab": _tab, "site_tab": _site_tab, "page": _page,
     "scroll": _scroll, "zoom": _zoom, "press": _press_keys, "edit": _edit, "volume": _volume,
     "brightness": _brightness, "media": _media, "screenshot": _screenshot, "lock": _lock, "appearance": _appearance,
     "undo_last": _undo_last}
@@ -1489,9 +1586,9 @@ def run(step: Step) -> Result:
         return _no(ar, "I don't know how to do that one.", "ما أعرف أسوي هذا.", detail=f"unknown op {step.op}")
     try:
         # "open Notes and paste": the keys must not land in the app that was there before.
-        had = _back[-1] if _back else None
+        _mine.kept = False
         r = _ready(step, ar) or do(step.args, ar)
-        if r.ok and step.op in CHANGES and (_back[-1] if _back else None) is had:
+        if r.ok and step.op in CHANGES and not _mine.kept:
             _back.append((time.monotonic(), None))      # so that "undo that" never undoes an older thing instead
     except Exception as e:
         r = _no(ar, "That didn't work.", "ما ضبطت.", detail=f"{type(e).__name__}: {e}")
@@ -1500,7 +1597,7 @@ def run(step: Step) -> Result:
         t = resolve(str(step.args["name"])) if "url" not in step.args else None
         # Once it is in front, "it" is simply the front app; only one that is still starting needs a note.
         _opened = (t.name if t and t.kind == "app" and "not in front yet" in r.detail else "", _ran_at)
-    elif step.op != "window":
+    elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (together.py) changes nothing about it
         _opened = ("", _ran_at)
     print(f"·  [{step.op} {'ok' if r.ok else 'FAILED'} {(time.monotonic() - t0) * 1000:.0f} ms] {r.detail}", flush=True)
     return r

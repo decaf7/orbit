@@ -1107,6 +1107,7 @@ class Speakers:
         self.busy: Callable[[bool], None] = lambda on: None
         self.stream, self.device, self.beat = None, -1, time.monotonic()
         self.latency, self.late, self.ahead = 0.0, 0, 0.0
+        self.asleep, self.used = False, time.monotonic()
 
     def _callback(self, out, n, t, status) -> None:
         self.beat = time.monotonic()
@@ -1134,8 +1135,38 @@ class Speakers:
         self.latency, self.beat = float(self.stream.latency), time.monotonic()
         self.log(f"speaking through {info['name']}, {self.latency * 1000:.0f} ms behind")
 
+    REST = 30.0         # nobody has spoken for this long: the output is let go of. Open, it costs power all day and keeps the Mac awake
+
+    def rest(self, idle: bool) -> None:
+        now = time.monotonic()
+        if not idle:
+            self.used = now
+        elif not self.asleep and self.stream is not None and now - self.used > self.REST:
+            self.stream.stop()
+            self.asleep = True
+
+    def rouse(self) -> bool:
+        """He has started to talk, or there is something to say. True when it had been asleep."""
+        self.used = time.monotonic()
+        if not self.asleep:
+            return False
+        self.asleep = False
+        try:
+            if _default_output() not in (0, self.device):
+                self.open()
+            else:
+                self.beat = time.monotonic()
+                self.stream.start()
+                self.beat = time.monotonic()
+        except Exception as e:                      # the device is gone: check() opens the one there is now
+            self.log(f"the output did not come back ({e}): opening it again")
+            self.device, self.beat = -1, time.monotonic()
+        return True
+
     def check(self) -> bool:
         """Called a few times a second. True when the output had to be opened again."""
+        if self.asleep:
+            return False
         now = _default_output()
         stuck = self.stream is not None and time.monotonic() - self.beat > 0.6
         if self.stream is not None and not stuck and (now == self.device or now == 0):
@@ -1195,7 +1226,7 @@ def player_main(args: list[str]) -> None:
     def heard(m: dict) -> None:         # rendered now, audible when the device has got to it: the text waits for that
         news.append((time.monotonic() + (out.ahead + m.pop("in", 0.0) if out else 0.0), m))
 
-    out, mixer = None, Mixer(heard)
+    out, mixer, call = None, Mixer(heard), threading.Event()
     also, wire = {}, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     wire.setblocking(False)
     log = lambda s: say(ev="log", text=s)
@@ -1222,6 +1253,8 @@ def player_main(args: list[str]) -> None:
                     say(**news.popleft()[1])
             except IndexError:
                 pass
+            if op in ("add", "wake"):
+                call.set()
             if op == "add":
                 mixer.add(m["key"], pcm, m.get("last", False), m.get("gap", 0.0))
             elif op == "stop":
@@ -1261,15 +1294,22 @@ def player_main(args: list[str]) -> None:
                 continue
         except IndexError:
             pass                        # none, or the other thread was quicker
+        real = isinstance(out, Speakers)
+        if call.is_set():
+            call.clear()
+            if real and out.rouse():
+                mixer.wake = True
         if now - check > 0.25:
             check = now
+            if real:
+                out.rest(mixer.left() <= 0 and not also)
             if out.check():
                 mixer.wake = True
         if now - beat > 0.5:
             beat = now
             say(ev="beat", left=round(mixer.left(), 2), late=out.late, latency=round(out.latency, 3))
         level.send()
-        time.sleep(0.005)
+        call.wait(0.05) if real and out.asleep else time.sleep(0.005)
 
 
 class _OrbLevel:
@@ -1485,6 +1525,7 @@ class Mouth:
     BEAT, LOADING, STUCK = 5.0, 90.0, 6.0
     PLAYER_BEAT = 3.0
     DUCK_MAX = 5.0          # nothing may keep her quiet for good
+    REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # nobody has talked for this long: her voice (2 GB) leaves the memory; on a full Mac; with her voice off
     LOST = 60.0
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
     AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
@@ -1508,6 +1549,7 @@ class Mouth:
         self._en_ready, self._woken = 0.0, time.monotonic()        # just opened: he is about to talk
         self.coming: set[str] = set()           # voices the engine is loading
         self._ar_used = 0.0
+        self.asleep = False                     # her voice rests: out of the memory until somebody talks
         self.falls, self.restart_at, self.excused = 0, 0.0, False
         self.last_sound, self.ducked = 0.0, 0.0
         self.latency, self._opening = 0.02, False
@@ -1565,6 +1607,12 @@ class Mouth:
         the first sentence after that would be 0.2-0.5 s later. Costs nothing when it is awake."""
         with self.lock:
             self._woken = time.monotonic()
+            if self.asleep and self._enabled:
+                self.asleep = False
+                self._log("somebody talks: her voice comes back")
+                self._start_engine()
+            if self.player:
+                self.player.send(op="wake")
             if self.engine and self._wanted:            # a clip being made in the background: he comes first
                 self.engine.send(op="cancel")
             if self.engine and lang in self.ready_langs:
@@ -1712,7 +1760,7 @@ class Mouth:
 
     def ready(self) -> bool:
         """She can really speak, or there is no point in waiting for it any longer."""
-        return not self._enabled or {"en", self.first} <= self.ready_langs or self.falls >= 3
+        return not self._enabled or self.asleep or {"en", self.first} <= self.ready_langs or self.falls >= 3
 
     def close(self) -> None:
         self._closed = True
@@ -1895,6 +1943,7 @@ class Mouth:
             if self.player is None:
                 self._start_player()
             if self.engine is None:
+                self.asleep, self._woken = False, time.monotonic()
                 self._start_engine()
 
     def _start_engine(self) -> None:
@@ -2112,8 +2161,28 @@ class Mouth:
                     busy = False
             time.sleep(0.02 if busy else 0.08)
 
+    def _nap(self, now: float) -> None:
+        """Two gigabytes for a voice that has nothing to say. It is back in 3 seconds, and starts coming at the first sound he makes."""
+        if self.engine is None or self.line or self.making or self._wanted or self.coming or "en" not in self.ready_langs:
+            return
+        idle = now - max(self.last_sound, self._woken, self._en_ready)
+        if idle < self.REST_OFF or idle < (self.REST_OFF if not self._enabled else self.REST if free_memory() >= 40 else self.REST_FULL):
+            return
+        self.asleep, child, self.engine = True, self.engine, None
+        self.ready_langs.clear()
+        child.kill()
+        self._log(f"nobody has talked for {idle / 60:.0f} min: her voice leaves the memory")
+
     def _look(self, now: float) -> bool:
+        if now - self._watched > 4:
+            self._nap(now)
+        if self.asleep and not self.line:
+            self._watched = now
+            return False
+        if self.asleep and self._enabled:
+            self.wake(self.line[0].lang)
         if not self._enabled:
+            self._watched = now if now - self._watched > 4 else self._watched
             return False
         for r in list(self.line):
             if r.finished or not r.fed or not r.split.buf.strip():

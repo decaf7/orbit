@@ -33,7 +33,7 @@ import mlx.nn as nn
 import numpy as np
 from mlx.utils import tree_flatten
 
-from mouth import ENGINES, ENGLISH, MAC_ARABIC, SR, Leveler, Pace, engine_for, fade, longest_allowed, onset, read_frames, send_frame, tail, verdict
+from mouth import ENGINES, ENGLISH, HOME, MAC_ARABIC, SR, Leveler, Pace, engine_for, fade, longest_allowed, onset, read_frames, send_frame, tail, verdict
 
 PIPE = os.fdopen(os.dup(1), "wb") if __name__ == "__main__" else None      # libraries print to stdout; the pipe must stay clean
 if PIPE:
@@ -56,6 +56,27 @@ def small(model) -> None:
         mx.clear_cache()
 
 
+class Rows:
+    """The table of word pieces, left on the disk: a sentence needs twenty of its 50,000 rows. The very same numbers, 0.2 GB less
+    memory. (Pages of a mapped file cost nothing: macOS takes them back whenever it likes.)"""
+
+    def __init__(self, table, file: Path) -> None:
+        shape = tuple(table.shape)
+        try:
+            self.a = np.load(file, mmap_mode="r")
+            ok = self.a.shape == shape and np.array_equal(self.a[::997], np.array(table[::997].astype(mx.float32)))
+        except (OSError, ValueError):
+            ok = False
+        if not ok:                                      # the first time, or another model
+            part = file.with_name(f"{file.stem}.{os.getpid()}.npy")
+            np.save(part, np.array(table.astype(mx.float32)))
+            os.replace(part, file)
+            self.a = np.load(file, mmap_mode="r")
+
+    def __call__(self, ids):
+        return mx.array(self.a[np.array(ids)])
+
+
 class English:
     """Chatterbox Turbo. Speech tokens come one by one (25 a second of sound); every so often all tokens so
     far become a spectrogram, whose finished part is frozen, and the new part of it becomes sound."""
@@ -73,6 +94,12 @@ class English:
         here = Path(ENGLISH).expanduser()                    # made small by install.py, the same way as small() does it
         self.m = load_model(here if (here / "model.safetensors").is_file() else ENGINES["en"], lazy=True)       # nothing is in memory before it is made small
         self.t3, self.s3 = self.m.t3, self.m.s3gen
+        self.t3.tfmr.pop("wte", None)                   # two tables that only training needs: 0.4 GB
+        self.t3.pop("text_head", None)
+        try:
+            self.t3.text_emb = Rows(self.t3.text_emb.weight, Path(os.environ.get("ORBIT_VOICES") or HOME / "voices") / "words-en.npy")
+        except OSError as e:                            # no room on the disk: then it stays in memory
+            say(ev="log", text=f"the word table stays in memory: {e}")
         small(self.t3)
         mx.eval(self.s3.parameters(), self.m.ve.parameters())
         h = self.hift = self.s3.mel2wav

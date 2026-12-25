@@ -13,7 +13,7 @@ from AppKit import (NSAttributedString, NSColor, NSEvent, NSFont, NSFontAttribut
                     NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSPointInRect)
 from Foundation import NSMakeRect
 
-from face_body import color
+from face_body import color, many
 from face_cards import CardPanel, Flat
 from face_controls import symbol
 from face_motion import Spring, clamp, is_rtl, smooth
@@ -382,8 +382,8 @@ class NoteCard:
         """Her own dark glass, with her colour in it nearest to her."""
         _, b, c = self.tones
         deep = lambda t, k, al: color(*(base * (1 - k) + x * k for base, x in zip((0.075, 0.065, 0.115), t)), 1.0 if self.solid else al)
-        self.stuff.setColors_([deep(b, 0.42, 0.97), deep(b, 0.17, 0.95), deep(c, 0.06, 0.94)])
-        self.rim.setColors_([color(*b, 0.0), color(*b, 0.75), color(*(0.5 + 0.5 * v for v in c), 0.9 if self.solid else 0.20)])
+        self.stuff.setColors_(many([deep(b, 0.42, 0.97), deep(b, 0.17, 0.95), deep(c, 0.06, 0.94)]))
+        self.rim.setColors_(many([color(*b, 0.0), color(*b, 0.75), color(*(0.5 + 0.5 * v for v in c), 0.9 if self.solid else 0.20)]))
 
     # ---- one frame ---------------------------------------------------------------------------
     def rect(self) -> tuple[float, float, float, float]:
@@ -412,7 +412,7 @@ class NoteCard:
             mask.setPath_(path)
         near, far = clamp((high - h - 8) / high), 1.0
         for lay in (self.stuff, self.rim):                      # her colour at the edge nearest to her
-            lay.setLocations_([0.0, clamp(near + 0.02 if lay is self.rim else near + 0.45 * (1 - near)), far])
+            lay.setLocations_(many([0.0, clamp(near + 0.02 if lay is self.rim else near + 0.45 * (1 - near)), far]))
             lay.setStartPoint_((0.5, 1.0 if self.up else 0.0))
             lay.setEndPoint_((0.5, 0.0 if self.up else 1.0))
         q = self.seen.value

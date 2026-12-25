@@ -534,6 +534,16 @@ def battery() -> tuple[int, bool, bool] | None:
     return (int(m[1]), "AC Power" in out, m[2].strip() == "charged" or m[1] == "100") if m else None
 
 
+def power() -> tuple[int, str] | None:
+    """(percent, "charging" | "full" | "held" | "battery"). Plugged in is not the same as charging: macOS often holds it at 80 %."""
+    out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=4).stdout
+    m = re.search(r"(\d+)%;\s*([^;]+);", out)
+    if not m:
+        return None
+    n, s = int(m[1]), m[2].strip().lower()
+    return n, "battery" if "AC Power" not in out else "charging" if s in ("charging", "finishing charge") else "full" if s == "charged" or n == 100 else "held"
+
+
 def start_battery(a: dict) -> dict:
     now, want = battery(), max(1, min(int(a.get("level") or 100), 100))
     if now is None:

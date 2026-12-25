@@ -3,7 +3,9 @@
   <img src="docs/hero-light.webp" width="100%" alt="Orbit. Talk to your Mac. Orbit gets it done. The orb listens, works and answers, first in English and then in Arabic.">
 </picture>
 
-**Orbit is an AI voice assistant for macOS, inspired by Skydive, but with a voice.** It is a Mac agent you talk to, built on Claude Code. Speak English or Arabic, and Orbit does the work in your apps: it clicks, types, fills in forms, draws, waves with its own hands, and looks after longer jobs while you carry on. You can interrupt, change your mind halfway through, or simply chat.
+**Orbit is a voice assistant for macOS that does the work, not only the talking.** Say what you want in English or Arabic, and Orbit does it in your own apps: it opens and arranges them, clicks, types, fills in forms, plays your music, prepares messages, finds things on the web, draws, and looks after longer jobs while you carry on. You can say several things in one sentence, interrupt, change your mind halfway through, or simply chat.
+
+Listening and speaking happen on your Mac. The thinking is done by Claude, through your own account. Inspired by Skydive, but with a voice of its own.
 
 **Play a song or a video and keep talking.** Orbit takes the sound your Mac is playing out of the microphone, so it listens to you and not to YouTube.
 
@@ -11,19 +13,30 @@
 
 Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with the help of Claude Code. Dev wanted a voice on the Mac that feels alive, speaks Arabic as naturally as English, and really does the work.
 
-[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [Memory](#how-orbit-remembers) · [Hands and pace](#hands-and-pace) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [How it works](#how-it-works) · [Under the hood](#under-the-hood) · [Privacy and safety](#privacy-and-safety)
+[What's new](#new-in-02) · [Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
-  <img src="docs/numbers-light.svg" width="100%" alt="0.3 ms to understand a simple command, 3 ms to read the buttons of the app in front, 28 ms to take a picture of the screen, 0.2 s to read every word on it. Reading controls instead of screenshots cuts an app task from 9.1 to 6.7 seconds and its tokens from 27,918 to 11,909.">
+  <img src="docs/numbers-light.svg" width="100%" alt="Less than 1 ms to understand a simple command, 0.2 s to the first sound of the voice, 0.9 s to the first reaction and 1.1 s until a typical request is done. Everyday orders done without Claude: 98% in Orbit 0.2, 79% in Orbit 0.1. Trick sentences acted on by mistake: 0 of 4,836 in Orbit 0.2, 20 in Orbit 0.1.">
 </picture>
 
-<sub>Measured on one Mac with an M4 Pro. [All numbers, and how they were measured](#speed)</sub>
+<sub>Measured in tests on one Mac with an M4 Pro, with pretend apps and without a microphone. [What was measured, and what was not](#numbers)</sub>
 
 > [!NOTE]
 > **Beta.** Orbit uses your real mouse and keyboard, so stay nearby while it works.
 >
-> **A note from me:** I'm sorry if Orbit sometimes lags or you run into problems. [These fixes](#when-something-goes-wrong) solve most of them. And sorry if the Arabic voice sounds a bit funny: I looked everywhere, and I think it's the best free one there is. 👍
+> **A note from me:** I'm sorry if Orbit sometimes lags or you run into problems. [These fixes](#when-something-goes-wrong) solve most of them, and [this list](#known-problems) says what I already know about. And sorry if the Arabic voice sounds a bit funny: I looked everywhere, and I think it's the best free one there is. 👍
+
+## New in 0.2
+
+- **Several wishes in one sentence.** "Open Discord, play a song and open YouTube" does all three, in order.
+- **Many more ways to say things.** Orbit now does 98% of the everyday orders in our test by itself, without waiting for Claude. It was 79%.
+- **A setup check.** Say "check yourself", or choose *Check my setup* in the menu. A card shows what works, what doesn't, and a button to fix it.
+- **Cards that connect things.** Claude, microphone, screen, hands, calendar, Spotify and more. If your Claude sign-in runs out, Orbit says so once and goes on with your question after you sign in.
+- **Any song on Spotify** by its name.
+- **Lighter.** The voice needs about a fifth less memory and gives most of it back when it hasn't been used for a while. The microphone is really off when listening is off.
+- **Better in calls.** If your friends can see Orbit but can't hear it, it tells you why.
+- **Smaller Macs.** Macs with less than 16 GB of memory get a lighter listener.
 
 ## Try saying
 
@@ -31,14 +44,36 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 
 | Say | أو قل | What happens |
 |---|---:|---|
+| "Open Discord, play a song and open YouTube" | «افتحي ديسكورد وشغلي أغنية وافتحي يوتيوب» | Does all three, in order |
 | "Open Safari and make it full screen" | «افتح سفاري وكبر الشاشة» | Does both, in order |
+| "Put Safari on the left" | «حطي سفاري على اليسار» | Moves the window there |
+| "Play Blinding Lights on Spotify" | «شغلي أغنية محمد عبده الأماكن» | Finds the song and plays it |
 | "Pause the music" | «وقف الموسيقى» | Pauses whatever is playing |
 | "Next song" | «الأغنية اللي بعدها» | Skips to it |
 | "Turn the volume down" | «قصر الصوت» | Changes the volume |
+| "What time is it?" | «كم الساعة؟» | Tells you |
+| "Check yourself" | «افحصي نفسك» | Shows what is connected and what is missing |
 | "Show numbers" | «طلعي الأرقام» | Numbers every button, so you can pick one by voice |
 | "Where is the save button?" | «وين زر الحفظ؟» | Points it out on your screen |
 | "Take a screenshot" | «صور الشاشة» | Takes one |
-| "Wave to my friend" | «لوحي بيدك» | Two hands grow out of the orb, and it waves |
+| "Wave goodbye" | «لوحي» | Two hands grow out of the orb, and it waves |
+
+<details>
+<summary><b>Everything it does straight away</b></summary>
+
+| Area | Commands |
+|---|---|
+| **Apps** | Open, quit, reopen or hide an app; open a site or a folder; clear the desktop |
+| **Windows** | Move left or right, resize, minimize, full screen, close |
+| **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; back, forward, reload |
+| **On the page** | Scroll, zoom, click something by its name, show numbers and click one, point at something |
+| **Text and keys** | Type what you say, press a key, copy, paste, undo, redo, save, select all |
+| **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen |
+| **Music and video** | Play, pause, next, previous; a song on Spotify by name; a video on YouTube by name |
+| **Small questions** | Time, date, battery |
+| **Orbit** | Check the setup and connect things, undo what it just did, wave and other gestures |
+
+</details>
 
 **With a little thought.** Anything else goes to Claude, which uses Orbit's tools to do it.
 
@@ -59,8 +94,8 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 
 | Area | What it covers |
 |---|---|
-| **Conversation** | Shows your words live and answers out loud. Tells your voice from the music or video your Mac is playing. Tells a pause from a finished sentence, stops when you talk over it, and interprets between two people. |
-| **Your Mac** | Opens, moves and closes apps and windows. Reads real buttons and fields, then clicks, types and scrolls. You choose the pace: careful, normal or fast. |
+| **Conversation** | Shows your words live and answers out loud. Tells your voice from the music or video your Mac is playing. Tells a pause from a finished sentence, stops when you talk over it, takes corrections while it works, and interprets between two people. |
+| **Your Mac** | Opens, moves and closes apps and windows, several in one sentence. Reads real buttons and fields, then clicks, types and scrolls. You choose the pace: careful, normal or fast. |
 | **Everyday life** | Calendar, Reminders, Contacts, Notes and weather. Spoken reminders, and "tell me when…" for pages, files and apps. |
 | **Writing and messages** | Rewrites or translates the text you selected, fills in long forms, prepares WhatsApp and Discord messages, records voice messages. |
 | **Research and files** | Searches the web, finds and downloads files, installs apps that macOS trusts, turns recordings into text. |
@@ -68,6 +103,8 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 | **Its own hands** | Waves, claps, points at things, gives a thumbs up, makes a heart, dances, counts on its fingers, holds a window, and makes up new moves. They appear when you ask, and when it meets you for the first time. |
 | **Drawing and making** | Marks and handwriting on top of your screen, pencil drawings, painting in Krita, short videos with voice and captions. |
 | **Memory and routines** | Remembers what you ask it to, and the names of the people in your life. Forgets when you say so. Learns routines you describe or demonstrate. |
+| **Calls and screen sharing** | The orb is left out of what you share, unless you turn on *Unhide on screen share* in the menu. With a free sound cable, the others can hear Orbit too. |
+| **Looks after itself** | Checks what is connected, says what is missing, goes on with an unfinished task after a restart, and frees memory when it rests. |
 | **Bigger jobs** | Works in the background, checks its own results, and works alongside Claude Code in your terminal. |
 
 <details>
@@ -214,12 +251,43 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 
 </details>
 
+**It also knows how to do things well.** 20 built-in guides help with browsing, documents, downloads, drawing, files, forms, games, images and PDFs, mail and chat, game mods, music, notes, research with sources, System Settings, social media, code, hard questions, videos, films and writing.
+
 ### What the orb tells you
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/states-dark.png">
   <img src="docs/states-light.png" width="100%" alt="The orb when Orbit is ready, listening, thinking, working, speaking, muted, and when there is a problem">
 </picture>
+
+## How it works
+
+```mermaid
+flowchart LR
+    You([You speak]) --> Hear[Orbit listens<br/>on your Mac]
+    Hear --> Simple{A simple order?}
+    Simple -->|yes| Do[Done at once<br/>on your Mac]
+    Simple -->|no| Claude[Claude thinks<br/>your own account]
+    Claude --> Hands[Orbit works<br/>in your apps]
+    Do --> Check[Looks whether<br/>it worked]
+    Hands --> Check
+    Check --> Answer([Orbit answers])
+```
+
+1. **It listens.** Your words appear on the screen while you talk, in both languages. What your Mac itself is playing is taken out first.
+2. **It waits for you to finish.** A pause to think is not the end of a sentence, so it doesn't jump in.
+3. **It decides.** Simple orders happen straight away. If any part of a sentence is unclear, the whole sentence goes to Claude, so nothing is done by half.
+4. **It works.** Claude uses Orbit's 89 tools in the apps you already have, with the pointer and keyboard you can see. Touch the mouse, and it lets go.
+5. **It checks.** After opening, moving, playing or typing something, it looks whether that really happened, and says so if it didn't.
+6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
+
+| On your Mac | At Claude, through your account |
+|---|---|
+| Listening, and turning speech into words | Understanding everything that isn't a simple order |
+| Both voices | Planning the steps of a task |
+| Simple orders | Writing texts and answers |
+| Memory, settings and reminders | Reading the screen text or picture a task needs |
+| Moving the pointer, typing, opening apps | |
 
 ## Working with Claude Code
 
@@ -240,7 +308,7 @@ Claude Code's word is not yours: for buying, deleting, sending to people and pas
 
 Setup offers to connect them. To do it later, run `./setup.sh --claude`, then start a new Claude Code session. To undo it: `.venv/bin/python connect.py --remove`.
 
-## How Orbit remembers
+## What Orbit remembers
 
 Setup makes the memory for you, empty and on your own Mac. Every person's Orbit has its own.
 
@@ -248,14 +316,35 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 |---|---|
 | "Remember that I park on level 3" | It is saved, and Orbit still knows it tomorrow |
 | "My brother is Fahad" | The names of the people in your life are kept |
-| "Where do I park?" | Orbit answers from its memory |
+| "Where do I park?" | Orbit answers from its memory, whichever of the two languages you saved it in |
+| "From now on, keep your answers short" | A standing wish, followed every time |
+| "Call me Sam" | Your name |
+| "Watch how I do this" | A routine it can repeat |
+| "Remind me every Sunday at 9" | Kept until it has really told you, also after a restart |
 | "Forget that" | It is removed |
 
-- **Only what you ask for.** Other things you say are not saved to its memory. If you ask about them another day, Orbit says that it doesn't know, and offers to save them.
-- **You can read it.** It is a plain text file, `~/.orbit/learned.md`. Change it or delete a line whenever you like.
-- **It can live in Obsidian.** See below.
+**Everything it keeps, and for how long.** All of it is in `~/.orbit`, a folder only your own account can open.
+
+| What | Saved when | Kept |
+|---|---|---|
+| Facts you asked it to remember, and your people | You say so, or name someone in your life | Until you say "forget that" |
+| Standing wishes | You say "from now on" | Until you change them |
+| Your name, settings, look and pace | You choose them | Until you change them |
+| Routines | You teach one | Until you remove it |
+| Reminders, and "tell me when…" | You ask | Until they are done or cancelled |
+| Pinned cards | You pin one | Until you close it |
+| Your taste in music and videos | You play something for a while. Private windows are left out | 400 days. Say "forget my taste" or ask it to stop keeping it |
+| The recent conversation | You talk | 12 hours, so it can pick up where you stopped |
+| An unfinished task | A task is running | 24 hours |
+| Short requests, to learn what you usually want next | A request was carried out | The last 400, in `habits.json` |
+| Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most. A few short lessons about how it works stay |
+| Its log, with what it heard | Always, to find mistakes | This session and the last five |
+
+- **Your conversations are not its memory.** What you say in passing is not turned into facts about you. If you ask another day, Orbit says that it doesn't know, and offers to save it.
+- **You can read and change it.** What it remembers is a plain text file, `~/.orbit/learned.md`. To clear anything else, quit Orbit and delete its file.
 - **Not for secrets.** Orbit is made to refuse passwords, codes and card numbers.
-- **Claude reads it.** What is saved is given to Claude when Orbit thinks, through your own account. It goes to no one else.
+- **Claude reads what it needs.** When Orbit thinks, the parts of its memory that help go to Claude through your own account. They go to no one else.
+- **It can live in Obsidian.** See below.
 
 ### Its brain in Obsidian
 
@@ -289,6 +378,34 @@ To add it later: `./setup.sh --obsidian`.
 | Careful | Watching every step, with time to say "stop" | 0.32 s, and 0.6 s of waiting before each step |
 | Normal | Every day | 0.20 s |
 | Fast | When you know what it does | 0.15 s |
+
+## Menu and keys
+
+**Click the orb** for its menu:
+
+| Menu | What it does |
+|---|---|
+| Stop | Stops what it is doing. Only there while it works |
+| Type | Write to Orbit instead of talking |
+| Voice | Off: it writes its answers and stays quiet |
+| Listening | Off: the microphone is off, and Orbit goes on with its work |
+| Quiet mode (movies) | It only answers when you say "Orbit" |
+| Words on screen | Shows or hides the text beside the orb |
+| Small sounds | The little sounds it makes |
+| Unhide on screen share | Lets others see the orb. Off again at every start |
+| Think deeper | Slower, for harder questions |
+| Model | Claude Sonnet, which is quicker, or Opus |
+| Pace | Careful, normal or fast |
+| Clear pins | Removes the cards you pinned |
+| Check my setup | Shows what is connected, and connects what is missing |
+| Back to the top, Quit Orbit | Sends the orb home, or closes Orbit |
+
+| Key | What it does |
+|---|---|
+| Hold <kbd>Right ⌥</kbd> | Talk while you hold it |
+| <kbd>Esc</kbd> <kbd>Esc</kbd> | Stop |
+
+**Languages.** Orbit understands English and Arabic at any time. Say *"speak Arabic"* or *"تكلمي إنجليزي"* to choose the one it answers in; it stays with that until you ask for the other.
 
 ## Install
 
@@ -334,7 +451,7 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   Orbit is ready. From now on, open it like any app.
 ```
 
-**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). 16 GB of memory is comfortable. Orbit has been tested on an M4 Pro; if you try it on another Mac, please tell me how it goes.
+**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). 16 GB of memory is comfortable; with less, setup takes a lighter listener. So far Orbit has only been tested on an M4 Pro. If you try it on another Mac, please tell me how it goes.
 
 **Your Claude account, which is a must:** a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. Only simple commands, like "open Safari", don't need Claude.
 
@@ -387,90 +504,60 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 
 ## When something goes wrong
 
-**First, try this:** quit Orbit and open it again. That fixes most things. Orbit keeps what you asked it to remember.
+**First, try this:** say *"check yourself"*, or choose *Check my setup* in the menu. The card shows what is missing, with a button to fix it. If that doesn't help, quit Orbit and open it again. That fixes most things, and Orbit keeps what you asked it to remember.
 
 | What happens | What to do |
 |---|---|
 | Setup stops halfway | Choose **Try again**, or run `./setup.sh` again. It continues where it stopped. The details are in `setup.log`. |
 | Orbit doesn't open, or closes at once | Run `./run.sh` in the Orbit folder. It says what is wrong. If you moved the folder, run `./setup.sh` again. |
-| "Orbit needs permission" | System Settings > Privacy & Security. Turn Orbit on in the list it names, then open it again. If it is already on, turn it off and on. |
+| A card says something is missing | Press its button. For a permission, macOS opens the right list: turn Orbit on there. If it is already on, turn it off and on. |
 | Orbit doesn't hear you | Check Orbit under Privacy & Security > Microphone and Speech Recognition, and the input in Sound settings. Then open Orbit again. You can type to it meanwhile. |
 | Orbit hears you wrong | Move closer, or use a headset. In a loud room, say "Orbit" first. |
-| No voice | Say or type "use your voice", and check the volume. The first sentence after opening can take a few seconds. |
+| No voice | Say or type "use your voice", and check the volume. After opening, or after a long rest, the first sentence can take a few seconds. |
+| Friends in a call see Orbit but don't hear it | That needs the sound cable: `./setup.sh --voice-notes`. |
 | The Arabic voice says a word strangely | Ask it to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
 | Orbit clicks the wrong thing | Say "stop", or just take the mouse: Orbit lets go. Then say it with the exact name on the button. |
 | Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. |
-| "No internet", or Claude doesn't answer | Check the connection and your Claude limit. Run `claude` in Terminal to see if you are signed in. |
+| "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
 | Something is missing | `.venv/bin/python install.py --check` names it, and `./setup.sh` gets it. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
 
-## How it works
+## Known problems
 
-```mermaid
-flowchart LR
-    You([You]) -->|voice| Ears[Ears<br/>speech to text]
-    Ears --> Dialogue{Dialogue<br/>what should happen?}
-    Dialogue -->|simple command| Instant[Instant actions<br/>no AI call]
-    Dialogue -->|anything else| Mind[Mind<br/>Claude Code]
-    Mind <--> Memory[(Local memory)]
-    Mind --> Hands[Hands<br/>Mac tools over MCP]
-    Mind --> Jobs[Background jobs]
-    Instant --> Mac[Your Mac]
-    Hands --> Mac
-    Mind --> Mouth[Mouth<br/>text to speech]
-    Mouth -->|voice| You
-```
+Orbit is a beta, and these can happen:
 
-1. **Hear.** A Swift helper captures the microphone and removes what the Mac itself is playing: songs, videos and Orbit's own voice. A second check compares anything left over with the sound that was played, and when in doubt it takes it for you. A TV or a phone in the room is not removed. Words appear live in both languages.
-2. **Wait for the right moment.** A small model listens to the melody of your voice to tell a pause from a finished sentence.
-3. **Decide.** Simple commands run at once, without AI. If any part of the sentence isn't understood, all of it goes to Claude.
-4. **Act.** Claude uses Orbit's 89 tools. It reads an app's real controls first and only takes a picture when it needs one.
-5. **Speak.** Each sentence is spoken while the next is still being written.
+| Problem | What we know |
+|---|---|
+| **It can misunderstand you** | In our test with 149 real requests, 3 went wrong. For example, asked to write a birthday wish "here", it answered with the wish instead of typing it. |
+| **Loud, long noise** | A noise that comes exactly when Orbit wants to speak can hold its answer back. This happened in 4 of 2,400 simulated conversations. Say it again. |
+| **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed. |
+| **Some tasks are slow** | Sending a chat message or circling something takes 8 to 10 seconds, and finding one exact web page took 17. |
+| **The first sentence after a rest** | The voice goes to sleep when unused and needs 2.5 to 3.6 seconds to come back, once even 7.5. |
+| **The Arabic voice** | It sometimes says a word strangely. |
+| **Apps and sites change** | After an update, Orbit may click the wrong thing or not find a button. Say "stop" and use the name on the button. |
+| **Other Macs** | Everything was measured on one M4 Pro with 24 GB. Orbit is made for every M chip, but nobody has tried it on an M1 or with 8 GB yet. |
+| **Not tried in a real call yet** | The new messages about being heard in calls were tested with a simulated call. |
 
-## Under the hood
+## Quick answers
 
-### The stack
+| Question | Answer |
+|---|---|
+| **What does it cost?** | Orbit is free. Claude is not: you need a paid plan or credit, and what Orbit asks Claude counts towards your own limit. |
+| **Does it work without internet?** | Simple orders, listening and both voices do. Everything that needs Claude, the web or streaming doesn't. |
+| **Is my voice sent anywhere?** | No. It is turned into words on your Mac. The words go to Claude when the request needs it. |
+| **Will it send things by itself?** | It is told to send only what you asked for, to say to whom first, and to check the name. Voice messages always wait for your yes. |
+| **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
+| **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
+| **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. |
+| **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
+| **Which languages?** | English and Arabic, with a Saudi voice. |
 
-| Part | Technology | Runs |
-|---|---|---|
-| Microphone and echo removal | `AVAudioEngine` with Apple voice processing, in Swift | On your Mac |
-| Live words | Apple `SpeechAnalyzer`, English and Arabic side by side | On your Mac |
-| Is someone speaking? | Silero VAD, ONNX, 16 kHz in 32 ms blocks | On your Mac |
-| Has the sentence ended? | Smart Turn v3.2, ONNX | On your Mac |
-| Second listener for unclear words | Cohere Transcribe, 8-bit, on MLX | On your Mac |
-| Thinking | Claude Opus 5.6 or Sonnet 5.6 through Claude Code | Claude |
-| English voice | Chatterbox Turbo on MLX | On your Mac |
-| Arabic voice | NAMAA Saudi TTS on MLX | On your Mac |
-| Memory search | SQLite full text and EmbeddingGemma 300M, 4-bit | On your Mac |
-| Seeing and pressing controls | macOS Accessibility, Vision text recognition, Quartz events | On your Mac |
-| Orb and drawings | AppKit and Core Graphics through PyObjC | On your Mac |
+"Told" means an instruction that Claude follows, not a lock. Stay nearby when it matters.
 
-### Processes
-
-Slow or fragile work has a process of its own, so a stuck model can't freeze the conversation.
-
-| Process | Job | Talks through |
-|---|---|---|
-| `app.py` | Conversation, ears and decisions | – |
-| `native/orbit-ear`, `native/orbit-hear` | Sound capture and live words | Pipes |
-| `overlay.py` | The orb, words, cards and drawings | JSON lines on stdin and a Unix socket |
-| `mouth_server.py` | Voices, in their own Python environment | Framed messages on stdin and stdout |
-| `second_server.py` | Second listener, in its own Python environment | JSON lines and raw audio |
-| `claude` | One long-lived Claude Code session that can be steered or stopped mid-task | `stream-json` |
-| `mac_mcp.py` | Orbit's tools, started by Claude Code | MCP over stdin and stdout |
-
-### Design choices
-
-- **Controls before pixels.** Reading an app through Accessibility is faster than a screenshot and uses fewer tokens. Screenshots and text recognition are the fallback.
-- **Many steps, one call.** `do_steps` runs up to 14 actions, checks each one, and stops at the first that goes wrong.
-- **Your hands come first.** A listen-only event tap notices that you touched the mouse or keyboard, and Orbit lets go. The tap records that there was input and when, never which key.
-- **Every sound is accounted for.** Each time speech starts, it ends as one turn or as one dropped event with a reason, which makes mistakes traceable.
-- **Two languages, one memory.** The search model shares one space for English and Arabic, so an Arabic question can find an English memory. In a test with 57 bilingual pairs, the right memory came first 91% of the time.
-- **Routines without AI.** A routine you taught Orbit replays directly. Steps that send, buy, delete or post can't be saved.
-
-### Settings
+## Settings
 
 Settings are in `~/.orbit/settings.json`. You can change most of them by asking Orbit or from its menu.
 
@@ -478,53 +565,53 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 |---|---|---|
 | `model` | `"sonnet"`, `"opus"` | Which Claude model Orbit thinks with |
 | `speed` | `"careful"`, `"balanced"`, `"fast"` | How fast Orbit works on your screen |
+| `effort` | `"low"`, `"medium"` | How long it thinks. The menu calls it *Think deeper* |
 | `silent` | `true`, `false` | Write instead of speaking |
 | `obsidian` | `"auto"` or a path | Your Obsidian vault, if you use one |
 | `ask_before_risky` | `true`, `false` | Ask before risky shell commands. On unless you turn it off |
 
-### Source map
+## Numbers
 
-| Path | What is there |
-|---|---|
-| `app.py`, `orbit.py`, `dialogue.py`, `instant.py` | Start-up, behaviour, conversation decisions, instant commands |
-| `ears.py`, `vad.py`, `turn.py`, `second.py`, `native/` | Hearing and turn-taking |
-| `mouth.py`, `mouth_server.py` | Streaming speech |
-| `mind.py`, `jobs.py`, `memory.py`, `routines.py` | Claude Code sessions, background jobs, memory, routines |
-| `brain.py` | The notes it remembers with, in its own folder or in Obsidian |
-| `app/Setup.swift`, `app/make_setup.py`, `first_run.py` | The setup window, how it is built, the welcome window |
-| `mac_mcp.py`, `ax_tree.py`, `computer.py`, `actions.py` | Tools that see and control the Mac |
-| `overlay.py`, `orb.py`, `face_*.py` | The orb and everything drawn on screen |
-| `safety.py`, `confirm_hook.py`, `typing_guard.py`, `takeover.py` | Safety checks |
-| `abilities/` | 20 guides Orbit reads for particular kinds of work |
+Everything here was measured on 25 December 2026 with version 0.2, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them.
 
-More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Real requests to Claude.** 149 requests of all kinds, answered by the real Claude Sonnet 5.6, with pretend apps instead of a real screen:
 
-## Speed
+| What | Result |
+|---|---:|
+| Right | 146 of 149 |
+| First reaction (a nod, a word or the first step), typical | 0.9 s |
+| First reaction within 1 second | 93% |
+| Done, typical | 1.1 s |
+| Done within 4 seconds | 95% |
+| Slowest | 16.6 s, finding one web page |
 
-Measured on one Mac with an M4 Pro.
+**Simple orders, without Claude:**
 
-| What | Typical | Range | How it was measured |
-|---|---:|---:|---|
-| Is someone speaking? | 0.09 ms | 0.09–0.10 ms | 300 blocks of sound |
-| Understanding a simple command | 0.3 ms | 0.3–0.5 ms | 200 runs |
-| Reading the buttons of the app in front | 3 ms | 3–12 ms | 10 runs, one app; big pages take longer |
-| Listing open windows | 27 ms | 24–28 ms | 8 runs |
-| Has the sentence ended? | 28 ms | 28–29 ms | 30 runs |
-| Taking a picture of the screen | 28 ms | 26–31 ms | 15 runs |
-| Finding files | 43 ms | 42–45 ms | 8 searches for PDFs |
-| Reading all text on the screen | 0.21 s | 0.20–0.22 s | 8 runs |
-| First sound of Orbit's voice | 0.27 s | 0.24–0.58 s | 115 sentences in everyday use |
-| **First spoken word after you stop talking** | **4.0 s** | 2.4–9.7 s | 83 answers in everyday use, thinking included |
+| What | Version 0.1 | Version 0.2 |
+|---|---:|---:|
+| Everyday orders done straight away, of 6,101 | 4,803 (79%) | 5,971 (98%) |
+| Of those, the wrong thing done | 4 | 0 |
+| Trick sentences it should not act on, but did, of 4,836 | 20 | 0 |
+| Time to understand one | under 1 ms | under 1 ms |
 
-For the last two rows, the range leaves out the fastest and slowest tenth. The wait before the first word is mostly Claude thinking, and it is the part that most needs work.
+The other 2% go to Claude, so they are slower but not lost.
 
-**Reading controls instead of screenshots,** over 12 simulated app tasks: 6.7 s instead of 9.1 s, and 11,909 tokens instead of 27,918.
+**Voice, memory and long runs,** measured on the author's own copy, which has the same voice code:
+
+| What | Version 0.1 | Version 0.2 |
+|---|---:|---:|
+| First sound of the voice | | 0.2 s |
+| Memory of the voice, both languages | 2.6 GB | 2.0 GB |
+| Memory of the voice, English only | 2.0 GB | 1.4 to 1.6 GB |
+| Growth in 40 hours of simulated talk | | from 44 to 52 MB, without the voice |
+
+**What these numbers leave out:** the time you speak, the short wait until Orbit is sure you have finished, and real apps that load slowly. In everyday use with version 0.1, the first spoken word came typically 4.0 seconds after people stopped talking, and between 2.4 and 9.7 seconds in most cases. Version 0.2 should be quicker, but that has not been measured in everyday use yet.
 
 ## Privacy and safety
 
 - **Hearing and speaking happen on your Mac.** Your voice is not sent anywhere.
 - **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text, screenshots and memory it needs.
-- **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. Orbit has no server and collects no usage data.
+- **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
 - **Some features use the internet:** Hugging Face and GitHub for models, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
 - **Risky shell commands ask first.** Deleting files, for example, opens a window where Cancel is the default. This catches the usual cases, not every one, so keep backups.

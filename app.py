@@ -213,6 +213,9 @@ class App:
         self.core = Orbit(self.parts, self.lang, log=log, save=self.set.save)
         post = self.core.post
         self.push_config()
+        from needs import Needs
+        self.needs = Needs(self.overlay.need, app=self, lang=lambda: self.core.lang, ready=self.connected, log=log)
+        self.parts.need = lambda key, ask="", byself=True: self.needs.open(key, ask, byself)
 
         from memory import Memory
         self.parts.memory = optional("memory", lambda: Memory(told=self.set.get("memory") != "all"))
@@ -231,6 +234,11 @@ class App:
         self.parts.ahead = optional("one step ahead", lambda: Ahead(WORKDIR / "habits.json"))
         from facts import Facts
         self.parts.facts = optional("numbers", lambda: Facts(WORKDIR, log))
+        from local_mind import LocalMind
+        self.local = optional("local mind", lambda: LocalMind(log)) if self.set.get("local_mind", True) else None
+        if self.local:
+            self.parts.local, self.parts.local_heard = self.local.think, self.local.heard
+            threading.Thread(target=self.watch_local, daemon=True).start()
         if mem := self.parts.memory:
             self.parts.slips = optional("lessons", lambda: Slips(WORKDIR, mem.run, lambda text: mem.remember(text, "lesson")))
         if f := self.parts.facts:
@@ -337,8 +345,75 @@ class App:
         r = self.routines.match(text, lang) if self.routines else None
         return [Step("routine", {"id": r.id, "lang": lang})] if r else None
 
+    # ---- what she needs (needs.py asks here for what only the running app knows) ---------------------------------------------
+    def state(self, key: str):
+        from needs import OFF, OK, UNKNOWN
+        if key == "ears":
+            return (OFF, "off") if self.working else (OK, "")
+        if key == "voice":
+            return (OFF, "off") if self.silent else (OK, "")
+        if key == "local":
+            m = self.local
+            if m is None:
+                return OFF, "off"
+            return (OK, "") if m.ready else (OFF, m.off) if m.off else (UNKNOWN, "")
+        if key == "myvoice":
+            gate = getattr(self.parts.ears, "gate", None)
+            return (UNKNOWN, "") if gate is None else (OK, "") if gate.ready else (OFF, "not learnt yet")
+        return None
+
+    def absent(self) -> set[str]:
+        """Optional parts that were never installed here. They are left out of the list of what she needs."""
+        import importlib.util
+        import local_mind
+        return ({"local"} if not local_mind.model_for().is_dir() else set()) | ({"myvoice"} if importlib.util.find_spec("speechbrain") is None else set())
+
+    def fix(self, key: str) -> bool:
+        """Only after his click on that very card."""
+        if key == "ears":
+            self.just_work(False, quiet=False)
+        elif key == "voice":
+            self.silent and self.toggle("silent", False)
+        elif key == "local" and self.local:
+            self.local.start()
+        elif key == "myvoice":
+            self.on_face({"ev": "learn_voice"})
+        else:
+            return False
+        return True
+
+    def connected(self, key: str, ask: str) -> None:
+        if key == "claude":
+            self.parts.mind.renew()                     # a fresh process reads the new sign-in
+            self.parts.side and self.parts.side.renew()
+        elif key in ("hands", "screen", "keys") and getattr(self, "lacks", None) and not self.needs.missing(("hands", "screen")):
+            log("[everything is allowed now: opening her again, macOS only gives it to a fresh start]")
+            self.lacks = []
+            return self.reopen()
+        self.core.post({"ev": "connected", "key": key, "ask": ask})
+
+    def lacking(self, step) -> None:
+        """Something did not work: is it because macOS does not let her, or because the app is not here?"""
+        key = self.needs.missing()
+        if not key and step.op == "song" and self.needs.state("spotify")[0] == "off":
+            key = "spotify"
+        if key:
+            self.needs.open(key)
+
     def act(self, step):
+        r = self._act(step)
+        if not r.ok and r.detail != "cancelled":
+            try:
+                self.lacking(step)
+            except Exception as e:  # noqa: BLE001 - a card is never worth a broken order
+                log(f"✗ [needs: {type(e).__name__}: {e}]")
+        return r
+
+    def _act(self, step):
         import actions
+        if step.op == "setup":
+            self.needs.open(step.args["key"], byself=False) if step.args.get("key") else self.needs.check()
+            return actions.Result(True, "", "the setup card is open")
         if step.op == "point":
             import by_name
             box = by_name.ring(step.args["name"])
@@ -428,6 +503,12 @@ class App:
         elif kind == "model" and ev.get("value") in self.MODELS:
             self.set.save("model", ev["value"])
             self.use_model()
+        elif kind == "need_fix":
+            self.needs.fix(str(ev.get("key")))
+        elif kind == "need_close":
+            self.needs.close()
+        elif kind == "setup":
+            self.needs.check()
         elif kind == "learn_voice" and not getattr(self, "learning_voice", False):
             threading.Thread(target=self.learn_voice, daemon=True, name="learn-voice").start()
         elif kind == "enroll_cancel":
@@ -533,6 +614,8 @@ class App:
             self.share.show(bool(val))
             self.core.post({"ev": "among"})
             self.switched("seen" if val else "hidden")
+            if val and (key := "ears" if self.working else "voice" if self.silent else ""):      # she can be seen now, but her ears or voice are still off: say so
+                self.needs.open(key, byself=False)
         elif key == "terminal":
             threading.Thread(target=self.parts.terminal.flip, daemon=True, name="terminal").start()
             return
@@ -602,6 +685,7 @@ class App:
         self.ptt = on
         if self.working and self.parts.ears:                 # held: she hears this one sentence, then her ears close again
             self.parts.ears.deaf = not on
+            getattr(self.parts.ears, "listen", lambda: None)()
         if on:
             self.core.post({"ev": "stop"}) if self.parts.mouth.speaking() else None
             if self.core.paused:
@@ -693,6 +777,18 @@ class App:
                 continue
             if on != self.core.film:
                 self.core.post({"ev": "film", "on": on})
+
+    def watch_local(self) -> None:
+        """Her local mind: loaded after everything she needs to talk, and put away when the Mac needs the memory."""
+        time.sleep(4)
+        if not self.closing:
+            self.local.start()
+        while not self.closing:
+            time.sleep(30)
+            try:
+                self.local.look_after()
+            except Exception as e:
+                log(f"[local mind] {e!r}")
 
     def watch_taste(self) -> None:
         """What plays, every few seconds while something does. Nobody is asked anything and nothing leaves the Mac."""
@@ -801,6 +897,17 @@ class App:
             except Exception as e:
                 log(f"✗ [guard: {type(e).__name__}: {e}]")
 
+    def first_look(self) -> None:
+        """Something she cannot do without is missing: the list of everything, with its real state, instead of a voice that fails later."""
+        time.sleep(3)
+        try:
+            off = [k for k in ("mic", "hands", "screen", "claude") if self.needs.state(k)[0] == "off"]
+            if off and not self.closing:
+                log(f"? missing at the start: {', '.join(off)}")
+                self.needs.check()
+        except Exception as e:  # noqa: BLE001
+            log(f"✗ [first look: {type(e).__name__}: {e}]")
+
     def reopen(self) -> None:
         log("[guard: opening her again]")
         subprocess.Popen(["/bin/sh", "-c", 'sleep 6; open -g "$0"', APP], start_new_session=True,
@@ -819,9 +926,11 @@ class App:
         threading.Timer(4.0, lambda: os._exit(0)).start()       # quit must always quit
         self.core.running = False
         self.share.end()                            # his microphone first
+        if getattr(self, "local", None):
+            threading.Thread(target=self.local.stop, daemon=True).start()
         for name in ("ears", "mouth", "mind", "side", "jobs", "crew", "memory"):
             part = getattr(self.parts, name, None)
-            for how in ("stop", "close") if name == "ears" else ("close",):
+            for how in ("stop",) if name == "ears" else ("close",):      # Ears.close(on) is the switch for listening, not the end
                 if part is not None and hasattr(part, how):
                     try:
                         getattr(part, how)()
@@ -852,13 +961,8 @@ class App:
         import first_run
         if not first_run.done():        # who is she working for? Only asked once
             sys.exit(1)
-        missing = permissions()
-        if missing:
-            subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
-            subprocess.run(["osascript", "-e", 'display alert "Orbit needs permission" message "In System Settings → Privacy & '
-                            f'Security, turn on Orbit under {" and ".join(missing)}. Then open the app again." as warning'])
-            sys.exit(1)
         self._one = one_copy()
+        self.lacks = permissions()          # she starts all the same: her card shows what is missing, and waits with him until it is there
         t = time.time()
         self.build()
         self.keys()
@@ -867,7 +971,7 @@ class App:
         import net
         self.net = net.Net(self.core.post, lambda: bool(self.core.busy_id or self.core.side_ids) and self.parts.mind.busy()
                            or bool(self.parts.side and self.parts.side.busy()), log=log).start()
-        for job in (self.hello, self.reminders, self.learning, self.watch_film, self.watch_taste, self.follow_settings, self.guard, self.mac_health):
+        for job in (self.hello, self.reminders, self.learning, self.watch_film, self.watch_taste, self.follow_settings, self.guard, self.mac_health, self.first_look):
             threading.Thread(target=job, daemon=True, name=job.__name__).start()
         log(f"[Orbit is up in {time.time() - t:.1f}s]")
         try:

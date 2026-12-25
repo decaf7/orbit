@@ -10,6 +10,7 @@ from AppKit import NSImageView, NSPanel, NSTrackingArea, NSView
 from Foundation import NSMakeRect
 
 from face_cards import Flat, label
+from face_body import let_go, many
 from face_controls import glass_panel, gray, symbol
 from face_motion import clamp
 from face_stage import rect_up
@@ -85,7 +86,7 @@ class Switch:
         self.fill = Quartz.CAGradientLayer.layer()
         self.fill.setFrame_(((0, 0), (self.WIDE, self.HIGH)))
         self.fill.setCornerRadius_(self.HIGH / 2)
-        self.fill.setColors_([paint(*COOL), paint(*WARM)])
+        self.fill.setColors_(many([paint(*COOL), paint(*WARM)]))
         self.fill.setStartPoint_((0, 0.5))
         self.fill.setEndPoint_((1, 0.5))
         self.knob = shape(2, 2, 15, 15, 7.5, paint(1, 1, 1))
@@ -263,7 +264,7 @@ class Sheet:
         if h.pins.all:
             self._row(y, "pin.slash", "Clear pins", lambda _x: self._then("pins"))
             y += ROW_H
-        for pic_, title, key in (("arrow.up.to.line", "Back to the top", "home"), ("power", "Quit Orbit", "quit")):
+        for pic_, title, key in (("checklist", "Check my setup", "setup"), ("arrow.up.to.line", "Back to the top", "home"), ("power", "Quit Orbit", "quit")):
             self._row(y, pic_, title, lambda _x, key=key: self._then(key))
             y += ROW_H
         self.h = y + EDGE
@@ -273,7 +274,7 @@ class Sheet:
             self.panel.setTitle_("Orbit")
             self.panel.close_it = self.hide
         elif old is not None:
-            old.removeFromSuperview()
+            let_go(old)
         self.place()
         self.glass.addSubview_(self.body)
 

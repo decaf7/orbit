@@ -33,6 +33,9 @@ _HEARD = [(re.compile(p), r) for p, r in (
     (r"\b(?:scrolled|stroll|scrawl|scroll)[- ](?:down|town|dawn)\b", "scroll down"),
     (r"\b(?:scrolled|stroll|scrawl)[- ]up\b", "scroll up"),
     (r"\b(close|open|quit|hide|minimize|open up|go to) what'?s up\b", r"\1 whatsapp"),       # three seconds instead of none
+    (r"^((?:now |okay |ok )?)(close|open|quit|hide|minimize) (the |my )?\2 (?=\S)", r"\1\2 "),       # "close the close the Twitch": he began again
+    (r"\bودي (?=\S+(?: \S+)? (?:علي )?(?:ال)?(?:يمين|يسار)\b)", "حطي "),                      # "ودي" is also "I'd like to", and was dropped as that
+    (r"\bmake it for the screen\b", "make it full screen"),
     (r"\b(next|previous|new|close|this|the) (?:tap|tub)\b", r"\1 tab"),
     (r"\b(up|down) (?:\1 ?)(right|left)\b", r"\1 \2"), (r"\bscreen[- ]shot\b", "screenshot"), (r"\bun[- ]mute\b", "unmute"),
     (r"(?<=\w) dot (?=(?:com|net|org|sa|io|dev|app|ai|co|tv|me)\b)", "."),
@@ -47,7 +50,7 @@ _LEAD = re.compile(
     r"|لو سمحتي?|من فضلك|ممكن|تقدر(?:ي|ين)?|اب(?:غا|ي)ك(?: ان)?|ابغي|ابي|ودي|طيب|طب|اوكي?|اوكيه|يلا|يالله|بس|الحين|الان"
     r"|هلا|معليش|ياليت|يا ليت|يعني|اه|ايه|ايوه|تكف(?:ي|ين)|بعدين|وبعدين|ثم|بالله|عفوا) ")
 _TAIL = re.compile(
-    r" (?:" + _NAME + r"|please|pls|for me|now|right now|real quick|quickly|thanks|thank you|okay|ok|dear|then|too|as well"
+    r" (?:" + _NAME + r"|please|pls|for me|now|(?<!the )right now|real quick|quickly|thanks|thank you|okay|ok|dear|then|too|as well"
     r"|(?:let me|i want to|so i can) see|(?:will|would|can|could) you|if you (?:can|could|don'?t mind)|(?<!do it )(?<!do that )again"
     r"|لو سمحتي?|من فضلك|الله يعافيك|الله يسعدك|شكرا|الحين|الان|بسرعه|تكف(?:ي|ين)|طيب|لي|بالله|(?<!سوها )(?<!عيدها )مره ثانيه|يلا)$")
 
@@ -210,6 +213,8 @@ def _open(st: _State, name: str, verb: str = "open") -> Step | None:
 
 def _app(name: str) -> str | None:
     """The app a window command names, or None. "it", "this" and "the window" are handled before this."""
+    if re.fullmatch(r"(?:the )?(?:google|chrome)(?: thing| window)?|(?:ال)?(?:قوقل|جوجل|كروم)", name) and (t := actions.resolve("google chrome", ("app",))):
+        return t.name                                    # there is no window called Google: he means the browser
     t, _ = _target(re.sub(r" (?:window|app)$", "", name))
     return t.name if t and t.kind == "app" else None
 
@@ -217,6 +222,14 @@ def _app(name: str) -> str | None:
 _NOT_A_SEARCH = re.compile(
     r"\b(?:and|my|then|tell|send|book|buy|open|reply|summari[sz]e|i|yesterday|last|earlier)\b"
     r"|\bو(?:قل|رسل|ارسل|احجز|اشتر|افتح|اعط|عط|خبر|شوف|لخص|رد)|\b(?:رحلتي|ايميلي|طلبي|حجزي|موعدي|حق[يت]\w*)\b")
+
+
+def _site(name: str, said_tab: bool = False) -> str | None:
+    """The site whose tab he means. "Close X" and "close Google" alone could be anything, so there he has to say tab."""
+    t = actions.resolve(re.sub(r"^(?:the |my )+", "", name.strip()), ("site",))
+    return t.name if t and t.name in actions.SITES and (said_tab or t.name not in ("X", "Google") or name.strip() in ("تويتر", "twitter")) else None
+
+
 _POINTERS = {"it", "this", "that", "him", "her", "them", "me", "هذا", "هذي"}
 
 
@@ -258,6 +271,22 @@ def _which(name: str | None) -> tuple[bool, str]:
 def _win(op: str, who: str | None, st: _State) -> Step | None:
     ok, app = _which(who)
     return st.window(op, app) if ok else None
+
+
+# the clock, the date, the battery
+@_rule("en", r"(?:(?:tell me |do you know |you know )?(?P<t>what time (?:is it|it is)|(?:what's |what is )?the time|what's the time|what is the time)|"
+             r"(?:tell me )?(?P<d>what day (?:is it|is today|it is)|(?:what's|what is) (?:the date|today's date|today|the day)|what date is it)|"
+             r"(?P<b>(?:what's|what is|how's|how is|check) (?:my |the )?battery(?: level| percentage| percent| at| like)?|battery(?: level| percentage)?|"
+             r"how much (?:battery|charge)(?: (?:do (?:i|we|you) have|is there|is|have i got))?(?: left)?|"
+             r"(?:is|are) (?:my |the )?(?:mac|macbook|laptop|battery|computer) (?:charging|plugged in)|am i (?:charging|plugged in)))(?: today| left)?")
+def _tell(m, st):
+    return st.step("tell", what="time" if m["t"] else "date" if m["d"] else "battery")
+
+
+@_rule("ar", r"(?P<t>كم (?:صارت )?الساعه|الساعه كم|وش الوقت|كم الوقت)|(?P<d>(?:وش|ايش|اي) (?:يوم )?(?:اليوم|التاريخ|تاريخ اليوم)|اليوم (?:وش|ايش|كم)|كم التاريخ|كم تاريخ اليوم)|"
+             r"(?P<b>كم (?:صارت )?(?:البطاريه|الشحن|شحن الماك|بطاريه الماك)|(?:البطاريه|الشحن) كم|كم باقي (?:في |ب)?(?:البطاريه|الشحن|شحن))(?: اليوم)?")
+def _ar_tell(m, st):
+    return st.step("tell", what="time" if m["t"] else "date" if m["d"] else "battery")
 
 
 # windows
@@ -303,7 +332,7 @@ def _restore(m, st):
        r"(?P<s>center|centre) (?P<w>it|this|that|the window|this window)", r"(?P<s>left|right|top|bottom) half")
 def _tile(m, st):
     g = m.groupdict()
-    if g.get("w") in ("this", "that") or (g.get("w") in ("it", None) and st.front in CANVAS and not st.app):
+    if g.get("w") in ("this", "that") and not ("half" in (g.get("h") or "") and st.front not in CANVAS) or (g.get("w") in ("it", None) and st.front in CANVAS and not st.app):
         return None  # in a drawing app that is a shape, not a window
     if not g.get("h") and g.get("v") and (m["s"] in ("top", "bottom") or (not g["w"] and g["v"] not in ("snap", "tile"))):
         return None  # "put it on top", "move left"
@@ -383,6 +412,12 @@ def _new_window(m, st):
 @_rule("en", r"(?:close|shut)(?: (?:this|the|that|current|the current))? tab")
 def _close_tab(m, st):
     return st.on_front("tab", act="close") if st.in_browser() or st.front in actions.TABBED else None
+
+
+@_rule("en", r"(?P<v>close|shut|go to|go back to|switch to|switch back to|jump to|show me|show|bring up|focus on)(?: the| my| that)? (?P<n>.+?) (?:browser )?(?:tab|page)")
+def _site_tab(m, st):
+    name = _site(m["n"], True)
+    return st.step("site_tab", act="close" if m["v"] in ("close", "shut") else "show", name=name) if name else None
 
 
 @_rule("en", r"(?:reopen|re-open|bring back|restore|undo)(?: (?:the|that|my|last|closed|closing|close|a))* tab(?: i (?:just )?closed)?")
@@ -696,7 +731,7 @@ def _brighter(m, st):
     return _level(st, "brightness", m["d"].startswith("bright"), m["a"])
 
 
-@_rule("en", rf"mute(?: (?:it|{_SOUND}|the mac|my mac|the computer|everything))?", rf"(?:turn|switch) off {_SOUND}", rf"(?:turn|switch) {_SOUND} off",
+@_rule("en", rf"(?:kill|cut) {_SOUND}", rf"mute(?: (?:it|{_SOUND}|the mac|my mac|the computer|everything))?", rf"(?:turn|switch) off {_SOUND}", rf"(?:turn|switch) {_SOUND} off",
        rf"{_SOUND} off")
 def _mute(m, st):
     return st.step("volume", mute=True)
@@ -711,6 +746,30 @@ def _unmute(m, st):
 _TUNE = r"(?:the |this |that |my )?(?:music|video|song|track|movie|film|show|podcast|audio|playback|media|episode)"
 
 
+_CONNECT = {"claude": "claude", "claude code": "claude", "spotify": "spotify", "whatsapp": "whatsapp", "calendar": "calendar", "contacts": "contacts", "microphone": "mic", "mic": "mic",
+         "كلود": "claude", "كلاود": "claude", "سبوتيفاي": "spotify", "واتساب": "whatsapp", "الواتساب": "whatsapp", "التقويم": "calendar", "جهات الاتصال": "contacts", "المايك": "mic"}
+
+
+@_rule("en", r"(?:check|test) (?:yourself|your (?:setup|connections|permissions)|my setup)", r"is everything (?:connected|set up|installed)(?: right| correctly| properly)?",
+       r"(?:open|show)(?: me)? (?:your|my|the orbit) (?:setup|connections|permissions)", r"(?:check|see) (?:if|that|whether) everything (?:is|'s) (?:connected|installed|set up)(?: right| correctly| properly)?",
+       r"(?:connect|link|sign in to|log in to|sign into|log into)(?: to)? (?:my |your )?(?P<w>claude(?: code)?|spotify|whatsapp|calendar|contacts|microphone|mic)(?: account)?")
+def _check_setup(m, st):
+    w = m.groupdict().get("w")
+    return st.step("setup", **({"key": _CONNECT[w]} if w else {})) if not st.opened else None
+
+
+@_rule("ar", r"(?:افحص|افحصي|شيك|شيكي|تشيكين)(?: علي)? نفسك", r"(?:هل )?كل شي (?:شابك|موصل|مثبت|مركب)(?: صح)?", r"(?:شوفي|شوف|تاكدي|تاكد)(?: ان| اذا)? كل شي (?:شابك|موصل|مثبت)(?: صح)?",
+       r"(?:وصلي|وصل|اربطي|اربط|شبكي|سجلي دخول|سجل دخول)(?: علي| في)? ?(?:حساب )?(?P<w>كلود|كلاود|سبوتيفاي|واتساب|الواتساب|التقويم|جهات الاتصال|المايك)(?: حقي| حقك)?")
+def _ar_check_setup(m, st):
+    w = m.groupdict().get("w")
+    return st.step("setup", **({"key": _CONNECT[w]} if w else {})) if not st.opened else None
+
+
+@_rule("en", r"(?:play|put on|start) (?:me )?(?:(?:a|some|any|another) (?:song|songs|music|tunes?|track)|something)(?: on spotify)?", r"play (?:me )?music(?: on spotify)?")
+def _any_song(m, st):
+    return st.step("song", what="", any=True)
+
+
 def _song(st, what: str, sure: bool, kind: str = ""):
     """By name: at once when he says that it is music, or when she has played it before. Everything else is for her mind."""
     import spotify
@@ -719,7 +778,8 @@ def _song(st, what: str, sure: bool, kind: str = ""):
         return None
     if re.match(r"(?:about|for when|that (?:you|makes|fits)|you |عن |تناسب|تحبين|انت[يى]? |من ذوقك|علي ذوقك|علي كيفك|حلوه?$|حزين|رايق|هادي|حماسي)", what):
         return None                                     # what it should be like, not what it is called: searched as a name it cost 9 seconds and found nothing
-    if st.opened or not what or re.fullmatch(r"(?:it|this|that|me|something|anything|a|some|any|another|the|my|شي|اي|لي|ثاني|ثانيه|علي ذوقك)(?: .*)?", what):
+    where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})      # "open YouTube and play X" means there; "open Discord and play X" is two things
+    if where or not what or re.fullmatch(r"(?:it|this|that|me|something|anything|a|some|any|another|the|my|شي|اي|لي|ثاني|ثانيه|علي ذوقك)(?: .*)?", what):
         return None
     return st.step("song", what=what, **({"kind": kind} if kind else {})) if sure or spotify.known(what) else None
 
@@ -729,6 +789,11 @@ def _song(st, what: str, sure: bool, kind: str = ""):
 def _play_song(m, st):
     g = m.groupdict()
     return _song(st, m["w"], bool(g.get("k") or g.get("s") or " by " in m["w"]), g.get("k") or "")
+
+
+@_rule("ar", r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?:اغنيه|اغاني|موسيقي|موسيقا|اي اغنيه|اغنيه ثانيه)(?: (?:في|ب|علي) ?سبوتي?فاي)?")
+def _ar_any_song(m, st):
+    return st.step("song", what="", any=True)
 
 
 @_rule("ar", r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?P<k>اغنيه|اغاني|البوم) (?P<w>.+?)(?: (?:في|ب|علي) ?سبوتي?فاي)?", r"(?:شغل|شغلي|حط|حطي|سمعني|سمعيني)(?: لي)? (?P<w>.+)")
@@ -832,6 +897,68 @@ def _open_en(m, st):
     return _open(st, g["n"], "run" if g.get("v") else "show" if g.get("s") else "open")
 
 
+@_rule("en", r"(?:turn off|shut down|get rid of|close out of|(?:i am|i'?m|we'?re) (?:all )?(?:done|finished) with) (?P<n>.+)", r"(?:close|shut|turn) (?P<n>.+) (?:down|off)", r"(?P<n>.+?) can go(?: now| away)?")
+def _done_with(m, st):
+    """More ways to say close. Only with the exact name of an app: "turn off the lights" and "I'm done with this" are something else."""
+    if re.fullmatch(r"(?:this|the|that|current|my|\s)*tab", m["n"]):
+        return st.on_front("tab", act="close") if m.group(0).startswith("get rid") and st.in_browser() else None
+    app = _app(m["n"]) if not m["n"].endswith(" window") else None
+    return st.step("quit", app=app) if app else None
+
+
+@_rule("en", r"put (?P<n>.+) away")
+def _put_away(m, st):
+    app = _app(m["n"])
+    return st.step("hide", app=app) if app else None
+
+
+@_rule("en", r"get (?:me )?(?P<n>.+?)(?: up| open| running| going)", r"get me (?P<n>.+)", r"i (?:need|want) (?P<n>.+?)(?: open| up)?", r"(?:show me|let me see) (?P<n>.+)")
+def _want_en(m, st):
+    n = re.sub(r"^(?:to (?:open|see|use) )", "", m["n"])
+    if re.fullmatch(r"(?:a |another |one more )?(?:new )?tab", n):
+        return st.on_front("tab", act="new")
+    t, sure = _target(n)
+    if not t or t.name == "Desktop" or t.kind != "folder" and not sure and t.name in (NEEDS_APP_WORD | ASKS_FOR_CONTENT) - {"Calculator"} and not re.search(r" (?:up|open|running)$", m.group(0)) or t.kind == "folder" and not re.search(r"^(?:my|the)\b|folder", n):
+        return None                                      # "I need photos", "show me notes about Riyadh": that is about what is in them
+    return _open(st, n)
+
+
+@_rule("en", r"i (?:need|want) (?P<n>.+?) (?:on|to) the (?P<s>left|right)(?: side| half)?")
+def _want_side(m, st):
+    app = _app(m["n"])
+    return st.window(m["s"], app) if app else None
+
+
+@_rule("en", r"(?:go|move) (?P<d>up|down)")
+def _go_up(m, st):
+    return st.on_front("scroll", dir=m["d"], pages=0.6) if _last_op(st, "scroll") else None      # alone it could be the volume, a page or a list
+
+
+@_rule("en", r"take me back(?: to the (?:page before|last page|previous page|page i was on))?")
+def _take_me_back(m, st):
+    return st.on_front("page", act="back") if st.in_browser() else None
+
+
+@_rule("en", r"(?P<m>dark|light) mode on")
+def _mode_on(m, st):
+    return st.step("appearance", mode=m["m"])
+
+
+@_rule("en", r"skip (?:this|that)(?: one)?", r"(?P<r>resume)")
+def _skip_one(m, st):
+    return st.step("media", act="play" if m.groupdict().get("r") else "next") if (st.front in actions.PLAYERS - actions.BROWSERS or _last_op(st, "media")) and not st.opened else None
+
+
+@_rule("en", r"(?:re)?open (?:the|that|my)(?: last)? tab (?:that )?i (?:just )?closed(?: again)?")
+def _open_closed(m, st):
+    return st.on_front("tab", act="reopen") if st.in_browser() else None
+
+
+@_rule("en", r"(?:go |scroll )?all the way (?:back )?(?P<d>up|down)")
+def _all_the_way(m, st):
+    return st.on_front("scroll", dir=m["d"], to_end=True)
+
+
 @_rule("en", r"(?:search|look up|look)(?: on| in)? (?P<w>google|youtube|you tube) for (?P<q>.+)", r"(?P<w>google) (?P<q>.+)",
        r"(?:search|search for|look up) (?P<q>.+) on (?P<w>google|youtube|you tube)")
 def _search_en(m, st):
@@ -853,8 +980,10 @@ def _quit(m, st):
     if m["n"].endswith(" window"):
         app = _app(m["n"])
         return st.window("close", app) if app else None
-    app = _app(m["n"])
-    return st.step("quit", app=app) if app else None
+    if app := _app(m["n"]):
+        return st.step("quit", app=app)
+    site = _site(re.sub(r" (?:site|website)$", "", m["n"])) if m.group(0).startswith("close") else None
+    return st.step("site_tab", act="close", name=site) if site else None
 
 
 @_rule("en", r"(?:reopen|restart|relaunch) (?:the )?(?P<n>.+?)(?: app)?", r"(?:close|quit) (?P<n>.+?)(?: and then| and| then)? (?:reopen it|open it again|open it back up|restart it|relaunch it)",
@@ -924,7 +1053,7 @@ def _ar_full(m, st):
     return st.window("fullscreen", app) if ok else None
 
 
-@_rule("ar", rf"(?:اطلع|طلع|اخرج|طلعني|اطلعي)(?:ه|ها)? من (?:ال)?{_AR_FULL}", rf"(?:سكر|الغ|الغي|وقف|شيل) {_AR_FULL}", r"صغر(?:ي)? الشاشه", r"رجع(?:ي)? الشاشه(?: زي (?:ما كانت|اول))?")
+@_rule("ar", rf"(?:اطلع|طلع|اخرج|طلعني|طلعيني|اطلعي|اخرجي)(?:ه|ها)? من (?:ال)?{_AR_FULL}", rf"(?:سكر|الغ|الغي|وقف|شيل) {_AR_FULL}", r"صغر(?:ي)? الشاشه", r"رجع(?:ي)? الشاشه(?: زي (?:ما كانت|اول))?")
 def _ar_exit_full(m, st):
     # "صغر الشاشة" is only clear when the window was just made big
     if m.group(0).startswith(("صغر", "رجع")) and not (_last_op(st, "window") and st.last.args.get("op") in ("fullscreen", "maximize")):
@@ -1045,8 +1174,8 @@ def _ar_edit(m, st):
 
 _AR_SOUND = r"(?:ال|هال)?صوت"
 _AR_LIGHT = r"(?:ال)?(?:اضاءه|سطوع|نور)(?: الشاشه)?"
-_UPS = r"(?:ارفع|ارفعي|رفع|علي|عل|عال|زود|زودي|زيد|كبر|كبري)"
-_DOWNS = r"(?:وطي|وط|نزل|نزلي|خفض|اخفض|خفف|خففي|قصر|قصري|نقص|هدي|قلل|انزل)"
+_UPS = r"(?:ارفع|ارفعي|رفع|علي|عل|عال|زود|زودي|زيدي?|كبر|كبري)"
+_DOWNS = r"(?:وطي|وط|نزل|نزلي|خفض|اخفض|خفف|خففي|قصر|قصري|نقص|نقصي|هدي|قللي?|انزل)"
 
 
 def _ar_by(op: str, thing: str):
@@ -1144,12 +1273,108 @@ def _ar_quit(m, st):
     n = m["n"]
     if re.fullmatch(_AR_WIN, n):
         return st.window("close")
-    if n in ("ه", "ها"):
-        return st.window("close") if st.app else None
+    if n in ("ه", "ها", "هذا", "هذي", "ه هذا", "ها هذي"):       # the same care as "close it": never his browser with all its tabs
+        return st.window("close") if st.app or st.front not in actions.BROWSERS | {""} else None
     if n in ("التطبيق", "البرنامج", "هالتطبيق", "هالبرنامج"):
         return st.step("quit", **({"app": st.app} if st.app else {}))
-    app = _app(n)
+    said = re.sub(r"^(?:ال)?(?:تبويب|صفحه) ", "", n)
+    if said == n and (app := _app(n)):
+        return st.step("quit", app=app)
+    site = _site(said, said != n)
+    return st.step("site_tab", act="close", name=site) if site else None
+
+
+@_rule("ar", r"(?:روحي?|ارجعي?|وديني|بدلي?|انتقلي?)(?: لي)? (?:لل?|الي |علي )(?:ال)?(?:تبويب|صفحه) (?P<n>.+)")
+def _ar_site_tab(m, st):
+    name = _site(m["n"], True)
+    return st.step("site_tab", act="show", name=name) if name else None
+
+
+# Everyday sentences that did not come at once.
+@_rule("ar", r"(?:طفي?|فكيني من|فكني من|خلصت من|انتهيت من|تسكرين|تقفلين|تطفين)(?: لي)? (?P<n>.+)")
+def _ar_done_with(m, st):
+    app = _app(m["n"])
     return st.step("quit", app=app) if app else None
+
+
+@_rule("ar", r"(?:كتمي?|اقطعي?) الصوت", r"الصوت كتم")
+def _ar_hush(m, st):
+    return st.step("volume", mute=True)
+
+
+@_rule("ar", rf"كبريها {_AR_FULL}")
+def _ar_big(m, st):
+    return st.window("fullscreen")
+
+
+@_rule("ar", r"(?P<d>كبر|صغر)ي? الصفحه")
+def _ar_page_size(m, st):
+    return st.on_front("zoom", dir="in" if m["d"] == "كبر" else "out", n=1) if st.in_browser() else None
+
+
+@_rule("ar", r"(?:جيبي?|طلعي?|جهزي?|ابدي)(?: لي)? (?P<n>.+)")
+def _ar_get(m, st):
+    app = _app(m["n"])
+    return _open(st, app) if app else None
+
+
+@_rule("ar", r"(?:ارجعي?|رجعي|رجعيني|روحي) لل?(?:ال)?تبويب (?:السابق|اللي قبله?|الاول اللي قبل)")
+def _ar_tab_back(m, st):
+    return st.on_front("tab", act="previous")
+
+
+@_rule("ar", rf"(?:رجع|رجعي|ارجعي?)(?: لي)?(?: ل| الي| علي)? ?(?:{_AR_TUNE}|لاغنيه|للاغنيه) (?:السابقه|السابق|اللي قبلها|اللي قبله|اللي قبل|اللي راحت)")
+def _ar_song_back(m, st):
+    return st.step("media", act="previous") if not st.opened else None
+
+
+@_rule("ar", r"صغري? (?P<n>.+)", r"نزلي? (?P<n>.+) (?:للدوك|في الدوك|بالدوك)")
+def _ar_small_app(m, st):
+    app = _app(m["n"])
+    return st.window("minimize", app) if app else None
+
+
+@_rule("ar", r"(?:ما|مو) (?:عاد )?(?:ابي|ابغي|احتاج|محتاجه?) (?P<n>.+?)(?: خلاص| بعد)?")
+def _ar_not_needed(m, st):
+    app = _app(m["n"]) if "عاد" in m.group(0) or m.group(0).endswith("خلاص") else None     # "ما أبي سبوتيفاي" alone may be an answer to her
+    return st.step("quit", app=app) if app else None
+
+
+@_rule("en", r"i (?:don'?t|do not) need (?P<n>.+?) any ?more", r"i no longer need (?P<n>.+)")
+def _not_needed(m, st):
+    app = _app(m["n"])
+    return st.step("quit", app=app) if app else None
+
+
+@_rule("en", r"(?:go|switch|move|jump|take me)(?: over)? to (?:the |my )?(?:very )?last (?:browser )?tab")
+def _last_tab(m, st):
+    return st.on_front("tab", act="last")
+
+
+@_rule("en", r"play the (?:one|song|track) before(?: (?:this|that|it))?")
+def _one_before(m, st):
+    return st.step("media", act="previous") if st.front in actions.PLAYERS or _last_op(st, "media") else None
+
+
+@_rule("ar", r"(?:شغل|حط|جيب)ي? (?:(?P<n>اللي بعده?ا?)|(?P<p>اللي قبله?ا?))")
+def _ar_the_next(m, st):
+    return st.step("media", act="next" if m["n"] else "previous") if st.front in actions.PLAYERS or _last_op(st, "media") else None
+
+
+@_rule("ar", r"(?:ال)?صوت (?:مره |واجد |كثير )?(?:(?P<hi>عالي|مرتفع)|واطي|منخفض)(?: (?:مره|واجد|كثير))?(?: (?:وطيه|وطي|قصريه|نزليه|خففيه|عليه|ارفعيه|زيديه))")
+def _ar_too_loud(m, st):
+    down = re.search(r"وطيه|وطي$|قصريه|نزليه|خففيه", m.group(0))
+    return st.step("volume", by=-12 if down else 12) if bool(down) == bool(m["hi"]) else None
+
+
+@_rule("ar", r"سوي? (?:(?P<c>نسخ|كوبي)|(?P<p>لصق|بيست))")
+def _ar_do_copy(m, st):
+    return st.on_front("edit", what="copy" if m["c"] else "paste")
+
+
+@_rule("en", r"keep (?:it |on )?playing")
+def _keep_playing(m, st):
+    return st.step("media", act="play") if st.front in actions.PLAYERS or _last_op(st, "media") else None
 
 
 @_rule("ar", r"(?:خف|خفي|اخف|اخفي)(?:ه|ها| (?P<n>.+))")
@@ -1213,7 +1438,7 @@ _AR_PUT = r"(?:حط|خل|افتح|رتب|ود|جيب)(?:ي)?(?: لي)?"
 _AR_TWO = re.compile(rf"{_AR_PUT} (?P<a>.+?) و ?(?P<b>\S.*?) (?:جنب بعض|جنب بعضهم|جنب بعضهن|بجنب بعض|جمب بعض)")
 _AR_TWO_SIDES = re.compile(rf"{_AR_PUT} (?P<a>.+?) (?:علي |في |ع)?(?:ال)?(يمين|يسار) و ?(?P<b>\S.*?) (?:علي |في |ع)?(?:ال)?(يمين|يسار)")
 _AR_BOTH = re.compile(r"(?P<v>سكر|سكري|قفل|قفلي|افتح|افتحي) (?P<a>.+?) و ?(?P<b>\S.*)")
-_CORRECTED = re.compile(r"(?:\s*[,،.…]+\s*|\s+)(?:(?:no|nope|sorry|wait|i mean|i meant|make it|make that|actually|rather)[\s,،.…]+)+|(?:\s*[,،.…]+\s*|\s+)(?:(?:لا|اقصد|قصدي|اسفه?|لحظه)[\s,،.…]+)+", re.I)
+_CORRECTED = re.compile(r"(?<!\bthen)(?<!\band)(?:\s*[,،.…]+\s*|\s+)(?:(?:no|nope|sorry|wait|i mean|i meant|make it|make that|actually|rather)[\s,،.…]+)+|(?:\s*[,،.…]+\s*|\s+)(?:(?:لا|اقصد|قصدي|اسفه?|لحظه)[\s,،.…]+)+", re.I)
 
 
 def _both(text: str, lang: str, ctx) -> list[Step] | None:
@@ -1272,7 +1497,38 @@ def _typed(text: str, ctx: dict[str, Any] | None) -> list[Step] | None:
     return [Step("type", {"text": t})] if t and len(t.split()) <= 10 and re.search(r"\w", t) and not _NOT_DICTATED.search(t) else None
 
 
+# Small words around an order: "No, no, close this.", "Open WhatsApp for me? Go.", "Close Discord. Thanks." They cost three seconds each in her mind.
+_NO_FIRST = re.compile(r"(?i)^\W*(?:(?:no|nope|nah)\b[\s,.!،]*){2,}|^\W*(?:no|nope|nah)\s*[,.!]+\s*")
+_NO_FIRST_AR = re.compile(r"^\W*(?:(?:لا\s*[,.!،]+\s*)+|(?:لا[\s,.!،]+){2,})(?![\sت])")          # "لا تسكر" is "don't close": there the no stays
+_GO_LAST = re.compile(r"(?i)[\s,.!?؟،]+(?:go(?: go)*|go on|come on|thanks|thank you|good girl|do it|quickly|quick|hurry(?: up)?|please|yalla|يلا|شكرا|شكراً|بسرعة|تكفين)\W*$")
+
+
+# "Don't": no comma between the no and the verb, and the verb begins with ت. "لا، تفتحين الثاني" with a comma is a no and then a wish: that goes to her mind as well.
+AR_DONT = re.compile(r"(?:^|[\s،,.])و?لا[\s،,]+(?:عاد )?ت[\u0621-\u064a]{2,}")
+
+
+def _bare(text: str) -> str:
+    """The order alone. Only what stands apart is taken off: "let it go" and "make it quick" keep their words."""
+    text = (_NO_FIRST_AR if re.search(r"[\u0621-\u064a]", text) else _NO_FIRST).sub("", text)
+    while (m := _GO_LAST.search(text)) and re.search(r"[,.!?؟،]", m[0][:len(m[0]) - len(m[0].lstrip(" ,.!?؟،"))]):
+        text = text[:m.start()]
+    return text.strip()
+
+
 def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
+    """The steps this sentence asks for, or None when it needs thinking: as he said it, then without the small words around it."""
+    if isinstance(text, str) and AR_DONT.search(text):  # "لا تفتحين الواتساب" must not open WhatsApp
+        return None
+    if (got := _match(text, lang, ctx)) or not isinstance(text, str) or len(text) > MAX_CHARS:
+        return got
+    bare = _bare(text)
+    got = _match(bare, lang, ctx) if bare and bare != text.strip() else None
+    if got and got == (ctx or {}).get("last_steps") and re.match(r"(?i)\W*(?:no|nope|nah|لا)\b", text):
+        return None                                      # "no, open Kick" right after that very step: it went wrong, so think
+    return got
+
+
+def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     """The steps this sentence asks for, or None when it needs thinking.
 
     ctx: front_app (name), last_steps (what ran before, newest last), and optionally last_age (seconds
@@ -1339,5 +1595,5 @@ def begun(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
 
 def whole(text: str, lang: str) -> bool:
     """A finished order that needs no longer pause. A name may still be going on: "click Save" ... "as"."""
-    steps = match(text, lang, {})
-    return bool(steps) and not any(s.op in ("touch", "point", "pick", "type") for s in steps)
+    steps = _match(text, lang, {}) if isinstance(text, str) else None     # not match(): "open WhatsApp, go" may go on with "to my chat"
+    return bool(steps) and not any(s.op in ("touch", "point", "pick", "type", "tell") for s in steps)

@@ -2406,7 +2406,7 @@ def annotate(shapes: list[dict], seconds: int = 20, clear_first: bool = True) ->
 @mcp.tool()
 def screen_brush(strokes: list[dict], seconds: int = 0, clear_first: bool = True) -> str:
     """Paint over his screen with a real brush: old oil paint, bristles and dry edges, straight on what is there, above every app; he can
-    click through it. Never paint a background, canvas or frame unless he asks. It appears stroke by stroke, in your order. For "draw on my screen", a doodle, a flourish, colour over what he is looking at. (Pointing at things: annotate.)
+    click through it. Never paint a background, canvas or frame unless he asks. It appears stroke by stroke, in your order. For "draw on my screen", a doodle, a flourish, colour over what he is looking at. (Words: write_on_screen. Pointing at things: annotate.)
     strokes, 20 to 60 of them, each: points [[x, y], ...] in screenshot pixels, 4 to 15 well placed ones, it makes the curve; a third number per
     point is the pressure 0 to 1 (thin to full width), without it the stroke starts and ends thin. Or d, an SVG path at x, y with scale.
     color #rrggbb or a name; width in pixels (14); opacity 0 to 1; kind: brush (thick oil), ink (fine dark lines), chalk (dry, grainy), soft (thin glaze).

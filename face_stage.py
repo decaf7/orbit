@@ -10,7 +10,7 @@ from AppKit import (
 )
 from Foundation import NSMakeRect
 
-from face_body import color
+from face_body import color, many
 
 LEVEL = 1000                               # above menus and full-screen apps
 EVERYWHERE = (NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary
@@ -167,8 +167,8 @@ class Stage:
             g.setFrame_((rect[:2], rect[2:]))
             g.setStartPoint_(a)
             g.setEndPoint_(b)
-            g.setColors_([color(0.48, 0.52, 1.0, 0.5), color(0.48, 0.52, 1.0, 0.13), color(0.48, 0.52, 1.0, 0.0)])
-            g.setLocations_([0.0, 0.3, 1.0])
+            g.setColors_(many([color(0.48, 0.52, 1.0, 0.5), color(0.48, 0.52, 1.0, 0.13), color(0.48, 0.52, 1.0, 0.0)]))
+            g.setLocations_(many([0.0, 0.3, 1.0]))
             self.edges.addSublayer_(g)
         self.content.insertSublayer_atIndex_(self.edges, 0)
 

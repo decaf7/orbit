@@ -19,6 +19,7 @@ Messages to the overlay, one JSON object per line, "op" says which. Unknown ones
   speaking  on                  her voice is playing (same as state speaking)
   gesture   kind or kinds       nod shake bounce hop droop wiggle spin laugh
   jobs      jobs                [{id, title, state: running|done|failed|cancelled, note}]; [] = none
+  need      card: {mode "one" or "list", items: [...]} from needs.py, or null      -> {"ev":"need_fix","key"} {"ev":"need_close"}
   enroll    step, line, progress 0..1, level 0..1, head (how to say it)
                                 step = number of the line, "done" or "close". Send again for every level (~20/s)
   note      key, text, kind, secs
@@ -177,6 +178,10 @@ class Overlay:
 
     def enroll(self, step: int | str, line: str = "", progress: float = 0.0, level: float = 0.0, head: str = "") -> None:
         self.send(op="enroll", step=step, line=line, progress=progress, level=level, head=head)
+
+    def need(self, card: dict | None) -> None:
+        """What she needs to be connected (needs.py), or None: put it away."""
+        self.send(op="need", card=card)
 
     def bar(self, open: bool | None = None) -> None:
         self.send(op="bar", **({} if open is None else {"open": open}))

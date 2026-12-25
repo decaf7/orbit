@@ -1498,8 +1498,8 @@ Reply with one JSON object and nothing else:
 def ask_cli(system: str, prompt: str) -> str:
     """One small question on Dev's own login: no tools, no settings, nothing saved. The talk goes in on
     stdin, so it never shows in the process list."""
-    exe = shutil.which("claude") or "/opt/homebrew/bin/claude"
     import mind
+    exe = mind.find_cli()
     env = mind.own_login()
     with tempfile.TemporaryDirectory(prefix="orbit-learn-") as empty:
         r = subprocess.run([exe, "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',

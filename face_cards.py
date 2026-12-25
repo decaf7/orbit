@@ -6,7 +6,7 @@ import Quartz
 from AppKit import NSEvent, NSButton, NSFont, NSFontAttributeName, NSPanel, NSTextField, NSTrackingArea, NSView
 from Foundation import NSMakeRect, NSString
 
-from face_body import SAT_COLOR, color
+from face_body import SAT_COLOR, color, let_go
 from face_controls import glass_panel, gray, symbol
 from face_motion import Spring, clamp, is_rtl
 from face_stage import rect_up
@@ -172,7 +172,7 @@ class JobsCard(Card):
         self.panel.setContentSize_((CARD_W, self.h))
         self.body.setFrame_(NSMakeRect(0, 0, CARD_W, self.h))
         for v in list(self.body.subviews()):
-            v.removeFromSuperview()
+            let_go(v)
         for i, j in enumerate(rows):
             self.body.addSubview_(self._row(j, i))
         self.place(self.x, self.y)

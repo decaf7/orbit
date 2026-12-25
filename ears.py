@@ -1,4 +1,4 @@
-"""Her ears: the microphone in, conversation events out (see docs/ARCHITECTURE.md).
+"""Her ears: the microphone in, conversation events out.
 
     native/orbit-ear   the microphone; macOS removes what the Mac itself plays
     vad.py             is a person speaking right now?
@@ -39,9 +39,29 @@ MAX_TURN = int(45 * SEC)
 CALL_APPS = re.compile(r"facetime|zoom|teams|slack|discord|whatsapp|telegram|webex|skype|voicememos|quicktime|"
                        r"chrome|safari|firefox|edgemac|arc|obs", re.I)
 # A sentence that stops on one of these isn't over yet.
-HANGING = re.compile(r"(?:\b(?:and|then|to|the|a|an|my|of|for|with|in|on|at|from|or|but|because|so|if|that|is|are|can|"
+_OPEN = re.compile(r"(?:\b(?:and|then|to|the|a|an|my|of|for|with|in|on|at|from|or|but|because|so|if|that|is|are|can|"
                      r"could|like|um+|uh+)|(?:^|\s)(?:و|ثم|بعدين|في|على|من|الى|إلى|عن|مع|او|أو|لكن|عشان|اللي|يعني|ابي|أبي|ابغى|أبغى|لأن|لان|حق|حقت|حقة))"
                      r"[\s,.…]*$", re.I)
+# These end in one of those words and are finished all the same: "zoom in", "copy that", "what is that", "I think so". Taking them for half a sentence
+# cost a second and more of silence, and "copy that" even went to her mind.
+WHOLE = re.compile(r"(?:\b(?:copy|undo|redo|save|paste|delete|do|did|done|doing|stop|after|before|like|about|what(?:'?s| is| was)|who(?:'?s| is| was)|where(?:'?s| is)|how(?:'?s| is)) that"
+                   r"|\bzoom (?:back )?in|\b(?:log|sign|plug) (?:me |it )?in|^\W*(?:come|go|hold|hang) on|\b(?:turn|switch|put|leave|keep) (?:it|that|this|them|him|her)(?: back)? on"
+                   r"|\b(?:turn|switch) (?:the |my )?(?:sound|music|lights?|wifi|wi-fi|bluetooth|dark mode|light mode|voice|mic|microphone|captions|subtitles)(?: back)? on"
+                   r"|\b(?:i|we) (?:don'?t )?(?:think|hope|guess|believe|suppose) so|\b(?:said|told (?:you|me)) so"
+                   r"|\bwhere (?:are|is|was|were) (?:you|he|she|it|they|that|this) (?:from|at)|\bwhat(?:'?s| is| are| was) (?:it|this|that|these|those|they) (?:for|about|of)"
+                   r"|\b(?:what|where|who|how) (?:it|that|this|he|she) is|\b(?:as (?:\w+ )?as|if|yes,?|sure,?|course) (?:you|i|we|she|he) can|\bwhat (?:time|day) it is)"
+                   r"[\s,.…]*$", re.I)
+
+
+class _Hanging:
+    """Used like the pattern itself: .search(text) is something when he stopped in the middle of a sentence."""
+    rx = _OPEN
+
+    def search(self, text: str):
+        return None if WHOLE.search(text) else self.rx.search(text)
+
+
+HANGING = _Hanging()
 
 
 def norm(t: str) -> list[str]:
@@ -370,6 +390,17 @@ class Ears:
     def record(self, fn) -> None:
         """fn(block, is_speech) gets every block (learning his voice), or None to end that."""
         self._tap = fn
+        self.listen()
+
+    _off, _tap = False, None
+
+    def listen(self) -> None:
+        """The microphone is only on while somebody listens: with closed ears it is let go of (it went on for hours, a sixth of a
+        processor and a Mac that could not sleep, and threw everything away)."""
+        off = bool(self.deaf and not self._tap)
+        if off != self._off:
+            self._off, self._block_t = off, time.monotonic()
+            self._tell("off" if off else "on")
 
     def pin(self, uid: str) -> None:
         """Stay on this microphone, whatever the Mac's own choice is ("" = follow the Mac again)."""
@@ -427,6 +458,8 @@ class Ears:
                 self._basic_mic()
                 return
             threading.Thread(target=self._mic_events, args=(p,), daemon=True).start()
+            if self._off:
+                self._tell("off")
             if getattr(self, "pinned", ""):
                 self._tell("device " + self.pinned)
             t0 = time.time()
@@ -450,8 +483,12 @@ class Ears:
     MIC_GONE, _mic_lost = 9.0, False                # a restart after 6 s usually brings it back: then nobody needs to know
 
     def _guard(self) -> None:
-        while not self._stopping.wait(1.0):
+        while not self._stopping.wait(0.3 if self._off else 1.0):
             try:
+                if self._off:
+                    self._block_t = time.monotonic()        # no sound is right now what he wants
+                    if voice_message.busy():
+                        voice_message.KEPT.touch()          # nobody holds the microphone: a voice message may have it at once
                 self._check()
             except Exception as e:
                 self.log(f"[ears: guard: {type(e).__name__}: {e}]")
@@ -531,6 +568,7 @@ class Ears:
     def close(self, on: bool) -> None:
         """Listening off or on, at this moment: a sentence that is being said right now is dropped as well."""
         self.deaf = on
+        self.listen()
         if not on and self.whisper and hasattr(self.whisper, "expect"):
             self.whisper.expect()                   # the careful listener sleeps after a while; have it awake before his first sentence, not after it (1.1 s)
         with self._lock:

@@ -3,7 +3,8 @@
 //
 // stdout: float32 16 kHz mono, continuous.   stderr: one JSON line per event.
 //   {"ev":"mic","mode":"voice"|"plain","rate":..,"device":".."}   {"ev":"mic_users","apps":["com.apple.FaceTime"]}   {"ev":"error","why":".."}
-// stdin:  "voice" | "plain" switches the mode; "device <uid>" stays on that microphone, "device" follows the Mac again; end of input quits.
+// stdin:  "off" lets go of the microphone (her ears are closed: no light, no work, the Mac may sleep), "on" takes it again;
+//         "voice" | "plain" switches the mode; "device <uid>" stays on that microphone, "device" follows the Mac again; end of input quits.
 import AVFoundation
 import CoreAudio
 import Foundation
@@ -58,7 +59,7 @@ func micUsers() -> [String] {
 
 final class Mic {
     let ring = Ring(48000 * 2)
-    private var engine: AVAudioEngine?, rate = 48000.0, voice: Bool, starting = false, pinned = ""
+    private var engine: AVAudioEngine?, rate = 48000.0, voice: Bool, starting = false, pinned = "", off = false
     private var used = AudioObjectID(0), again: [Date] = [], pending = false
     private let q = DispatchQueue(label: "mic")
     init(voice: Bool) {
@@ -73,6 +74,16 @@ final class Mic {
     func set(voice v: Bool) { q.async { if v != self.voice { self.voice = v; self.start() } } }
     func pin(_ uid: String) { q.async { if uid != self.pinned { self.pinned = uid; self.start() } } }
     func begin() { q.async { self.start() } }
+    /// Paused, not taken apart: it is back much sooner than a new one.
+    func close(_ on: Bool) {
+        q.async {
+            if on == self.off { return }
+            self.off = on
+            if on { self.engine?.pause(); say(["ev": "mic_off"]); return }
+            if let e = self.engine, self.pinned.isEmpty, self.device() == self.used, (try? e.start()) != nil { say(["ev": "mic_on"]); return }
+            self.start()
+        }
+    }
 
     private func device() -> AudioObjectID { propData(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0)).first ?? 0 }
 
@@ -85,7 +96,7 @@ final class Mic {
         again = again.filter { $0.timeIntervalSinceNow > -12 }
         q.asyncAfter(deadline: .now() + min(0.3 * pow(2, Double(again.count)), 3)) {
             self.pending = false
-            guard let e = self.engine else { return }
+            guard let e = self.engine, !self.off else { return }
             let same = !self.pinned.isEmpty || self.device() == self.used
             if same, e.isRunning { return }
             self.again.append(Date())
@@ -102,6 +113,7 @@ final class Mic {
     private func start() {
         starting = true; defer { starting = false }
         engine?.stop(); engine = nil
+        if off { return }                      // built when her ears open
         let e = AVAudioEngine(), input = e.inputNode
         do {
             if voice {
@@ -132,7 +144,7 @@ final class Mic {
             say(["ev": "mic", "mode": voice ? "voice" : "plain", "rate": rate, "device": propString(dev, kAudioObjectPropertyName)])
         } catch {
             say(["ev": "error", "why": "\(error)"])
-            q.asyncAfter(deadline: .now() + 1.5) { if self.engine == nil { self.start() } }
+            q.asyncAfter(deadline: .now() + 1.5) { if self.engine == nil, !self.off { self.start() } }
         }
     }
 
@@ -164,7 +176,7 @@ signal(SIGPIPE, SIG_DFL)   // the app is gone: go too
 let mic = Mic(voice: !CommandLine.arguments.contains("plain"))
 mic.begin()
 Thread {
-    while let l = readLine() { if l.hasPrefix("device") { mic.pin(String(l.dropFirst(7))) }; if l == "voice" || l == "plain" { mic.set(voice: l == "voice") } }
+    while let l = readLine() { if l.hasPrefix("device") { mic.pin(String(l.dropFirst(7))) }; if l == "voice" || l == "plain" { mic.set(voice: l == "voice") }; if l == "off" || l == "on" { mic.close(l == "off") } }
     exit(0)
 }.start()
 var last: [String] = []

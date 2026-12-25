@@ -35,6 +35,7 @@ from PyObjCTools import AppHelper
 import sounds
 from face import BUSY, Face
 from face_cards import CARD_W, ENROLL_W, EnrollCard, JobsCard
+from face_needs import NeedCard
 from face_notes import NoteCard
 from face_controls import BAR_H, BAR_W, NONACTIVATING, Bar, Menu, Target, symbol
 from face_menu import Sheet
@@ -263,7 +264,7 @@ class Host:
         self.enroll_off = 0.0
         self.clock = Clock.alloc().init()
         self.clock.host, self.clock.offset = self, time.time() - Quartz.CACurrentMediaTime()
-        self.menu = self.bar = self.jobs = self.enroll = None
+        self.menu = self.bar = self.jobs = self.enroll = self.need = None
         self.target = Target.alloc().init()
         self.target.host = self
         self.hit, self.hit_words = hit_panel(self, True), hit_panel(self, False)
@@ -277,6 +278,7 @@ class Host:
         self.sheet = Sheet(self, SHARING)
         self.outside = NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(1 << 1 | 1 << 3, lambda _e: self.clicked_away())
         self.enroll = EnrollCard(self._enroll_emit, SHARING, self.solid())
+        self.need = NeedCard(emit, SHARING, self.solid())
         self.notes = NoteCard(SHARING, self.solid())
         self.notes.push, self.notes.changed = self.feel, self.kick
         self.restyle()
@@ -443,7 +445,7 @@ class Host:
         still = bool(w.accessibilityDisplayShouldReduceMotion())
         self.face.access(still, bool(w.accessibilityDisplayShouldReduceTransparency()),
                          bool(w.accessibilityDisplayShouldIncreaseContrast()))
-        self.jobs.still = self.enroll.still = self.talk.still = self.notes.still = still
+        self.jobs.still = self.enroll.still = self.need.still = self.talk.still = self.notes.still = still
         self.kick()
 
     def restyle(self) -> None:
@@ -571,12 +573,12 @@ class Host:
         self.notes.update(now)
         self._note(now, home)
         off = max(r * 2, self.notes.bottom())                  # below her, or below the note: jobs, then the reading card
-        for card, cw in ((self.jobs, CARD_W), (self.enroll, ENROLL_W)):
+        for card, cw in ((self.need, self.need.w), (self.jobs, CARD_W), (self.enroll, ENROLL_W)):
             card.x = clamp(f.home[0] - cw / 2, ax + 12, max(ax + 12, ax + w - cw - 12))
             y = f.home[1] - off - card.h if up else f.home[1] + off
-            card.y = y
+            card.y = y if card is not self.need else max(ay + 8, min(y, ay + h - card.h - 8))      # the long list stays whole on the screen
             off += card.h + 10 if card.is_open() else 0
-        busy = self.notes.step(dt) | self.jobs.step(dt) | self.talk.step(dt) | self.enroll.step(dt, now) | busy
+        busy = self.notes.step(dt) | self.jobs.step(dt) | self.talk.step(dt) | self.enroll.step(dt, now) | self.need.step(dt) | busy
         if self.busy() != self.was_busy:
             self.was_busy = self.busy()
             self.bar.refresh()
@@ -768,6 +770,9 @@ class Host:
 
     def op_note(self, m, now):
         self.notes.set(str(m["key"]), str(m.get("text") or "")[:200], str(m.get("kind") or "info"), float(m.get("secs") or 0), now)
+
+    def op_need(self, m, now):
+        self.need.set(m.get("card"))
 
     def op_enroll(self, m, now):
         if now > self.enroll_off or not self.enroll.is_open() and m.get("step") in (1, "1"):

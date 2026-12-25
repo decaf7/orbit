@@ -11,7 +11,7 @@ import time
 import Quartz
 from AppKit import NSEvent, NSMakeRect, NSPointInRect
 
-from face_body import color
+from face_body import color, let_go, many
 from face_cards import Card, Flat, _tall, gray, label, symbol, x_button
 from face_motion import is_rtl
 from face_stage import main_height, usable
@@ -49,8 +49,8 @@ def dots(x: float, y: float, tone, still: bool) -> Flat:
         d.setOpacity_(0.8)
         if not still:
             a = Quartz.CAKeyframeAnimation.animationWithKeyPath_("opacity")
-            a.setValues_([1.0 if k == i else 0.3 for k in range(3)])
-            a.setKeyTimes_([0.0, 1 / 3, 2 / 3, 1.0])
+            a.setValues_(many([1.0 if k == i else 0.3 for k in range(3)]))
+            a.setKeyTimes_(many([0.0, 1 / 3, 2 / 3, 1.0]))
             a.setCalculationMode_("discrete")
             a.setDuration_(1.0)
             a.setRepeatCount_(1e9)
@@ -213,7 +213,7 @@ class TalkCard(Card):
         self.where()
         for v in list(self.body.subviews()):
             if v not in self.keep:             # a button that goes while his finger is on it loses the click
-                v.removeFromSuperview()
+                let_go(v)
         most, rows, h, last = W - 2 * PAD - 34, [], 38.0, ""
         said = [x for x in self.lines if x["text"]]
         for x in reversed(self.lines):          # from the newest up, as many as fit

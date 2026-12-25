@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import subprocess
 import time
@@ -237,6 +238,25 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
     if ok:
         _keep(query, title, k, ident, by)
     return ok, said
+
+
+def anything(stop=lambda: False, tell=_tell, state=now, clock=time.monotonic, sleep=time.sleep, dice=random.choice) -> tuple[bool, str]:
+    """"Play a song", no name: go on with the one that is paused, else one he has asked for before. With neither, her mind chooses."""
+    n = state()
+    if n.get("state") == "playing":
+        return False, f"Something is playing already: {n.get('track', '')} by {n.get('artist', '')}. He may want another one."
+    if n.get("state") == "paused" and n.get("track"):
+        tell('tell application "Spotify" to play')
+        end = clock() + 2
+        while clock() < end and not stop():
+            if (n := state()).get("state") == "playing":
+                return True, f"Playing {n.get('track', '')} by {n.get('artist', '')}."
+            sleep(0.1)
+        return False, "Stopped." if stop() else "Spotify was told to go on, but it isn't playing."
+    if not (mine := [s for s in _songs() if s.get("kind") == "track"][-20:]):
+        return False, "He has no songs of his own here yet: choose one that fits him."
+    s = dice(mine)
+    return _start(s["title"], s["kind"], s["id"], s["by"], stop, tell, state, clock, sleep)
 
 
 def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sleep) -> tuple[bool, str]:

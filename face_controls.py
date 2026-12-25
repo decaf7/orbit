@@ -285,6 +285,8 @@ class Menu:
             h.set_text(bool(h.style["text_hidden"]))
         elif key == "home":
             h.go_default()
+        elif key == "setup":
+            h.emit(ev="setup")
         elif key == "learn_voice":
             h.emit(ev="learn_voice")
         elif key == "login":               # two names, one switch: answer with the one main uses

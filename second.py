@@ -51,6 +51,17 @@ class Whisper:
 
 
 class Second:
+    SMALL = "mlx-community/cohere-transcribe-2.0-nano-8bit"
+    ROOM = 15.5             # GB of memory in the Mac: below this the careful listener is the small one (0.6 GB on the disk, not 2.6)
+
+    @classmethod
+    def _env(cls) -> dict:
+        """The big listener on a Mac with 8 GB would push everything else out of the memory."""
+        import hardware
+        hub = Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub"
+        small = 0 < hardware.this().memory < cls.ROOM and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
+        return {**os.environ, **({"ORBIT_SECOND_MODEL": cls.SMALL} if small and "ORBIT_SECOND_MODEL" not in os.environ else {})}
+
     def __init__(self, limit: float = 3.0, log=print, command=None, fallback=None, retry: float = RETRY, rest: float = 0.0) -> None:
         """limit: seconds to wait for an answer. rest: the model (2.6 GB) is only in memory while it is needed: it
         comes with the first question and goes after this many seconds without one; 0 = always there. command / fallback can be replaced in tests:
@@ -158,7 +169,7 @@ class Second:
     def _live(self) -> str:
         """Start the process and read its answers until it ends. Returns why it ended, if it said so."""
         self.last_start_ok = False
-        env = {**os.environ, "HF_HUB_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false"}
+        env = {**self._env(), "HF_HUB_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false"}
         p = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, env=env)
         self._p, why = p, ""

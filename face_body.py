@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 import Quartz as Q
+from Foundation import NSArray
 
 from face_motion import Glide, Spring, approach, clamp, smooth
 from orb import CANVAS, IDX, Orb
@@ -27,6 +28,27 @@ MOON = (0.97, 0.97, 1.0, 0.36, 0.42, 0.86)         # quiet mode, for a film or a
 
 def color(r: float, g: float, b: float, a: float = 1.0):
     return Q.CGColorCreateSRGB(r, g, b, a)
+
+
+def many(xs):
+    """A list for Core Animation. A Python list handed to it is never given back (the cards and the menu lost some at every drawing)."""
+    return NSArray.arrayWithArray_(xs)
+
+
+def let_go(view) -> None:
+    """Take a view away for good. Its click knows the view and the view its click: such a ring is never freed by itself."""
+    def open_ring(v) -> None:
+        for u in list(v.subviews()):
+            open_ring(u)
+        for name in ("act", "pressed"):
+            if name in getattr(v, "__dict__", {}):
+                setattr(v, name, _nothing)
+    open_ring(view)
+    view.removeFromSuperview()
+
+
+def _nothing(*_) -> None:
+    pass
 
 
 def radial(size: float):
@@ -181,10 +203,10 @@ class Body:
     def dress(self) -> None:
         """The dark glass inside the sphere: it carries the lines on any wallpaper, and has no edge."""
         a = 0.94 if self.contrast else 0.66
-        self.core.setColors_([color(0.09, 0.06, 0.16, a), color(0.05, 0.03, 0.10, a),
+        self.core.setColors_(many([color(0.09, 0.06, 0.16, a), color(0.05, 0.03, 0.10, a),
                               color(0.03, 0.02, 0.07, a * 0.30), color(0.02, 0.01, 0.05, a * 0.09),
-                              color(0.0, 0.0, 0.02, 0.0)])
-        self.core.setLocations_([0.0, 0.585, 0.655, 0.76, 1.0])
+                              color(0.0, 0.0, 0.02, 0.0)]))
+        self.core.setLocations_(many([0.0, 0.585, 0.655, 0.76, 1.0]))
 
     # ---- calm loop ---------------------------------------------------------------------------
     def rest(self) -> None:
@@ -312,5 +334,5 @@ class Body:
         v = self.orb.vec
         g = clamp(float(v[IDX["glow"]])) * (0.5 + 0.9 * self.orb.level) * (0.0 if self.contrast else 1.0)
         c = self.orb.tone(0.5, self.dye, self.mix.value)
-        self.halo.setColors_([color(*c, 0.50 * g), color(*c, 0.42 * g), color(*c, 0.13 * g), color(*c, 0.0)])
-        self.halo.setLocations_([0.0, 0.36, 0.62, 1.0])
+        self.halo.setColors_(many([color(*c, 0.50 * g), color(*c, 0.42 * g), color(*c, 0.13 * g), color(*c, 0.0)]))
+        self.halo.setLocations_(many([0.0, 0.36, 0.62, 1.0]))

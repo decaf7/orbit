@@ -109,10 +109,13 @@ def days(folder: Path = HOME, last: int = 7) -> list[str]:
     for day, rows in sorted(by.items())[-last:]:
         of = lambda k: [r for r in rows if r["kind"] == k]                                       # noqa: E731
         w, t, load, jump = sorted(r["s"] for r in of("word")), of("task"), of("load"), of("jump")
+        who = collections.Counter(r["by"] for r in of("who"))
         slips = collections.Counter(r["what"] for r in of("slip"))
         parts = [f"{len(w)} answers aloud, first word {st.median(w):.1f}s (slowest {w[-1]:.1f}s)" if w else "no answers aloud",
                  f"{len(t)} tasks, {sum(r['ok'] for r in t)} finished, middle {st.median(r['s'] for r in t):.0f}s" if t else "no tasks",
                  "mistakes: " + (", ".join(f"{k} {n}" for k, n in slips.items()) or "none")]
+        if who:
+            parts.insert(2, f"answered by rules {who['rules']}, on this Mac {who['local']} ({who['local wrong']} wrong for him), Claude {who['claude']}")
         if load or jump:
             parts.append(f"GPU {st.mean(r['gpu'] for r in load or jump):.0f}% on average, jumps {len(jump)}, of them hers {sum(r['hers'] > r['gpu'] / 2 for r in jump)}, "
                          f"memory {max(r['mb'] for r in load + jump) / 1024:.1f} GB at most")

@@ -9,9 +9,10 @@
 
 - **Space:** about 7 GB to download and 6.5 GB in place, or 9 GB and 7.6 GB with the Arabic voice. The installer asks for 12 or 15 GB free, because the voices are converted on your Mac and the originals are deleted afterwards.
 - **Without the Arabic voice:** `./setup.sh --english`. Orbit still understands Arabic, and speaks it with the Mac's own voice, Majed. `./setup.sh --arabic` adds the better voice later.
+- **A Mac with less than 16 GB of memory** gets a lighter listener, about 2 GB less to download.
 - **Pictures from a description:** `./setup.sh --pictures` gets FLUX.2 klein 4B (16 GB to download, 30 GB free while installing, 9 GB in place).
 - **Claude Code and Orbit together:** `./setup.sh --claude` adds Orbit to your own Claude Code settings. `.venv/bin/python connect.py --remove` takes it out.
-- **What is missing?** `.venv/bin/python install.py --check`
+- **What is missing?** `.venv/bin/python install.py --check` looks at the files. For everything else, say *"check yourself"* or choose *Check my setup* in the menu.
 - **Memory:** setup makes `~/.orbit/learned.md`, the note Orbit remembers with, and `~/.orbit/memory`, the folder its search works in. They start empty.
 - **Orbit's data and models** are in `~/.orbit`. Models from Hugging Face are in its usual cache.
 - **Arabic voice:** the installer creates the reference clip with the Mac's own Arabic voice, Majed, so Orbit sounds different from the author's setup. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use.
@@ -27,4 +28,6 @@ On 24 December 2026, on a Mac with an M4 Pro and macOS 27.3, `./setup.sh` ran fr
 - **The picture maker:** 6 minutes, and it made a picture.
 - **The smaller English voice:** its sound was compared with the original, sample by sample, in eight sentences. It is identical.
 
-Not tried yet: a full installation through the setup window, a brand-new Mac, other M chips, a Mac with 8 GB of memory, and the BlackHole installation itself.
+**Version 0.2, on 25 December 2026,** on the same Mac: all of Orbit's own tests, and 149 real requests answered by Claude with pretend apps. The installation from start to finish was not repeated for this version.
+
+Not tried yet: a full installation through the setup window, a brand-new Mac, other M chips, a Mac with 8 GB of memory (so the lighter listener has not been installed on one), and the BlackHole installation itself.

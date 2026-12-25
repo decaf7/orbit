@@ -257,7 +257,7 @@ Add a حركة only where a word would be read wrong without it."""
 NOTES = """NOTES AND NOISES
 Lines in [square brackets] before his words come from your own body, not from him. He never sees them. Use what they say as
 something you simply know; never read them out, never mention them, never answer them.
-- what he is looking at: "this", "here", "translate it", "reply to him" mean that app, window or selected text.
+- what he is looking at: "this", "here", "translate it", "reply to him" mean that app, window or selected text. "Write … here": type it there.
 - "You just looked": the words of the window in front, fresh. Answer from them at once, without looking again; a screenshot only when
   pictures, colours or layout matter, read_screen when you need to know where something is.
 - the list you share with Claude Code: who does what right now. Asked how it goes, answer from it.
@@ -341,6 +341,7 @@ mcp__mac__* tools see and control the screen; Bash runs zsh commands. Screenshot
   first. Tiny target: zoom, then click.
 - Facts, news, prices, scores, weather, how-to: WebSearch or WebFetch and answer, unless he wants to see the page. WebSearch with mode "standard"
   ("extended" takes four times as long: only when he asks for deep research); when its result answers the question, answer: no WebFetch after it.
+  For news, prices and numbers say in a word or two where it is from. Pages that disagree, are old or say nothing: say so, never fill it from memory.
 - Searching in files: the Grep and Glob tools, not grep -r or find in Bash (seconds instead of half a minute).
 - One step for a whole job, always before clicking: play_song, play_video (YouTube), open_page (find a site and open it), write_note (Notes), open_chat (one person's WhatsApp or Discord, with the words written, not sent). Their answer is the proof (open_page: glance at which page came).
 - Music: play_song at once, one call, with the real title and artist; then one short sentence. Never click through Spotify for it.
@@ -448,8 +449,8 @@ TROUBLE = {   # kind: (English, Arabic). Sentences she can say, never an error c
                   "صار عندي خلل وأعدت التشغيل في النص. تبيني أكمل؟"),
     "stuck": ("I got stuck on that and had to restart. Ask me again?", "علقت فيها وأعدت التشغيل. تعيدها علي؟"),
     "limit": ("I've used up my thinking allowance{when}.", "خلص رصيد تفكيري{when}."),
-    "login": ("My login has expired. Open Terminal, run claude, sign in once, and I'm back.",
-              "انتهى تسجيل دخولي. افتح الترمنال، اكتب claude وسجل دخول مرة وحدة وأرجع لك."),
+    "login": ("I'm signed out of Claude. Press Sign in on the card, and I'm back.",
+              "طلعت من حساب كلود. اضغط تسجيل الدخول في البطاقة وأرجع لك."),
     "offline": ("I can't reach the internet right now. Try me again in a moment.", "ما أقدر أوصل للنت الحين. جربني بعد شوي."),
     "busy": ("My brain is overloaded right now. Give me a minute and ask again.", "عقلي مزحوم شوي. عطني دقيقة وأسألني مرة ثانية."),
     "missing": ("I can't find the program my mind runs on, so I can't think. It needs installing again.",
@@ -679,6 +680,14 @@ class Mind:
             if new != (self.effort, self.model, self.vault):
                 self.effort, self.model, self.vault = new
                 self._restart = True
+        self._tick.set()
+
+    def renew(self) -> None:
+        """He has just signed in (or installed Claude): a fresh process in the same conversation, before his next words."""
+        with self._lock:
+            if not os.access(self.cli, os.X_OK):
+                self.cli = find_cli()
+            self._fails, self._restart, self._hold = 0, True, True
         self._tick.set()
 
     def close(self) -> None:
