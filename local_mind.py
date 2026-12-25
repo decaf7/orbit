@@ -438,7 +438,7 @@ def _tells(rest: str) -> bool:
 def _no_order(text: str) -> bool:
     """A no, talk about somebody else, or a sentence that does not begin like an order (an app's name begins one too: "Safari, please")."""
     text = re.sub(r"(?i)\bnever ?mind\b|\b(?:the way|how|like) (?:they|it|things) (?:was|were)(?: before)?\b", "back", text)
-    if NOT.search(text) or OTHERS.search(text) or AS_IT_IS.search(text):
+    if NOT.search(text) or instant.TO_SOMEBODY.match(text) or OTHERS.search(text) or AS_IT_IS.search(text):
         return True
     rest = SOFT.sub("", text.strip()).strip(" ,.!?،؟")
     if WHY.match(rest) and (last := SOFT.sub("", re.split(r"[,،.!]\s+", rest)[-1].strip())) != rest:
@@ -492,7 +492,7 @@ OPENS_EN = re.compile(r"(?i)^\W*(?:open|launch|start|close|quit|kill|exit|hide|p
 
 def because(text: str, ctx: dict) -> list[Step] | None:
     """The order at the end of a sentence that begins with the reason for it, when the quick rules know that order whole and nothing else in it is a wish."""
-    if instant.ONCE_THAT.search(text) or instant.TAKES_BACK.search(instant._bare(text)):
+    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.TAKES_BACK.search(instant._bare(text)):
         return None
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     text = re.sub(r"(?<=\s)(خلصت|انهيت|عندي|من|في|عن|كل) شغلي(?=\s)", r"\1 الشغل", " " + text).strip()      # "my work", no "play"
@@ -623,7 +623,7 @@ _OF_WINDOW = {"fullscreen", "exit_fullscreen", "maximize", "minimize", "left", "
 
 
 _OPENS = re.compile(r"(?i)^\W*(?:(?:can|could|would|will) you |please |just |now )*(?:open|launch|start)\b|^\W*(?:ممكن )?(?:ا?فتح\w*|شغل\w*)")
-_ON_IT = re.compile(r"(?i)\b(?:button|menu|link|tab|icon|item|result|option|setting|dropdown|picture|video|one|first|second|third|last|email|mail|message|chat|file|folder)s?\b|زر|قائم|القائمة|رابط|اول|أول|ثاني|ثالث|اخر|آخر|رسال|ايميل|ملف|مجلد|محادث|صور|فيديو|مقطع|خيار")
+_ON_IT = re.compile(r"(?i)\b(?:page|section|button|menu|link|tab|icon|item|result|option|setting|dropdown|picture|video|one|first|second|third|last|email|mail|message|chat|file|folder)s?\b|صفح|قسم|زر|قائم|القائمة|رابط|اول|أول|ثاني|ثالث|اخر|آخر|رسال|ايميل|ملف|مجلد|محادث|صور|فيديو|مقطع|خيار")
 _TABS = re.compile(r"(?i)\b(?:tabs?|windows?|apps?|door)\b|تبويب|تاب|نوافذ|نافذ|صفح|برنامج|برامج|تطبيق")
 
 
@@ -632,6 +632,8 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
     parts = [" ".join(p.split()) for p in out.strip().strip(".").lower().split(", ")]
     if any(TIMER.fullmatch(p) for p in parts) and _LESS.search(text):
         return "not his number"                          # "in minus five minutes"
+    if any(p.startswith("press") for p in parts) and _OPENS.search(text) and not _ON_IT.search(text):
+        return "an app she doesn't know"                # "open sef ari" is no button by that name: her mind knows what he means
     acts = [p for p in parts if not CARRY.fullmatch(p) and not TIMER.fullmatch(p) and not p.startswith("tell ")]
     if not acts:
         return ""
@@ -672,8 +674,6 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "which one?"                              # "the game is over, close it"
     if any((m := re.fullmatch(r"(?:quit|hide|restart) (.+)", p)) and not _meant(m[1], text) for p in acts):
         return "something in it"
-    if any(p.startswith("press") for p in acts) and _OPENS.search(text) and not _ON_IT.search(text):
-        return "an app she doesn't know"                # "open sef ari" is no button by that name: her mind knows what he means
     if "lock" in acts and _TABS.search(text):
         return "something else"                         # "close all the tabs": the Arabic word for it is the one for locking, too
     return ""

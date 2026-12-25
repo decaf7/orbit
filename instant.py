@@ -84,7 +84,7 @@ def _clauses(text: str) -> list[str] | None:
     parts, out = _SPLIT.split(s), []
     for p in parts:
         bare = _strip(p.strip(" ,"))
-        if bare and not re.fullmatch(_LEAD.pattern[:-1], bare):
+        if bare and bare != "يا" and not re.fullmatch(_LEAD.pattern[:-1], bare):
             out.append(bare)
     return out if 0 < len(out) <= 5 else None
 
@@ -1911,6 +1911,10 @@ _STRAY = re.compile(r"(?i)^(\W*(?:(?:ok|okay|now|please|hey|orbit|so|and|then)[\
 # He takes it back before he has finished: "lock the screen, hold on, not yet". Only a new value for the same thing is still an order.
 TAKES_BACK = re.compile(r"(?i)\w\W*[,،.…!;]\s*(?:(?:oh|um|uh|ah)\s+)?(?:no(?! more\b| problem\b| rush\b| hurry\b)|nope|nah|wait|hold on|hang on|actually|never ?mind|not yet|scratch that|forget (?:it|that)|i mean|i meant|(?:just )?kidding|leave it|let it (?:play|be))\b"
                         r"|\S\s*[,،.…!]\s*(?:و?لا [اأ]?قول|[اأ]قول|لا لا|لا(?=\s*[,،.]|$)|لحظ[ةه]|[اأ]?قصدي|[اأ]قصد|خلاص لا|مو الحين|(?:[اأ]و )?(?:تدرين |تدري )?(?:خلاص )?بلاش)(?!\w)|\S\s+خلي?[هي]ا? كذا(?!\w)")
+# Said to somebody in the room: "Layla, turn the volume down, I'm on a call". Her mind hears what was going on and decides; the reflex doesn't obey.
+TO_SOMEBODY = re.compile(r"\W*(?:(?i:hey|hi|yo|يا)\s+)?(?:(?i:mom|mum|mama|dad|baba|bro|honey|babe|habibi|habibti|guys|kids|boys|girls)|Layla|Laila|Sarah?|Nour|Noura|Nora|Fatima|Maryam|Mariam|Aisha|Huda|Reem|Lama|Dana|Hessa|Maha|Hind|Amal"
+                         r"|Ahmed|Ahmad|Mohammed|Muhammad|Mohamed|Khaled|Khalid|Omar|Ali|Fahad|Fahd|Saud|Saad|Faisal|Abdullah|Abdulaziz|Turki|Sultan|Nasser|Yousef|Youssef|Hassan|Hussein|Ibrahim|John|James|Mike|Michael|David|Tom|Emma|Anna|Maria|Lisa|Kate"
+                         r"|ماما|بابا|يمه|يبه|حبيبي|حبيبتي|ليلى|ساره|سارة|نورة|نوره|فاطمة|مريم|عايشة|هدى|ريم|لمى|دانة|حصة|مها|هند|أحمد|احمد|محمد|خالد|عمر|فهد|سعود|سعد|فيصل|عبدالله|تركي|سلطان|ناصر|يوسف|حسن|إبراهيم)\s*[,،]\s*\S")
 ONCE_THAT = re.compile(r"(?i)\bthe (?:second|moment|minute|instant) (?:this|that|it|he|she|they|i|we|my|the)\b|(?<!\w)(?:[اأ]ول ما|وقت ما)(?!\w)")
 _LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
 _SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
@@ -1937,7 +1941,7 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     """The steps this sentence asks for, or None when it needs thinking: as he said it, then without the small words around it."""
     if not isinstance(text, str):
         return _matched(text, lang, ctx)
-    if ONCE_THAT.search(text):
+    if ONCE_THAT.search(text) or TO_SOMEBODY.match(text):
         return None                                      # "the second this song ends, lock the screen"
     if len(text) <= MAX_CHARS and TAKES_BACK.search(_bare(text)):
         return _typed(text, ctx) or _mended(text, lang, ctx)
@@ -2018,7 +2022,7 @@ def begun(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     """The steps she can already do while he is still speaking: whole commands at the start of his sentence that he has left
     behind him ("open Safari and then ..."). Only gentle ones, and nothing when the next words could change their meaning."""
     parts = _clauses(text) if isinstance(text, str) and len(text) <= MAX_CHARS else None
-    if not parts or len(parts) < 2 or any(_WAITS.match(x) for x in parts[1:]) or len(parts[-1].split()) < 2 and len(parts) == 2:
+    if not parts or len(parts) < 2 or TO_SOMEBODY.match(text) or any(_WAITS.match(x) for x in parts[1:]) or len(parts[-1].split()) < 2 and len(parts) == 2:
         return []
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     st = _State("ar" if arabic else "en", ctx or {})
