@@ -1971,7 +1971,7 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
         return got[:1]                                   # "ما عجبتني، اللي بعدها": the reason and the wish
     if all(s.op in ("volume", "brightness") for s in got) and _NOT_THE_MAC.search(text):
         return None                                      # "the radio in the kitchen is too loud, turn it down"
-    if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and len({n for x in re.split(r"[,،.;!]", text) for w in [norm(x)] for n in _said_in(w)}) > 1:
+    if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and (said := [n for x in re.split(r"[,،.;!]", text) for n in _said_in(norm(x))]) and len(set(said)) > 1 and got[0].args["to"] != said[-1]:
         return None                                      # "الصوت ستين، كثير، خليه خمسين": which one he means in the end is not the first one
     if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _SOUND.search(text):
         rest = text[:m.start()] + text[m.end():]
