@@ -13,11 +13,11 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 
 Hi, I'm **Meshal**, but you can call me Dev. I made Orbit because I wanted to talk to my Mac, in Arabic too, and have it actually do things. I built it with Claude Code. More of my stuff is on [my GitHub](https://github.com/decaf7).
 
-[What's new](#new-in-02) · [Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
+[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
-  <img src="docs/numbers-light.svg" width="100%" alt="Less than 1 ms to understand a simple command, 0.2 s to the first sound of the voice, 0.9 s to the first reaction and 1.1 s until a typical request is done. Everyday orders done without Claude: 98% in Orbit 0.2, 79% in Orbit 0.1. Trick sentences acted on by mistake: 0 of 4,836 in Orbit 0.2, 20 in Orbit 0.1.">
+  <img src="docs/numbers-light.svg" width="100%" alt="Less than 1 ms to understand a simple command, 0.2 s to the first sound of the voice, 0.9 s to the first reaction and 1.1 s until a typical request is done. Everyday orders done without Claude: 98%. Real requests done right: 146 of 149.">
 </picture>
 
 <sub>Measured in tests on one Mac with an M4 Pro, with pretend apps and without a microphone. [What was measured, and what was not](#numbers)</sub>
@@ -26,17 +26,6 @@ Hi, I'm **Meshal**, but you can call me Dev. I made Orbit because I wanted to ta
 > **Beta.** Orbit uses your real mouse and keyboard, so stay nearby while it works.
 >
 > **A note from me:** I'm sorry if Orbit sometimes lags or you run into problems. [These fixes](#when-something-goes-wrong) solve most of them, and [this list](#known-problems) says what I already know about. And sorry if the Arabic voice sounds a bit funny: I looked everywhere, and I think it's the best free one there is. 👍
-
-## New in 0.2
-
-- **Several wishes in one sentence.** "Open Discord, play a song and open YouTube" does all three, in order.
-- **Many more ways to say things.** Orbit now does 98% of the everyday orders in my test by itself, without waiting for Claude. It was 79%.
-- **A setup check.** Say "check yourself", or choose *Check my setup* in the menu. A card shows what works, what doesn't, and a button to fix it.
-- **Cards that connect things.** Claude, microphone, screen, hands, calendar, Spotify and more. If your Claude sign-in runs out, Orbit says so once and goes on with your question after you sign in.
-- **Any song on Spotify** by its name.
-- **Lighter.** The voice needs about a fifth less memory and gives most of it back when it hasn't been used for a while. The microphone is really off when listening is off.
-- **Better in calls.** If your friends can see Orbit but can't hear it, it tells you why.
-- **Smaller Macs.** Macs with less than 16 GB of memory get a lighter listener.
 
 ## Try saying
 
@@ -565,7 +554,7 @@ Orbit is a beta. These things can happen:
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
-| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest, with the local AI and before the voice became lighter. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest. |
 | **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
 | **Which languages?** | English and Arabic, with a Saudi voice. |
 
@@ -586,7 +575,7 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 
 ## Numbers
 
-Everything here was measured on 25 December 2026 with version 0.2, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them.
+Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them.
 
 **Real requests to Claude.** 149 requests of all kinds, answered by the real Claude Sonnet 5.6, with pretend apps instead of a real screen:
 
@@ -601,25 +590,25 @@ Everything here was measured on 25 December 2026 with version 0.2, on one Mac wi
 
 **Simple orders, without Claude:**
 
-| What | Version 0.1 | Version 0.2 |
-|---|---:|---:|
-| Everyday orders done straight away, of 6,101 | 4,803 (79%) | 5,971 (98%) |
-| Of those, the wrong thing done | 4 | 0 |
-| Trick sentences it should not act on, but did, of 4,836 | 20 | 0 |
-| Time to understand one | under 1 ms | under 1 ms |
+| What | Result |
+|---|---:|
+| Everyday orders done straight away | 5,971 of 6,101 (98%) |
+| The wrong thing done | 0 |
+| Trick sentences it should not act on, but did | 0 of 4,836 |
+| Time to understand one | under 1 ms |
 
 The other 2% go to Claude, so they are slower but not lost.
 
 **Voice, memory and long runs,** measured on my own copy, which has the same voice code:
 
-| What | Version 0.1 | Version 0.2 |
-|---|---:|---:|
-| First sound of the voice | | 0.2 s |
-| Memory of the voice, both languages | 2.6 GB | 2.0 GB |
-| Memory of the voice, English only | 2.0 GB | 1.4 to 1.6 GB |
-| Growth in 40 hours of simulated talk | | from 44 to 52 MB, without the voice |
+| What | Result |
+|---|---:|
+| First sound of the voice | 0.2 s |
+| Memory of the voice, both languages | 2.0 GB |
+| Memory of the voice, English only | 1.4 to 1.6 GB |
+| Growth in 40 hours of simulated talk, without the voice | from 44 to 52 MB |
 
-**What these numbers leave out:** the time you speak, the short wait until Orbit is sure you have finished, and real apps that load slowly. In everyday use with version 0.1, the first spoken word came typically 4.0 seconds after people stopped talking, and between 2.4 and 9.7 seconds in most cases. Version 0.2 should be quicker, but that has not been measured in everyday use yet.
+**What these numbers leave out:** the time you speak, the short wait until Orbit is sure you have finished, and real apps that load slowly. In everyday use of an earlier build, the first spoken word came typically 4.0 seconds after people stopped talking, and between 2.4 and 9.7 seconds in most cases. It should be quicker now, but I have not measured that in everyday use yet.
 
 ## Privacy and safety
 
