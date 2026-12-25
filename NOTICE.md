@@ -1,6 +1,6 @@
 # Copyright and additional terms
 
-Orbit, Copyright (C) 2026 Meshal ("Dev").
+Orbit, Copyright (C) 2026 Meshal.
 
 Orbit, except for the part named below, is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. It comes with no warranty. The full text is in [LICENSE](LICENSE).
 
@@ -12,7 +12,7 @@ As an additional permission under section 7 of the AGPL, the author of Orbit all
 
 ## Additional terms under section 7 of the AGPL
 
-1. **Credit (7b).** Keep this notice and the credit "Orbit was created by Meshal (Dev)" in the source, and in the legal notices that a modified version shows its users.
+1. **Credit (7b).** Keep this notice and the credit "Orbit was created by Meshal" in the source, and in the legal notices that a modified version shows its users.
 2. **Origin (7c).** Do not misrepresent where this software comes from. Mark modified versions clearly as different from the original.
 3. **Name (7e).** This license gives no trademark rights in the name "Orbit" or "أوربت" as used for this assistant. A fork should use its own name, and must not suggest that it is the original or endorsed by its author. Plain references, such as "based on Orbit", are fine.
 

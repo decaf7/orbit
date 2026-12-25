@@ -12,6 +12,8 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 مساعدة صوتية تعيش في جهازك، تسولف معك وتنجز لك.
 
 
+**[Install Orbit](#install)** · free, for Macs with an M chip and macOS 26 or later
+
 [Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [How setup works](#how-setup-works) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first)
 
 <picture>
@@ -532,7 +534,7 @@ To add it later: `./setup.sh --obsidian`.
 | What would you like? | Arabic voice, memory in Obsidian, working with Claude Code, voice messages, pictures. It shows how much there is to download. |
 | Setting up | Every step with its time, and how much has arrived, like "3.1 of about 9.3 GB". You can use your Mac meanwhile. **Stop** asks first, and what is finished stays. |
 | Sign in to Claude | Only if no account is signed in. It opens Claude Code's own sign-in in Terminal, and the window goes on when you're done. Or go on without Claude. |
-| I'm ready | Three things to say first, what macOS will ask and in which order, and anything that was left out. Then it opens Orbit. |
+| I'm ready | Three things to say first, what to allow in Orbit's list, and anything that was left out. Then it opens Orbit. |
 
 If something is in the way, like no internet, too little space or an Orbit that is still open, the window says which, and has the button that helps. **Try again** goes on where it stopped, with the same choices, also after you closed the window.
 
@@ -553,6 +555,7 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   ✓ macOS 27.3 on Apple M4 Pro
   ✓ Python
   ✓ Claude Code, signed in
+  ✓ Voice messages
   ✓ Python packages
   ✓ Sound and video tool (ffmpeg)
   ✓ Microphone and speech helpers
@@ -670,7 +673,7 @@ Orbit can record a voice message in its own voice with the chat app's own microp
 ./setup.sh --voice-notes
 ```
 
-This installs [BlackHole](https://existential.audio/blackhole/), a free sound driver, straight from its makers. A driver needs your Mac's password, so macOS asks for it once, right at the start of setup, and not later in the middle of the download. No web page opens, and no restart is needed. If you close that question, or nobody answers, setup goes on without it. For WhatsApp, link it with your phone first.
+This installs [BlackHole](https://existential.audio/blackhole/), a free sound driver, straight from its makers. A driver needs your Mac's password, so macOS asks for it once, right at the start of setup, and not later in the middle of the download. No web page opens. A restart shouldn't be needed; if Orbit still says the cable is missing, restart your Mac once. If you close that question, or nobody answers, setup goes on without it. For WhatsApp, link it with your phone first.
 
 Then open a chat and say: *"Send a voice message that I'll be there in ten minutes."* Orbit records it, leaves it paused, and asks before sending. Without the cable, or in an app whose microphone button it can't find, it makes an audio file instead.
 
@@ -783,7 +786,7 @@ Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 
 | Trick sentences it should not act on, but did | 0 of 4,836 |
 | Time to understand one | under 1 ms |
 
-The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 3 were done wrong.
+The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 1 was done wrong.
 
 **Voice, memory and long runs:**
 
