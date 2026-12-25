@@ -404,6 +404,7 @@ class Orbit:
         self.muted: set[int] = Last()                    # mind turns he cut off: they may finish writing, not speak
         self.spoken: set[int] = Last()                   # mind turns whose words were already passed on
         self.unsaid: dict[int, str] = {}                # words that came during a call
+        self.once_more = self.net_line = ""              # the sentence she began again after a quick action; her line about the lost internet
         self.after: Cut | None = None                   # what she goes on with after a quick action in between
         self.wish = lang                                # the language he asked her to speak, until he asks for the other one
         self.aside_t, self.aside_said = -1e9, False     # when his hand was last on the Mac, and whether she said so
@@ -866,6 +867,8 @@ class Orbit:
 
     def turn(self, text: str, lang: str, t_end: float, utt: int = 0, conf: float = 1.0, named: bool = False,
              over_her: bool = False, typed: bool = False, alt: str = "", alt_conf: float = 0.0, other: bool = False) -> None:
+        if not typed:
+            text, alt = hearing.mend(text), hearing.mend(alt)
         s = self.state(t_end if typed else self.starts.get(utt, self.start_t))
         kept = [h.whole for h in self.held if h.whole]
         whole = " ".join(x for i, x in enumerate(kept) if not any(x in y and (len(x) < len(y) or j < i) for j, y in enumerate(kept) if j != i))      # never the same words twice
@@ -1534,8 +1537,9 @@ class Orbit:
                 self._ack("there")
             else:
                 self._gesture("nod")
-        if cut:
-            self._go_on(cut)
+        if cut and not (cut.current and cut.current.strip() in self.net_line):      # what works without internet: he is using it already
+            again, self.once_more = cut.current and cut.current == self.once_more, cut.current
+            self._go_on(cut, whole_piece=not again)     # the sentence he cut into comes once more, never a third time
 
     def _one_ahead(self, text: str) -> None:
         """Done. If he nearly always wants the same thing next, she offers it, once, when it is quiet. Doing it stays his word."""
@@ -1599,7 +1603,8 @@ class Orbit:
         else:
             self.net_told = True
             self.note("net", self._net_note(), secs=8.0)
-            self.say(self._net_only())
+            self.net_line = self._net_only()
+            self.say(self.net_line)
         return True
 
     def note(self, key: str, text: str, kind: str = "problem", secs: float = 0.0) -> None:
@@ -1702,7 +1707,8 @@ class Orbit:
         self.busy_id or self._face("thinking", False)   # about the question before this one: that answer is not wanted any more
         if self.offline and ABOUT_NET.search(text) and len(text.split()) <= 12:      # he asks about it himself
             self.net_told = self.answered = True
-            self.say(self._net_only())
+            self.net_line = self._net_only()
+            self.say(self.net_line)
             return True
         if len(text.split()) <= 6 and (to := asked_for(text)):
             self.answered = True

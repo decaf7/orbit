@@ -575,12 +575,13 @@ The window and `./setup.sh` do the same, in this order. You answer everything at
 | 1. A look | Chip, macOS and free space. If Orbit is open, or another setup is running, it stops here and says so | Nothing is changed yet |
 | 2. Python | Orbit's own copy, 0.1 GB. Your Mac's Python isn't touched | `~/.orbit/python` |
 | 3. Claude Code | Only if it is missing: the official installer of Anthropic | Its own place, `~/.local/bin` |
-| 4. Orbit's parts | Python packages, the tool for sound and video, and the small microphone helpers | In Orbit's folder: `~/.orbit-app`, or the one you cloned |
-| 5. Two engines | One for the voices, one for listening. Each has its own room, so a crash in one never takes the other along | `~/.orbit/tts-venv`, `~/.orbit/ears-venv` |
-| 6. Voices and hearing | The models in the table below. The voices are made smaller on your Mac, then the big originals are deleted | `~/.orbit`, and the cache of Hugging Face |
-| 7. A trial | The quick brain has to answer once. If it can't, the one before comes back | |
-| 8. The app | It is made and signed on your Mac, for your folder | Applications |
-| 9. What you chose | Pictures, Claude Code, Obsidian, voice messages. If one of them fails, the rest is still ready, and you see what was left out | |
+| 4. The sound cable | For voice messages and calls. The only moment your Mac asks for its password, so it comes while you are still there | macOS's folder for sound drivers |
+| 5. Orbit's parts | Python packages, the tool for sound and video, and the small microphone helpers | In Orbit's folder: `~/.orbit-app`, or the one you cloned |
+| 6. Two engines | One for the voices, one for listening. Each has its own room, so a crash in one never takes the other along | `~/.orbit/tts-venv`, `~/.orbit/ears-venv` |
+| 7. Voices and hearing | The models in the table below. The voices are made smaller on your Mac, then the big originals are deleted | `~/.orbit`, and the cache of Hugging Face |
+| 8. A trial | The quick brain has to answer once. If it can't, the one before comes back | |
+| 9. The app | It is made and signed on your Mac, for your folder | Applications |
+| 10. What you chose | Pictures, Claude Code, Obsidian. If one of them fails, the rest is still ready, and you see what was left out | |
 
 **What is downloaded:**
 
@@ -600,7 +601,7 @@ The live listener is part of macOS and needs no download from here.
 **How it keeps you safe:**
 
 - **Everything is checked.** Each model is fetched in exactly the version I tested. Its checksum must be right, or it isn't used.
-- **It goes on where it stopped.** Finished parts stay, half finished downloads continue, damaged ones are fetched again. If the line breaks, press Try again and it goes on from there.
+- **It goes on where it stopped.** Finished parts stay, half finished downloads continue, damaged ones are fetched again. If the line breaks, the window tries twice more by itself.
 - **New beside old.** In an update, a new voice or engine is made next to the old one and takes its place only when it is whole.
 - **It stays in its places.** The folders in the table, Applications, and the shared cache. It changes no setting of your Mac. If you choose Claude Code, Obsidian or voice messages, it also adds Orbit to Claude Code's settings, a folder to your vault, or the sound driver.
 - **It never replaces another Orbit.** If one from a different folder is in Applications, the new one goes into the Applications folder in your home folder.
@@ -654,7 +655,7 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 
 1. Choose your Claude account. If Claude Code is already signed in on your Mac, you see that account; if not, you sign in through Claude Code itself, or go on without. Orbit never sees your password.
 2. A short page says how Orbit remembers.
-3. macOS asks what Orbit may use: your screen, the keyboard, control of your Mac, and the microphone. The third one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
+3. macOS asks for the microphone. Everything else stands in Orbit's own list: what is ready, and what is missing. Nothing opens by itself. Click one, and exactly that page of System Settings opens; the list makes room and comes back with a check mark. It needs your screen, the keyboard, and control of your Mac. The last one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
 
 **To update:** quit Orbit first. Then download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.
@@ -663,13 +664,13 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 
 ### Optional: voice messages in WhatsApp
 
-Orbit can record a voice message in its own voice with the chat app's own microphone button. That needs a silent sound cable, so other people hear Orbit and not your room. Setup offers to install it, or you can add it at any time:
+Orbit can record a voice message in its own voice with the chat app's own microphone button. That needs a silent sound cable, so other people hear Orbit and not your room. Setup brings it along unless you switch it off, or you can add it at any time:
 
 ```sh
 ./setup.sh --voice-notes
 ```
 
-This installs [BlackHole](https://existential.audio/blackhole/), a free audio driver, with [Homebrew](https://brew.sh) (the setup window does it without), and offers to install WhatsApp if you don't have it. macOS may ask for your password. If you did it from Terminal, restart your Mac once afterwards. Then link WhatsApp with your phone.
+This installs [BlackHole](https://existential.audio/blackhole/), a free sound driver, straight from its makers. A driver needs your Mac's password, so macOS asks for it once, right at the start of setup, and not later in the middle of the download. No web page opens, and no restart is needed. If you close that question, or nobody answers, setup goes on without it. For WhatsApp, link it with your phone first.
 
 Then open a chat and say: *"Send a voice message that I'll be there in ten minutes."* Orbit records it, leaves it paused, and asks before sending. Without the cable, or in an app whose microphone button it can't find, it makes an audio file instead.
 

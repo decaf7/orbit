@@ -287,6 +287,11 @@ def _just_opened(st: _State) -> str:
     return "" if app in actions.BROWSERS or app == st.front else app
 
 
+def _tab_just_made(st: _State) -> bool:
+    """He asked for a new tab a moment ago, and nothing else since: "close it" is that tab, not his window with all the others."""
+    return bool(not st.app and not st.opened and _last_op(st, "tab") and st.last.args.get("act") == "new" and st.age is not None and st.age <= 15 and st.in_browser())
+
+
 def _win(op: str, who: str | None, st: _State) -> Step | None:
     ok, app = _which(who)
     return st.window(op, app) if ok else None
@@ -1328,12 +1333,22 @@ def _search_en(m, st):
     return _search(st, "Google" if m["w"] == "google" else "YouTube", m["q"])
 
 
+@_rule("en", r"close")
+def _close(m, st):
+    """The bare word counts only right after she opened something."""
+    if app := _just_opened(st):
+        return st.window("close", app)
+    return st.on_front("tab", act="close") if _tab_just_made(st) else None
+
+
 @_rule("en", r"(?:quit|exit|close|close down|kill|shut) (?P<n>.+)")
 def _quit(m, st):
     if re.fullmatch(r"(?:the |this |that |my |current )*window|it|this|that", m["n"]) and not m.group(0).startswith(("kill", "shut")):
         if m.group(0).startswith("close"):
             if m["n"] in ("it", "this", "that") and (app := _just_opened(st)):       # "this window" is the one he looks at
                 return st.window("close", app)
+            if m["n"] in ("it", "this", "that") and _tab_just_made(st):
+                return st.on_front("tab", act="close")
             if m["n"] in ("it", "this", "that") and not st.app and st.front in actions.BROWSERS | {""}:
                 return None  # the tab, a popup or the window with all his tabs? too much to lose
             return st.window("close")
@@ -1639,6 +1654,8 @@ def _ar_quit(m, st):
     if n in ("ه", "ها", "هذا", "هذي", "ه هذا", "ها هذي"):       # the same care as "close it": never his browser with all its tabs
         if app := _just_opened(st):
             return st.window("close", app)
+        if _tab_just_made(st):
+            return st.on_front("tab", act="close")
         return st.window("close") if st.app or st.front not in actions.BROWSERS | {""} else None
     if n in ("التطبيق", "البرنامج", "هالتطبيق", "هالبرنامج"):
         return st.step("quit", **({"app": st.app} if st.app else {}))

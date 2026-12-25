@@ -38,7 +38,7 @@ struct Need: Equatable { var chip = "", macos = 0, claude = false, account = fal
 
 /// What somebody chose. It is written down when the work starts, so that the window still knows it after it was closed.
 struct Choices: Equatable {
-    var arabic = false, pictures = false, brain = false, notes = false, team = true
+    var arabic = false, pictures = false, brain = false, notes = true, team = true
     var args: [String] {
         [arabic ? "--arabic" : "--english"] + (pictures ? ["--pictures"] : []) + (brain ? ["--obsidian"] : []) + (notes ? ["--voice-notes"] : []) + (team ? ["--claude"] : [])
     }
@@ -55,9 +55,9 @@ struct Choices: Equatable {
 }
 
 /// The steps of setup.sh in their order, by the names it gives them, and what the window calls them.
-let names = [("Python", "Python"), ("Claude Code", "Claude Code"), ("Python packages", "The parts I'm built from"), ("Sound and video tool (ffmpeg)", "Sound and video"),
+let names = [("Python", "Python"), ("Claude Code", "Claude Code"), ("Voice messages", "Voice messages"), ("Python packages", "The parts I'm built from"), ("Sound and video tool (ffmpeg)", "Sound and video"),
              ("Microphone and speech helpers", "Microphone"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"), ("Picture maker", "Pictures"),
-             ("Connection to Claude Code", "Working with Claude Code"), ("Memory and brain in Obsidian", "My memory in Obsidian"), ("Voice messages", "Voice messages")]
+             ("Connection to Claude Code", "Working with Claude Code"), ("Memory and brain in Obsidian", "My memory in Obsidian")]
 
 struct Step: Identifiable, Equatable {
     enum State { case next, now, done, skipped }
@@ -194,7 +194,7 @@ struct SignIn: Equatable {
     }
 }
 
-/// What macOS asks when Orbit opens for the first time, in its order (app.py, permissions(), then the microphone).
+/// What macOS has to allow. Orbit shows them in its list (app.py, first_look), and a click there opens the right page.
 func asks(macos v: (Int, Int)) -> [(pic: String, name: String, why: String)] {
     [("rectangle.dashed.badge.record", "Screen & System Audio Recording", "to see what you see"),
      ("keyboard", "Input Monitoring", "for the talk key, and Esc twice to stop me"),
@@ -692,7 +692,7 @@ struct Pages: View {
                 choice("Arabic voice", "A natural Saudi voice. 2 GB more. Without it I speak Arabic with the Mac's own voice.", $s.pick.arabic); Rule()
                 choice("My memory in Obsidian", s.need.obsidian ? "As notes in your own vault, for you to read and change." : "As notes for you to read and change. I install Obsidian, which is free.", $s.pick.brain); Rule()
                 choice("Work with Claude Code", "It can ask me to open, click and test things on your screen.", $s.pick.team); Rule()
-                choice("Voice messages", "In WhatsApp, in my voice. I install BlackHole, a free sound cable. Your Mac asks for its password.", $s.pick.notes); Rule()
+                choice("Voice messages", "In WhatsApp, in my voice, and heard in your calls. Your Mac asks for its password once, right at the start.", $s.pick.notes); Rule()
                 choice("Make pictures", "From your description. 16 GB more to download; 9 GB stay on your Mac.", $s.pick.pictures)
             }
         case .work: VStack(spacing: 14) { Sheet { steps.padding(.vertical, 10) }; remember }
@@ -797,14 +797,14 @@ struct Pages: View {
     var allow: some View {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         return Sheet {
-            head("macOS asks for these, in this order")
+            head("Then allow these in my list, one click each")
             ForEach(asks(macos: (v.majorVersion, v.minorVersion)), id: \.name) { a in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: a.pic).font(.system(size: 13)).soft().frame(width: 20).accessibilityHidden(true)
                     Text("\(Text(a.name).foregroundStyle(.white))  \(a.why)").font(.system(size: 13)).soft().fixedSize(horizontal: false, vertical: true)
                 }.padding(.horizontal, 16).padding(.vertical, 3.5)
             }
-            Text("In System Settings, turn on Orbit in the list." + (v.majorVersion > 27 || v.majorVersion == 27 && v.minorVersion >= 3 ? " For the third, choose Override System Protections; macOS warns you clearly, because I can then control your whole Mac." : "") + " If one is missing later, say “check yourself” and I open the right place.").font(.system(size: 12)).soft()
+            Text("A click opens the right page. Turn on Orbit there." + (v.majorVersion > 27 || v.majorVersion == 27 && v.minorVersion >= 3 ? " For the third, choose Override System Protections; macOS warns you clearly, because I can then control your whole Mac." : "") + " If one is missing later, say “check yourself” and I open the right place.").font(.system(size: 12)).soft()
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
         }
     }

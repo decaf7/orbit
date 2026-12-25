@@ -189,20 +189,41 @@ def forget_old(key: str) -> bool:
         return False
 
 
+def _asked(request: Callable[[], object], wait: float = 1.5) -> bool:
+    """Asks macOS. True = it put a question of its own on the screen, and that one leads to the right page: then nothing else opens beside it."""
+    import Quartz
+    def seen() -> set[int]:
+        on = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or ()
+        return {int(w["kCGWindowNumber"]) for w in on if int(w.get("kCGWindowOwnerPID", 0)) not in (os.getpid(), os.getppid()) and "orbit" not in str(w.get("kCGWindowOwnerName", "")).lower()
+                and str(w.get("kCGWindowOwnerName", "")) not in ("Python", "Window Server", "Control Center", "Dock", "Notification Center")}
+    try:
+        before = seen()
+    except Exception:  # noqa: BLE001 - it can't be looked up: then the page is opened as well
+        request()
+        return False
+    end = time.monotonic() + wait
+    request()
+    while time.monotonic() < end:
+        if seen() - before:
+            return True
+        time.sleep(0.15)
+    return False
+
+
 def _pane(key: str) -> None:
     if key == "sound":              # no microphone: the page where one shows up when he connects it
         subprocess.run(["/usr/bin/open", "x-apple.systempreferences:com.apple.Sound-Settings.extension?input"], check=False)
         return
     forget_old(key)
-    if key == "screen":
+    ask = None                                          # it also puts her on the list, so there is something to switch on
+    if key in ("screen", "keys"):
         import Quartz
-        Quartz.CGRequestScreenCaptureAccess()           # puts her on the list, so there is something to switch on
-    elif key == "keys":
-        import Quartz
-        Quartz.CGRequestListenEventAccess()
+        ask = Quartz.CGRequestScreenCaptureAccess if key == "screen" else Quartz.CGRequestListenEventAccess
     elif key == "hands":
         import ApplicationServices as AS
-        AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: True})
+        ask = lambda: AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: True})      # noqa: E731
+    if ask and _asked(ask):
+        return
     subprocess.run(["/usr/bin/open", PANE + PANES[key]], check=False)
 
 
@@ -231,6 +252,8 @@ class Needs:
         self.fixes = fixes if fixes is not None else {}
         self.states: dict[str, tuple[str, str]] = {}
         self.card, self.list, self.asks = "", False, {}            # the one card that is open; the whole list; what he had asked
+        self.back = False                               # the list was open before this card
+        self.broke = ""                                 # what she tried to put on the Mac and couldn't
         self.waiting: dict[str, float] = {}
         self.opened: dict[str, float] = {}
         self.lock, self.turn = threading.RLock(), 0
@@ -261,7 +284,7 @@ class Needs:
                 self.asks[key] = (ask, self.now())
             if byself and (self.list or self.card == key or self.now() - self.opened.get(key, -1e9) < AGAIN):
                 return False
-            self.card, self.list = key, False
+            self.card, self.list, self.back = key, False, False
             self.opened[key] = self.now()
         self.states.setdefault(key, (OFF, ""))
         self.draw()
@@ -270,7 +293,7 @@ class Needs:
     def check(self, wait: bool = False) -> None:
         """Everything at once, each looked up now. They appear as "looking" and get their real state one by one."""
         with self.lock:
-            self.list, self.card, self.turn = True, "", self.turn + 1
+            self.list, self.card, self.back, self.turn = True, "", False, self.turn + 1
             turn, self.states = self.turn, {}
         self.draw()
         def look(k: str) -> None:
@@ -286,7 +309,7 @@ class Needs:
 
     def close(self) -> None:
         with self.lock:
-            self.card, self.list, self.turn = "", False, self.turn + 1
+            self.card, self.list, self.back, self.turn = "", False, False, self.turn + 1
         self.show(None)
 
     def words(self, key: str) -> dict:
@@ -300,6 +323,8 @@ class Needs:
             why = NO_MIC[ar]
         elif waits and st != OK and n.after[ar]:
             why = n.after[ar]
+        elif self.broke == key and st != OK:
+            why = "ما ضبط الحين. تأكد من النت واضغط مرة ثانية." if ar else "That didn't work just now. Check the internet, then press it again."
         pic = "speaker.wave.2.fill" if key == "voice" and st == OK else n.pic
         return {"key": key, "pic": pic, "tint": list(n.tint), "title": NAMES[key][ar] if st == OK else n.title[ar], "name": NAMES[key][ar], "later": "مو الحين" if ar else "Not now", "why": why, "button": button, "must": n.must, "state": "wait" if waits and st != OK else st or "look",
                 "note": self._note(st, detail, ar)}
@@ -337,7 +362,10 @@ class Needs:
         """His click. Opens the right place, then watches until it is really done."""
         if key not in ALL or key in self.waiting:
             return
-        self.waiting[key] = self.now()
+        self.waiting[key], self.broke = self.now(), ""
+        if self.list and key in PANES:                  # the long list would lie over the page he has to use: only this one stays, small, and the list comes back
+            with self.lock:
+                self.card, self.list, self.back = key, False, True
         self.draw()
         threading.Thread(target=self._fix, args=(key,), daemon=True, name="fix-" + key).start()
 
@@ -384,7 +412,7 @@ class Needs:
             return False
 
     def _cable(self) -> bool:
-        """BlackHole, put in place by her. False when he closed the password question; when it can't be done here, its own page opens."""
+        """BlackHole, put in place by her. False when he closed the password question or it didn't work; then the card says so."""
         import cable
         try:
             cable.install(options.WORKDIR, "ar" if self.lang() == "ar" else "en")
@@ -393,7 +421,7 @@ class Needs:
             return False
         except Exception as e:  # noqa: BLE001
             self.log(f"[needs: BlackHole could not be installed: {e}]")
-            subprocess.run(["/usr/bin/open", GET["cable"]], check=False)
+            self.broke = "cable"                        # said on the card; no web page opens by itself
             return False
 
     def _watch(self, key: str) -> None:
@@ -417,6 +445,6 @@ class Needs:
         ask, t = self.asks.pop(key, ("", 0.0))
         self.ready(key, ask if self.now() - t < PATIENCE else "")
         if self.card == key:                             # "Ready" stands a moment, then it goes
-            self.sleep(2.2)
+            self.sleep(1.2 if self.back else 2.2)
             if self.card == key:
-                self.close()
+                self.check() if self.back else self.close()

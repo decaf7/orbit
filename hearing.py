@@ -117,6 +117,14 @@ def only_her_name(text: str) -> bool:
     return bool(w) and len(w) <= 2 and bool(_HER.fullmatch(" ".join(w)))
 
 
+_CLAUDE_CODE = re.compile(r"\b(?:cloud|clod|claud|clawed|clode|cloth) code\b", re.I)
+
+
+def mend(text: str) -> str:
+    """Names both listeners spell by their sound: "cloud code" is Claude Code here."""
+    return _CLAUDE_CODE.sub("Claude Code", text)
+
+
 def choose(live: str, conf: float, second: str, known=()) -> tuple[str, str]:
     """(the words that count, the other reading or ""). conf: how sure the live one was."""
     if len(fold(second).split()) <= 2 and len(fold(live).split()) <= 3 and (only_her_name(live) or only_her_name(second)):

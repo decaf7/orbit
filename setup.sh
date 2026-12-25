@@ -161,7 +161,7 @@ if [[ -z $voice && ! -f $voices/saudi/model/t3.safetensors && ! -e $voices/engli
 fi
 size=10; [[ $voice == --english || ( -z $voice && -e $voices/english-only ) ]] && size=8
 if (( person && ! notes )) && ! system_profiler SPAudioDataType 2>/dev/null | grep -qiE 'blackhole|loopback|vb-cable|soundflower'; then
-  yes_to "Should Orbit be able to send voice messages in WhatsApp? This adds BlackHole, a free audio driver." && notes=1
+  yes_to "Should Orbit be able to send voice messages in WhatsApp? This adds BlackHole, a free sound driver; your Mac asks for its password once." && notes=1
 fi
 if (( person && ! team )) && has_claude && ! grep -qs crew_mcp.py ~/.claude.json; then
   yes_to "Let Claude Code work with Orbit? It can then ask Orbit to open, click and test things on your screen." && team=1
@@ -173,6 +173,10 @@ if (( person && ! art )) && [[ ! -d ${voices:h}/art/klein-4b-8bit ]]; then
   asks_for "Should Orbit also make pictures from a description? That is 16 GB more to download, and 9 GB stay." && art=1
 fi
 (( art )) && [[ ! -d ${voices:h}/art/klein-4b-8bit ]] && size=$(( size + 16 ))
+
+# ---- the one thing that needs the Mac's password: asked now, while somebody is here ----
+(( notes )) && now "Voice messages"
+if (( notes )); then ORBIT_HOME=$data "$python" -I "$here/cable.py" || later "Voice messages are not set up." "Try again later with ./setup.sh --voice-notes"; fi
 
 # ---- the long part, nothing to answer ----
 print -- "\n  ${d}The first time, this downloads about $size GB. You can leave it alone; your Mac stays awake.${n}\n"
@@ -213,8 +217,6 @@ if (( team )); then
 fi
 (( brain )) && now "Memory and brain in Obsidian"
 if (( brain )); then "$here/.venv/bin/python" "$here/install.py" --obsidian || later "Obsidian could not be set up, so the memory is in Orbit's own folder." "Try again later with ./setup.sh --obsidian"; fi
-(( notes )) && now "Voice messages"
-if (( notes )); then "$here/.venv/bin/python" "$here/install.py" --voice-notes || later "Voice messages are not set up." "Try again later with ./setup.sh --voice-notes"; fi
 
 # ---- hello ----
 (( window )) && print -- "@app $app"

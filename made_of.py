@@ -48,8 +48,8 @@ ARABIC = Part("Arabic voice", "NAMAA-Space/NAMAA-Saudi-TTS", "d95c1ab6f4a48f1f87
               "5967346b10f31d670dca74905451f68bf617d770c6e6cda026f5b86703609440", 2.1, 0.5, "a Saudi voice; shares the rest with the English one", "voices/saudi/model",
               ("t3_mtl23ls_v2.safetensors", "mtl_tokenizer.json"))
 _RELEASE = "https://github.com/decaf7/orbit/releases/download/"
-BRAIN = Part("quick brain", _RELEASE, "v0.2.0", "quick-brain.tar", "ca28fd230745537bfb6f4a90a2de51ec35f1c439eb4bcda0403aa73818630d7f", 0.6, 0.6, "trained for her commands", "localmind/model")
-BRAIN_SMALL = Part("quick brain, small", _RELEASE, "v0.2.0", "quick-brain-small.tar", "9e057dc4394b41cdc53dc2d8980d84efe2c0a30123cf665efe13340532f282e6", 0.3, 0.3,
+BRAIN = Part("quick brain", _RELEASE, "v0.3.0", "quick-brain.tar", "96e5efd198b7010753944cdd9ca08e261c8accc7bb249aaa24ce7ab55eb43aa6", 0.6, 0.6, "trained for her commands", "localmind/model")
+BRAIN_SMALL = Part("quick brain, small", _RELEASE, "v0.3.0", "quick-brain-small.tar", "36c2a8c096caac3fa6aa09cf79c1c610de759d3862dc303cfabcf34c25f26a01", 0.3, 0.3,
                    "half of it, a little less sure of itself", "localmind/model-small")
 PICTURES = Part("picture maker", "black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294", "", "", 16, 0, "only when he wants it; made small on this Mac", "art/klein-4b-8bit",
                 ("text_encoder/*", "transformer/*", "vae/*", "tokenizer/*", "scheduler/*", "*.json"))

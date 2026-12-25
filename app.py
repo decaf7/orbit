@@ -59,18 +59,19 @@ APP = os.environ.get("ORBIT_APP") or "/Applications/Orbit.app"      # the app th
 
 
 def permissions() -> list[str]:
-    """What macOS does not allow yet. Asking for the microphone is left to the ears, which report it."""
+    """What macOS does not allow yet. It is only looked up: no question and no settings page opens by itself, the list (first_look) says what is missing and
+    a click on it opens that one thing. Asking for the microphone is left to the ears, which report it."""
     def screen() -> bool:
         import Quartz
-        return Quartz.CGPreflightScreenCaptureAccess() or bool(Quartz.CGRequestScreenCaptureAccess())
+        return bool(Quartz.CGPreflightScreenCaptureAccess())
 
     def keys() -> bool:                 # without it she can't notice his hands, nor Esc Esc
         import Quartz
-        return Quartz.CGPreflightListenEventAccess() or bool(Quartz.CGRequestListenEventAccess())
+        return bool(Quartz.CGPreflightListenEventAccess())
 
     def controls() -> bool:
         import ApplicationServices as access
-        return bool(access.AXIsProcessTrustedWithOptions({access.kAXTrustedCheckOptionPrompt: True}))
+        return bool(access.AXIsProcessTrusted())
 
     import needs
     missing = []
@@ -1028,6 +1029,10 @@ class App:
         time.sleep(3)
         try:
             off = [k for k in ("mic", "hands", "screen", "claude") if self.needs.state(k)[0] == "off"]
+            told = WORKDIR / "keys-told"                # the talk key: he sees once that it needs a switch, and may leave it off
+            if not off and not told.exists() and self.needs.state("keys")[0] == "off":
+                off = ["keys"]
+                told.touch()
             if off and not self.closing:
                 log(f"? missing at the start: {', '.join(off)}")
                 self.needs.check()

@@ -541,44 +541,11 @@ def has_cable() -> bool:
 
 
 def voice_notes() -> None:
-    """What she needs to record a voice message with a chat app's own microphone button: BlackHole, a free sound cable,
-    and WhatsApp if it isn't there and is wanted. Both come from their makers through Homebrew, which may ask for the Mac's password."""
-    brew = shutil.which("brew") or next((p for p in ("/opt/homebrew/bin/brew",) if os.access(p, os.X_OK)), None)
-    cable = has_cable()
-    chat = any((folder / "WhatsApp.app").exists() for folder in (Path("/Applications"), Path.home() / "Applications"))
-    if WINDOW:
-        return say("voice messages are ready") if cable else cable_by_window()
-    if not brew and not (cable and chat):
-        raise SystemExit("Voice messages need Homebrew to install BlackHole (https://brew.sh), or install it yourself: https://existential.audio/blackhole/")
-    if cable:
-        say("the sound cable is already here")
-    else:
-        say("installing BlackHole, the sound cable")
-        if subprocess.run([brew, "install", "--cask", "blackhole-2ch"]).returncode:
-            raise SystemExit("BlackHole was not installed. Everything else works without it.")
-    if chat:
-        say("WhatsApp is already here")
-    elif sys.stdin.isatty() and input("  Install WhatsApp too? [y/N] ").strip().lower() in ("y", "yes"):
-        if subprocess.run([brew, "install", "--cask", "whatsapp"]).returncode:
-            raise SystemExit("WhatsApp was not installed. You can get it from https://www.whatsapp.com/download")
-        say("open WhatsApp once and link it with your phone")
-    say("voice messages are ready" if cable else "restart your Mac once, then voice messages are ready")
-
-
-def cable_by_window() -> None:
-    """From the setup window nobody can type a password, so macOS asks for it in its own window. Homebrew isn't needed."""
+    """What she needs to record a voice message with a chat app's own microphone button, and to be heard in calls."""
     import cable
-    say("getting BlackHole, the sound cable")
-    for last in (False, True):                          # the net can stumble once
-        try:
-            say("your Mac asks for its password now, to add BlackHole")
-            cable.install(HOME)
-            return say("voice messages are ready")
-        except cable.NotNow:
-            return say("! BlackHole was left out, because the password window was closed. Orbit offers it again when you need it.")
-        except Exception as why:  # noqa: BLE001 - everything else goes on without it
-            if last:
-                say(f"! BlackHole could not be installed ({why}). Everything else works; Orbit offers it again when you need it.")
+    if has_cable():
+        return say("voice messages are ready")
+    cable.setup(HOME, say)
 
 
 def missing() -> list[str]:
