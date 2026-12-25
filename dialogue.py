@@ -231,6 +231,7 @@ FILLER = _set("the", "a", "i", "it", "is", "that", "this", "and", "but", "so", "
 TURNS = re.compile(     # he changes his mind: what comes after is the new request
     r"^\W*(?:(?:no+|nope|nah|wait|stop|actually|instead|scratch that|forget (?:it|that)|never ?mind|cancel(?: that| it)?|hold on|not that|"
     r"i mean(?:t)?|sorry)\b|(?:لا+|لأ|مو هذا|مو كذا|مب كذا|اقصد|أقصد|قصدي|بدل(?: كذا| هذا)?|وقفي|خلاص|انسي|لحظة|اصبري)(?=[\s,،.!]|$))[\s,،.!-]*", re.I)
+CANCELS = re.compile(r"^\W*(?:cancel|stop) (?:the|my) \w", re.I)      # "cancel the timer": the verb of an order, not a change of mind
 DONT = re.compile(r"^\W*(?:do not|don'?t|لا ت\w+|without the)\b", re.I)
 KIND = re.compile(    # friendly words that only look like a correction or an order
     r"^\W*(?:no (?:worries|problem|rush|hurry|need|stress)|take your time|don'?t (?:worry|rush|stress|hurry)|no,? (?:thanks|thank you)|"
@@ -414,7 +415,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         return Decision("aside", text)
     if s.busy and KEEP.match(text):
         return Decision("steer", text, ack="ok", note="[He says this about the running task. Take it into account and go on.]")
-    if s.busy and match and TURNS.match(text) and not PRONOUN.search(text) and (st := match(text, lang, s.ctx)):
+    if match and (s.busy or CANCELS.match(text)) and TURNS.match(text) and not PRONOUN.search(text) and (st := match(text, lang, s.ctx)):
         return Decision("instant", text, steps=st)         # "stop the music" is about the music
     if s.busy and said in WRONG:
         return Decision("redirect", text, ack="ok", note="[That was wrong for him. Stop, and fix it; ask in a few words only if you can't tell what he meant.]")

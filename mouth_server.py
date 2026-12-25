@@ -274,9 +274,14 @@ class English:
             yield None
         toks, mel, done, seam = [self.SIL, self.SIL], None, 0, None     # the vocoder's first 40 ms are not clean: let them be silence
         cost = self.cost                                # what this Mac needs for a token, and for turning tokens into sound
-        step = max(20 if cost["sound"] < 0.22 else 30, int(lead * 60))
+        # Every piece costs the same again, however short it is. Shorter than this it takes longer to make than to say: on a slower Mac
+        # she then made ever smaller ones and fell ever further behind (7 pieces and 4.6 s for a sentence that needs 1.7).
+        least = lambda: min(60, int(1.35 * cost["sound"] / max(0.04 - cost["token"], 0.008)) + 2)      # noqa: E731
+        # The first one must also last until the second is there: 9 tokens more, for what is held back and for its silent beginning.
+        step = max(20 if cost["sound"] < 0.22 else 30, least() + 9, min(int(lead * 60), int((lead - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))))
         need = len(toks) + step
-        ends, began, n0 = None, time.monotonic(), 0     # ends: when the sound made so far is over, if it plays from the first piece on
+        began, n0 = time.monotonic(), 0
+        ends = began + lead                             # when the sound made so far is over: what waits to be heard comes first
         for t in flow():
             if t is not None:
                 if t < self.SPEECH:
@@ -304,11 +309,11 @@ class English:
                 out[:n] = out[:n] * w + seam[:n] * (1 - w)
             seam, done = a[end - base:end - base + self.BLEND].copy(), end
             now = time.monotonic()
-            cost["sound"] += 0.3 * (now - drawn - cost["sound"])
-            ends = (now if ends is None else max(ends, now)) + len(out) / self.SR
+            cost["sound"] += (0.3 if now - drawn < cost["sound"] * 1.5 else 0.7) * (now - drawn - cost["sound"])      # a slow Mac shows itself at once
+            ends = max(ends, now) + len(out) / self.SR
             # The next piece is as long as can be finished before this one is over: on a smaller Mac she used to run dry in mid-sentence.
-            in_time = int((ends + lead - now - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))
-            step = min(80, int(step * 1.5), max(10, in_time))
+            in_time = int((ends - now - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))
+            step = min(80, int(step * 1.5), max(10, least(), in_time))
             need, n0 = len(toks) + step, len(toks)
             yield out
             began = time.monotonic()

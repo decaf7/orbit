@@ -63,6 +63,9 @@ def wifi(on: bool | None = None) -> bool | None:
     return got.strip().endswith("On") if got.strip() else None
 
 
+A_TIMER = re.compile(r"(?i)\btime(?:['’]s| is) up\b|\btimer\b|\bcountdown\b|خلص الوقت|انتهى الوقت|مؤقت|تايمر")
+
+
 def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> tuple[bool, str, str]:
     """(worked, what she says, what really happened)."""
     import maclife
@@ -110,7 +113,10 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         from promises import Promises
         import options
         p = box or Promises(options.REMINDERS)
-        on = [r for r in p.list() if r["due"] > now() and r["text"].startswith(("Time's up.", "خلص الوقت"))]
+        waits = [r for r in p.list() if r["due"] > now()]
+        on = [r for r in waits if A_TIMER.search(r["text"]) and not r.get("every")]      # her mind sets some too, in its own words
+        if not on and waits:                    # maybe he means one of these: "no timer is on" would be wrong
+            return False, "", "no timer by that name, but these reminders wait: " + "; ".join(f"due {time.strftime('%H:%M', time.localtime(r['due']))} “{r['text']}”" for r in waits[:6])
         if not on:
             return True, "ما فيه مؤقت شغال." if ar else "There's no timer on.", "no timer is running"
         if what == "timer_left":
