@@ -13,7 +13,6 @@ Promises kept by this file:
 """
 from __future__ import annotations
 
-import difflib
 import queue
 import random
 import re
@@ -30,7 +29,7 @@ import together
 import unfinished
 from memory import is_secret
 from actions import Step
-from dialogue import NOD, Decision, State, core, decide, norm, TO_THEM, for_later, tasky, waits
+from dialogue import NOD, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
 
 REACT = 0.9              # a request with no word from her by then, counted from his last word, gets a short "on it": he hears her within a second
@@ -381,7 +380,7 @@ class Orbit:
         self.beside: dict[int, Reply] = {}      # an answer still being written while another one began: mind -> its voice
         self.talked_t = -1e9
         self.paused = self.in_call = False
-        self.reads, self.why_quiet = "", 0.0            # the line he is reading aloud so that she learns his voice; when he last saw why she gives no answer
+        self.why_quiet = False                          # in this quiet mode he has seen why she gives no answer
         self.unsounded = ("", 0.0)                      # a short "yes" she kept back because he spoke again: (which, when)
         self.stop_t = -1e9                              # when he last stopped everything
         self.drops, self.half, self.given = 0, None, (-1e9, [])      # rows he called off; a part that went wrong while he talked; what her hands took of his last sentence
@@ -799,7 +798,7 @@ class Orbit:
     def on_turn(self, e) -> None:
         self._face("hearing", False)
         self.turn(e["text"], e["lang"], e.get("t_end", self.now()), utt=e["utt"], conf=e.get("conf", 1.0),
-                  named=e.get("named", False), over_her=e.get("over_her", False), alt=e.get("alt", ""), alt_conf=e.get("alt_conf", 0.0), other=e.get("other", False))
+                  named=e.get("named", False), over_her=e.get("over_her", False), alt=e.get("alt", ""), alt_conf=e.get("alt_conf", 0.0))
 
     def on_command(self, e) -> None:
         """Typed. The same conversation, only certain that it is meant for her."""
@@ -868,7 +867,7 @@ class Orbit:
             return ""
 
     def turn(self, text: str, lang: str, t_end: float, utt: int = 0, conf: float = 1.0, named: bool = False,
-             over_her: bool = False, typed: bool = False, alt: str = "", alt_conf: float = 0.0, other: bool = False) -> None:
+             over_her: bool = False, typed: bool = False, alt: str = "", alt_conf: float = 0.0) -> None:
         if not typed:
             text, alt = hearing.mend(text), hearing.mend(alt)
         s = self.state(t_end if typed else self.starts.get(utt, self.start_t))
@@ -924,7 +923,7 @@ class Orbit:
             if d2.kind in ("pause", "stop_work", "hush") or d2.kind == "instant" and alt_lang == "en" != lang:
                 text, lang, d, alt = alt, alt_lang, d2, ""
         if (self._among() and self.in_call and not typed and not named and d.kind in ("steer", "redirect", "extend") and self.busy_id and self.p.side
-                and not tasky(text) and (d.kind == "steer" or other) and not DO_IT.search(text) and len(text.split()) > 1):
+                and not tasky(text) and d.kind == "steer" and not DO_IT.search(text) and len(text.split()) > 1):
             d = Decision("aside", text, note="[Perhaps he said this to the others on the call. If it isn't clearly for you: only <silent/>.]")      # else talk with other people becomes orders
         if ABLE.fullmatch(text) and d.kind in ("ask", "aside", "steer", "extend"):
             d.note = (d.note + "\n" if d.note else "") + f"[He only asks whether you can. Say yes in {'Arabic' if self.lang == 'ar' else 'English'}, the language you speak now, without a sample; you change only when he tells you to.]"
@@ -933,17 +932,12 @@ class Orbit:
         between = self.p.between and not typed and self.p.between()
         if between and DONE_BETWEEN.search(text):
             self.p.between(False)
-            d, other, between = Decision("hush", ack="ok", why="no more interpreting"), False, False
+            d, between = Decision("hush", ack="ok", why="no more interpreting"), False
         elif between and d.kind not in ("stop_work", "hush", "pause") and not d.why.startswith("too unsure"):
             self.p.between(True)
             arabic = bool(re.search(r"[\u0621-\u064a]", text))
-            self.lang, other = "en" if arabic else "ar", False
+            self.lang = "en" if arabic else "ar"
             d = Decision("steer" if self.busy_id else "ask", text, note=BETWEEN[self.lang])
-        if other and not typed and not named and d.kind not in ("ignore", "stop_work", "hush", "pause", "redirect") and not s.paused:
-            if s.busy or s.media or s.talked_ago > OTHERS and not s.asked:
-                d = Decision("ignore", why="somebody else, not talking to her")
-            else:
-                d.note = (d.note + "\n" if d.note else "") + "[Another person said this, not the user. Answer only if it is for you.]"
         if self.film and not (typed or named or between or s.paused) and self._from_the_film(d, s):
             d = Decision("ignore", why="something is playing, and nobody called her")
         if self.film and (typed or named) and ALOUD.search(text) and self.p.mouth:
@@ -966,17 +960,17 @@ class Orbit:
                 d = Decision("hush", ack="ok", why=d.why)
             else:
                 d = Decision("aside" if s.busy else "ask", text)
-        if self.mate[0] and self.mate[0] == self.busy_id and not other and not between and not s.paused and not (self.in_call and d.kind == "ignore"):
+        if self.mate[0] and self.mate[0] == self.busy_id and not between and not s.paused and not (self.in_call and d.kind == "ignore"):
             d = self._with_claude(d, text)
         elif self.offer:
             self.offer = None
-        if self.p.local_heard and not other and d.kind != "ignore":
+        if self.p.local_heard and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
-        if self.p.local and d.kind == "ask" and not plain and not (d.ack not in ("", "on_it") or self.busy_id or s.asked and not self.offline or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
+        if self.p.local and d.kind == "ask" and not plain and not (d.ack not in ("", "on_it") or self.busy_id or s.asked and not self.offline or s.paused or between or whole or self.film or self.mate[0] or self._among()):
             if steps := self._here(d.text, alt, bool(d.note), s.ctx):
                 d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
-        if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
+        if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()):
             now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
             if done and now[:len(done)] == done:        # she began with it while he was still speaking
                 now, whole = now[len(done):], not rest
@@ -1004,11 +998,11 @@ class Orbit:
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
         self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ''})")
-        if self.p.slips and not other and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
+        if self.p.slips and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
         mine = typed or self.talker in (0, utt)         # False: he is already in his next sentence, so go on listening
         if d.kind == "ignore":
-            if d.why == "paused" and not other and not s.media:
+            if d.why == "paused" and not s.media:
                 self._say_why_quiet(text, lang)
             if mine:
                 self._show("heard", "", True)
@@ -1305,21 +1299,13 @@ class Orbit:
         self.say(text)
 
     def _say_why_quiet(self, text: str, lang: str) -> None:
-        """He talks to her while she is on hold: he sees why nothing comes back, written, once in a while. Silence without a reason looks broken."""
-        now = self.now()
-        if len(text.split()) < 3 or self.why_quiet and (not self.reads or now - self.why_quiet < 60):      # quiet mode is for films: there once is enough
-            return
-        if self.reads:
-            if difflib.SequenceMatcher(None, norm(text), norm(self.reads)).ratio() > 0.5:
-                return                                  # he reads the line, as he should
-            words = {"en": "I'm learning your voice right now. Read the line aloud, or close the card and ask me again.", "ar": "أتعلم صوتك الحين. اقرأ السطر بصوت مسموع، أو قفل البطاقة واسألني مرة ثانية."}
-        else:
-            words = {"en": "Quiet mode is on. Say “Orbit” first, or turn it off in my menu.", "ar": "وضع الهدوء شغال. قول «أوربت» أول، أو قفله من قائمتي."}
-        self.why_quiet = now
-        self.note("quiet", words["ar" if lang == "ar" else "en"], "info", 7.0)
+        """He talks to her in quiet mode: once he sees, written, why nothing comes back. Silence without a reason looks broken; more than once would disturb a film."""
+        if len(text.split()) >= 3 and not self.why_quiet:
+            self.why_quiet = True
+            self.note("quiet", "وضع الهدوء شغال. قول «أوربت» أول، أو قفله من قائمتي." if lang == "ar" else "Quiet mode is on. Say “Orbit” first, or turn it off in my menu.", "info", 7.0)
 
     def do_pause(self, d, t) -> None:
-        self.paused, self.why_quiet = True, 0.0
+        self.paused, self.why_quiet = True, False
         self.p.ears and self.p.ears.pause(True)
         self._face("paused", True)
         self.p.changed and self.p.changed()

@@ -88,8 +88,6 @@ ALL = {n.key: n for n in (
          ("Your Mac asks for its password. I do the rest.", "الماك بيطلب كلمة سره، والباقي علي.")),
     Need("local", "cpu.fill", (0.42, 0.78, 0.52), ("Quick brain on this Mac", "العقل السريع على الماك"),
          ("A small AI on this Mac that understands simple orders at once, also without internet.", "ذكاء صغير على الماك يفهم الأوامر البسيطة على طول، حتى بدون نت."), ("Start it", "شغّله")),
-    Need("myvoice", "person.wave.2.fill", (0.95, 0.45, 0.72), ("Know your voice", "أعرف صوتك"),
-         ("Read me a few lines, and I stop mistaking other people for you.", "اقرأ لي كم سطر، وما عاد أخلط بينك وبين غيرك."), ("Teach me", "علمني")),
     Need("calendar", "calendar", (0.98, 0.42, 0.45), ("Your calendar", "تقويمك"),
          ("So I can tell you what's on and add things.", "عشان أقول لك وش عندك وأضيف مواعيد."), ("Allow", "اسمح"), False, ("Answer the question macOS asks.", "جاوب على سؤال الماك.")),
     Need("contacts", "person.crop.circle.fill", (0.55, 0.47, 1.0), ("Your contacts", "جهات اتصالك"),
@@ -103,7 +101,7 @@ ALL = {n.key: n for n in (
 )}
 NAMES = {"claude": ("Claude account", "حساب كلود"), "mic": ("Microphone", "المايك"), "hands": ("Hands", "اليدين"), "screen": ("Screen", "الشاشة"), "keys": ("Talk key", "زر الكلام"),
          "ears": ("Listening", "السمع"), "voice": ("Voice", "الصوت"), "cable": ("Voice in your calls", "الصوت في مكالماتك"), "local": ("Quick brain on this Mac", "العقل السريع على الماك"),
-         "myvoice": ("Knows your voice", "أعرف صوتك"), "calendar": ("Calendar", "التقويم"), "contacts": ("Contacts", "جهات الاتصال"), "spotify": ("Spotify", "سبوتيفاي"), "whatsapp": ("WhatsApp", "واتساب")}
+         "calendar": ("Calendar", "التقويم"), "contacts": ("Contacts", "جهات الاتصال"), "spotify": ("Spotify", "سبوتيفاي"), "whatsapp": ("WhatsApp", "واتساب")}
 GET = {"claude": "https://code.claude.com/docs/en/setup", "cable": "https://existential.audio/blackhole/", "spotify": "https://www.spotify.com/download/mac/", "whatsapp": "https://www.whatsapp.com/download"}
 NO_MIC = ("I can't find a microphone on this Mac. Connect headphones, a webcam or a USB microphone, and I'll hear you.", "ما لقيت مايك في هالماك. وصّل سماعة أو كاميرا أو مايك USB وبسمعك.")
 PANES = {"mic": "Microphone", "hands": "Accessibility",         # the address kept its old name in 27.3; where it opens only the page above, the card names the list
@@ -245,7 +243,7 @@ def _sign_in(fresh: bool = False) -> None:
 
 
 class Needs:
-    """app: state(key) -> (state, words) | None and fix(key) -> bool for what only the running app knows (ears, voice, local, myvoice)."""
+    """app: state(key) -> (state, words) | None and fix(key) -> bool for what only the running app knows (ears, voice, local)."""
 
     def __init__(self, show: Callable[[dict | None], None], app=None, lang: Callable[[], str] = lambda: "en", ready: Callable[[str, str], None] = lambda key, ask: None,
                  checks: dict | None = None, fixes: dict | None = None, now=time.monotonic, sleep=time.sleep, log=print) -> None:
@@ -366,22 +364,13 @@ class Needs:
         if key not in ALL or key in self.waiting:
             return
         self.waiting[key], self.broke = self.now(), ""
-        if self.list and (key in PANES or key == "myvoice"):    # the long list would lie over the page he has to use, or push the lines he reads off the screen: only this one stays, small, and the list comes back
+        if self.list and key in PANES:                  # the long list would lie over the page he has to use: only this one stays, small, and the list comes back
             with self.lock:
                 self.card, self.list, self.back = key, False, True
         self.draw()
         threading.Thread(target=self._fix, args=(key,), daemon=True, name="fix-" + key).start()
 
-    def give_up(self, key: str) -> None:
-        """It ended without being done (he closed the lesson): its button is back at once, and the list if he came from there."""
-        self.waiting.pop(key, None)
-        if self.card == key:
-            self.check() if self.back else self.close()
-        elif self.list:
-            self.draw()
-
     def _fix(self, key: str) -> None:
-        mine = self.waiting.get(key)
         try:
             st = self.state(key)
             if st[0] != OK:
@@ -408,10 +397,9 @@ class Needs:
         except Exception as e:  # noqa: BLE001
             self.log(f"[needs: {key} could not be opened: {type(e).__name__}: {e}]")
         finally:
-            if self.waiting.get(key) == mine:           # not what he clicked again meanwhile
-                self.waiting.pop(key, None)
-                if self.card or self.list:
-                    self.draw()
+            self.waiting.pop(key, None)
+            if self.card or self.list:
+                self.draw()
 
     def _app(self, key: str) -> bool:
         """The app from its makers, downloaded, checked and put into Applications by her. False: its own page has to do."""
@@ -438,8 +426,8 @@ class Needs:
             return False
 
     def _watch(self, key: str) -> None:
-        was, end, mine = self.states.get(key, ("", ""))[1], self.now() + PATIENCE, self.waiting.get(key)
-        while self.now() < end and self.waiting.get(key) == mine:
+        was, end = self.states.get(key, ("", ""))[1], self.now() + PATIENCE
+        while self.now() < end:
             st, detail = self.state(key)
             if st == OK:
                 return self._done(key)

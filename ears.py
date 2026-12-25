@@ -4,7 +4,6 @@
     vad.py             is a person speaking right now?
     native/orbit-hear  live words, English and Arabic side by side, on the Neural Engine
     turn.py            did he finish, or is he only thinking?
-    only_him.py        is it Dev? (only after he taught her his voice)
 
 Nothing here decides what to do about what he said. Every `speech_start` ends in exactly one `turn` or
 `dropped`, and each `dropped` says why.
@@ -27,7 +26,6 @@ import numpy as np
 
 import hearing
 import voice_message
-from options import interpreting
 
 SR, BLOCK = 16000, 512            # 32 ms blocks: the speech detector's window
 SEC = SR / BLOCK                  # blocks per second
@@ -311,13 +309,13 @@ class Cleaner:
 
 
 class Ears:
-    def __init__(self, emit, prefer: str = "en", names=(), sysaudio=None, gate=None, whisper=None,
+    def __init__(self, emit, prefer: str = "en", names=(), sysaudio=None, whisper=None,
                  complete=None, detector=None, turn_end=None, hear=None, log=print, known=(), clips=None) -> None:
         """whisper(audio, prefer) -> text: a slower second opinion, asked only when the live words are unsure.
         complete(text, lang) -> bool: this is already a whole simple command, no need to wait for more.
         names: hers. known: all names worth hearing right (hearing.names()). clips: hearing.Clips or None.
-        gate: speaker.SpeakerGate or None. detector/turn_end/hear can be replaced in tests."""
-        self.emit, self.prefer, self.sys, self.gate = emit, prefer, sysaudio, gate
+        detector/turn_end/hear can be replaced in tests."""
+        self.emit, self.prefer, self.sys = emit, prefer, sysaudio
         self.whisper, self.complete, self.log = whisper, complete or (lambda t, l: False), log
         if detector is None:
             import vad
@@ -351,9 +349,7 @@ class Ears:
         self._finals: list[dict] = []
         self._part: dict[str, dict] = {}
         self._jobs: queue.Queue = queue.Queue()
-        self._owner_ok = 0.0                        # when his voice was last recognised
-        self._near = 0                              # near misses of the voice lock in a row
-        self._tap = None
+
         self._stats = {"turns": 0, "dropped": 0, "wait": deque(maxlen=50)}
         threading.Thread(target=self._finisher, daemon=True, name="ears-finish").start()
 
@@ -388,17 +384,12 @@ class Ears:
     def her_voice(self, on: bool, text: str = "") -> None:
         self._her = (bool(on), text or self._her[1], time.time())
 
-    def record(self, fn) -> None:
-        """fn(block, is_speech) gets every block (learning his voice), or None to end that."""
-        self._tap = fn
-        self.listen()
-
-    _off, _tap = False, None
+    _off = False
 
     def listen(self) -> None:
         """The microphone is only on while somebody listens: with closed ears it is let go of (it went on for hours, a sixth of a
         processor and a Mac that could not sleep, and threw everything away)."""
-        off = bool(self.deaf and not self._tap)
+        off = bool(self.deaf)
         if off != self._off:
             self._off, self._block_t = off, time.monotonic()
             self._tell("off" if off else "on")
@@ -589,7 +580,7 @@ class Ears:
             self.emit({"ev": "dropped", "utt": u.n, "why": "ears closed", "text": "", "over_her": u.over_her})
 
     def push(self, x: np.ndarray, t: float) -> None:
-        if self.deaf and self._utt is None and not self._tap:
+        if self.deaf and self._utt is None:
             self._pre.clear()
             self._recent.clear()
             return
@@ -606,9 +597,6 @@ class Ears:
             self._floor += (min(rms, 0.01) - self._floor) * (0.1 if rms < self._floor else 0.004)
             if loud:
                 self._leak += (min(rms, 0.012) - self._leak) * (0.03 if rms > self._leak else 0.01)
-        if self._tap:                               # he is reading aloud for her to learn his voice: no request in it
-            self._tap(x, voiced)
-            return
         self._lvl += 1
         if self._lvl % 2 == 0:
             v = round(min(1.0, (rms / 0.06) ** 0.6) if voiced else 0.0, 3)
@@ -872,14 +860,11 @@ class Ears:
         named = any(like(w, n) for w in toks for n in self.names)
         if not named and not STOPS.search(mine) and self._macs_own_sound(audio, u, conf):
             return self._drop(u, "the Mac's own sound", mine)
-        ok, who = self._is_dev(audio, u, named)
-        if not ok and who != "another voice":
-            return self._drop(u, who, mine)
         self._stats["turns"] += 1
         self._stats["wait"].append(time.time() - u.t_end)
         self.emit({"ev": "turn", "utt": u.n, "text": mine, "lang": lang, "conf": round(conf, 2), "t_end": u.t_end,
                    "over_her": u.over_her, "paused": self._paused, "in_call": self.in_call, "named": named, "audio": audio,
-                   "alt": alt, "alt_conf": alt_conf, "other": not ok, "waited": round(time.time() - u.t_end, 2)})
+                   "alt": alt, "alt_conf": alt_conf, "waited": round(time.time() - u.t_end, 2)})
 
     def _second_opinion(self, audio, limit: float) -> str | None:
         """None = no answer in time; the live words are used then."""
@@ -914,29 +899,3 @@ class Ears:
         except Exception as e:
             self.log(f"[ears: own voice check: {type(e).__name__}: {e}]")
             return False
-
-    def _is_dev(self, audio, u: Utt, named: bool) -> tuple[bool, str]:
-        """The voice lock. It must never lock Dev himself out: it lets short words through while they are
-        talking, listens to her name, and eases off when it keeps refusing a voice that is almost his."""
-        if self.gate is None or getattr(self.gate, "owner", None) is None or interpreting():
-            return True, ""                      # while she interprets, everybody in the room is meant
-        now = time.time()
-        if u.voiced < 0.7 * SEC:
-            return (named or now - self._owner_ok < 45 or not self._loud_room(), "too short to know the voice")
-        s = self.gate.score(audio)
-        cut = getattr(self.gate, "cut", 0.25)
-        if s >= cut:
-            self._owner_ok, self._near = now, 0
-            return True, ""
-        if s >= cut - 0.1:
-            self._near += 1
-            if named or self._near >= 2:
-                self.gate.cut = max(getattr(self.gate, "floor", 0.12), cut - 0.03)
-                self.log(f"[ears: that was almost his voice ({s:.2f}); easing the voice lock to {self.gate.cut:.2f}]")
-                self._owner_ok, self._near = now, 0
-                return True, ""
-        self.log(f"[ears: another voice ({s:.2f} < {cut:.2f})]")
-        return False, "another voice"
-
-    def _loud_room(self) -> bool:
-        return self._floor > 0.004

@@ -20,13 +20,12 @@ Messages to the overlay, one JSON object per line, "op" says which. Unknown ones
   gesture   kind or kinds       nod shake bounce hop droop wiggle spin laugh
   jobs      jobs                [{id, title, state: running|done|failed|cancelled, note}]; [] = none
   need      card: {mode "one" or "list", items: [...]} from needs.py, or null      -> {"ev":"need_fix","key"} {"ev":"need_close"}
-  enroll    step, line, progress 0..1, level 0..1, head (how to say it)
                                 step = number of the line, "done" or "close". Send again for every level (~20/s)
   note      key, text, kind, secs
                                 a written note beside her: what is wrong (kind problem), solved (good) or worth knowing
                                 (info). Same key = replaced, no text = gone, secs 0 = stays until then
   config    any of: silent, listening, effort, voice, own_screen, and, only if main supports them,
-            learn_voice (bool), login_item or open_at_login (bool), speed (careful|balanced|fast), model (opus|sonnet).
+            login_item or open_at_login (bool), speed (careful|balanced|fast), model (opus|sonnet).
             The last ones show their menu entry once they have been sent.
   bar       open (optional)     the typing bar: toggle, or open / close
   status    state, text         the old wiring: listening transcribing thinking acting done stopped error idle
@@ -41,7 +40,7 @@ Events from the overlay (Overlay.on_event):
   {"ev":"command","text"}  typed         {"ev":"mic"}  talk button       {"ev":"stop"}  {"ev":"quit"}
   {"ev":"toggle","key","value"}          key: silent, listening, effort, own_screen, text (already done by
                                          the overlay, only for your information), open_at_login
-  {"ev":"job_open","id"} {"ev":"job_cancel","id"}     {"ev":"learn_voice"} {"ev":"enroll_cancel"}
+  {"ev":"job_open","id"} {"ev":"job_cancel","id"}
   {"ev":"login_item","on"}               only if config sent login_item
   {"ev":"speed","value"}                 careful | balanced | fast
   {"ev":"model","value"}                 opus | sonnet
@@ -201,9 +200,6 @@ class Overlay:
 
     def jobs(self, jobs: list[dict]) -> None:
         self.send(op="jobs", jobs=[{k: j.get(k) for k in ("id", "title", "state", "note")} for j in jobs])
-
-    def enroll(self, step: int | str, line: str = "", progress: float = 0.0, level: float = 0.0, head: str = "") -> None:
-        self.send(op="enroll", step=step, line=line, progress=progress, level=level, head=head)
 
     def need(self, card: dict | None) -> None:
         """What she needs to be connected (needs.py), or None: put it away."""

@@ -217,7 +217,7 @@ class Menu:
     ENTRIES = (("bar", "Type to Orbit…   (Left ⌥ Space)"), ("stop", "Stop"), None,
                ("quiet", "Quiet Mode (Movies)"), ("voice", "Her Voice"), ("text", "Show Words"), ("sounds", "Small Sounds"), None,
                ("own_screen", "Work on Her Own Screen"), ("thinking", "Thinking"), ("model", "Model"), ("speed", "Action Speed"), None,
-               ("learn_voice", "Learn My Voice…"), ("login", "Open at Login"), ("home", "Move Back to the Top"), None,
+               ("login", "Open at Login"), ("home", "Move Back to the Top"), None,
                ("quit", "Quit Orbit"))
 
     def __init__(self, host, target, icon: bool = True):
@@ -263,7 +263,6 @@ class Menu:
             it[k].setState_(1 if on else 0)
         it["quiet"].setEnabled_(bool(c["voice"]))
         it["stop"].setHidden_(not self.host.busy())
-        it["learn_voice"].setHidden_(not c["learn_voice"])
         it["login"].setHidden_(login is None)
         it["own_screen"].setHidden_(c["own_screen"] is None)
         it["speed"].setHidden_(c["speed"] is None)
@@ -287,8 +286,6 @@ class Menu:
             h.go_default()
         elif key == "setup":
             h.emit(ev="setup")
-        elif key == "learn_voice":
-            h.emit(ev="learn_voice")
         elif key == "login":               # two names, one switch: answer with the one main uses
             if c["login_item"] is not None:
                 h.emit(ev="login_item", on=not c["login_item"])

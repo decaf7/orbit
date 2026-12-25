@@ -357,7 +357,6 @@ class App:
                     clips=hearing.Clips(lambda: bool(self.set.get("keep_clips")), log=log), log=log)
         ears.complete = lambda text, lang: instant.whole(text, lang) or dialogue.whole(text, lang)
         ears.whisper = optional("second opinion", self._second)
-        ears.gate = optional("only his voice", self._gate) if self.knows_voices() else None
         if own:
             ears.tap_voice = lambda on: self.parts.mouth and self.parts.mouth.tap(*own.listen(on))
         self.working = ears.deaf = bool(self.set.get("ears_closed"))      # closed before the first sound comes in
@@ -371,14 +370,6 @@ class App:
     def _second(self):
         from second import Second
         return Second(rest=180)
-
-    def knows_voices(self) -> bool:
-        """Learning his voice from 24 lines read aloud. Taken out of the list and the menu: she answered nothing while it ran. "voice_lock": true in settings.json brings it back."""
-        return self.set.get("voice_lock") is True
-
-    def _gate(self):
-        from only_him import OnlyHim
-        return OnlyHim()
 
     def _routines(self):
         from routines import Routines
@@ -405,16 +396,12 @@ class App:
             if m is None:
                 return OFF, "off"
             return (OK, "") if m.ready else (OFF, m.off) if m.off else (UNKNOWN, "")
-        if key == "myvoice":
-            gate = getattr(self.parts.ears, "gate", None)
-            return (UNKNOWN, "") if gate is None else (OK, "") if gate.ready else (OFF, "not learnt yet")
         return None
 
     def absent(self) -> set[str]:
         """Optional parts that were never installed here. They are left out of the list of what she needs."""
-        import importlib.util
         import local_mind
-        return ({"local"} if not local_mind.model_for().is_dir() else set()) | ({"myvoice"} if not self.knows_voices() or importlib.util.find_spec("speechbrain") is None else set())
+        return {"local"} if not local_mind.model_for().is_dir() else set()
 
     def fix(self, key: str) -> bool:
         """Only after his click on that very card."""
@@ -424,8 +411,6 @@ class App:
             self.silent and self.toggle("silent", False)
         elif key == "local" and self.local:
             self.local.start()
-        elif key == "myvoice":
-            self.on_face({"ev": "learn_voice"})
         else:
             return False
         return True
@@ -579,10 +564,6 @@ class App:
             self.needs.close()
         elif kind == "setup":
             self.needs.check()
-        elif kind == "learn_voice" and self.knows_voices() and not getattr(self, "learning_voice", False):
-            threading.Thread(target=self.learn_voice, daemon=True, name="learn-voice").start()
-        elif kind == "enroll_cancel":
-            self.learning_voice = False
         elif kind == "job_cancel" and str(ev.get("id") or "").startswith("team:"):
             self.parts.crew and self.parts.crew.board({"do": "drop", "id": str(ev["id"])[5:], "by": "Dev"})
         elif kind == "job_cancel" and self.parts.jobs:
@@ -591,78 +572,6 @@ class App:
             job = next((j for j in self.parts.jobs.list() if str(j.get("id")) == str(ev.get("id"))), None)
             if job:
                 self.tell(job.get("note") or job.get("title") or "")
-
-    # Six ways of talking, four lines each, both languages. (cue in English, in Arabic), lines
-    READ = ((("Your normal voice", "صوتك العادي"),
-             ("Okay Orbit, this is my real voice, just the way I talk every day.", "Open my mail, turn the music down, and tell me what's new.",
-              "يا أوربت، هذا صوتي العادي، نفس ما أتكلم كل يوم مع أهلي.", "افتحي الواتساب، قصري الصوت شوي، وقولي لي وش صار اليوم.")),
-            (("Quietly, as if somebody sleeps", "بصوت واطي، كأن أحد نايم"),
-             ("It's late, so I'm keeping my voice down while everybody sleeps.", "Dim the screen a little and play something soft for me.",
-              "الحين الوقت متأخر، وما أبغى أصحي أحد في البيت.", "نزلي الإضاءة شوي وشغلي شي هادي قبل ما أنام.")),
-            (("Louder, over some noise", "بصوت أعلى، كأن فيه إزعاج"),
-             ("Orbit, can you hear me over all this noise in the room?", "Stop the video right now and call my brother back, please!",
-              "أوربت، تسمعيني زين مع كل هالإزعاج اللي حولي؟", "وقفي الفيديو الحين ودقي على أخوي بسرعة لو سمحتي!")),
-            (("From two or three steps away", "ابعد خطوتين أو ثلاث"),
-             ("I'm standing on the other side of the room and still talking to you.", "Write down that the meeting moved to Thursday at ten.",
-              "أنا واقف بعيد عن الجهاز، بس لسا أكلمك من مكاني.", "اكتبي عندك إن الاجتماع صار يوم الخميس الساعة عشر.")),
-            (("Come back. Fast, in a hurry", "ارجع مكانك. بسرعة، كأنك مستعجل"),
-             ("Quick, find the file from yesterday and send it before I leave.", "No, not that one, the other one, the blue one next to it.",
-              "بسرعة، طلعي لي ملف أمس وأرسليه قبل ما أطلع من البيت.", "لا مو هذا، الثاني اللي جنبه، الأزرق اللي على اليمين.")),
-            (("Slow and tired, end of the day", "بهدوء وتعب، آخر اليوم"),
-             ("Honestly, today was a long day and I just want to sit down.", "Tell me something nice, and then remind me about tomorrow.",
-              "والله اليوم كان طويل، وأبغى بس أجلس وأرتاح شوي.", "سولفي لي شوي، وبعدها ذكريني وش عندي بكرة الصباح.")))
-
-    def learn_voice(self) -> None:
-        """He reads 24 lines aloud in six ways; from them she knows his voice. The sound itself is not kept, only 3 s of it."""
-        ears, gate = self.parts.ears, getattr(self.parts.ears, "gate", None)
-        if gate is None:
-            return self.note("voice", "I can't learn voices on this Mac yet.", secs=10)
-        import numpy as np
-        self.learning_voice, was, ways, k, ok = True, self.core.paused, [], 0, False
-        whole = sum(len(lines) for _, lines in self.READ)
-        self.parts.mouth.stop()
-        self.core.paused = True                     # what he reads is not meant as a request
-        log("[his voice: learning begins, 24 lines to read]")
-        try:
-            for cues, lines in self.READ:
-                got = []
-                for line in lines:
-                    ar = any("\u0600" <= c <= "\u06ff" for c in line)
-                    head = f"{cues[ar]}  ·  {k + 1} {'من' if ar else 'of'} {whole}"
-                    self.core.reads = line
-                    for again in range(2):                          # nothing came: the same line once more
-                        have, t0 = [], time.time()
-                        ears.record(lambda x, voiced, have=have: have.append((x, voiced)))
-                        while self.learning_voice and time.time() - t0 < 25:
-                            time.sleep(0.05)
-                            talk = sum(v for _, v in have) * 512 / 16000
-                            gap = next((i for i, (_, v) in enumerate(reversed(have)) if v), 0) * 512 / 16000
-                            level = float(np.sqrt(np.mean(have[-1][0] ** 2))) * 12 if have else 0.0
-                            self.overlay.enroll(k + 1, line, (k + min(1.0, talk / 3)) / whole, min(1.0, level), head)
-                            if talk > 1.8 and gap > 0.9:
-                                break
-                        if not self.learning_voice:
-                            log(f"[his voice: he closed it at line {k + 1}]")
-                            return self.overlay.enroll("close")
-                        if sum(v for _, v in have) * 512 / 16000 > 0.8:
-                            break
-                        if again:                                   # nobody reads: she doesn't wait through 23 more lines, deaf to him
-                            log(f"[his voice: nobody read line {k + 1}, ended]")
-                            self.overlay.enroll("close")
-                            return self.note("voice", {"en": "I stopped learning your voice. I'm listening again.", "ar": "وقفت تعلم صوتك، ورجعت أسمعك."}, "info", 8)
-                    got += [x for x, v in have if v]
-                    k += 1
-                if got:
-                    ways.append(np.concatenate(got))
-            ok = bool(ways) and gate.enroll(np.concatenate(ways), ways)
-            self.overlay.enroll("done" if ok else "close", "")
-            if not ok:
-                self.note("voice", "I couldn't learn your voice: too little of it, or somebody else was talking. Try again when it's quiet.", secs=12)
-            log(f"[his voice: {'learned' if ok else 'not learned'}]")
-        finally:
-            ears.record(None)
-            self.core.paused, self.learning_voice, self.core.reads = was, False, ""
-            ok or self.needs.give_up("myvoice")
 
     # One short word for each switch, the newest in place of the one before: he sees that it took, and never two at a time.
     SWITCHED = {"mute": ("Voice off. I keep working.", "صوتي مقفل، وأكمل شغلي."), "voice": ("Voice on.", "صوتي شغال."),
@@ -736,7 +645,7 @@ class App:
     def push_config(self) -> None:
         self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False),
                             net=(getattr(self.core, "net_kind", "") or "offline") if getattr(self.core, "offline", False) else "alone" if getattr(self.core, "alone", False) else "", effort=self.set.get("effort", "low"),
-                            voice=True, own_screen=None, learn_voice=self.knows_voices(), open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
+                            voice=True, own_screen=None, open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
                             sounds=self.set.get("sounds") is not False, seen=bool(getattr(self, "share", None) and self.share.seen),
                             terminal=self.parts.terminal.state if self.parts.terminal else "")
 

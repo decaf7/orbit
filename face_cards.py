@@ -1,4 +1,4 @@
-"""Small cards near the orb: notes about problems, background jobs, and the guided voice learning. None takes the keyboard."""
+"""Small cards near the orb: notes about problems and background jobs. None takes the keyboard."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from face_motion import Spring, clamp, is_rtl
 from face_stage import rect_up
 
 ROW, CARD_W, PEEK_S = 46.0, 292.0, 6.0
-ENROLL_W, ENROLL_H, BARS = 440.0, 176.0, 40
 
 
 class CardPanel(NSPanel):
@@ -197,90 +196,3 @@ class JobsCard(Card):
             r.addSubview_(x_button(NSMakeRect(CARD_W - 36, 11, 24, 24), f"Cancel {title}",
                                    lambda: self.emit(ev="job_cancel", id=job)))
         return r
-
-
-class EnrollCard(Card):
-    """One line to read at a time, with a live picture of his voice and how far he is."""
-
-    def __init__(self, emit, sharing: int, solid: bool):
-        super().__init__(ENROLL_W, ENROLL_H, sharing, solid, 22)
-        self.until: float | None = None
-        b = self.body = Flat.alloc().initWithFrame_(NSMakeRect(0, 0, ENROLL_W, ENROLL_H))
-        b.setWantsLayer_(True)
-        self.glass.addSubview_(b)
-        self.head = label("", NSMakeRect(24, 18, ENROLL_W - 80, 16), 12, 0.7, 0.23)
-        self.line = label("", NSMakeRect(24, 42, ENROLL_W - 48, 60), 20, 0.98, 0.3, lines=2)
-        b.addSubview_(self.head)
-        b.addSubview_(self.line)
-        self.x_btn = x_button(NSMakeRect(ENROLL_W - 42, 14, 26, 26), "Cancel", lambda: (self.open(False), emit(ev="enroll_cancel")))
-        b.addSubview_(self.x_btn)
-        self.level = 0.0
-        self.trace = [Spring(0.0, 0.16, eps=0.004) for _ in range(BARS)]
-        self.bars = []
-        for i in range(BARS):
-            lay = Quartz.CALayer.layer()
-            t = i / (BARS - 1)
-            lay.setBackgroundColor_(color(1.0 - 0.55 * t, 0.45 + 0.17 * t, 0.62 + 0.38 * t))
-            lay.setCornerRadius_(1.5)
-            b.layer().addSublayer_(lay)
-            self.bars.append(lay)
-        self.done = Spring(0.0, 0.5, eps=0.002)
-        self.rail, self.fill = Quartz.CALayer.layer(), Quartz.CALayer.layer()
-        for lay, c in ((self.rail, color(1, 1, 1, 0.16)), (self.fill, color(1, 1, 1, 0.92))):
-            lay.setCornerRadius_(1.5)
-            lay.setBackgroundColor_(c)
-            b.layer().addSublayer_(lay)
-        self.rail.setFrame_(((24, ENROLL_H - 24), (ENROLL_W - 48, 3)))
-        self.next_bar = 0.0
-        self.draw()
-
-    def show_step(self, step, line: str, progress: float, level: float, now: float, head: str = "") -> None:
-        """step: a number (which line), "done", or "close"."""
-        if step in ("close", "cancel", None) or (not line and step != "done"):
-            self.open(False)
-            return
-        ar = is_rtl(line or str(self.line.stringValue()))
-        if step == "done":
-            line = line or ("تمام، حفظت صوتك" if ar else "Got it. I know your voice now.")
-            progress, self.until = 1.0, now + 2.4
-        else:
-            self.until = None
-        head = head if head and step != "done" else ("أتعلّم صوتك، اقرأ بصوت عالٍ" if ar else "Learning your voice. Read this aloud") if step != "done" else ("شكراً" if ar else "Thank you")
-        for f, text in ((self.head, head), (self.line, line)):
-            if str(f.stringValue()) != text:
-                f.setStringValue_(text)
-                f.setBaseWritingDirection_(1 if ar else 0)
-                f.setAlignment_(2 if ar else 0)
-        self.head.setFrameOrigin_((56 if ar else 24, 18))
-        self.x_btn.setFrameOrigin_((16 if ar else ENROLL_W - 42, 14))
-        self.rtl = ar
-        self.done.target = clamp(float(progress or 0))
-        self.level = clamp(float(level or 0))
-        self.open(True)
-
-    def step(self, dt: float, now: float = 0.0) -> bool:
-        busy = super().step(dt)
-        if not self.is_open():
-            return busy
-        if self.until is not None and now >= self.until:
-            self.until = None
-            self.open(False)
-        if now >= self.next_bar:           # the voice runs through the picture, 20 steps a second
-            self.next_bar = now + 0.05
-            for a, b in zip(self.trace[:-1], self.trace[1:]):
-                a.target = b.target
-            self.trace[-1].target = self.level
-        for s in self.trace:
-            s.step(dt)
-        self.done.step(dt)
-        self.draw()
-        return True
-
-    def draw(self) -> None:
-        gap = (ENROLL_W - 48) / BARS
-        for i, (s, lay) in enumerate(zip(self.trace, self.bars)):
-            h = 3 + 25 * clamp(s.value)
-            lay.setFrame_(((24 + i * gap + (gap - 3) / 2, 126 - h / 2), (3, h)))
-            lay.setOpacity_(0.35 + 0.65 * clamp(s.value * 2.5))
-        w = (ENROLL_W - 48) * clamp(self.done.value)
-        self.fill.setFrame_(((ENROLL_W - 24 - w if getattr(self, "rtl", False) else 24, ENROLL_H - 24), (w, 3)))
