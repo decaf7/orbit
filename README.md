@@ -11,7 +11,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 
 مساعدة صوتية تعيش في جهازك، تسولف معك وتنجز لك.
 
-Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with the help of Claude Code. Dev wanted a voice on the Mac that feels alive, speaks Arabic as naturally as English, and really does the work.
+Hi, I'm **Meshal**, but you can call me Dev. I made Orbit because I wanted to talk to my Mac, in Arabic too, and have it actually do things. I built it with Claude Code. More of my stuff is on [my GitHub](https://github.com/decaf7).
 
 [What's new](#new-in-02) · [Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
 
@@ -30,7 +30,7 @@ Created by **Meshal (Dev)**, [decaf7](https://github.com/decaf7) on GitHub, with
 ## New in 0.2
 
 - **Several wishes in one sentence.** "Open Discord, play a song and open YouTube" does all three, in order.
-- **Many more ways to say things.** Orbit now does 98% of the everyday orders in our test by itself, without waiting for Claude. It was 79%.
+- **Many more ways to say things.** Orbit now does 98% of the everyday orders in my test by itself, without waiting for Claude. It was 79%.
 - **A setup check.** Say "check yourself", or choose *Check my setup* in the menu. A card shows what works, what doesn't, and a button to fix it.
 - **Cards that connect things.** Claude, microphone, screen, hands, calendar, Spotify and more. If your Claude sign-in runs out, Orbit says so once and goes on with your question after you sign in.
 - **Any song on Spotify** by its name.
@@ -293,7 +293,7 @@ flowchart TB
 6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
 
 > [!NOTE]
-> **The local AI is optional and not part of the download yet.** Without it, those sentences go to Claude, and Orbit can do everything it can do with it. All numbers on this page are without it. On the author's own Mac, it raises the everyday orders done without Claude from 5,971 to 6,092 of 6,101, answers in about 25 ms and needs about 1.1 GB of memory.
+> **The local AI is optional and not part of the download yet.** Without it, those sentences go to Claude, and Orbit can do everything it can do with it. All numbers on this page are without it. On my Mac, it raises the everyday orders done without Claude from 5,971 to 6,092 of 6,101, answers in about 25 ms and needs about 1.1 GB of memory.
 
 | On your Mac | At Claude, through your account |
 |---|---|
@@ -540,11 +540,11 @@ Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your 
 
 ## Known problems
 
-Orbit is a beta, and these can happen:
+Orbit is a beta. These things can happen:
 
-| Problem | What we know |
+| Problem | What I know |
 |---|---|
-| **It can misunderstand you** | In our test with 149 real requests, 3 went wrong. For example, asked to write a birthday wish "here", it answered with the wish instead of typing it. |
+| **It can misunderstand you** | In my test with 149 real requests, 3 went wrong. For example, asked to write a birthday wish "here", it answered with the wish instead of typing it. |
 | **Loud, long noise** | A noise that comes exactly when Orbit wants to speak can hold its answer back. This happened in 4 of 2,400 simulated conversations. Say it again. |
 | **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed. |
 | **Some tasks are slow** | Sending a chat message or circling something takes 8 to 10 seconds, and finding one exact web page took 17. |
@@ -565,7 +565,7 @@ Orbit is a beta, and these can happen:
 | **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
-| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On the author's 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest, with the local AI and before the voice became lighter. |
+| **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs 1.4 to 2 GB of memory. On my 24 GB Mac, all of Orbit together used up to 6.9 GB at its busiest, with the local AI and before the voice became lighter. |
 | **Does it run on Intel Macs, Windows or iPhone?** | No, only on Macs with an M chip and macOS 26 or later. |
 | **Which languages?** | English and Arabic, with a Saudi voice. |
 
@@ -610,7 +610,7 @@ Everything here was measured on 25 December 2026 with version 0.2, on one Mac wi
 
 The other 2% go to Claude, so they are slower but not lost.
 
-**Voice, memory and long runs,** measured on the author's own copy, which has the same voice code:
+**Voice, memory and long runs,** measured on my own copy, which has the same voice code:
 
 | What | Version 0.1 | Version 0.2 |
 |---|---:|---:|

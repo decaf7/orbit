@@ -15,7 +15,7 @@
 - **What is missing?** `.venv/bin/python install.py --check` looks at the files. For everything else, say *"check yourself"* or choose *Check my setup* in the menu.
 - **Memory:** setup makes `~/.orbit/learned.md`, the note Orbit remembers with, and `~/.orbit/memory`, the folder its search works in. They start empty.
 - **Orbit's data and models** are in `~/.orbit`. Models from Hugging Face are in its usual cache.
-- **Arabic voice:** the installer creates the reference clip with the Mac's own Arabic voice, Majed, so Orbit sounds different from the author's setup. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use.
+- **Arabic voice:** the installer creates the reference clip with the Mac's own Arabic voice, Majed, so Orbit sounds different from mine. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use.
 - **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. Restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`.
 - **Voice lock:** recognising only your voice needs an extra model that is not installed automatically yet.
 
