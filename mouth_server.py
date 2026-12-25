@@ -276,7 +276,7 @@ class English:
         cost = self.cost                                # what this Mac needs for a token, and for turning tokens into sound
         # Every piece costs the same again, however short it is. Shorter than this it takes longer to make than to say: on a slower Mac
         # she then made ever smaller ones and fell ever further behind (7 pieces and 4.6 s for a sentence that needs 1.7).
-        least = lambda: min(60, int(1.35 * cost["sound"] / max(0.04 - cost["token"], 0.008)) + 2)      # noqa: E731
+        least = lambda: min(60, int(1.5 * cost["sound"] / max(0.04 - cost["token"], 0.008)) + 2)      # noqa: E731
         # The first one must also last until the second is there: 9 tokens more, for what is held back and for its silent beginning.
         step = max(20 if cost["sound"] < 0.22 else 30, least() + 9, min(int(lead * 60), int((lead - 0.12 - 1.8 * cost["sound"]) / max(cost["token"], 1e-4))))
         need = len(toks) + step

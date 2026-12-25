@@ -27,6 +27,7 @@ HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "localmind
 PATIENT = 1.5            # ... unless there is no Claude to give it to
 SETTLED = 300.0          # seconds in the memory after which an answer in time means that this Mac can do it
 WAIT = 0.35              # seconds: a slower answer is no help, Claude gets the sentence
+WAIT_SLOW = 0.7          # on a chip that needs longer for every answer: still far less than the seconds Claude takes
 SURE = 0.5               # how likely its own words must be, set from the test below
 ROOMY = 12.0             # GB in the Mac from which the bigger copy is used
 MIN_MEMORY = 7.5         # GB in the Mac; under that she leaves it out
@@ -898,6 +899,7 @@ class LocalMind:
         self.box: queue.Queue = queue.Queue()
         self.lock, self.off = threading.Lock(), ""
         self.asked = self.did = 0
+        self.usual = 0.03                                 # seconds this Mac takes for an answer, learned from every one, the late ones too
         self.why = ""                                     # why the last sentence was not its business; orbit.py writes it into her numbers
         self.last: tuple | None = None                    # (his words, command, when) of its last idea; only in memory, gone when she closes
         self.refused: set[str] = set()
@@ -973,13 +975,16 @@ class LocalMind:
                 time.sleep(0.01)                          # nearly loaded: half a second here is less than the seconds Claude takes
             if not self.ready:
                 return "", 0.0
+            while not self.box.empty():                   # answers that came too late still tell how fast this Mac is
+                self._learn(self.box.get_nowait())
             self.n += 1
-            n, end = self.n, time.monotonic() + (PATIENT if ctx.get("offline") or ctx.get("alone") else WAIT)
+            n, end = self.n, time.monotonic() + (PATIENT if ctx.get("offline") or ctx.get("alone") else min(WAIT_SLOW, max(WAIT, 3 * self.usual)))
             try:
                 self.p.stdin.write(json.dumps({"id": n, "ask": question(text, ctx)}, ensure_ascii=False) + "\n")
                 self.p.stdin.flush()
                 while (left := end - time.monotonic()) > 0:
                     d = self.box.get(timeout=left)
+                    self._learn(d)
                     if d.get("id") == n:
                         self.slow = 0
                         if time.monotonic() - self.began > SETTLED:
@@ -999,6 +1004,11 @@ class LocalMind:
                 threading.Thread(target=self.stop, daemon=True).start()
                 self.slow = 0
             return "", 0.0
+
+    def _learn(self, d: dict) -> None:
+        if isinstance(d.get("ms"), (int, float)):
+            took = min(1.0, d["ms"] / 1000)
+            self.usual += (0.4 if took > self.usual else 0.15) * (took - self.usual)
 
     def heard(self, text: str) -> bool:
         """Every sentence of his. A "no" right after her own idea counts against it: that sentence goes to Claude from now on, and so does a command
