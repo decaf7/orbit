@@ -1,5 +1,5 @@
 """Fetches what Orbit needs besides her own code: voices, listeners and memory search. setup.sh runs it; running it again is safe,
-because what is already there is left alone and a broken download starts over.
+because what is already there and whole is left alone. What is damaged, half finished or older than this version wants is fetched again (made_of.py).
 
 .venv/bin/python install.py            everything
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
@@ -11,8 +11,11 @@ because what is already there is left alone and a broken download starts over.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,35 +29,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardware  # noqa: E402
 import local_mind  # noqa: E402
+import made_of  # noqa: E402
+from made_of import Part  # noqa: E402
 
 if os.environ.get("ORBIT_WINDOW") == "1":           # the setup window shows sentences, no progress bars; count() says how far it is
     os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first download, with and without the Arabic voice
-FILES = {           # file: (where from, its SHA-256)
-    "turn/smart-turn-v3.2-cpu.onnx": ("https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx",
-                                      "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"),
-    "vad/silero_vad.onnx": ("https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
-                            "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
-}
+FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (made_of.TURN, made_of.VAD)}      # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
-HEAR = ("mlx-community/cohere-transcribe-2.0-8bit", "062c60e1cbad7fdb2591235b569fb8ba6b709f8b")
-if 0 < hardware.this().memory < 15.5:        # a Mac with little memory gets the small listener; second.py chooses the same way
-    HEAR = ("mlx-community/cohere-transcribe-2.0-nano-8bit", "a672c2ff33b580749bd81473b4526a1a0b021e9f")
-MODELS = (          # (repository, version or None for the newest, only these files or None for all)
-    ("mlx-community/S3TokenizerV2", None, ["model.safetensors", "config.json"]),
-    (*HEAR, None),
-    ("onnx-community/embeddinggemma-300m-ONNX", "5090578d9565bb06545b4552f76e6bc2c93e4a66", ["tokenizer.model", "onnx/model_q4.onnx*"]),
-)
-ENGLISH = "mlx-community/chatterbox-turbo-fp16"
-BRAIN_FROM = "https://github.com/decaf7/orbit/releases/download/v0.2.0/"
-BRAIN = ("quick-brain.tar", "ca28fd230745537bfb6f4a90a2de51ec35f1c439eb4bcda0403aa73818630d7f", "model")          # (file, its SHA-256, folder)
-if hardware.this().memory < 12:              # as local_mind.py chooses: half the size on a Mac with little memory, none where it doesn't fit
-    BRAIN = ("quick-brain-small.tar", "9e057dc4394b41cdc53dc2d8980d84efe2c0a30123cf665efe13340532f282e6", "model-small")
-if local_mind.fits():
-    BRAIN = ("", "", "")
+MODELS = (made_of.CLIP, made_of.EARS_SMALL if 0 < hardware.this().memory < made_of.ROOM else made_of.EARS, made_of.MEANING)       # second.py chooses the listener the same way
+_brain = made_of.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else made_of.BRAIN       # as local_mind.py chooses: none where it doesn't fit
+BRAIN_FROM = _brain.place + _brain.version + "/"
+BRAIN = ("", "", "") if local_mind.fits() else (_brain.file, _brain.sum, Path(_brain.folder).name)         # (file, its SHA-256, folder)
+READY = ".orbit-ready"          # lies in every finished folder: which version it is, and for a model the checksum of each file
 SMALL = """import json, sys; from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import mlx.core as mx, mlx.nn as nn
@@ -71,9 +61,7 @@ mx.save_safetensors(str(target / "model.safetensors"), w)
 config = json.loads((source / "config.json").read_text())
 (target / "config.json").write_text(json.dumps(config | {"quantization": {"group_size": 64, "bits": 8}}))"""
 VOICE = HOME / "voices/english"
-PICTURES = ("black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294")
 PAINTER, SPACE_PICTURES = "mflux==0.25.0", 30
-ARABIC = "NAMAA-Space/NAMAA-Saudi-TTS"
 SAUDI = HOME / "voices/saudi"
 NO_ARABIC = HOME / "voices/english-only"         # left here when Arabic was not wanted
 CONVERT = """import sys, mlx.core as mx
@@ -97,7 +85,7 @@ def here_now() -> float:
     total = 0
     for top in (Path(HF_HUB_CACHE), HOME):
         for folder, inside, files in os.walk(top):
-            inside[:] = [d for d in inside if not d.endswith("venv") and d != "python"]
+            inside[:] = [d for d in inside if "venv" not in d and d != "python"]
             for f in files:
                 try:
                     s = os.lstat(os.path.join(folder, f))
@@ -141,28 +129,141 @@ def fetch(name: str) -> None:
     part.replace(target)
 
 
+def back(folder: Path) -> None:
+    """The Mac went off in the one moment between two versions: the old one goes back to its place."""
+    old = folder.with_name(folder.name + ".old")
+    if old.exists() and not folder.exists():
+        old.replace(folder)
+
+
+@contextlib.contextmanager
+def fresh(folder: Path):
+    """A new version is made beside the one she uses and takes its place only when it is whole. If anything goes wrong before, the old one is still there.
+    For that moment both lie on the disk: 1.6 GB more for the English voice, about 1 for the others."""
+    part, old = (folder.with_name(folder.name + end) for end in (".part", ".old"))
+    back(folder)
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    try:
+        yield part
+        if not (part / READY).is_file():
+            raise SystemExit(f"{folder.name} did not get finished. Run setup again.")
+        shutil.rmtree(old, ignore_errors=True)
+        if folder.exists():
+            folder.replace(old)
+        part.replace(folder)
+    finally:
+        back(folder)
+        shutil.rmtree(part, ignore_errors=True)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def recipe(name: str) -> str:
+    """What an engine's environment is made of: its packages, and the Python. Made from another Python than Orbit's own, it is made again."""
+    return "\n".join(ROOMS[name]) + f"\n# {sys.base_prefix}"
+
+
+def room_ready(name: str) -> bool:
+    done = HOME / name / READY
+    return (HOME / name / "bin/python").exists() and done.is_file() and done.read_text() == recipe(name)
+
+
 def room(name: str) -> Path:
-    """A Python environment of its own for one engine."""
-    python, done = HOME / name / "bin/python", HOME / name / ".orbit-ready"
-    packages = "\n".join(ROOMS[name])
-    packages += f"\n# {sys.base_prefix}"             # made from another Python than Orbit's own: made again
-    if not (python.exists() and done.exists() and done.read_text() == packages):
+    """A Python environment of its own for one engine. Orbit only ever starts its bin/python, so it can be made beside the old one and moved."""
+    if not room_ready(name):
         say(f"preparing {name}")
-        venv.create(HOME / name, with_pip=True, clear=True)
-        pip = ["-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
-        if other := SHARED.get(name):
-            subprocess.run([python, *pip, "--no-deps", *ROOMS[name]], check=True)
-            site = lambda n: next((HOME / n / "lib").glob("python*/site-packages"))
-            (site(name) / "shared.pth").write_text(f"{site(other)}\n")          # looked at after its own packages
-        else:
-            subprocess.run([python, *pip, *ROOMS[name]], check=True)
-        done.write_text(packages)
-    return python
+        with fresh(HOME / name) as new:
+            venv.create(new, with_pip=True, clear=True)
+            python = new / "bin/python"
+            pip = ["-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
+            if other := SHARED.get(name):
+                subprocess.run([python, *pip, "--no-deps", *ROOMS[name]], check=True)
+                site = lambda folder: next((folder / "lib").glob("python*/site-packages"))
+                (site(new) / "shared.pth").write_text(f"{site(HOME / other)}\n")          # looked at after its own packages
+            else:
+                subprocess.run([python, *pip, *ROOMS[name]], check=True)
+            subprocess.run([python, "-I", "-c", "import mlx_audio"], check=True)           # it starts, so it may take the old one's place
+            (new / READY).write_text(recipe(name))
+    return HOME / name / "bin/python"
 
 
-def model(repo: str, version: str | None, only: list[str] | None, here: bool = False) -> str:
+def model(p: Part, here: bool = False) -> Path:
     from huggingface_hub import snapshot_download
-    return snapshot_download(repo, revision=version, allow_patterns=only, local_files_only=here)
+    return Path(snapshot_download(p.place, revision=p.version, allow_patterns=list(p.only) if p.only else None, local_files_only=here))
+
+
+def chain(f: Path) -> list[Path]:
+    """A file in the cache of Hugging Face and every link on the way to where its content really lies, which can be one more folder that all models share."""
+    way = [f]
+    while way[-1].is_symlink():
+        way.append(way[-1].parent / os.readlink(way[-1]))
+    return way
+
+
+def damaged(p: Part, folder: Path) -> list[Path]:
+    """The files of a download that are not what their makers published. The first link of each leads to its checksum as a name: SHA-256 for the big
+    ones, git's for the small ones. So nothing has to be written down to check them."""
+    def good(f: Path) -> bool:
+        name = p.sum if f == folder / p.file else chain(f)[:2][-1].name
+        if not f.is_file() or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", name):
+            return f.is_file()
+        return digest(f) == name if len(name) == 64 else hashlib.sha1(b"blob %d\0" % f.stat().st_size + f.read_bytes()).hexdigest() == name
+    return [f for f in {folder / p.file, *(f for f in folder.rglob("*") if not f.is_dir())} if not good(f)]
+
+
+def model_ready(p: Part, mend: bool = False) -> bool:
+    """Is it here in the right version, complete and undamaged? mend: what is damaged goes, so that it is fetched again."""
+    try:
+        bad = damaged(p, model(p, here=True))
+    except Exception:  # noqa: BLE001 - not here, or not all of it
+        return False
+    for f in bad if mend else ():
+        for piece in reversed(chain(f)):          # all of it, or the same content is linked again instead of fetched
+            piece.unlink(missing_ok=True)
+    return not bad
+
+
+def finish(folder: Path, version: str) -> None:
+    """Writes beside a model which version it is and the checksum of every file."""
+    files = sorted(f for f in folder.iterdir() if f.is_file() and not f.name.startswith("."))
+    (folder / READY).write_text("\n".join([version, *(f"{digest(f)}  {f.name}" for f in files)]) + "\n")
+
+
+def complete(f: Path) -> bool:
+    """Is a file of weights as long as its own first lines say?"""
+    try:
+        with f.open("rb") as s:
+            n = int.from_bytes(s.read(8), "little")
+            ends = [v["data_offsets"][1] for k, v in json.loads(s.read(n)).items() if k != "__metadata__"] if n < 1 << 27 else []
+        return bool(ends) and f.stat().st_size == 8 + n + max(ends)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def ready(folder: Path, version: str, need: tuple[str, ...]) -> bool:
+    """Is a model that was finished on this Mac the version Orbit wants, with every file as it was? Earlier setups wrote nothing
+    beside it. There was only one version then, so it is enough that it is complete; main() writes the rest."""
+    if not all((folder / f).is_file() for f in need):
+        return False
+    try:
+        first, *rest = (folder / READY).read_text().splitlines()
+    except (OSError, ValueError):
+        return all(complete(folder / f) for f in need if f.endswith(".safetensors"))
+    return first == version and bool(rest) and all((folder / f).is_file() and digest(folder / f) == want for want, _, f in (line.partition("  ") for line in rest))
+
+
+def made_here() -> list[tuple[str, Path, str, tuple[str, ...]]]:
+    """The models that are finished on this Mac: (what --check calls it, folder, version, the files it can't do without)."""
+    out = [("voices/english/model.safetensors", VOICE, made_of.ENGLISH.version, made_of.ENGLISH.only)]
+    if wants_arabic():
+        out.append(("voices/saudi/model/t3.safetensors", SAUDI / "model", made_of.ARABIC.version, ("t3.safetensors", "tokenizer.json")))
+    if BRAIN[0]:
+        out.append(("localmind/" + BRAIN[2], HOME / "localmind" / BRAIN[2], BRAIN[1], ("model.safetensors",)))
+    return out
+
+
+def is_ready(folder: Path) -> bool:
+    return any(at == folder and ready(at, version, need) for _, at, version, need in made_here())
 
 
 def has_arabic() -> bool:
@@ -173,35 +274,40 @@ def wants_arabic() -> bool:
     return has_arabic() or not NO_ARABIC.exists()
 
 
-def original(repo: str, files: tuple[str, ...], into: Path) -> Path:
+def original(p: Part, into: Path) -> Path:
     """A published voice, 2 to 3 GB. It is needed once, so it goes in a folder of its own that is removed after converting.
     A copy that was on this Mac before is used and left alone."""
     from huggingface_hub import snapshot_download
     try:
-        old = Path(model(repo, None, list(files), here=True))
-        if all((old / f).is_file() for f in files):
+        old = model(p, here=True)
+        if all((old / f).is_file() for f in p.only) and not damaged(p, old):
             return old
     except Exception:
         pass
-    return Path(snapshot_download(repo, allow_patterns=list(files), local_dir=into))
+    snapshot_download(p.place, revision=p.version, allow_patterns=list(p.only), local_dir=into)       # goes on where it stopped
+    if digest(into / p.file) != p.sum:
+        (into / p.file).unlink()
+        raise SystemExit(f"The {p.what} did not arrive whole. Run setup again and it is fetched anew.")
+    return into
 
 
 def english(python: Path) -> None:
     """Her English voice, kept the way she uses it: 1.6 GB instead of 3."""
-    if not (VOICE / "model.safetensors").is_file():
+    load = VOICE.with_name("english.download")
+    if not is_ready(VOICE):
         say("getting the English voice")
-        small, load = VOICE / "part", VOICE / "download"
-        words = ("added_tokens.json", "conds.safetensors", "merges.txt", "special_tokens_map.json", "tokenizer_config.json", "vocab.json")
-        source = original(ENGLISH, ("config.json", "model.safetensors", *words), load)
+        if (VOICE / "download").is_dir() and not load.exists():         # where an earlier setup began it
+            (VOICE / "download").replace(load)
+        source = original(made_of.ENGLISH, load)
         say("making it small")
-        small.mkdir(parents=True, exist_ok=True)
-        subprocess.run([python, "-I", "-c", SMALL, str(Path(__file__).resolve().parent), source, small], check=True)
-        for f in words:
-            shutil.copyfile(source / f, VOICE / f)
-        for f in ("config.json", "model.safetensors"):          # the big one last: when it is there, all of it is
-            (small / f).replace(VOICE / f)
-        small.rmdir()
-    shutil.rmtree(VOICE / "download", ignore_errors=True)
+        with fresh(VOICE) as new:
+            subprocess.run([python, "-I", "-c", SMALL, str(Path(__file__).resolve().parent), source, new], check=True)
+            for f in made_of.ENGLISH.only:
+                if not (new / f).exists():
+                    shutil.copyfile(source / f, new / f)
+            finish(new, made_of.ENGLISH.version)
+    for rest in (load, VOICE / "download", VOICE / "part"):
+        shutil.rmtree(rest, ignore_errors=True)
 
 
 def arabic_sample() -> None:
@@ -224,37 +330,33 @@ def quick_brain() -> None:
     """Her quick brain: a small AI that turns an order in anybody's words into a command, in a moment and without internet. Published with Orbit itself."""
     name, want, folder = BRAIN
     target = HOME / "localmind" / folder
-    if (target / "model.safetensors").is_file() or not name:
+    if not name or is_ready(target):
         return
     say("getting the quick brain")
     target.parent.mkdir(parents=True, exist_ok=True)
-    file, part = target.parent / f"{name}.part", target.with_name(folder + ".part")
+    file = target.parent / f"{name}.part"
     try:
         with urllib.request.urlopen(BRAIN_FROM + name, timeout=60) as source, file.open("wb") as out:
             shutil.copyfileobj(source, out, 1 << 20)
         if digest(file) != want:
             raise SystemExit("The quick brain did not arrive whole. Run setup again and it is fetched anew.")
-        shutil.rmtree(part, ignore_errors=True)
-        with tarfile.open(file) as box:
-            box.extractall(part, filter="data")
-        part.replace(target)
+        with fresh(target) as new, tarfile.open(file) as box:
+            box.extractall(new, filter="data")
+            finish(new, want)
     finally:
         file.unlink(missing_ok=True)
 
 
 def arabic(python: Path) -> None:
     """Her Arabic voice: the published weights in half the size, with the layer names the engine expects."""
-    folder = SAUDI / "model"
-    weights = folder / "t3.safetensors"
-    if not has_arabic():
-        folder.mkdir(parents=True, exist_ok=True)
+    if not is_ready(SAUDI / "model"):
         say("getting the Arabic voice")
-        source = original(ARABIC, ("t3_mtl23ls_v2.safetensors", "mtl_tokenizer.json"), SAUDI / "download")
+        source = original(made_of.ARABIC, SAUDI / "download")
         say("converting the Arabic voice")
-        part = folder / "part.safetensors"
-        subprocess.run([python, "-I", "-c", CONVERT, source / "t3_mtl23ls_v2.safetensors", part], check=True)
-        shutil.copyfile(source / "mtl_tokenizer.json", folder / "tokenizer.json")
-        part.replace(weights)
+        with fresh(SAUDI / "model") as new:
+            subprocess.run([python, "-I", "-c", CONVERT, source / made_of.ARABIC.file, new / "t3.safetensors"], check=True)
+            shutil.copyfile(source / "mtl_tokenizer.json", new / "tokenizer.json")
+            finish(new, made_of.ARABIC.version)
     shutil.rmtree(SAUDI / "download", ignore_errors=True)
 
 
@@ -273,8 +375,7 @@ def pictures() -> None:
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", PAINTER], check=True)
     say("getting the picture model, 16 GB")
     from huggingface_hub import snapshot_download
-    snapshot_download(PICTURES[0], revision=PICTURES[1], local_dir=load,
-                      allow_patterns=["text_encoder/*", "transformer/*", "vae/*", "tokenizer/*", "scheduler/*", "*.json"])
+    snapshot_download(made_of.PICTURES.place, revision=made_of.PICTURES.version, local_dir=load, allow_patterns=list(made_of.PICTURES.only))
     say("making it small")
     shutil.rmtree(part, ignore_errors=True)
     subprocess.run([python, art / "venv/bin/mflux-save", "--model", load, "--base-model", "flux2-klein-4b", "--quantize", "8", "--path", part], check=True)
@@ -331,19 +432,19 @@ def cable_by_window() -> None:
 
 
 def missing() -> list[str]:
+    """What is not here, damaged, half finished or in another version than Orbit wants now. Every file is read once: a few seconds."""
     gone = [n for n, (_, want) in FILES.items() if not (HOME / n).is_file() or digest(HOME / n) != want]
-    gone += [n for n in ROOMS if not (HOME / n / "bin/python").exists()]
-    gone += [n for n in ("voices/english/model.safetensors",) if not (HOME / n).is_file()]
-    if wants_arabic():
-        gone += [n for n in ("voices/saudi/model/t3.safetensors", "voices/saudi/model/tokenizer.json", "voices/saudi/ref-ar.wav") if not (HOME / n).is_file()]
-    if BRAIN[0] and not (HOME / "localmind" / BRAIN[2] / "model.safetensors").is_file():
-        gone.append("localmind/" + BRAIN[2])
-    for repo, version, only in MODELS:
-        try:
-            model(repo, version, only, here=True)
-        except Exception:
-            gone.append(repo)
-    return gone
+    gone += [n for n in ROOMS if not room_ready(n)]
+    gone += [name for name, folder, version, need in made_here() if not ready(folder, version, need)]
+    if wants_arabic() and not (SAUDI / "ref-ar.wav").is_file():
+        gone.append("voices/saudi/ref-ar.wav")
+    return gone + [p.place for p in MODELS if not model_ready(p)]
+
+
+def space_for(gone: list[str]) -> float:
+    """GB that should be free before these are fetched. An update of one engine must not ask for the room of everything."""
+    big = {p.place: p.size for p in MODELS} | {n: 1.5 for n in ROOMS} | {"voices/english/model.safetensors": 5, "voices/saudi/model/t3.safetensors": 3.5}
+    return min(SPACE if wants_arabic() else SPACE_ENGLISH, 1 + sum(big.get(n, 1.3 if n.startswith("localmind") else 0) for n in gone))
 
 
 def main() -> None:
@@ -363,6 +464,9 @@ def main() -> None:
             shutil.rmtree(SAUDI / "download", ignore_errors=True)        # half a download of a voice nobody wants
     elif "--arabic" in sys.argv:
         NO_ARABIC.unlink(missing_ok=True)
+    if "--check" not in sys.argv:
+        for folder in (*(HOME / n for n in ROOMS), *(at for _, at, _, _ in made_here())):
+            back(folder)
     gone = missing()
     if "--check" not in sys.argv:
         import brain
@@ -372,21 +476,25 @@ def main() -> None:
         raise SystemExit(bool(gone))
     if has_arabic():
         arabic_sample()
+    for name, folder, version, _ in made_here():
+        if name not in gone and not (folder / READY).is_file():
+            finish(folder, version)
     if not gone:
         return say("everything is already here")
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     HOME.chmod(0o700)
-    space = SPACE if wants_arabic() else SPACE_ENGLISH
+    space = space_for(gone)
     if (free := shutil.disk_usage(HOME).free / 1e9) < space:
-        raise SystemExit(f"Orbit's voices and listeners need up to {space} GB while installing; {free:.0f} GB are free.")
+        raise SystemExit(f"Orbit's voices and listeners need up to {space:.0f} GB while installing; {free:.0f} GB are free.")
     if os.environ.get("ORBIT_WINDOW") == "1":
         threading.Thread(target=count, args=(here_now(),), daemon=True).start()
     for name in FILES:
         fetch(name)
     speak, _ = room("tts-venv"), room("ears-venv")
-    for repo, version, only in MODELS:
-        say(f"getting {repo.split('/')[1]}")
-        model(repo, version, only)
+    for p in MODELS:
+        if not model_ready(p, mend=True):
+            say(f"getting {p.place.split('/')[1]}")
+            model(p)
     english(speak)
     if wants_arabic():
         arabic_sample()

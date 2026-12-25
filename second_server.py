@@ -24,11 +24,12 @@ from pathlib import Path
 
 import numpy as np
 
+import made_of
+
 SR = 16000
-MODEL = os.environ.get("ORBIT_SECOND_MODEL", "mlx-community/cohere-transcribe-2.0-8bit")
+MODEL = os.environ.get("ORBIT_SECOND_MODEL", made_of.EARS.place)
 # Exact versions, so an update on the net can never change how she hears.
-PINNED = {"mlx-community/cohere-transcribe-2.0-8bit": "062c60e1cbad7fdb2591235b569fb8ba6b709f8b",
-          "mlx-community/cohere-transcribe-2.0-nano-8bit": "a672c2ff33b580749bd81473b4526a1a0b021e9f"}
+PINNED = {p.place: p.version for p in (made_of.EARS, made_of.EARS_SMALL)}
 NO_SPEECH = 0.5        # the model ends at once when nobody speaks; its chance of that above this: no words
 QUIET = 0.0010         # softer than this from start to end is an empty room
 LEAN = 0.02            # his language keeps the sentence unless the other one fits better than this

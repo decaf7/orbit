@@ -489,10 +489,12 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 
 1. Choose your Claude account. If Claude Code is already signed in on your Mac, you see that account; if not, you sign in through Claude Code itself, or go on without. Orbit never sees your password.
 2. A short page says how Orbit remembers.
-3. macOS asks what Orbit may use: microphone, speech recognition, screen, keyboard and Accessibility.
+3. macOS asks what Orbit may use: microphone, speech recognition, screen, keyboard, and control of your Mac. That last one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
 
-**To update:** download the setup window again, or run `git pull` and `./setup.sh`. **To remove it:** delete Orbit from Applications, its folder (`~/.orbit-app`, or the one you cloned), and `~/.orbit`, which holds its memory and models. If you connected Claude Code, run `.venv/bin/python connect.py --remove` in its folder first. The shared downloads are in `~/.cache/huggingface`.
+**To update:** download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.
+
+**To remove it:** quit Orbit and run `./uninstall.sh` in its folder (`~/.orbit-app`, or the one you cloned). It shows you what goes and asks first. Then it asks whether Orbit should also forget you. Everything goes to the Trash, so you can still change your mind. The shared downloads stay in `~/.cache/huggingface`, because other programs may use them.
 
 ### Optional: voice messages in WhatsApp
 
@@ -523,7 +525,7 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 |---|---|
 | Setup stops halfway | Choose **Try again**, or run `./setup.sh` again. It continues where it stopped. The details are in `setup.log`. |
 | Orbit doesn't open, or closes at once | Run `./run.sh` in the Orbit folder. It says what is wrong. If you moved the folder, run `./setup.sh` again. |
-| A card says something is missing | Press its button. For a permission, macOS opens the right list: turn Orbit on there. If it is already on, turn it off and on. |
+| A card says something is missing | Press its button. For a permission, macOS opens the right list: turn Orbit on there. If it is already on, turn it off and on. If only Privacy & Security opens, the card names the list to look for. |
 | Orbit doesn't hear you | Check Orbit under Privacy & Security > Microphone and Speech Recognition, and the input in Sound settings. Then open Orbit again. You can type to it meanwhile. |
 | Orbit hears you wrong | Move closer, or use a headset. In a loud room, say "Orbit" first. |
 | No voice | Say or type "use your voice", and check the volume. After opening, or after a long rest, the first sentence can take a few seconds. |
@@ -533,7 +535,7 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. |
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
-| Something is missing | `.venv/bin/python install.py --check` names it, and `./setup.sh` gets it. |
+| Something is missing | `.venv/bin/python install.py --check` names it, also when a file is damaged or too old, and `./setup.sh` gets it. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
 

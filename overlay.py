@@ -839,7 +839,7 @@ class Host:
             self.bar.toggle()
 
     def op_quit(self, m, now):
-        AppHelper.stopEventLoop()
+        leave()
 
     def own_screen(self, on: bool) -> None:
         """Create or remove her private screen (it lives as long as this process holds it)."""
@@ -868,9 +868,26 @@ def read_lines(lines, host: Host, socket_side: bool) -> None:
             AppHelper.callAfter(host.handle, msg)
 
 
+def old_doors(folder: Path) -> None:
+    """Doors of Orbits that were killed or fell: nobody else takes them away. overlay_client.py puts the number of the program in the name."""
+    for door in folder.glob("orbit-face-*.sock"):
+        with contextlib.suppress(OSError, ValueError):
+            try:
+                os.kill(int(door.stem.rpartition("-")[2]), 0)            # 0 does nothing: it only says whether that program is still there
+            except ProcessLookupError:
+                door.unlink(missing_ok=True)
+
+
+def leave() -> None:
+    if door := os.environ.get("OVERLAY_SOCK"):
+        Path(door).unlink(missing_ok=True)
+    AppHelper.stopEventLoop()
+
+
 def serve_socket(path: str, host: Host) -> None:
     """The door for her tools: each may stay connected as long as it likes, and one that leaves disturbs nobody."""
     Path(path).unlink(missing_ok=True)
+    old_doors(Path(path).parent)
     door = socket.socket(socket.AF_UNIX)
     door.bind(path)
     Path(path).chmod(0o600)                # only his own programs
@@ -891,7 +908,7 @@ def main() -> None:
 
     def follow_main() -> None:
         read_lines(sys.stdin, host, False)
-        AppHelper.callAfter(AppHelper.stopEventLoop)                     # main is gone: go away too
+        AppHelper.callAfter(leave)                                       # main is gone: go away too
 
     jobs = [threading.Thread(target=follow_main, daemon=True)]
     if door := os.environ.get("OVERLAY_SOCK"):

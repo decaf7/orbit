@@ -34,6 +34,7 @@ import mlx.nn as nn
 import numpy as np
 from mlx.utils import tree_flatten
 
+import made_of
 from mouth import ENGINES, ENGLISH, HOME, MAC_ARABIC, SR, Leveler, Pace, engine_for, fade, longest_allowed, onset, read_frames, send_frame, tail, verdict
 
 PIPE = os.fdopen(os.dup(1), "wb") if __name__ == "__main__" else None      # libraries print to stdout; the pipe must stay clean
@@ -123,7 +124,7 @@ class English:
             from huggingface_hub import hf_hub_download
             from mlx_audio.tts.models.chatterbox_turbo.models.s3tokenizer import S3TokenizerV2
             ear = S3TokenizerV2("speech_tokenizer_v2_25hz")
-            ear.load_weights(list(ear.sanitize(mx.load(hf_hub_download("mlx-community/S3TokenizerV2", "model.safetensors"))).items()), strict=False)
+            ear.load_weights(list(ear.sanitize(mx.load(hf_hub_download(made_of.CLIP.place, made_of.CLIP.file, revision=made_of.CLIP.version))).items()), strict=False)
             self.m._s3tokenizer = ear
         return self.m._build_conditionals(path)
 
@@ -140,6 +141,45 @@ class English:
         _, cache = self.t3.tfmr(inputs_embeds=self.t3.prepare_conditioning(c.t3), cache=None)
         state = [tuple(mx.contiguous(x) for x in k.state) for k in cache]
         mx.eval(spk, state)
+        return g, spk, state
+
+    KEPT = "en1"                    # raised when read() changes what it takes from a clip
+
+    def kept(self, path: str):
+        """read(), written down: listening to the same clip at every start took half a second of the processor. Only
+        for her normal voice (55 MB), and only as long as clip and model are the same ones. The very same numbers come back."""
+        if not path:
+            return self.read(path)
+        clip = Path(path)
+        try:
+            model = Path(ENGLISH).expanduser() / "model.safetensors"
+            made = f"{model.stat().st_size}.{model.stat().st_mtime_ns}" if model.is_file() else ENGINES["en"]
+            room = Path(os.environ.get("ORBIT_VOICES") or HOME / "voices")          # never beside the clip: that is the folder of the code
+            file = room / (f"{clip.stem}.{hashlib.sha256(clip.read_bytes() + made.encode()).hexdigest()[:12]}.{self.KEPT}.safetensors")
+        except OSError:
+            return self.read(path)
+        try:
+            d, state = dict(mx.load(str(file))), []
+            while f"en.k{len(state)}" in d:
+                state.append((d.pop(f"en.k{len(state)}"), d.pop(f"en.v{len(state)}")))
+            spk = d.pop("en.spk")
+            if len(state) != len(self.t3.tfmr.h):
+                raise ValueError("another model")
+            mx.eval(spk, state, d)
+            return d, spk, state
+        except Exception:  # noqa: BLE001 - not there yet, half written or from another version: listen to the clip
+            pass
+        g, spk, state = self.read(path)
+        if all(isinstance(v, mx.array) for v in g.values()):
+            try:
+                part = file.with_name(f"{os.getpid()}.part.safetensors")
+                mx.save_safetensors(str(part), {**g, "en.spk": spk, **{f"en.{n}{i}": x for i, s in enumerate(state) for n, x in zip("kv", s)}})
+                os.replace(part, file)
+                for old in file.parent.glob(f"{clip.stem}.*.{self.KEPT}.safetensors"):
+                    if old != file:
+                        old.unlink(missing_ok=True)
+            except Exception as e:  # noqa: BLE001 - a full disk: it only takes longer next time
+                say(ev="log", text=f"what the English clip says was not kept: {e}")
         return g, spk, state
 
     # the two transforms of the vocoder, whole arrays at a time
@@ -436,13 +476,15 @@ class Engine:
             seen = self.steps
             time.sleep(0.5)
 
+    WARMED = 0.8            # seconds: a first sound within this time says that the voice is warm
+
     def load(self, lang: str, hurry: bool = False) -> None:
         """hurry: a sentence is waiting for this voice. Then that sentence itself is what warms it up: rehearsing first took
         3 s here and 8 s on a smaller Mac, and it looked as if she had frozen."""
         v = English() if lang == "en" else MacArabic() if engine_for("ar") == MAC_ARABIC else Arabic(self.voice["en"], ENGINES["ar"])
         refs = self.want.get(lang) or {"": {"path": ""}}
         try:
-            self.refs[lang] = {"": v.read(refs[""]["path"])}
+            self.refs[lang] = {"": (v.kept if lang == "en" else v.read)(refs[""]["path"])}
         except Exception as e:
             if lang == "ar":
                 raise
@@ -454,10 +496,13 @@ class Engine:
             return say(ev="ready", lang=lang)
         for each in (lang, *(k for k in self.voice if k != lang)):             # compiles, fills the caches; and the
             v, t = self.voice[each], time.monotonic()                          # voice loaded before has gone cold meanwhile
-            for _ in v.stream(self.refs[each][""], v.WARM, 1, 6):
+            began = t
+            for sound in v.stream(self.refs[each][""], v.WARM, 1, 6):
                 self.steps += 1
                 if not self.jobs.empty() and lang != "en":                       # he wants something now: enough rehearsed
                     break
+                if sound is not None and time.monotonic() - began < self.WARMED:       # everything has run once. A slow Mac, or one that still had
+                    break                                                               # to build its graphics programs, rehearses to the end
                 time.sleep(min(0.1, time.monotonic() - t))                      # as long a rest as the work took
                 t = time.monotonic()
             mx.clear_cache()

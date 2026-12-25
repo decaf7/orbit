@@ -4,6 +4,8 @@
 
 `./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`.
 
+**After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 1.6 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
+
 - **The app** is `Orbit.app` in Applications. It is made on your Mac for the folder you installed from, so keep that folder where it is, or run `./setup.sh` again after moving it. An Orbit.app from another folder is never replaced.
 - **From Terminal:** `./run.sh` starts Orbit too, and shows what it is doing.
 
@@ -18,6 +20,7 @@
 - **Both voices** are the ones my own Orbit speaks with. They follow two short clips in `voices/`, invented voices and nobody's recordings. An earlier setup made the Arabic clip with the Mac's own voice, Majed; running setup again puts the right one in place. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use, and setup leaves yours alone.
 - **Quick brain:** a small AI in `~/.orbit/localmind` that understands orders in your own words. 0.6 GB, or half of that on a Mac with less than 12 GB of memory. To go without it, put `"local_mind": false` in `~/.orbit/settings.json`.
 - **Voice messages:** `./setup.sh --voice-notes` adds BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps. From the setup window your Mac asks for its password, then it is ready; from Terminal it comes through Homebrew, and you restart your Mac once afterwards. To remove it: `brew uninstall --cask blackhole-2ch`, or, if it came from the setup window, the way [its maker describes](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
+- **Removing Orbit:** `./uninstall.sh` asks first, moves everything to the Trash, and leaves another Orbit on the same Mac alone.
 - **Voice lock:** recognising only your voice needs an extra model that is not installed automatically yet.
 
 ## What has been tested

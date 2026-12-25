@@ -19,12 +19,36 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import hardware
 import options
 
 OK, OFF, UNKNOWN = "ok", "off", "unknown"
 PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_"
 LOOK, PATIENCE = 1.5, 900.0        # seconds: how often she looks whether it is done, and how long she waits for him
 AGAIN = 300.0                      # the same card is not opened by itself a second time within this
+
+
+def hands_name(v: tuple[int, int]) -> tuple[str, str]:
+    """What macOS calls the permission to click and type. The same one has had three names. Apple's release notes for 27.3 and the texts inside its System
+    Settings have the newest; no Arabic one was found for 27.0 to 27.2, so there the English one stands."""
+    if v >= (27, 3):
+        return "System & App Protection Override", "تجاوز حماية النظام والتطبيقات"
+    if v >= (27, 0):
+        return "Device Control and Data Access", "Device Control and Data Access"
+    return "Accessibility", "تسهيلات الاستخدام"
+
+
+def hands_steps(v: tuple[int, int]) -> tuple[str, str]:
+    """What he does there. From 27.3 on it is no simple switch any more, and macOS warns him in strong words: better she says it first."""
+    en, ar = hands_name(v)
+    if v >= (27, 3):
+        return (f"In Privacy & Security, open {en}. Add Orbit and choose Override System Protections. macOS warns you clearly, because I can then control your whole Mac.",
+                f"في الخصوصية والأمان افتح «{ar}»، أضف Orbit واختر «تجاوز حمايات النظام». الماك بيحذرك بوضوح، لأني وقتها أقدر أتحكم بالماك كله.")
+    return "Turn on Orbit in the list.", "شغّل Orbit من القائمة."
+
+
+MACOS = hardware.macos()
+HANDS = hands_name(MACOS)
 
 
 @dataclass(frozen=True)
@@ -47,8 +71,8 @@ ALL = {n.key: n for n in (
          ("I need the microphone to hear what you say.", "أحتاج المايك عشان أسمعك."), ("Open Settings", "افتح الإعدادات"), True,
          ("Turn on Orbit in the list.", "شغّل Orbit من القائمة.")),
     Need("hands", "hand.point.up.left.fill", (0.42, 0.62, 1.0), ("Let me use my hands", "خليني أستخدم يديني"),
-         ("Accessibility lets me click, type and move windows for you.", "إذن تسهيلات الاستخدام يخليني أضغط وأكتب وأحرك النوافذ لك."), ("Open Settings", "افتح الإعدادات"), True,
-         ("Turn on Orbit in the list.", "شغّل Orbit من القائمة.")),
+         (f"{HANDS[0]} lets me click, type and move windows for you.", f"إذن {HANDS[1]} يخليني أضغط وأكتب وأحرك النوافذ لك."), ("Open Settings", "افتح الإعدادات"), True,
+         hands_steps(MACOS)),
     Need("screen", "rectangle.inset.filled.on.rectangle", (0.55, 0.47, 1.0), ("Let me see your screen", "خليني أشوف شاشتك"),
          ("Screen Recording lets me read what is in front of you when you ask about it.", "إذن تسجيل الشاشة يخليني أقرأ اللي قدامك لما تسألني عنه."), ("Open Settings", "افتح الإعدادات"), True,
          ("Turn on Orbit in the list. macOS may ask to open me again.", "شغّل Orbit من القائمة. يمكن الماك يطلب يفتحني من جديد.")),
@@ -81,7 +105,8 @@ NAMES = {"claude": ("Claude account", "حساب كلود"), "mic": ("Microphone"
          "ears": ("Listening", "السمع"), "voice": ("Voice", "الصوت"), "cable": ("Voice in your calls", "الصوت في مكالماتك"), "local": ("Quick brain on this Mac", "العقل السريع على الماك"),
          "myvoice": ("Knows your voice", "أعرف صوتك"), "calendar": ("Calendar", "التقويم"), "contacts": ("Contacts", "جهات الاتصال"), "spotify": ("Spotify", "سبوتيفاي"), "whatsapp": ("WhatsApp", "واتساب")}
 GET = {"claude": "https://code.claude.com/docs/en/setup", "cable": "https://existential.audio/blackhole/", "spotify": "https://www.spotify.com/download/mac/", "whatsapp": "https://www.whatsapp.com/download"}
-PANES = {"mic": "Microphone", "hands": "Accessibility", "screen": "ScreenCapture", "keys": "ListenEvent", "calendar": "Calendars", "contacts": "Contacts"}
+PANES = {"mic": "Microphone", "hands": "Accessibility",         # the address kept its old name in 27.3; where it opens only the page above, the card names the list
+         "screen": "ScreenCapture", "keys": "ListenEvent", "calendar": "Calendars", "contacts": "Contacts"}
 NO_CLI = ("Install it", "ثبّته"), ("I think with Claude Code, and it isn't on this Mac yet. I install it, then you sign in.", "أفكر عن طريق Claude Code، وهو مو على هالماك للحين. أثبّته لك وبعدها تسجل دخولك.")
 
 

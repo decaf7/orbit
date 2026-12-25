@@ -39,6 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
+import made_of
 from options import theirs
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "memory"
@@ -360,7 +361,7 @@ def day_name(t: float, whole: bool) -> str:
 
 class Meaning:
     """EmbeddingGemma-300m (q4, 200 MB) on the processor: one sentence -> 768 numbers, in ~8 ms."""
-    REPO, REV = "onnx-community/embeddinggemma-300m-ONNX", "5090578d9565bb06545b4552f76e6bc2c93e4a66"
+    REPO, REV = made_of.MEANING.place, made_of.MEANING.version
     DIM = 768
     _one: Meaning | None = None
     _lock = threading.Lock()

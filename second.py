@@ -24,6 +24,8 @@ from pathlib import Path
 
 import numpy as np
 
+import made_of
+
 HERE = Path(__file__).resolve().parent
 VENV = Path.home() / ".orbit" / "ears-venv" / "bin" / "python"
 FALLBACK = "mlx-community/whisper-large-v3-turbo"
@@ -54,8 +56,8 @@ class Whisper:
 
 
 class Second:
-    SMALL = "mlx-community/cohere-transcribe-2.0-nano-8bit"
-    ROOM = 15.5             # GB of memory in the Mac: below this the careful listener is the small one (0.6 GB on the disk, not 2.6)
+    SMALL = made_of.EARS_SMALL.place
+    ROOM = made_of.ROOM       # GB of memory in the Mac: below this the careful listener is the small one (0.6 GB on the disk, not 2.6)
 
     @classmethod
     def _env(cls) -> dict:
@@ -114,6 +116,11 @@ class Second:
     def coming(self) -> bool:
         """Not in memory now, but it can be in two seconds."""
         return bool(self.rest) and not self._up and self._old is None
+
+    @property
+    def loading(self) -> bool:
+        """On its way into the memory at this very moment."""
+        return self._p is not None and self._p.poll() is None and not self._up
 
     def mb(self) -> float:
         import hardware

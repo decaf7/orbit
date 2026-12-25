@@ -366,12 +366,13 @@ def trusted() -> bool:
 def _may() -> None:
     if not os.environ.get("OVERLAY_SOCK") or trusted():
         return
+    from needs import HANDS
     from options import WORKDIR
     try:
         (WORKDIR / "hands.off").touch()                 # app.py opens the card for it
     except OSError:
         pass
-    raise ActionError("NOTHING was clicked or typed: macOS does not let Orbit control this Mac (Accessibility). A card that fixes it is opening by itself. "
+    raise ActionError(f"NOTHING was clicked or typed: macOS does not let Orbit control this Mac ({HANDS[0]}). A card that fixes it is opening by itself. "
                       "Stop here: no other tool, no second try. Tell him in one short sentence to switch Orbit on there and ask you again")
 
 

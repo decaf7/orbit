@@ -50,6 +50,12 @@ def this() -> Mac:
     return Mac(chip.strip(), round(_int(mem) / GB, 1), _int(fast), _int(slow))
 
 
+def macos() -> tuple[int, int]:
+    """(27, 3). Asked of a program of macOS itself, because an older Python can be told an older number. (0, 0) when it is not known."""
+    whole, _, rest = _sysctl("kern.osproductversion")[0].strip().partition(".")
+    return _int(whole), _int(rest.partition(".")[0])
+
+
 def pressure() -> int:
     """macOS's own word for it: 1 fine, 2 getting tight, 4 critical. 1 when it can't be read."""
     return _int(_sysctl("kern.memorystatus_vm_pressure_level")[0]) or 1

@@ -1531,6 +1531,7 @@ class Mouth:
     REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # nobody has talked for this long: her voice (2 GB) leaves the memory; on a full Mac; with her voice off
     LOST = 60.0
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
+    others_load = staticmethod(lambda: False)       # app.py: the careful listener is loading. Both at once took 6.3 GB for a moment, one after the other 5.6
     AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
     TIGHT = 25              # per cent of free memory below which that is not done
     FULL = 8                # the same for somebody who speaks Arabic with her: 0.6 GB is less trouble than seconds of silence
@@ -2268,7 +2269,7 @@ class Mouth:
             self._log("nobody speaks Arabic at the moment: its voice leaves the memory")
         if now - self._watched > 4:
             self._watched = now
-            if e and "en" in self.ready_langs and not self.line and "ar" not in self.ready_langs | self.coming and now - self._en_ready > self.AR_AHEAD \
+            if e and "en" in self.ready_langs and not self.line and "ar" not in self.ready_langs | self.coming and now - self._en_ready > self.AR_AHEAD and not self.others_load() \
                     and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15):
                 self._need("ar", hurry=False)
             self._watch_voices()

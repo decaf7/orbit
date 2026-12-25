@@ -73,7 +73,7 @@ def permissions() -> list[str]:
 
     import needs
     missing = []
-    for name, allowed, key in (("Screen & System Audio Recording", screen, "screen"), ("Input Monitoring", keys, "keys"), ("Accessibility", controls, "hands")):
+    for name, allowed, key in (("Screen & System Audio Recording", screen, "screen"), ("Input Monitoring", keys, "keys"), (needs.HANDS[0], controls, "hands")):
         try:
             needs.forget_old(key)
             if allowed():
@@ -855,6 +855,8 @@ class App:
             parts += [keeper.Part("her voice", mouth.mb, mouth.used, mouth.give_back, back=3.0, felt=2.0, busy=mouth.in_use),
                       keeper.Part("her Arabic voice", lambda: 600.0 if mouth.has("ar") and mouth.first == "en" else 0.0, lambda: mouth.used("ar"), lambda: mouth.give_back("ar"),
                                   back=1.0, felt=1.5, busy=mouth.in_use)]
+        if ear and hasattr(ear, "loading") and mouth:
+            mouth.others_load = lambda: ear.loading
         if ear and hasattr(ear, "give_back"):
             parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait)))
         if local:
@@ -864,7 +866,10 @@ class App:
 
     def watch_local(self) -> None:
         """Her local mind: loaded after everything she needs to talk, and put away when the Mac needs the memory."""
-        time.sleep(4)
+        end, mouth = time.monotonic() + 20, self.parts.mouth       # not two heavy starts at once; without a voice, or with a slow one, it still comes
+        time.sleep(1)
+        while time.monotonic() < end and not self.closing and mouth and hasattr(mouth, "ready") and not mouth.ready():
+            time.sleep(0.25)
         if not self.closing:
             self.local.start()
         while not self.closing:
@@ -986,7 +991,7 @@ class App:
         flag = WORKDIR / "hands.off"
         if flag.exists():
             flag.unlink(missing_ok=True)
-            log("? [she may not click here: Accessibility is off]")
+            log("? [she may not click here: macOS does not allow it]")
             self.needs.opened.pop("hands", None)        # he is waiting for exactly this, so not "again in a few minutes"
             self.needs.open("hands", self.core.ask_text)
 

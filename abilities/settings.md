@@ -25,5 +25,5 @@ Or type into the search field at the top left of System Settings.
 Then: wait for the page's title, press_text the switch. Read its state first; it may be right already. Say the old value, so it can go back.
 
 Only he does: anything that asks for his password or fingerprint, passwords, Apple Account, FileVault, Gatekeeper ("Open Anyway"), firewall off,
-giving an app Accessibility, Screen Recording or Full Disk Access. Open the page, show him the switch with annotate, wait.
+giving an app Accessibility (from macOS 27.3 on "System & App Protection Override"), Screen Recording or Full Disk Access. Open the page, show him the switch with annotate, wait.
 It worked when the switch or value on the page reads as he wanted.
