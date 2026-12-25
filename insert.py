@@ -78,14 +78,17 @@ def webby(el, app: str, path: str) -> bool:
     return _kind[app]
 
 
-def order(text: str, el, role: str, app: str, path: str, terminal: bool, readable: bool) -> list[str]:
-    """The ways to try here, best first."""
+def order(text: str, el, role: str, app: str, path: str, terminal: bool, readable: bool, long: bool = False) -> list[str]:
+    """The ways to try here, best first. long: too much stands there to read it whole, but the place around the cursor can be read."""
     if terminal:
         return [BATCH, SINGLE] if readable else [BATCH]                 # Claude Code there takes typed words and no paste at all
     short = len(text) <= SHORT and "\n" not in text
     if not readable:
-        return [SINGLE if short else PASTE]                             # nobody could notice a loss, so nothing is risked
-    ways = [BATCH, SINGLE] if short else [PASTE, SINGLE]
+        ways = [SINGLE if short else PASTE]                             # nobody could notice a loss, so nothing is risked
+        if not long:
+            return ways
+    else:
+        ways = [BATCH, SINGLE] if short else [PASTE, SINGLE]
     if role in ax_tree.FIELDS and not ("\n" in text and role != "AXTextArea") and not webby(el, app, path) and _settable(el):
         ways.insert(0, DIRECT)
     best = _works.get((app, short))
@@ -94,6 +97,9 @@ def order(text: str, el, role: str, app: str, path: str, terminal: bool, readabl
 
 def direct(el, text: str, clear: bool = False, wait: float = 0.25) -> str:
     """"yes": it stands there exactly. "no": the field is as it was. "odd": something else happened. macOS says OK in every case, so only the field counts."""
+    many = ax_tree._attr(el, "AXNumberOfCharacters")
+    if isinstance(many, int) and many > ax_tree.BOOK:
+        return _direct_long(el, many, text, clear, wait)
     before, at = ax_tree._attr(el, "AXValue"), _range(el)
     if not isinstance(before, str) or at is None:
         return "no"
@@ -112,6 +118,35 @@ def direct(el, text: str, clear: bool = False, wait: float = 0.25) -> str:
             return "yes"
         if time.monotonic() > end:
             return "no" if now == before else "odd"
+        time.sleep(0.004)
+
+
+AROUND = 40             # letters on both sides of the cursor that must stand there as before
+
+
+def _direct_long(el, many: int, text: str, clear: bool, wait: float) -> str:
+    """The same in a book: only the place around the cursor and the length are read, before and after."""
+    at = (0, many) if clear else _range(el)
+    if at is None or at[0] + at[1] > many:
+        return "no"
+    if clear:
+        AX.AXUIElementSetAttributeValue(el, "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, at))
+        if _range(el) != at:
+            return "no"
+    a, b = at[0], at[0] + at[1]
+    left, right = min(AROUND, a), min(AROUND, many - b)
+    head, tail, was = ax_tree.part(el, a - left, left), ax_tree.part(el, b, right), ax_tree.part(el, a, min(at[1], AROUND))
+    if head is None or tail is None or was is None:
+        return "no"
+    new, end = units(text), time.monotonic() + wait
+    AX.AXUIElementSetAttributeValue(el, "AXSelectedText", text)
+    while True:
+        now = ax_tree._attr(el, "AXNumberOfCharacters")
+        if now == many - at[1] + new and ax_tree.part(el, a - left, left + new + right) == head + text + tail:
+            return "yes"
+        if time.monotonic() > end:
+            same = now == many and ax_tree.part(el, a, min(at[1], AROUND)) == was and ax_tree.part(el, b, right) == tail
+            return "no" if same else "odd"
         time.sleep(0.004)
 
 

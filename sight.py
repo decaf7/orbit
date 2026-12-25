@@ -89,7 +89,7 @@ def rows_of(items) -> list[tuple[str, str, str, str]]:
     there = [i for i in items if i.visible]
     if any(getattr(i, "page", False) for i in there):
         there = [i for i in there if i.page] + [i for i in there if not i.page and i.role in ("TextField", "ComboBox")]
-    return [(i.role, " ".join(i.label.split())[:70], " ".join(str(i.value).split())[:60], " (focused)" * i.focused + " (disabled)" * (not i.enabled)) for i in there]
+    return [(i.role, " ".join(i.label.split())[:70], " ".join(str(i.value).split())[:60 if i.role != "TextArea" else 260], " (focused)" * i.focused + " (disabled)" * (not i.enabled)) for i in there]
 
 
 def live(view: View, pid: int | None = None, budget: float = 0.35, most: int = 1500) -> str:

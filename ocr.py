@@ -6,6 +6,8 @@ with their positions in screenshot pixels, so the agent can read and click them.
 
 from __future__ import annotations
 
+import re
+
 import Quartz
 import Vision
 
@@ -18,30 +20,66 @@ def _cg(img):
                                 Quartz.CGDataProviderCreateWithCFData(raw), None, False, 0)
 
 
+_ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
+AR, EN = ["ar-SA", "en-US"], ["en-US", "ar-SA"]
+
+
+def _read(img, orders: list, fast: bool = False) -> list[list[tuple]]:
+    """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left."""
+    reqs = []
+    for langs in orders:
+        req = Vision.VNRecognizeTextRequest.alloc().init()
+        req.setRecognitionLevel_(1 if fast else 0)  # 0 = accurate
+        req.setUsesLanguageCorrection_(True)
+        req.setRecognitionLanguages_(langs)
+        reqs.append(req)
+    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(_cg(img), None)
+    ok, err = handler.performRequests_error_(reqs, None)
+    if not ok:
+        raise RuntimeError(f"text recognition failed: {err}")
+    out = []
+    for req in reqs:
+        rows = []
+        for obs in req.results() or []:
+            if cand := obs.topCandidates_(1):
+                b = obs.boundingBox()
+                rows.append((str(cand[0].string()), (b.origin.x, b.origin.y, b.size.width, b.size.height)))
+        out.append(rows)
+    return out
+
+
+def _same_place(a: tuple, b: tuple) -> bool:
+    return (a[0] < b[0] + b[2] and b[0] < a[0] + a[2]
+            and abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < min(a[3], b[3]) / 2)
+
+
+def _together(ar: list[tuple], en: list[tuple]) -> list[tuple]:
+    """Lines with Arabic from the reading that knows Arabic, all others from the English one."""
+    out = [r for r in ar if _ARABIC.search(r[0])]
+    out += [r for r in en if not any(_same_place(r[1], o[1]) for o in out)]
+    return out + [r for r in ar if not any(_same_place(r[1], o[1]) for o in out)]
+
+
 def read_text(comp, query: str = "", fast: bool = False, image=None, size: tuple[int, int] | None = None):
     """[(text, x, y), ...] in reading order. By default the main screen; `image` reads another picture,
-    with positions in a space of `size`."""
+    with positions in a space of `size`.
+
+    macOS leaves every Arabic line out when English comes first, and reads code and signs worse when Arabic does (6 % of the letters wrong
+    instead of 2). So all the text is read both ways, 0.1 s more; looking for words needs the English way only when the Arabic one finds nothing."""
     from ax_tree import match, norm
     # Every Retina pixel: small text reads far better than from the 1280 px screenshot.
     img = image if image is not None else comp._capture(sharp=not fast)
     w, h = size or (comp.shot_w, comp.shot_h)
-    req = Vision.VNRecognizeTextRequest.alloc().init()
-    req.setRecognitionLevel_(1 if fast else 0)  # 0 = accurate
-    req.setUsesLanguageCorrection_(True)
-    req.setRecognitionLanguages_(["ar-SA", "en-US"])       # with English first macOS leaves every Arabic line out; this way it reads both
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(_cg(img), None)
-    ok, err = handler.performRequests_error_([req], None)
-    if not ok:
-        raise RuntimeError(f"text recognition failed: {err}")
-    q, rows = norm(query), []
-    for obs in req.results() or []:
-        cand = obs.topCandidates_(1)
-        if not cand:
-            continue
-        text = str(cand[0].string())
-        if query.strip() and not (q and q in norm(text)) and match(query, text) < 0.55:
-            continue
-        b = obs.boundingBox()  # normalized, origin bottom-left
-        rows.append((text, int((b.origin.x + b.size.width / 2) * w), int((1 - b.origin.y - b.size.height / 2) * h)))
+    q = norm(query)
+
+    def wanted(text: str) -> bool:
+        return not query.strip() or bool(q and q in norm(text)) or match(query, text) >= 0.55
+    if fast:                                    # the quick reading knows no Arabic at all
+        found = _read(img, [EN], True)[0]
+    elif not query.strip():
+        found = _together(*_read(img, [AR, EN]))
+    else:
+        found = [r for r in _read(img, [AR])[0] if wanted(r[0])] or _read(img, [EN])[0]
+    rows = [(text, int((x + bw / 2) * w), int((1 - y - bh / 2) * h)) for text, (x, y, bw, bh) in found if wanted(text)]
     rows.sort(key=lambda r: (r[2] // 12, r[1]))  # reading order: top to bottom, left to right
     return rows

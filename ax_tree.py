@@ -14,6 +14,7 @@ import difflib
 import re
 import time
 import unicodedata
+import urllib.parse
 from dataclasses import dataclass
 
 import ApplicationServices as AX
@@ -26,11 +27,13 @@ ACTIONABLE = FIELDS | {"AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXP
                        "AXMenuItem", "AXMenuBarItem", "AXTab", "AXDisclosureTriangle", "AXSlider",
                        "AXIncrementor", "AXCell", "AXRow", "AXImage"}
 TEXTY = {"AXStaticText", "AXHeading"}
+STATED = {"AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXPopUpButton"}   # what they are set to belongs to their name
 MENUS = {"AXPopUpButton", "AXMenuButton"}  # pressing one holds the call until its menu closes
 TIMEOUT = 1.0           # seconds an app that hangs may hold one call (macOS waits 6)
 PRESS_MIN = 0.55        # a weaker match than this is only suggested, never pressed
 _NODE = ["AXRole", "AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXChildren"]
 _CANNOT_COMPLETE, _GONE = -25204, -25202
+BOOK = 20_000           # letters: a field with more is never read whole
 
 
 @dataclass
@@ -42,7 +45,7 @@ class Item:
     visible: bool = True
     enabled: bool = True
     focused: bool = False
-    value: str = ""                            # what a field says now, next to its name
+    value: str = ""                            # what a field says now, or what a switch or slider is set to, next to its name
     score: float = 0.0
     page: bool = False                         # in the web page itself, not in the browser around it
 
@@ -83,7 +86,7 @@ def _many(el, names: list[str]) -> list:
     err, vals = AX.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     if err or not vals:
         return [None] * len(names)
-    return [None if isinstance(v, AX.AXValueRef) and n not in ("AXPosition", "AXSize") else v
+    return [None if isinstance(v, AX.AXValueRef) and n not in ("AXPosition", "AXSize", "AXVisibleCharacterRange") else v
             for n, v in zip(names, vals)]
 
 
@@ -103,18 +106,84 @@ def _late_label(el, role: str, kids) -> str:
     return _inner_text(kids) if role not in TEXTY else ""
 
 
+def state(el, role: str = "") -> str | None:
+    """A switch, slider, menu or label as text. None when it is gone or says nothing."""
+    if (role or _attr(el, "AXRole")) == "AXTextArea":
+        return None                             # that can be a whole book
+    value, title, sel = _many(el, ["AXValue", "AXTitle", "AXSelected"])
+    if isinstance(value, (bool, int, float)):
+        return str(int(value)) if float(value).is_integer() else f"{float(value):.2f}"
+    said = _clean(value) or _clean(title)
+    return said + ("*" if sel is True else "") if said else None
+
+
+def _set_to(el, role: str, label: str) -> str:
+    """What a switch, slider or pop-up menu is set to, in words; "" when it doesn't say."""
+    now = (state(el, role) or "").rstrip("*")
+    if role in ("AXCheckBox", "AXRadioButton"):
+        now = {"0": "off", "1": "on", "2": "partly on"}.get(now, "")
+    return now if now != label else ""
+
+
+def _span(v) -> tuple[int, int] | None:
+    """(start, length) of a range that an app gave."""
+    try:
+        ok, r = AX.AXValueGetValue(v, AX.kAXValueCFRangeType, None)
+        return (int(r[0]), int(r[1])) if ok else None
+    except Exception:  # noqa: BLE001 - no range at all
+        return None
+
+
+def part(el, start: int, much: int) -> str | None:
+    """These letters of a text, without reading the rest. None when the app can't do that."""
+    if much <= 0:
+        return ""
+    err, v = AX.AXUIElementCopyParameterizedAttributeValue(el, "AXStringForRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (start, much)), None)
+    return v if err == 0 and isinstance(v, str) else None
+
+
+def ending(el) -> str | None:
+    """The last words of a text too long to be read whole; None for any other field, and for a password."""
+    sub, count = _many(el, ["AXSubrole", "AXNumberOfCharacters"])
+    if sub == "AXSecureTextField" or not isinstance(count, int) or count <= BOOK:
+        return None
+    return part(el, count - 6000, 6000)
+
+
+TAIL = 240              # letters of a long text that she gets: about three lines of a Terminal
+
+
+def _newest(el, count, seen) -> tuple[str, str]:
+    """(the first words, the last ones of what can be seen) of a text area. A Terminal's first words are its oldest."""
+    first = part(el, 0, 80)
+    if not isinstance(count, int):
+        return _clean(first), _clean(first)
+    if first is None:                           # an app without ranges
+        whole = _attr(el, "AXValue") if count <= BOOK else None
+        first = whole if isinstance(whole, str) else ""
+        count, seen, last = len(first), None, first
+    else:
+        at, much = _span(seen) or (0, 0)
+        end = min(at + much, count) if much > 0 else count
+        last = first if count <= 80 else part(el, max(0, end - 2000), min(end, 2000)) or ""
+        if not last.strip() and end < count:
+            last = part(el, max(0, count - 2000), min(count, 2000)) or ""
+    words = " ".join(_UNSEEN.sub("", last).split())
+    cut = len(words) > TAIL or count > 2000
+    return _clean(first), ("…" + words[-TAIL:].lstrip() if cut and words else words)
+
+
 def _field(el, role: str, name: str) -> tuple[str, str]:
     """(name, what it says now) of a text field. The name stays the same once something is typed in it."""
-    hint, help_, sub, title = _many(el, ["AXPlaceholderValue", "AXHelp", "AXSubrole", "AXTitleUIElement"])
+    more = ["AXNumberOfCharacters", "AXVisibleCharacterRange"] if role == "AXTextArea" else []
+    hint, help_, sub, title, *size = _many(el, ["AXPlaceholderValue", "AXHelp", "AXSubrole", "AXTitleUIElement", *more])
     name = name or _clean(hint) or (_clean(_attr(title, "AXValue")) if title is not None else "") or _clean(help_)
     if sub == "AXSecureTextField":
         return name or "password", ""  # never read
-    if role == "AXTextArea":  # its value can be a whole book: ask for the first words only
-        err, v = AX.AXUIElementCopyParameterizedAttributeValue(
-            el, "AXStringForRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (0, 80)), None)
-        value = _clean(v) if err == 0 else ""
-    else:
-        value = _clean(_attr(el, "AXValue"))
+    if role == "AXTextArea":  # its value can be a whole book: ask for a few words only
+        first, value = _newest(el, *size)
+        return (name, value) if name else (first, value if norm(value) != norm(first) else "")
+    value = _clean(_attr(el, "AXValue"))
     return (name, value) if name else (value, "")
 
 
@@ -323,6 +392,8 @@ def _walk(start, end: float, everything: bool = False, menu: bool = False) -> tu
             if fr or menu:
                 if role in FIELDS:
                     label, value = _field(el, role, label)
+                elif role in STATED and label:
+                    value = _set_to(el, role, label)
                 label = label or (_late_label(el, role, kids) if role not in FIELDS else "")
                 if label or role in FIELDS:
                     out.append(Item(role.removeprefix("AX"), label, fr or (0, 0, 0, 0), el,
@@ -358,7 +429,7 @@ def _rank(items: list[Item], query: str) -> list[Item]:
     if not query:  # the focused one, then as he would read the screen
         return sorted(items, key=lambda r: (not r.focused, round(r.frame[1] / 14), r.frame[0]))
     for it in items:
-        it.score = max(match(query, it.label), 0.9 * match(query, it.value) if it.value else 0.0)
+        it.score = max(match(query, it.label), 0.9 * match(query, it.value) if it.value and "AX" + it.role in FIELDS else 0.0)     # "off" is no name of a switch
     bonus = lambda r: (0.12 * r.visible + 0.05 * r.enabled + 0.06 * ("AX" + r.role in ACTIONABLE) + 0.04 * r.focused)
     return sorted((r for r in items if r.score), key=lambda r: (-r.score - bonus(r), r.frame[1], r.frame[0]))
 
@@ -596,6 +667,14 @@ def choose_from(el, want: str) -> tuple[bool, str]:
 
 def select_text(el, text: str) -> tuple[bool, str]:
     """Select these words in a text field, or everything with text = "". Reads back what is selected."""
+    count = _attr(el, "AXNumberOfCharacters") if not text else None
+    if isinstance(count, int) and count > BOOK:         # all of a book: its length is enough
+        AX.AXUIElementSetAttributeValue(el, "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (0, count)))
+        for _ in range(15):
+            if _span(_attr(el, "AXSelectedTextRange")) == (0, count):
+                return True, "Selected all of it."
+            time.sleep(0.02)
+        return False, "The selection did not take."
     value = _attr(el, "AXValue")
     if not isinstance(value, str):
         return False, "The text of this field can't be read."
@@ -625,7 +704,7 @@ def focused(pid: int | None = None) -> tuple[object, str, str | None]:
     if el is None:
         return None, "", None
     role, sub, count = _many(el, ["AXRole", "AXSubrole", "AXNumberOfCharacters"])
-    if sub == "AXSecureTextField" or (isinstance(count, int) and count > 20_000):
+    if sub == "AXSecureTextField" or (isinstance(count, int) and count > BOOK):
         return el, role or "", None  # passwords are never read, and a whole book is not worth reading
     value = _attr(el, "AXValue")
     return el, role or "", value if isinstance(value, str) else None
@@ -644,8 +723,126 @@ def quoted(s: str) -> str:
     return re.sub(r"(?m)(^|[\s\"(])\[(?=[^\W\d])", r"\1(", s.translate({0x201c: '"', 0x201d: '"'}))
 
 
+# ---- which page, which files ----------------------------------------------------------------------------------
+BROWSERS = ("com.apple.safari", "com.google.chrome", "com.microsoft.edgemac", "com.brave.browser", "company.thebrowser.", "com.vivaldi.", "com.operasoftware.",
+            "org.chromium.", "org.mozilla.")
+_HIDDEN = re.compile(r"\b(?:incognito|inprivate|private (?:browsing|window|tab))\b|[-\u2013\u2014(] ?private\)?$|المتخفي|متخفي|التصفح الخاص|نافذه خاصه|تصفح خاص", re.I)
+_BADGE = re.compile(r"private|خاص|خاصه", re.I)              # the sign Safari puts next to the tabs of a private window
+_TOKEN = re.compile(r"[?=&@]|(?:^|[-_.~+])(?:(?=[a-zA-Z]*\d)(?=\d*[a-zA-Z])[a-zA-Z\d]{12,}|\d{12,}|[a-zA-Z]{30,})(?:$|[-_.~+])|[\da-f]{8}-[\da-f]{4}-", re.I)   # a key, a card number
+_SIDEBAR = re.compile(r"sidebar|الشريط الجانبي", re.I)
+EXTRA = 0.012           # seconds for the address or the file names, 15 ms with the last question; what isn't known by then is left out
+
+
+class _Brief:
+    """Reads with one deadline for all its questions: an app that is busy can't hold the line up."""
+
+    def __init__(self, seconds: float) -> None:
+        self.end = time.monotonic() + seconds
+
+    def many(self, el, names: list[str]) -> list:
+        left = self.end - time.monotonic()
+        if el is None or left <= 0:
+            return [None] * len(names)
+        AX.AXUIElementSetMessagingTimeout(el, max(0.002, left))      # for this element only
+        try:
+            return _many(el, names)
+        finally:
+            AX.AXUIElementSetMessagingTimeout(el, 0)                 # as before: others ask it too
+
+    def first(self, el, name: str, most: int) -> tuple[list, int]:
+        """The first few of a list that can have thousands, and how many there are."""
+        left = self.end - time.monotonic()
+        if el is None or left <= 0:
+            return [], 0
+        AX.AXUIElementSetMessagingTimeout(el, max(0.002, left / 2))        # two questions
+        try:
+            err, n = AX.AXUIElementGetAttributeValueCount(el, name, None)
+            if err or not n:
+                return [], 0
+            err, got = AX.AXUIElementCopyAttributeValues(el, name, 0, min(n, most), None)
+            return (list(got or []) if err == 0 else []), int(n)
+        finally:
+            AX.AXUIElementSetMessagingTimeout(el, 0)
+
+
+def bare_address(url) -> str:
+    """Where a page is, without anything that can be a secret: no name and password, no query, no fragment, no long keys."""
+    s = str(url.absoluteString()) if hasattr(url, "absoluteString") else url if isinstance(url, str) else ""
+    try:
+        u = urllib.parse.urlsplit(s.strip())
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return ""
+        where = u.hostname.removeprefix("www.") + (f":{u.port}" if u.port else "")
+    except ValueError:
+        return ""
+    names = [urllib.parse.unquote(p) for p in u.path.split(";")[0].rstrip("/").split("/")]
+    path = "/".join("…" if _TOKEN.search(n) else _clean(n) for n in names)
+    return (where + path)[:120]
+
+
+def hidden_window(title: str) -> bool:
+    """A private or incognito window, by its title."""
+    return bool(_HIDDEN.search(_MARKS.sub("", title or "").translate(_LETTERS)) or _HIDDEN.search(title or ""))
+
+
+def _page_of(ask: _Brief, win, focus) -> tuple[str, bool]:
+    """(address, a private window?) of the page in a browser window. The address only when the window surely isn't private."""
+    doc, ident, kids = ask.many(win, ["AXDocument", "AXIdentifier", "AXChildren"])
+    if hidden_window(str(ident or "")):
+        return "", True
+    queue = [(k, 1) for k in list(kids or [])[:12] if k is not None]
+    url, bars = doc, []
+    up = focus
+    for _ in range(12):                         # the cursor is mostly somewhere in the page
+        if url or up is None:
+            break
+        role, here, up = ask.many(up, ["AXRole", "AXURL", "AXParent"])
+        if role == "AXWebArea":
+            url = here
+        elif role in (None, "AXWindow"):
+            break
+    i = 0
+    while i < len(queue) and i < 60:            # down through the window: its toolbar for the sign of a private one, the page when it isn't known yet
+        el, deep = queue[i]
+        i += 1
+        role, title, desc, here, inner = ask.many(el, ["AXRole", "AXTitle", "AXDescription", "AXURL", "AXChildren"])
+        if role is None:
+            return "", False                    # no answer, or no time left: nothing is told that isn't sure
+        words = [_clean(title), _clean(desc)]
+        if any(_BADGE.fullmatch(norm(w)) or hidden_window(w) for w in words if w) and role != "AXWebArea":
+            return "", True
+        if role == "AXWebArea":
+            url = url or here
+        elif role == "AXToolbar" or role == "AXGroup" and el in bars:
+            bars += list(inner or [])[:12]
+            queue[i:i] = [(k, deep + 1) for k in list(inner or [])[:12]]
+        elif not url and deep < 12 and role in ("AXGroup", "AXSplitGroup", "AXScrollArea", "AXTabGroup"):
+            queue += [(k, deep + 1) for k in list(inner or [])[:6]]
+    return ("" if time.monotonic() > ask.end else bare_address(url)), False
+
+
+def _file_name(ask: _Brief, el, deep: int = 3) -> str:
+    """The name of a file in a Finder list, wherever the view keeps it."""
+    file, title, value, kids = ask.many(el, ["AXFilename", "AXTitle", "AXValue", "AXChildren"])
+    if name := _clean(file) or _clean(title) or _clean(value):
+        return name
+    return next((n for k in list(kids or [])[:3] if (n := _file_name(ask, k, deep - 1))), "") if deep > 1 else ""
+
+
+def _files_of(ask: _Brief, focus) -> str:
+    """The names of the files selected in Finder: “a.pdf”, “b.png” and 3 more."""
+    role, desc, ident = ask.many(focus, ["AXRole", "AXDescription", "AXIdentifier"])
+    if role not in ("AXOutline", "AXTable", "AXList", "AXBrowser", "AXGrid") or _SIDEBAR.search(f"{desc or ''} {ident or ''}"):
+        return ""
+    got, n = ask.first(focus, "AXSelectedRows", 5)
+    if not got:
+        got, n = ask.first(focus, "AXSelectedChildren", 5)
+    names = [name for el in got if (name := _file_name(ask, el))]
+    return ", ".join(f"“{quoted(x[:60])}”" for x in names) + (f" and {n - len(names)} more" if n > len(names) else "") if names else ""
+
+
 def context_line() -> str:
-    """What the user is looking at right now, for each command: app, window, selected text."""
+    """What the user is looking at right now, for each command: app, window, the page or the files, selected text."""
     try:
         app, root = front_app()
         parts = [f"front app: {app.localizedName()}"]
@@ -653,9 +850,20 @@ def context_line() -> str:
             root = None
         win = _attr(root, "AXFocusedWindow") if root is not None else None
         title = _attr(win, "AXTitle") if win is not None else None
+        focus = _attr(root, "AXFocusedUIElement") if root is not None else None
+        kind, more = str(app.bundleIdentifier() or "").lower() if root is not None else "", ""
+        if kind.startswith(BROWSERS) and win is not None:
+            page, hidden = ("", True) if hidden_window(str(title or "")) else _page_of(_Brief(EXTRA), win, focus)
+            if hidden:
+                title, focus, more = None, None, "a private window: nothing in it is read"
+            elif page:
+                more = f"page: “{quoted(page)}”"
+        elif kind == "com.apple.finder" and (files := _files_of(_Brief(EXTRA), focus)):
+            more = f"selected files: {files}"
         if isinstance(title, str) and title.strip():
             parts.append(f"window: “{quoted(title.strip()[:120])}”")
-        focus = _attr(root, "AXFocusedUIElement") if root is not None else None
+        if more:
+            parts.append(more)
         sel = _attr(focus, "AXSelectedText") if focus is not None else None
         if isinstance(sel, str) and sel.strip():
             parts.append(f"selected text: “{quoted(sel.strip()[:1500])}”")

@@ -98,6 +98,7 @@ class Look:
     title: str = ""
     dialog: bool = False
     sheet: str | None = None        # the name of an open sheet; None = there is none
+    box: object = None              # the sheet, or the alert, that has to be answered before anything else in the app
     windows: int = 0
     focus: object = None
     focus_name: str = ""
@@ -105,24 +106,17 @@ class Look:
     own: str | None = None          # the pressed control: its value, or its name when it has none
 
 
-def _state(el) -> str | None:
-    """A switch, slider, menu or label as text. None when it is gone or says nothing."""
-    value, title, sel = _many(el, ["AXValue", "AXTitle", "AXSelected"])
-    if isinstance(value, (bool, int, float)):
-        return str(int(value)) if float(value).is_integer() else f"{float(value):.2f}"
-    said = _clean(value) or _clean(title)
-    return said + ("*" if sel is True else "") if said else None
-
-
 def look(pid: int | None = None, el=None) -> Look:
     pid = pid or ax_tree.front_pid()
     win, focus, every = _many(AX.AXUIElementCreateApplication(pid), ["AXFocusedWindow", "AXFocusedUIElement", "AXWindows"])
     out = Look(ax_tree._app_name(pid), pid, win, windows=len(every or []), focus=focus)
     if win is not None:
-        title, sub, kids = _many(win, ["AXTitle", "AXSubrole", "AXChildren"])
+        title, sub, modal, kids = _many(win, ["AXTitle", "AXSubrole", "AXModal", "AXChildren"])
+        out.box = win if modal or sub == "AXSystemDialog" else None
         out.title, out.dialog = _clean(title), sub in ("AXDialog", "AXSystemDialog")
         for k in list(kids or [])[:60]:
             if _attr(k, "AXRole") == "AXSheet":
+                out.box = k
                 out.sheet = ax_tree._inner_text(_attr(k, "AXChildren")) or ""
                 break
     if focus is not None:
@@ -130,8 +124,18 @@ def look(pid: int | None = None, el=None) -> Look:
         out.field = role in ax_tree.FIELDS
         out.focus_name = _clean(title) or _clean(desc) or (ax_tree._field(focus, role, "")[0] if out.field else "")
     if el is not None:
-        out.own = _state(el)
+        out.own = ax_tree.state(el)
     return out
+
+
+def inside(box, seconds: float = 0.25) -> tuple[str, list]:
+    """(its words in one line, the controls in it) of a dialog."""
+    items, _ = ax_tree._walk(box, time.monotonic() + seconds)
+    says = _clean(_attr(box, "AXTitle"))
+    for it in items:
+        if it.role in ("StaticText", "Heading") and it.label not in says and len(says) < 160:
+            says = f"{says} {it.label}".strip()
+    return says[:200], items
 
 
 def _named(kind: str, name: str) -> str:

@@ -1095,14 +1095,15 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
             return False, f"No text field has the keyboard (a {role.removeprefix('AX')} does). Press the field first."
     else:
         el, role, before = ax_tree.focused()
+    tail = ax_tree.ending(el) if before is None and el is not None else None        # a Terminal with hours of work in it: its end tells enough
     mode = typing_mode() if hand is None else "fast" if not hand else "careful" if typing_mode() == "careful" else hand if hand == "quick" else "normal"
     if mode == "fast":
-        ok, said, way = _type_fast(text, stop, clear, el, role, before)
+        ok, said, way = _type_fast(text, stop, clear, el, role, before, tail)
     else:
         if clear:
             comp.run("key", {"text": "super+a"}, stop)
         comp.run("type", {"text": text, "hand": mode}, stop)
-        ok, said = _arrived(text, before, clear, stop, again=True) if check else (True, "Typed.")
+        ok, said = _arrived(text, before, clear, stop, again=True, tail=tail) if check else (True, "Typed.")
         way = "by hand"
     _typed_note(text, mode, way, ok and said != BLIND, time.monotonic() - began)
     return ok, said
@@ -1113,11 +1114,11 @@ def _typed_note(text: str, mode: str, way: str, seen: bool, s: float) -> None:
     _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen))
 
 
-def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None) -> tuple[bool, str, str]:
+def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None) -> tuple[bool, str, str]:
     """The quickest way that works in this app (insert.py), the next one when the field stayed as it was. -> (ok, what to say, the way)"""
     import insert
     app, path = insert.app_of()
-    ways = insert.order(text, el, role or "", app, path, _in_terminal(), before is not None)
+    ways = insert.order(text, el, role or "", app, path, _in_terminal(), before is not None, before is None and tail is not None)
     ok, said, way = False, "The text did not arrive in the field.", ways[0]
     for way in ways:
         if stop.is_set():
@@ -1126,12 +1127,12 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
             got = insert.direct(el, text, clear)
             if got == "no":
                 continue
-            ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop)
+            ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop, tail=tail)
         else:
             if clear:
                 comp.run("key", {"text": "super+a"}, stop)
             comp.run("type", {"text": text, "way": way}, stop)
-            ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE)
+            ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE, tail=tail)
         if ok:
             if said != BLIND:
                 insert.learned(app, text, way)
@@ -1147,8 +1148,16 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
     return ok, said, way
 
 
-def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False) -> tuple[bool, str]:
-    """Read the field until the whole text stands in it. again: letters that got lost may be written once more, one by one."""
+def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False, tail: str | None = None) -> tuple[bool, str]:
+    """Read the field until the whole text stands in it. again: letters that got lost may be written once more, one by one.
+    tail: how a text too long to be read ended before."""
+    if before is None and tail is not None and (want := _letters(text[:4000])):
+        for _ in range(15):
+            now = ax_tree.ending(ax_tree.focused()[0]) or ""
+            if now != tail and _letters(now).count(want) > _letters(tail).count(want):
+                return True, "Typed."
+            if stop.wait(0.02):
+                raise HandsOff("stopped")
     if before is None or not text.strip():
         return True, BLIND if text.strip() else "Typed."
     want = _letters(text[:4000])
@@ -1536,6 +1545,49 @@ def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
     return said
 
 
+# A dialog that nobody planned for: a Return meant for the page would answer it.
+OPENS = re.compile(r"(?:\.\.\.|…)\s*$")
+OPEN_KEYS = {"super+s", "super+shift+s", "super+o", "super+p", "super+shift+p", "super+shift+g", "super+e", "super+shift+e"}
+
+
+def _box():
+    """The dialog that holds up the app she works in, or None."""
+    if not _effects:
+        return None
+    try:
+        return ax_watch.look(_pid()).box
+    except Exception as e:
+        print(f"[hands] can't look for dialogs: {e}", file=sys.stderr, flush=True)
+        return None
+
+
+def _planned(before: tuple | None, step: tuple, says: str, items: list) -> bool:
+    """Is this step about the dialog that has just come up? before: the step it came after."""
+    verb, v, o = step
+    if verb in ("press", "choose", "click", "hover", "type", "select"):
+        if verb == "press" and isinstance(v, int):
+            it = ax_tree.item(v)
+            return it is not None and any(i.el == it.el for i in items)
+        to = o.get("into") if verb == "type" else o.get("from") or o.get("in") if verb in ("choose", "select") else v
+        if isinstance(to, str) and to:
+            return any(ax_tree.match(to, i.label) >= ax_tree.PRESS_MIN for i in items if "AX" + i.role in ax_tree.ACTIONABLE)
+    if verb not in ("type", "key", "click") or before is None:
+        return False
+    did, what, _ = before                       # no words to go by: then the step before must have asked for this dialog
+    what = str(what or "")
+    if did == "key" and what.lower().replace(" ", "").replace("cmd", "super").replace("command", "super") in OPEN_KEYS or did == "press" and OPENS.search(what):
+        return True
+    if verb == "type" and did in ("press", "key", "click"):
+        return any(i.focused or ax_tree._attr(i.el, "AXFocused") for i in items if "AX" + i.role in ax_tree.FIELDS and ax_tree._attr(i.el, "AXSubrole") != "AXSecureTextField")
+    import by_name
+    return did == "press" and bool(what) and not by_name.careful(what) and ax_tree.match(what, says) >= ax_tree.PRESS_MIN
+
+
+def _about_box(says: str, items: list) -> str:
+    buttons = [f"“{ax_tree.quoted(i.label)}”" for i in items if i.role == "Button" and i.label][:6]
+    return (f"“{ax_tree.quoted(says)}”" if says else "one without words") + (f", with the buttons {', '.join(buttons)}" if buttons else "")
+
+
 def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
     try:
         plan = [_parse(s) for s in steps]
@@ -1546,7 +1598,9 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
     ov.status("acting")
     end, done, failed, waited = time.monotonic() + MAX_SECONDS, [], "", _aside_time[0]
     labels, how = [halfway.label(*p) for p in plan], []
+    undone, known, cause = 0, None, None         # cause: the last step that did something
     with _hands(stop):
+        known = _box()                          # what is open already she has seen
         for n, (verb, v, o) in enumerate(plan, 1):
             try:
                 if time.monotonic() - (_aside_time[0] - waited) > end:
@@ -1559,6 +1613,22 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                     _breath(stop)
                 if words := _doing(verb, v, o):
                     ov.status("acting", words)
+                if verb not in ("wait", "read") and (box := _box()) != known:      # waiting and reading do no harm, and "Saving…" goes away by itself
+                    if box is not None and n > 1:
+                        says, items = ax_watch.inside(box)
+                        if not (fits := _planned(cause, (verb, v, o), says, items)) and not stop.wait(0.3):      # its buttons come a moment after it
+                            says, items = ax_watch.inside(box)
+                            fits = _planned(cause, (verb, v, o), says, items)
+                        if stop.is_set():
+                            raise HandsOff("stopped")
+                        if not fits:
+                            failed = (f"STOPPED before step {n} of {len(plan)} ({_name(verb, v)}): a dialog came up that no step is about: {_about_box(says, items)}. "
+                                      "Answer it first, or ask him when that is his to decide.")
+                            undone = len(plan) - n + 1
+                            break
+                    known = box
+                if verb not in ("wait", "read"):
+                    cause = (verb, v, o)
                 _desk() or halfway.at(labels, n, how)          # a job on her own screen works beside her: the note is about his
                 run = functools.partial(_one, verb, v, o, stop)
                 ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
@@ -1573,15 +1643,20 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                 how.append("skipped" if not ok else "not seen" if "no visible change" in str(said) or BLIND in str(said) or "check that it worked" in str(said) else "seen")
                 done.append(f"{n}. {said if ok else f'skipped {_name(verb, v)} ({said})'}")
                 continue
-            failed = f"STOPPED at step {n} of {len(plan)} ({_name(verb, v)}): {said}"
+            failed, undone = f"STOPPED at step {n} of {len(plan)} ({_name(verb, v)}): {said}", len(plan) - n
             break
+        if "a dialog came up" not in failed and (box := _box()) is not None and box != known:
+            open_now = f"A dialog is open now: {_about_box(*ax_watch.inside(box))}."
+            if failed:
+                failed += "\n" + open_now
+            else:
+                done.append(open_now)
     out = "\n".join(done)
     if not failed:
         said = f"All {len(plan)} steps done.\n{out}"
         return _done(True, said, check=True) if screenshot_after else _listed(_done(False, said, check=True))
-    rest = len(plan) - len(done) - 1
     said = f"{failed}\n" + (f"Done before that:\n{out}\n" if out else "Nothing was done before that.\n") + \
-        (f"Not done: the last {rest}. " if rest else "") + "Go on from what the screen shows now."
+        (f"Not done: the last {undone}. " if undone else "") + "Go on from what the screen shows now."
     seen = "" if screenshot_after else _controls()
     seen and _saw()
     return [said, seen] if seen else _done(True, said)

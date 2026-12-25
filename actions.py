@@ -1574,6 +1574,7 @@ def _type(a: dict, ar: bool) -> Result:
     from computer import Computer, HandsOff
     from options import halted
     el, role, was = ax_tree.focused()
+    long = was is None and role in ax_tree.FIELDS and (was := ax_tree.ending(el)) is not None      # a Terminal with hours of work in it: its end is enough
     if role not in ax_tree.FIELDS or was is None:
         return Result(False, "", "no readable text field has the keyboard; nothing was typed")
     _fingers or _fingers.append(Computer())
@@ -1586,10 +1587,11 @@ def _type(a: dict, ar: bool) -> Result:
     from options import typing_mode
     mode, app = typing_mode(), insert.app_of()
     plain = lambda s: "".join(ch for ch in (s or "").casefold() if ch.isalnum())      # noqa: E731
-    arrived = lambda: (now := ax_tree.focused()[2]) is not None and now != was and plain(a["text"]) in plain(now)      # noqa: E731
+    reads = lambda: ax_tree.ending(el) if long else ax_tree.focused()[2]      # noqa: E731
+    arrived = lambda: (now := reads()) is not None and now != was and plain(now).count(t := plain(a["text"])) > long * plain(was).count(t)      # noqa: E731
     there = False
     try:
-        for way in insert.order(a["text"], el, role, *app, _in_terminal(), True) if mode == "fast" else [mode]:
+        for way in insert.order(a["text"], el, role, *app, _in_terminal(), not long, long) if mode == "fast" else [mode]:
             if way == insert.DIRECT:
                 got = "no" if halted(since) else insert.direct(el, a["text"])
                 there = got == "yes" or got == "odd" and arrived()
@@ -1598,7 +1600,7 @@ def _type(a: dict, ar: bool) -> Result:
                 there = _wait(arrived, 0.8, 0.02)
             if there and mode == "fast":
                 insert.learned(app[0], a["text"], way)
-            if there or way != insert.DIRECT or ax_tree.focused()[2] != was:
+            if there or way != insert.DIRECT or reads() != was:
                 break                                       # it stands there, or it may: once more would write it twice
         if not there and mode == "fast" and way == insert.BATCH:
             insert.learned(app[0], a["text"], insert.SINGLE)          # this app seems to miss those: letter by letter the next time
