@@ -264,7 +264,9 @@ class App:
         from facts import Facts
         self.parts.facts = optional("numbers", lambda: Facts(WORKDIR, log))
         import actions
-        actions.FACTS = self.parts.facts
+        from trail import Trail
+        self.parts.trail = optional("one number for each wish", lambda: Trail(self.parts.facts.note, WORKDIR, now=time.time)) if self.parts.facts else None
+        actions.FACTS = self.parts.trail or self.parts.facts
         from local_mind import LocalMind
         self.local = optional("local mind", lambda: LocalMind(log)) if self.set.get("local_mind", True) else None
         if self.local:

@@ -212,7 +212,8 @@ def _note(kind: str, **numbers) -> None:
     try:
         from facts import Facts
         from options import WORKDIR
-        Facts(WORKDIR, log=lambda *_: None).note(kind, **numbers)
+        import trail
+        Facts(WORKDIR, log=lambda *_: None).note(kind, **numbers, **({"id": wish} if (wish := trail.current(WORKDIR)) else {}))
     except Exception:  # noqa: BLE001 - a missing number must never cost him anything
         pass
 

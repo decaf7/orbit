@@ -1,0 +1,159 @@
+"""One number for each wish, from his last word to hers, so that a single one can be followed: who took it and why not somebody else, how long each part took,
+what went wrong, and how full the Mac was. It writes one line for each wish into facts.jsonl and puts the number on the lines that are there already.
+
+Never a word he said: every text is looked up in a closed list, and what is not in it is written as "other".
+Read it: .venv/bin/python -I trail.py [how many | a number like k7f2q]"""
+from __future__ import annotations
+
+import contextvars
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+import hardware
+
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+NOW, OPEN, KEEP = "request.now", 600.0, 40        # her tools run in another process, so the number stands in a file; seconds until a wish counts as lost; open at once
+_here: contextvars.ContextVar[str] = contextvars.ContextVar("wish", default="")
+BY = {"rules": "this Mac", "local": "this Mac", "spare": "this Mac", "claude": "Anthropic", "nobody": ""}                # who: where it is thought
+MODELS = ("opus", "sonnet", "haiku", "fable")
+_SRC = Path(__file__).with_name("local_mind.py")
+REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked"}
+FAULTS = (("lost", r"^lost$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
+          ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
+          ("not there", r"isn't open|can't find|couldn't find|not installed|not on this Mac|is missing|nothing is in front|no tabs|no page|no .{1,60} folder|not in front|isn't ready"),
+          ("not seen", r"not (?:seen|confirmed)|did(?:n't| not) (?:change|take|move|start)"), ("broke", r"^\w*(?:Error|Exception|Refused|Empty)\b"))
+
+
+def reasons(src: Path = _SRC) -> set[str]:
+    """The local mind's own words for why a sentence was not its business, read from its code: a fixed list, nothing he said can be in it."""
+    try:
+        text = src.read_text()
+    except OSError:
+        return set(REASONS)
+    return REASONS | set(re.findall(r'(?:return None, |self\.why = )"([^"{]{2,24})"', text)) | set(re.findall(r'self\.why = "[^"]+" if \w+ else "([^"{]{2,24})"', text))
+
+
+def fault(detail: str) -> str:
+    """What went wrong, as one of a few fixed words. The detail itself can hold a name or a title, so it stays in the log."""
+    return next((k for k, rx in FAULTS if re.search("(?i)" + rx, detail)), "other") if detail else ""
+
+
+class Trail:
+    """note: Facts.note. It never raises and never waits: a lost number must not cost him anything."""
+
+    def __init__(self, note, folder: Path = HOME, look=hardware.memory, now=time.monotonic, known: set[str] | None = None) -> None:
+        self._note, self.file, self.look, self.now, self.known = note, Path(folder) / NOW, look, now, known or reasons()
+        self.lock, self.open, self.ties = threading.Lock(), {}, {}
+
+    # ---- one wish ----------------------------------------------------------------------------------------
+    def begin(self, ended: float | None = None, typed: bool = False, lang: str = "en") -> str:
+        """A sentence has been read. ended: when he stopped talking, on the same clock."""
+        t, id_ = self.now(), "k" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5))
+        with self.lock:
+            lost = [k for k, r in self.open.items() if t - r["t0"] > OPEN][:KEEP] or ([next(iter(self.open))] if len(self.open) >= KEEP else [])
+            self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0}
+        for k in lost:
+            self.end(k, False, "lost")                  # nobody ever said what became of it: that is worth knowing
+        return id_
+
+    def took(self, id_: str, by: str, why: str = "", model: str = "") -> None:
+        """Who takes it. why: for Claude the reason the local mind gave (LocalMind.why), else Decision.why."""
+        self._put(id_, by=by if by in BY else "nobody", why=self._word(why), model=next((m for m in MODELS if m in model.lower()), "other") if model else "", asked=self.now())
+
+    def tie(self, id_: str, kind: str, n: int) -> None:
+        """Her mind and her voice count for themselves: their number belongs to this wish. For the mind it is also written down for her tools."""
+        with self.lock:
+            self.ties[kind, n] = id_
+            while len(self.ties) > 4 * KEEP:
+                self.ties.pop(next(iter(self.ties)))
+        if kind == "mind":
+            try:
+                self.file.write_text(id_)
+            except OSError:
+                pass
+
+    def of(self, kind: str, n: int) -> str:
+        return self.ties.get((kind, n), "")
+
+    def mark(self, id_: str, what: str) -> None:
+        """"wrote": the first word of the answer is there. "voice": it sounds. Only the first time counts."""
+        with self.lock:
+            if what in ("wrote", "voice") and (r := self.open.get(id_)):
+                r.setdefault(what, self.now())
+
+    @contextmanager
+    def at(self, id_: str):
+        """Around one step, in the thread that does it."""
+        was = _here.set(id_)
+        try:
+            yield
+        finally:
+            _here.reset(was)
+
+    def did(self, id_: str, op: str, ok: bool, sure: bool = True, detail: str = "", ms: float = 0.0) -> None:
+        with self.lock:
+            if r := self.open.get(id_):
+                r["steps"], r["act"], r["sure"] = r["steps"] + 1, r["act"] + ms / 1000, int(bool(sure) and r.get("sure", 1))
+                if not ok:
+                    r["bad"], r["fail"] = op if re.fullmatch(r"[a-z_]{2,20}", op) else "other", fault(detail) or "other"
+
+    def end(self, id_: str, ok: bool, detail: str = "") -> None:
+        with self.lock:
+            r, t = self.open.pop(id_, None), self.now()
+            self.ties = {k: v for k, v in self.ties.items() if v != id_}
+        if not r:
+            return                                      # ended already: the first end is the true one
+        try:
+            m, span = self.look(), {}
+            for name, a, b in (("hear", "t0", "read"), ("think", "asked", "wrote"), ("voice", "wrote", "voice")):
+                if a in r and b in r:
+                    span[name] = max(0.0, r[b] - r[a])
+            first = {"first": r["voice"] - r["t0"]} if "voice" in r else {}
+            self._note("wish", id=id_, ok=int(ok), by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
+                       **span, **first, steps=r["steps"], act=r["act"], s=t - r["t0"], pressure=m.pressure, free=m.free, swap=m.swap, **({} if ok else {"fail": r.get("fail") or fault(detail) or "other"}))
+        except Exception as e:  # noqa: BLE001
+            print(f"[trail: {type(e).__name__}: {e}]", flush=True)
+
+    def note(self, kind: str, **numbers) -> None:
+        """In the place of Facts.note (actions.FACTS = trail): the same line, with the number of the wish it belongs to."""
+        self._note(kind, **numbers, **({"id": _here.get()} if _here.get() else {}))
+
+    def _word(self, why: str) -> str:
+        return why if why in self.known or re.fullmatch(r"[A-Z][A-Za-z]{2,18}(?:Error|Expired)", why) else "other" if why else ""
+
+    def _put(self, id_: str, **more) -> None:
+        with self.lock:
+            if r := self.open.get(id_):
+                r.update(more)
+
+
+def current(folder: Path = HOME, within: float = OPEN) -> str:
+    """For her tools (mac_mcp._note): the wish her mind is at."""
+    try:
+        f = Path(folder) / NOW
+        said = f.read_text() if time.time() - f.stat().st_mtime < within else ""
+    except (OSError, ValueError):
+        return ""
+    return said if re.fullmatch(r"k[a-z2-9]{5}", said) else ""
+
+
+def show(folder: Path = HOME, which: str = "20") -> list[str]:
+    rows = []
+    for line in (Path(folder) / "facts.jsonl").read_text().splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    mine = [r for r in rows if r.get("id") == which] if not which.isdigit() else [r for r in rows if r.get("kind") == "wish"][-int(which):]
+    return [time.strftime("%d %b %H:%M:%S  ", time.localtime(r["t"])) + "  ".join(f"{k} {v}" for k, v in r.items() if k != "t") for r in mine]
+
+
+if __name__ == "__main__":
+    print(*(show(which=(sys.argv[1:] or ["20"])[0]) if (HOME / "facts.jsonl").exists() else ["Nothing yet."]), sep="\n")
