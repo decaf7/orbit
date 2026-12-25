@@ -357,6 +357,7 @@ class Ears:
         self._stats = {"turns": 0, "dropped": 0, "wait": deque(maxlen=50)}
         threading.Thread(target=self._finisher, daemon=True, name="ears-finish").start()
 
+    _shown = 0.0                                    # the last loudness the face was told
     tap_voice = None                                # tap_voice(on): her own voice is needed here, or no longer
 
     def _load_turn(self):
@@ -610,7 +611,10 @@ class Ears:
             return
         self._lvl += 1
         if self._lvl % 2 == 0:
-            self.emit({"ev": "level", "v": round(min(1.0, (rms / 0.06) ** 0.6) if voiced else 0.0, 3)})
+            v = round(min(1.0, (rms / 0.06) ** 0.6) if voiced else 0.0, 3)
+            if v or self._shown:                    # silence is told once: the face takes no news for silence too, and is not woken 15 times a second
+                self.emit({"ev": "level", "v": v})
+            self._shown = v
         with self._lock:
             u = self._utt
             if u is None:

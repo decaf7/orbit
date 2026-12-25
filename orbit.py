@@ -321,6 +321,14 @@ class Parts:
     talk: object = None              # () -> None: somebody is talking, heavy work holds its breath
 
 
+class Few(list):
+    """Her notes for the mind: it reads the last six, and in an evening of quick orders nobody asks it anything."""
+
+    def append(self, note: str) -> None:
+        super().append(note)
+        del self[:-12]
+
+
 class Orbit:
     roams = False                                       # a window keeps moving until he says stop
 
@@ -370,7 +378,7 @@ class Orbit:
         self.took = ""                                  # what the sentence in hand was taken for, for the rescue
         self.path: dict = {}                            # request -> when it was asked, when her first word was written: where the time goes
         self.drawn = False                              # something of hers is painted on his screen
-        self.notes: list[str] = []                      # things the mind doesn't know yet (done without it)
+        self.notes: list[str] = Few()                      # things the mind doesn't know yet (done without it)
         self.alone = False                              # no Claude account here: her quick rules, her quick brain and her spare mind are all there is
         self.spare_n, self.connect_t = 0, -1e9          # the question her spare mind has now; when she last asked for Claude
         self.meeting = False                            # she has just met this person and doesn't have the name yet
@@ -2246,7 +2254,7 @@ class Orbit:
         if id:                                          # else it was closed meanwhile: the card doesn't come back for this
             self._shown("Orbit", clean, over=not clean)
         self.chat = [*self.chat, f"Claude Code: {said[:200]}", *([f"You: {clean[:200]}"] if clean else [])][-8:]
-        self.notes = [n for n in self.notes if not n.startswith("Your talk with Claude Code")] + ["Your talk with Claude Code just now: " + " / ".join(self.chat[-4:])]
+        self.notes[:] = [n for n in self.notes if not n.startswith("Your talk with Claude Code")] + ["Your talk with Claude Code just now: " + " / ".join(self.chat[-4:])]
         self.p.crew.answer(id, clean or "She had nothing to add." if status in ("ok", "silent") else "The user spoke, so she stopped. " + clean, "ok" if status in ("ok", "silent") else "failed")
 
     def on_team(self, e) -> None:

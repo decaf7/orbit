@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import collections
 import hashlib
+import health
 import json
 import os
 import queue
@@ -1309,7 +1310,14 @@ def player_main(args: list[str]) -> None:
             beat = now
             say(ev="beat", left=round(mixer.left(), 2), late=out.late, latency=round(out.latency, 3))
         level.send()
-        call.wait(0.05) if real and out.asleep else time.sleep(0.005)
+        if news or not real:
+            time.sleep(0.005)               # words to be shown at their moment
+        elif out.asleep:
+            call.wait(max(0.01, beat + 0.5 - time.monotonic()))        # only the sign of life is due; a word or a wake rings at once
+        elif mixer.left() <= 0 and not also and level.quiet():
+            call.wait(max(0.01, min(beat + 0.5, check + 0.25) - time.monotonic()))
+        else:
+            time.sleep(0.005)
 
 
 class _OrbLevel:
@@ -1326,6 +1334,9 @@ class _OrbLevel:
             rms = (self.sum / self.n) ** 0.5
             self.sum, self.n = 0.0, 0
             self.ready.append(min(1.0, (rms / 0.11) ** 0.8))
+
+    def quiet(self) -> bool:
+        return not self.path or self.last < 0.01
 
     def send(self) -> None:
         if not self.path or not self.ready or time.monotonic() < self.retry:
@@ -2284,7 +2295,7 @@ class Mouth:
                     and now >= self._ar_given + self.AR_AGAIN and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15) and not tight():
                 self._need("ar", hurry=False)
             self._watch_voices()
-        if not self.line and now - max(self.last_sound, self._woken) > self.ACKS_IDLE:
+        if not self.line and now - max(self.last_sound, self._woken) > self.ACKS_IDLE and not health.strained():
             for lang in ("en", "ar"):
                 if not self.clips[lang] and lang in self.ready_langs and now >= self._acks_try[lang]:
                     self._acks_try["en"] = self._acks_try["ar"] = now + 600        # one language at a time; again later if it fails
@@ -2399,7 +2410,7 @@ class Mouth:
             with self.lock:
                 if self._closed:
                     return None
-                free = self.engine and not self.line and time.monotonic() - max(self.last_sound, self._woken) > self.ACKS_IDLE
+                free = self.engine and not self.line and time.monotonic() - max(self.last_sound, self._woken) > self.ACKS_IDLE and not health.strained()
                 if free:
                     event, chunks = self._wanted[key] = (threading.Event(), [])
                     self.engine.send(op="speak", key=key, text=speakable(text, lang), lang=lang, seed=seed, mood=ACK_MOODS.get(key.split(".")[2], ""))

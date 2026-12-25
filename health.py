@@ -8,6 +8,17 @@ AGAIN = 6 * 3600.0
 LOW_BATTERY, LOW_GB, HEAVY = 12, 10, 150        # percent, gigabytes, percent of one core
 
 
+def strained() -> bool:
+    """The Mac is hot, or he has switched Low Power Mode on: work that nobody waits for can wait. Her voice, her hearing and what he asks for never do.
+    Costs about a microsecond."""
+    try:
+        from Foundation import NSProcessInfo
+        p = NSProcessInfo.processInfo()
+        return bool(p.isLowPowerModeEnabled()) or int(p.thermalState()) >= 2
+    except Exception:  # noqa: BLE001 - not known is no reason to stop anything
+        return False
+
+
 def heaviest() -> tuple[str, float]:
     """The app that takes the most of the processor right now."""
     try:
@@ -24,10 +35,9 @@ def look() -> dict:
     from Foundation import NSProcessInfo
     from watch import battery
     b = battery()
-    try:
-        tight = int(subprocess.run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"], capture_output=True, text=True, timeout=5).stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        tight = None
+    import hardware
+    said = hardware._sysctl("kern.memorystatus_vm_pressure_level")[0]
+    tight = int(said) if said.isdigit() else None
     heat = int(NSProcessInfo.processInfo().thermalState())       # 0 fine, 1 warm, 2 hot, 3 critical
     return {"battery": b and b[0], "plugged": b and b[1], "free_gb": shutil.disk_usage("/System/Volumes/Data").free / 1e9,
             "heat": heat, "memory": tight, "heavy": heaviest() if heat >= 2 or (tight or 0) >= 4 else ("", 0.0)}

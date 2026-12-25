@@ -14,14 +14,67 @@ import time
 from pathlib import Path
 
 import hardware
+import health
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 KEEP, EVERY, JUMP = 20000, 10.0, 40.0            # lines; seconds between two looks; % of the GPU that counts as a jump
 PARTS = {"voice": "voice", "second listener": "listener", "local mind": "local", "picture": "picture", "hands": "hands", "mind": "claude", "app": "app"}
 
 
+_io = None
+
+
+def _gpu_direct() -> dict[int, float]:
+    """The same numbers as ioreg prints, asked from the GPU driver itself: only two values of each user instead of the whole tree as text."""
+    global _io
+    import ctypes as c
+    import objc
+    if _io is None:
+        io, cf = c.CDLL("/System/Library/Frameworks/IOKit.framework/IOKit"), c.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        io.IOServiceMatching.restype = c.c_void_p
+        io.IOServiceGetMatchingServices.argtypes = [c.c_uint32, c.c_void_p, c.POINTER(c.c_uint32)]
+        io.IORegistryEntryGetChildIterator.argtypes = [c.c_uint32, c.c_char_p, c.POINTER(c.c_uint32)]
+        io.IORegistryEntryCreateCFProperty.restype = c.c_void_p
+        io.IORegistryEntryCreateCFProperty.argtypes = [c.c_uint32, c.c_void_p, c.c_void_p, c.c_uint32]
+        cf.CFStringCreateWithCString.restype = c.c_void_p
+        cf.CFStringCreateWithCString.argtypes = [c.c_void_p, c.c_char_p, c.c_uint32]
+        cf.CFRelease.argtypes = [c.c_void_p]
+        _io = io, cf, *(cf.CFStringCreateWithCString(None, k, 0x08000100) for k in (b"IOUserClientCreator", b"AppUsage"))
+    io, cf, creator, usage = _io
+
+    def value(e, key):
+        if not (ref := io.IORegistryEntryCreateCFProperty(e, key, None, 0)):
+            return None
+        try:
+            v = objc.objc_object(c_void_p=ref)
+            return str(v) if key is creator else sum(int(x.get("accumulatedGPUTime") or 0) for x in v)
+        finally:
+            cf.CFRelease(ref)
+    t: dict[int, float] = collections.Counter()
+    its, gpus = c.c_uint32(), c.c_uint32()
+    if io.IOServiceGetMatchingServices(0, io.IOServiceMatching(b"IOAccelerator"), c.byref(gpus)):
+        raise OSError("no GPU")
+    while g := io.IOIteratorNext(gpus):
+        if not io.IORegistryEntryGetChildIterator(g, b"IOService", c.byref(its)):
+            while e := io.IOIteratorNext(its):
+                if (m := re.match(r"pid (\d+),", value(e, creator) or "")):
+                    t[int(m[1])] += (value(e, usage) or 0) / 1e9
+                io.IOObjectRelease(e)
+            io.IOObjectRelease(its)
+        io.IOObjectRelease(g)
+    io.IOObjectRelease(gpus)
+    return t
+
+
 def gpu() -> dict[int, float]:
     """GPU seconds every process has used so far."""
+    try:
+        import objc
+        with objc.autorelease_pool():           # this thread has no run loop: without a pool every look would leave 25 KB behind
+            if got := _gpu_direct():
+                return got
+    except Exception:  # noqa: BLE001 - then the slow way
+        pass
     out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "IOAccelerator", "-l"], capture_output=True, text=True, timeout=5).stdout
     t: dict[int, float] = collections.Counter()
     for part in out.split("+-o "):
@@ -30,10 +83,42 @@ def gpu() -> dict[int, float]:
     return t
 
 
+def _procs(root: int) -> dict[int, tuple[int, float, str]]:
+    """pid -> (parent, MB, command line) of root and all below it, from the kernel. Empty when it can't be read."""
+    import ctypes as c
+    lib = c.CDLL(None)
+    pids = (c.c_int * 8192)()
+    n = lib.proc_listallpids(pids, c.sizeof(pids))
+    up, info = {}, (c.c_uint32 * 16)()
+    for pid in pids[:n]:
+        if lib.proc_pidinfo(pid, 13, c.c_uint64(0), info, 64) == 64:       # PROC_PIDT_SHORTBSDINFO
+            up[pid] = info[1]
+    mine, grew = {root}, True
+    while grew:
+        more = {p for p, q in up.items() if q in mine} - mine
+        mine |= more
+        grew = bool(more)
+    out = {}
+    for pid in mine:
+        size, raw = c.c_size_t(1 << 20), c.create_string_buffer(1 << 20)
+        if lib.sysctl((c.c_int * 3)(1, 49, pid), 3, raw, c.byref(size), None, c.c_size_t(0)):       # KERN_PROCARGS2
+            continue
+        b = raw.raw[4:size.value]
+        path, _, rest = b.partition(b"\0")
+        args = rest.lstrip(b"\0").split(b"\0")[:int.from_bytes(raw.raw[:4], "little")]              # the arguments only, never what is in its environment
+        use = (c.c_uint64 * 64)()
+        lib.proc_pid_rusage(pid, 4, c.byref(use))
+        out[pid] = up.get(pid, 0), use[8] / 1024 ** 2, b" ".join(args).decode(errors="ignore")
+    return out
+
+
 def family(root: int) -> dict[int, tuple[str, float]]:
     """She and everything she started: pid -> (which part, memory in MB)."""
-    rows = {}
-    for line in subprocess.run(["ps", "-Axo", "pid=,ppid=,rss=,command="], capture_output=True, text=True, timeout=5).stdout.splitlines():
+    try:
+        rows = _procs(root)
+    except (AttributeError, OSError, ValueError):
+        rows = {}
+    for line in () if root in rows else subprocess.run(["ps", "-Axo", "pid=,ppid=,rss=,command="], capture_output=True, text=True, timeout=5).stdout.splitlines():
         p = line.split(None, 3)
         if len(p) == 4:
             rows[int(p[0])] = int(p[1]), int(p[2]) / 1024, p[3]
@@ -87,7 +172,7 @@ class Facts:
         def run() -> None:
             before, last, shares, n = None, 0.0, [], 0
             cpu, looked, was, most = {}, time.monotonic(), 1, 0.0
-            while not self.stop.wait(EVERY):
+            while not self.stop.wait(EVERY * (6 if health.strained() else 1)):
                 try:
                     now, t = gpu(), time.monotonic()
                     if n % 3 == 0:                      # twice a minute: her memory; written down every five minutes, at a new peak, and when the Mac gets fuller
