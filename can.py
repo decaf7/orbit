@@ -15,13 +15,13 @@ from dataclasses import dataclass, field
 
 import actions
 import capabilities
+from capabilities import BACK, LOOKS, STAYS
 
 YES, LATER, PERMISSION, ONLINE, NO = "available", "temporarily not", "permission missing", "online only", "unsupported"
-LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs him
 
 # order: (permission: a key of needs.py, only where it surely never works without: a browser's tabs and Spotify can also be told by script,
 #         internet: never / always / it depends, a mistake, seconds after which something is wrong)
-# The seconds are a first guess: facts.jsonl has the real ones (kind "step"), take the slowest of a hundred.
+# The seconds are a first guess: facts.jsonl has the real ones (kind "step"), take the slowest of a hundred. report.py names what took longer.
 ROWS: dict[str, tuple[str, str, str, float]] = {
     "open": ("", "depends", BACK, 6), "quit": ("", "never", STAYS, 11), "reopen": ("", "never", STAYS, 20), "hide": ("hands", "never", BACK, 2), "desktop": ("", "never", BACK, 2),
     "window": ("hands", "never", BACK, 4), "tab": ("", "never", STAYS, 6), "site_tab": ("", "never", STAYS, 6), "page": ("", "never", BACK, 6), "scroll": ("hands", "never", LOOKS, 92),
@@ -30,8 +30,6 @@ ROWS: dict[str, tuple[str, str, str, float]] = {
     "brightness": ("", "never", BACK, 1), "appearance": ("", "never", BACK, 3), "media": ("", "never", BACK, 4), "song": ("", "depends", BACK, 25), "video": ("", "always", BACK, 15),
     "player": ("", "never", BACK, 8), "sleep": ("", "never", BACK, 3), "screenshot": ("screen", "never", LOOKS, 5), "lock": ("", "never", BACK, 4), "tell": ("", "depends", LOOKS, 6),
     "pane": ("", "never", LOOKS, 6), "undo_last": ("", "never", BACK, 3)}
-OVERLAY = {"numbers", "point", "setup"}                                            # app.py does these, with her overlay
-FAILS = "says why; then her mind tries another way, without internet or an account she only says it"
 SAY = {     # what is in the way: (English, Arabic)
     "net": ("That one needs the internet.", "هذا يحتاج نت."), "claude": ("For that I need a Claude account.", "هذا يحتاج حساب كلود."),
     "hands": ("I'm not allowed to use my hands on this Mac yet.", "ما عندي إذن أستخدم يديني على الماك."), "screen": ("I'm not allowed to see the screen yet.", "ما عندي إذن أشوف الشاشة."),
@@ -62,9 +60,7 @@ class Ability:
     mistake: str
     most: float
     checked: bool
-    runs: str
     apps: tuple[str, ...] = ()   # it only works in these; empty: everywhere
-    fails: str = FAILS
 
 
 @dataclass
@@ -77,6 +73,7 @@ class See:
     locked: Callable[[], bool | None] = lambda: False
     dims: Callable[[], bool] = lambda: True                                        # has this screen a brightness?
     spotify: Callable[[], bool] = lambda: True
+    has: Callable[[str], bool] = lambda app: True                                  # is this app on the Mac? "WhatsApp|Discord": one of them will do
     keep: float = 20.0                                                             # seconds a permission is believed: asking for the screen can start a program
     _kept: dict = field(default_factory=dict)
 
@@ -107,7 +104,7 @@ def all_() -> dict[str, Ability]:
     import little
     apps = {"tab": tuple(sorted(actions.TABBED)), "page": (*sorted(actions.BROWSERS), "Finder"), "site_tab": tuple(sorted(actions.CHROMIUM | {"Safari"}))}
     return {op: Ability(op, capabilities.ORDERS[op][0], tuple(dict.fromkeys(_parts(fn) + (_parts(little.tell) if op == "tell" else ()))), *ROWS[op], capabilities.ORDERS[op][1],
-                        "her overlay" if op in OVERLAY else "her hands", apps.get(op, ())) for op, fn in actions.OPS.items()}
+                        apps.get(op, ())) for op, fn in actions.OPS.items()}
 
 
 def _net(op: str, a: dict, see: See) -> bool:
@@ -157,10 +154,15 @@ def stop(step: actions.Step, see: See) -> Answer | None:
     return a if a.key in SURE else None
 
 
-def tool(name: str, see: See) -> Answer:
-    """One of Claude's tools: it needs him, and he needs the internet."""
-    key = "order" if name not in capabilities.tools() else "net" if not see.online() else "claude" if not see.claude() else ""
-    return Answer({"order": NO, "net": ONLINE, "claude": PERMISSION}[key], key, *SAY[key]) if key else Answer(YES)
+def tool(name: str, see: See, asked: bool = False) -> Answer:
+    """One of Claude's tools: it needs him, and he needs the internet. asked: he is calling it this moment, so only what the tool itself needs counts."""
+    row = capabilities.TOOLS.get(name)
+    if row is None:
+        return Answer(NO, "order", *SAY["order"])
+    needs = row.needs.split()
+    key = "net" if (not asked or "net" in needs) and not see.online() else "claude" if not asked and not see.claude() else \
+        next((k for k in needs if k in ("hands", "screen") and not see.may(k)), "") or ("app" if any(k.startswith("app:") and not see.has(k[4:]) for k in needs) else "")
+    return Answer({"net": ONLINE, "app": NO}.get(key, PERMISSION), key, *SAY[key]) if key else Answer(YES)
 
 
 def still(see: See, ar: bool = False) -> str:

@@ -72,7 +72,8 @@ class Pane:
 
 DOING = {"opening": "أفتح", "pressing": "أضغط", "typing": "أكتب", "scrolling": "أنزّل الصفحة", "dragging": "أسحب", "clicking": "أضغط", "painting": "أرسم",
          "drawing": "أرسم", "choosing": "أختار", "looking": "أشوف الشاشة", "reading": "أقرأ", "zooming": "أقرّب", "arranging": "أرتب النوافذ",
-         "filling": "أعبّي النموذج", "waiting": "أنتظر", "showing": "أوريك", "selecting": "أحدد"}
+         "filling": "أعبّي النموذج", "waiting": "أنتظر", "showing": "أوريك", "selecting": "أحدد", "checking": "أتأكد إنها ضبطت"}
+CHECKING = "Checking that it worked"
 NAMED = {"opening", "pressing", "choosing"}             # these say of what
 
 
@@ -90,6 +91,7 @@ class Words:
         self.style = "dark"                      # dark, light or none (the backing)
         self.still = self.contrast = self.solid = False
         self.hidden = False                      # the user switched text off
+        self.looks = False                       # she is checking whether it worked
         self.reading = False                     # nothing is spoken: he reads
         self.home = (400.0, 200.0)
         self.hx, self.hy = Glide(400.0, eps=0.05), Glide(200.0, eps=0.05)    # the way there, side by side with the orb
@@ -202,6 +204,14 @@ class Words:
         if self.hidden or self.speaking or self.flow is not None and self.kind != "note" and (self.until is None or now < self.until):
             return
         self.note(in_arabic(text) if self.arabic else text, now, 1.8)
+
+    def checking(self, on: bool, now: float) -> None:
+        """She looks whether it worked: it stands there until she knows. His words and hers come first, then it takes their place (step)."""
+        self.looks = on
+        if on:
+            self.doing(CHECKING, now)
+        elif self.kind == "note" and self.flow is not None and self.flow.text in (CHECKING, in_arabic(CHECKING)):
+            self.until = now + 0.5                   # no blink when she knew it a moment later
 
     def voice(self, on: bool, now: float, cut: bool = False) -> None:
         """Her voice began or ended. cut = he spoke over her: words she did not get to are not shown."""
@@ -340,7 +350,10 @@ class Words:
 
     def step(self, now: float, dt: float) -> bool:
         if self.flow is not None and self.until is not None and now >= self.until:
-            self.clear(now)
+            if self.looks and not self.speaking and not self.hidden:
+                self.doing(CHECKING, now)
+            else:
+                self.clear(now)
         self.now = now
         f, p, busy = self.flow, self.pane, self.hx.step(dt) | self.hy.step(dt) | self.lift.step(dt)
         if f is not None:

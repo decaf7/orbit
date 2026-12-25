@@ -30,6 +30,7 @@ import ApplicationServices as AX
 import Quartz
 
 import carry
+import checking
 import keyboards
 from ax_tree import _attr, _frame
 from options import hurrying
@@ -130,8 +131,10 @@ def late(out: str) -> bool:
 def _wait(test: Callable[[], Any], seconds: float, every: float = 0.03) -> Any:
     """The first truthy answer of test() within `seconds`, else its last answer."""
     end = time.monotonic() + seconds
-    while not (got := test()) and time.monotonic() < end:
-        time.sleep(every)
+    with checking.Look():
+        while not (got := test()) and time.monotonic() < end:
+            checking.tick()
+            time.sleep(every)
     return got
 
 
@@ -1702,8 +1705,9 @@ def _ready(step: Step, ar: bool) -> Result | None:
     if step.op not in NEEDS_FRONT or not (name := step.args.get("app")):
         return None
     t = resolve(name, ("app",))
-    if t and _wait(lambda: (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid), 3.0, 0.08):
-        return None
+    with checking.Look(real=False):
+        if t and _wait(lambda: (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid), 3.0, 0.08):
+            return None
     return _no(ar, f"{name} isn't ready yet.", f"{name} للحين ما جهز.")
 
 
@@ -1716,8 +1720,9 @@ def run(step: Step) -> Result:
         return _no(ar, "I don't know how to do that one.", "ما أعرف أسوي هذا.", detail=f"unknown op {step.op}")
     try:
         # "open Notes and paste": the keys must not land in the app that was there before.
-        _mine.kept = False
-        r = _ready(step, ar) or do(step.args, ar)
+        _mine.kept, spent = False, [0]
+        with checking.counted() as spent:
+            r = _ready(step, ar) or do(step.args, ar)
         if r.ok and step.op in CHANGES and not _mine.kept:
             _back.append((time.monotonic(), None))      # so that "undo that" never undoes an older thing instead
     except Exception as e:
@@ -1730,7 +1735,7 @@ def run(step: Step) -> Result:
     elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (together.py) changes nothing about it
         _opened = ("", _ran_at)
     if FACTS:
-        FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)))
+        FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)), **({"check": spent[0]} if spent[0] else {}))
     print(f"·  [{step.op} {'ok' if r.ok else 'FAILED'} {(time.monotonic() - t0) * 1000:.0f} ms] {r.detail}", flush=True)
     return r
 

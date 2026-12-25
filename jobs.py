@@ -253,7 +253,8 @@ class Jobs:
                     self._tell(job)
             elif ev["ev"] == "done":
                 if ev["status"] in ("ok", "silent"):
-                    self._end(job, "done", first_sentence(ev["text"]) or "Finished.", ev["text"])
+                    said = "Not checked: something was changed, and nobody looked at it afterwards. " if ev.get("unchecked") else ""       # for her, not for his ear
+                    self._end(job, "done", first_sentence(ev["text"]) or "Finished.", said + ev["text"])
                 else:
                     halfway = [mind.TROUBLE[k][i] for k in ("restarted", "stuck", "other") for i in (0, 1)]
                     self._end(job, "failed", "It broke down halfway and couldn't go on." if ev["text"] in halfway else ev["text"])

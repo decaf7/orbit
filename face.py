@@ -114,7 +114,10 @@ class Face:
             return
         elif what == "speaking":
             self.set_speaking(bool(on), now)
+        elif what == "checking":
+            self.words.checking(bool(on), now)
         elif what == "working" and not on:
+            self.flag("checking", False, now)          # her tools' process may have ended in the middle of a look
             self.home_at = now + 0.6               # the next step may follow at once: no running to and fro
         elif what in ("working", "in_call", "paused") and on:
             self.home_at = None

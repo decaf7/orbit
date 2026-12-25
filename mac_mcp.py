@@ -13,6 +13,7 @@ Three rules hold for every action:
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
 import io
@@ -45,6 +46,8 @@ from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 
 import ax_tree  # noqa: E402
 import ax_watch  # noqa: E402
+import capabilities  # noqa: E402
+import checking  # noqa: E402
 from computer import ActionError, Computer, HandsOff, _in_terminal  # noqa: E402
 from overlay_client import Overlay, shapes_to_logical  # noqa: E402
 from options import asked_at, halt_now, halted, theirs  # noqa: E402
@@ -55,6 +58,7 @@ from takeover import Takeover, mouse_idle  # noqa: E402
 
 comp = Computer()
 ov = Overlay.connect(os.environ.get("OVERLAY_SOCK"))
+checking.SHOW = lambda on: ov.send(op="state", what="checking", on=on)
 
 # ---- one pair of hands --------------------------------------------------------------------------------
 STILL = 0.25      # a gap this long between his keystrokes is enough for her to slip in
@@ -223,13 +227,12 @@ def _stoppable(fn):
     for all of them, so that no tool can be forgotten (the pencil was, and drew on)."""
     @functools.wraps(fn)
     async def tool(*a, **kw):
-        cancel, t = threading.Event(), time.monotonic()
+        cancel = threading.Event()
         _called_off.set(cancel)                 # the thread below gets a copy of this context
         try:
             return await anyio.to_thread.run_sync(functools.partial(_tool(fn), *a, **kw), abandon_on_cancel=True)
         finally:
             cancel.set()
-            _note("tool", what=fn.__name__[:24], ms=round((time.monotonic() - t) * 1000))
     return tool
 
 
@@ -379,15 +382,20 @@ def trusted() -> bool:
         return True
 
 
+def _card(key: str) -> None:
+    """Asks app.py for the card that switches it on."""
+    from options import WORKDIR
+    try:
+        (WORKDIR / "hands.off").write_text(key)
+    except OSError:
+        pass
+
+
 def _may() -> None:
     if not os.environ.get("OVERLAY_SOCK") or trusted():
         return
     from needs import HANDS
-    from options import WORKDIR
-    try:
-        (WORKDIR / "hands.off").touch()                 # app.py opens the card for it
-    except OSError:
-        pass
+    _card("hands")
     raise ActionError(f"NOTHING was clicked or typed: macOS does not let Orbit control this Mac ({HANDS[0]}). A card that fixes it is opening by itself. "
                       "Stop here: no other tool, no second try. Tell him in one short sentence to switch Orbit on there and ask you again")
 
@@ -486,6 +494,86 @@ def _lean(s, names: bool = False):
     return [_lean(x) for x in s] if isinstance(s, list) else s
 
 
+def _allowed(key: str) -> str:
+    """For can.py: is it surely off? The screen is asked of a fresh program before that counts (needs.py knows why), so only a no costs time."""
+    if key == "hands":
+        return "ok" if trusted() else "off"
+    import needs
+    return needs._allowed(key)[0]
+
+
+@functools.cache
+def _now():
+    """What is true on this Mac at this moment, for can.tool."""
+    import can
+    import net
+    proxy = any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"))         # then the way out says nothing
+    return can.See(online=lambda: proxy or net.routed(), allowed=_allowed, has=lambda apps: any(map(_has_app, apps.split("|"))))
+
+
+def _lacks(name: str) -> str:
+    """Before a tool is tried: what it surely can't work without, in plain words, or "". It asks nobody but this Mac: under a millisecond, some five where an app is looked for."""
+    if not os.environ.get("OVERLAY_SOCK"):
+        return ""
+    try:
+        import can
+        no = can.tool(name, _now(), asked=True)
+    except Exception as e:  # noqa: BLE001 - what can't be known is no reason to refuse
+        print(f"[hands] can't tell what {name} needs: {e}", file=sys.stderr, flush=True)
+        return ""
+    if no.key == "hands":
+        try:
+            _may()
+        except ActionError as e:
+            return f"Error: {e}"
+    elif no.key == "screen":
+        _card("screen")
+        return ("Error: NOTHING was seen: macOS does not let Orbit see the screen (Screen Recording). A card that fixes it is opening by itself. "
+                "Tell him that once, in one short sentence; until then elements reads buttons and fields by their names.")
+    elif no.key == "net":
+        return "Error: not tried: this needs the internet, and this Mac has no way out at the moment. Tell him so in one short sentence."
+    elif no.key == "app":
+        apps = next(k[4:] for k in capabilities.TOOLS[name].needs.split() if k.startswith("app:")).replace("|", " or ")
+        return f"Error: not tried: {apps} is not on this Mac. best_tool says what else would do."
+    return ""
+
+
+UNCHECKED = "[Not checked: nothing showed that this worked. Say what you did, not that it worked. Look only if it matters to him.]"
+UNSEEN = re.compile(r"no visible change|check that it worked|can't be read|not seen|not confirmed|look before|check with|starts by itself|by its keys|is still running|may still be", re.I)
+FAILED = re.compile(r"Error|Not[: ]|No |Nothing|NOTHING|Couldn't|Found |Called off|This was called off|The browser didn't|Dragging isn't|You have no|Your own screen|Say ")
+
+
+def _honest(name: str, asked: bool, out):
+    """What changed something and shows no sign that it worked says so itself, right behind its first line: "OK" is no proof. It takes no look of its own,
+    so nothing gets slower. asked: something was given; without it now_playing and shortcut only tell."""
+    row = capabilities.TOOLS.get(name)
+    if row is None or row.mistake == capabilities.LOOKS or name == "do_steps" or not asked:         # do_steps knows it of each step (_row)
+        return out
+    said = out if isinstance(out, str) else next((x for x in out if isinstance(x, str)), "") if isinstance(out, list) else ""
+    first, line, rest = said.partition("\n")
+    seen = not UNSEEN.search(first) if row.proof else isinstance(out, list) and any(isinstance(x, Image) for x in out)       # a picture of how it is now: she sees for herself
+    if not first or seen or FAILED.match(first):
+        return out
+    new = f"{first} {UNCHECKED}{line}{rest}"
+    return new if isinstance(out, str) else [new if x is said else x for x in out]
+
+
+def _known(name: str, tool):
+    """Around every tool: what the list of all she can do (capabilities.TOOLS) knows about it."""
+    @functools.wraps(tool)
+    async def run(*a, **kw):
+        if no := _lacks(name):
+            return no
+        t = time.monotonic()
+        with checking.counted() as spent:
+            try:
+                out = await tool(*a, **kw)
+            finally:
+                _note("tool", what=name[:24], ms=round((time.monotonic() - t) * 1000), **({"check": spent[0]} if spent[0] else {}))
+        return _honest(name, any(a) or any(kw.values()), out)
+    return run
+
+
 class Server(MCPServer):
     def tool(self, *a, **kw):  # every tool can be stopped and answers a failure in plain words; none has to remember to
         kw.setdefault("structured_output", False)       # pictures can't be written as JSON: the answer became an error
@@ -494,7 +582,7 @@ class Server(MCPServer):
             if (kw.get("name") or fn.__name__) in EVERYDAY:
                 kw["meta"] = {**(kw.get("meta") or {}), "anthropic/alwaysLoad": True}
             add = super(Server, self).tool(*a, **kw)
-            add(_counted(fn if inspect.iscoroutinefunction(fn) else _stoppable(fn)))
+            add(_known(kw.get("name") or fn.__name__, _counted(fn if inspect.iscoroutinefunction(fn) else _stoppable(fn))))
             t = self._tool_manager._tools[kw.get("name") or fn.__name__]
             t.parameters = _lean(t.parameters)
             return fn if inspect.iscoroutinefunction(fn) else _tool(fn)
@@ -858,7 +946,8 @@ def _acted(what: str, run, stop: Stop) -> tuple[bool, str]:
         _acted_at = time.monotonic()
         if not ok:
             return ok, said
-        changed = before.words(stop, 0.15 if verb in ("hover", "move") else FEEL)
+        with checking.Look():
+            changed = before.words(stop, 0.15 if verb in ("hover", "move") else FEEL)
     finally:
         _effect = None
     quiet = verb in ("scroll", "hover", "move") or SILENT.search(what.replace('"', "").split(",")[0].strip("[] "))
@@ -1233,6 +1322,15 @@ def _find_app(name: str) -> str | None:
     return scored[0][2] if scored and scored[0][0] >= ax_tree.PRESS_MIN else None
 
 
+def _has_app(name: str) -> bool:
+    """False only when it is surely nowhere: not in the usual folders, not running, and macOS itself knows none by that name."""
+    if _find_app(name):
+        return True
+    from AppKit import NSWorkspace
+    ws = NSWorkspace.sharedWorkspace()
+    return bool(ws.fullPathForApplication_(name)) or any(ax_tree.match(name, str(a.localizedName() or "")) >= ax_tree.PRESS_MIN for a in ws.runningApplications())
+
+
 def _front_name() -> str:
     from AppKit import NSRunningApplication
     app = NSRunningApplication.runningApplicationWithProcessIdentifier_(ax_tree.front_pid())
@@ -1250,6 +1348,12 @@ def _letters(text: str) -> str:
     return "".join(c for c in text.casefold() if c.isalnum())    # spaces, quotes and dashes may be made nicer
 
 
+def _address(t: str) -> bool:
+    """Something to open that is no app: a website, a link, a file."""
+    return os.path.expanduser(t).startswith("/") or "://" in t or re.match(r"(?:mailto|spotify|tel|facetime|sms|x-apple\.systempreferences|shortcuts|maps|music):\S", t) is not None or (
+        "." in t and " " not in t and not t.endswith(".app") and not _is_app(t))
+
+
 def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
     """Open an app, a website or a file, and wait until its window is really in front."""
     t = target.strip()
@@ -1258,8 +1362,7 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         msg = desk.open_here(t)
         return not msg.startswith("Couldn't"), msg
     path = os.path.expanduser(t)
-    is_url = "://" in t or re.match(r"(?:mailto|spotify|tel|facetime|sms|x-apple\.systempreferences|shortcuts|maps|music):\S", t) is not None or ("." in t and " " not in t and not path.startswith("/")
-                                                       and not t.endswith(".app") and not _is_app(t))
+    is_url = not path.startswith("/") and _address(t)
     if is_url or path.startswith("/"):
         from AppKit import NSWorkspace
         from Foundation import NSURL
@@ -1344,6 +1447,7 @@ def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, 
     begun = still = shot = time.monotonic()
     end, look, last, enough = begun + timeout, 0, None, max(2.5, 0.35 * timeout)     # a screen that has stood still this long will not show it any more
     while True:
+        checking.tick()
         mark = _listen()
         _, items = ax_tree.scan(text, _pid(), menus=False, far=False)
         there = any(it.visible and it.score >= 0.6 for it in items)
@@ -1564,6 +1668,25 @@ def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
     return said
 
 
+def _cant(plan: list) -> str:
+    """Before the first step of a row: a later one that surely can't work, so that he is not left with half of it. Only what this Mac knows at once: apps
+    that are not here, and whether she may see. Her hands are asked for by _hands; a file may come from a step before."""
+    if _desk():
+        return ""
+    for n, (verb, v, o) in enumerate(plan, 1):
+        app = str(v or "").strip() if verb == "quit" or verb == "open" and not _address(str(v or "").strip()) else str(o.get("app") or "").strip() if verb == "window" else ""
+        try:
+            why = "" if o.get("optional") else f"“{app[:60]}” is not on this Mac" if app and not _has_app(app) else \
+                "macOS does not let Orbit see the screen (Screen Recording); a card that fixes it is opening by itself" if verb == "read" and os.environ.get("OVERLAY_SOCK") and not _now().may("screen") else ""
+        except Exception as e:  # noqa: BLE001 - what can't be known is no reason to refuse
+            print(f"[hands] can't look ahead: {e}", file=sys.stderr, flush=True)
+            continue
+        if why:
+            verb == "read" and _card("screen")
+            return f"Nothing was done: step {n} of {len(plan)} ({_name(verb, v)}) can't work: {why}. Find another way for it, then send the steps again."
+    return ""
+
+
 # A dialog that nobody planned for: a Return meant for the page would answer it.
 OPENS = re.compile(r"(?:\.\.\.|…)\s*$")
 OPEN_KEYS = {"super+s", "super+shift+s", "super+o", "super+p", "super+shift+p", "super+shift+g", "super+e", "super+shift+e"}
@@ -1614,6 +1737,8 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
         return [f"Nothing was done: {e}"]
     if not plan or len(plan) > MAX_STEPS:
         return [f"Nothing was done: give 1 to {MAX_STEPS} steps."]
+    if why := _cant(plan):
+        return [why]
     ov.status("acting")
     end, done, failed, waited = time.monotonic() + MAX_SECONDS, [], "", _aside_time[0]
     labels, how = [halfway.label(*p) for p in plan], []
@@ -1650,8 +1775,9 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                     cause = (verb, v, o)
                 _desk() or halfway.at(labels, n, how)          # a job on her own screen works beside her: the note is about his
                 run = functools.partial(_one, verb, v, o, stop)
-                ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
-                    else run()
+                with checking.Look() if n == len(plan) > 1 and verb == "wait" and isinstance(v, str) else contextlib.nullcontext():      # words at the end of a row: did it work?
+                    ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
+                        else run()
             except HandsOff as e:
                 if stop.is_set():
                     return ["Called off." + (f" Done before that: {'; '.join(done)}" if done else "")]
@@ -1672,7 +1798,10 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                 done.append(open_now)
     out = "\n".join(done)
     if not failed:
-        said = f"All {len(plan)} steps done.\n{out}"
+        open_ = False                           # a step without an effect, and no words or reading after it that show how things are
+        for (verb, v, _), what in zip(plan, how):
+            open_ = what == "not seen" or open_ and not (what == "seen" and (verb == "read" or verb == "wait" and isinstance(v, str)))
+        said = f"All {len(plan)} steps done.\n{out}" + (f"\n{UNCHECKED}" if open_ else "")
         return _done(True, said, check=True) if screenshot_after else _listed(_done(False, said, check=True))
     said = f"{failed}\n" + (f"Done before that:\n{out}\n" if out else "Nothing was done before that.\n") + \
         (f"Not done: the last {undone}. " if undone else "") + "Go on from what the screen shows now."

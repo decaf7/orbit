@@ -142,7 +142,7 @@ def now_playing(act: str = "") -> str:
     """What is playing in any app or browser tab. act: play, pause, next or previous."""
     if act:
         r = life.media(act.strip().lower())
-        return r.say or ("OK" if r.ok else r.detail)
+        return r.say or (("OK" if getattr(r, "sure", True) else "Sent, but not seen that it took.") if r.ok else r.detail)
     p = life.now_playing()
     return f"{'Playing' if p['playing'] else 'Paused'} in {p['app']}: {p['title']}" + (f" by {p['artist']}" if p["artist"] else "") if p else "Nothing is playing."
 

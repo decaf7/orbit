@@ -1071,7 +1071,7 @@ class Mind:
             self.talk.append({"he": turn.he, "she": text + (" (he cut you off)" if status == "interrupted" else ""), "did": turn.did})
             self._talked += 1
             self._keep_talk()
-        self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, **({"kind": kind} if kind else {}))))
+        self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, **({"kind": kind} if kind else {}), **({"unchecked": True} if turn.loose and status == "ok" else {}))))
 
     def _push(self, turn: _Turn, **ev) -> None:
         if not turn.stopping:

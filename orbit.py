@@ -1955,6 +1955,7 @@ class Orbit:
 
     def on_tool(self, e) -> None:
         self.tools.add(str(e.get("name")).rsplit("__", 1)[-1])
+        self.p.trail and self.p.trail.mark(self.p.trail.of("mind", e["id"]), "tool")
         if e["id"] == self.busy_id:
             if e["id"] != self.shut:
                 self.muted.discard(e["id"])             # what comes after a step is news, not the answer he cut off

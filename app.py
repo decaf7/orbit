@@ -269,6 +269,8 @@ class App:
         from trail import Trail
         self.parts.trail = optional("one number for each wish", lambda: Trail(self.parts.facts.note, WORKDIR, now=time.time)) if self.parts.facts else None
         actions.FACTS = self.parts.trail or self.parts.facts
+        import checking
+        checking.SHOW = lambda on: self.core._face("checking", on)
         from local_mind import LocalMind
         self.local = optional("local mind", lambda: LocalMind(log)) if self.set.get("local_mind", True) else None
         if self.local:
@@ -1006,13 +1008,14 @@ class App:
                 log(f"✗ [guard: {type(e).__name__}: {e}]")
 
     def hands_off(self) -> None:
-        """Her mind wanted to click and macOS does not let her (mac_mcp.py found out): the card, and afterwards she goes on with it."""
+        """Her mind wanted to click, or to look, and macOS does not let her (mac_mcp.py found out): the card, and afterwards she goes on with it."""
         flag = WORKDIR / "hands.off"
         if flag.exists():
+            key = "screen" if flag.read_text().strip() == "screen" else "hands"
             flag.unlink(missing_ok=True)
-            log("? [she may not click here: macOS does not allow it]")
-            self.needs.opened.pop("hands", None)        # he is waiting for exactly this, so not "again in a few minutes"
-            self.needs.open("hands", self.core.ask_text)
+            log(f"? [she may not {'look' if key == 'screen' else 'click'} here: macOS does not allow it]")
+            self.needs.opened.pop(key, None)            # he is waiting for exactly this, so not "again in a few minutes"
+            self.needs.open(key, self.core.ask_text)
 
     def first_look(self) -> None:
         """Something she cannot do without is missing: the list of everything, with its real state, instead of a voice that fails later."""

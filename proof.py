@@ -4,6 +4,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+import checking
+
 WAIT = 2.5          # a window or a page may need a moment
 
 
@@ -58,6 +60,7 @@ def one(check: dict, wait: float = WAIT) -> tuple[bool | None, str]:
         return None, "I don't know this kind of check"
     end = time.monotonic() + wait
     while True:
+        checking.tick()
         try:
             got = look(check)
         except Exception as e:  # noqa: BLE001 - a look that fails proves nothing either way
@@ -69,9 +72,10 @@ def one(check: dict, wait: float = WAIT) -> tuple[bool | None, str]:
 
 def prove(checks: list[dict]) -> tuple[bool, str]:
     rows, end = [], time.monotonic() + 6
-    for c in checks[:8]:
-        ok, why = one(c, min(WAIT, max(0.0, end - time.monotonic())))
-        rows.append((ok, f"{'TRUE' if ok else 'NOT TRUE' if ok is False else 'CANT TELL'}: {next(iter(c.values()), '')} ({why})"))
+    with checking.Look():
+        for c in checks[:8]:
+            ok, why = one(c, min(WAIT, max(0.0, end - time.monotonic())))
+            rows.append((ok, f"{'TRUE' if ok else 'NOT TRUE' if ok is False else 'CANT TELL'}: {next(iter(c.values()), '')} ({why})"))
     good = bool(rows) and all(ok for ok, _ in rows)
     tail = "" if good else "\nNot proven. Look at what is missing, put it right, or tell him honestly what did not work."
     return good, "\n".join(r for _, r in rows) + tail

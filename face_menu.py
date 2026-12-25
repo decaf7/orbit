@@ -15,6 +15,7 @@ from face_cards import Flat, label
 from face_body import let_go, many
 from face_controls import glass_panel, gray, symbol
 from face_motion import clamp
+from face_words import CHECKING
 from face_stage import rect_up
 from orb import CANVAS, Orb
 
@@ -212,9 +213,9 @@ class Sheet:
             return "No microphone"
         if c["work"]:
             return "Just working, not listening" if c["silent"] else "Talking, not listening"
-        if not f.get("working") and not f.get("thinking") and c.get("net") in AWAY:
+        if not f.get("working") and not f.get("thinking") and not f.get("checking") and c.get("net") in AWAY:
             return AWAY[c["net"]]
-        return "Working…" if f.get("working") else "Thinking…" if f.get("thinking") else "Muted, still listening" if c["silent"] else "Listening"
+        return CHECKING if f.get("checking") else "Working…" if f.get("working") else "Thinking…" if f.get("thinking") else "Muted, still listening" if c["silent"] else "Listening"
 
     def build(self) -> None:
         h, c, do = self.host, self.host.cfg, self.host.menu.chose

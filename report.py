@@ -13,6 +13,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import can                                                          # noqa: E402
+import capabilities                                                 # noqa: E402
 import facts                                                        # noqa: E402
 import hardware                                                     # noqa: E402
 
@@ -76,6 +78,12 @@ def page(folder: Path, days: float = 2) -> list[str]:
     out.append(f"whole tasks: {spread([r['s'] for r in by['task']])}, {sum(r.get('ok', 0) for r in by['task'])} finished")
     who = collections.Counter(r["by"] for r in by["who"])
     out.append(f"who answered: quick rules {who['rules']}, on this Mac {who['local']} ({who['local wrong']} wrong for him), Claude {who['claude']}")
+    if wish := by["wish"]:
+        kinds = collections.Counter(r.get("type", "older") for r in wish)
+        out.append("what he wanted: " + ", ".join(f"{name} {kinds[k]}" for k, name in (("order", "a quick order"), ("task", "a task"), ("talk", "an answer")) if kinds[k]))
+        out.append(f"  checking that it worked {spread([r['check'] for r in wish if r.get('check')])}")
+        if v := [r["free_was"] - r["free"] for r in wish if "free_was" in r and "free" in r]:
+            out.append(f"  memory it took, % of the Mac: {spread(v, '%', 0)}")
     out += ["", "typing"]
     for lo, hi in ((1, 60), (61, 500), (501, 10 ** 9)):
         for way in sorted({r["way"] for r in by["type"]}):
@@ -87,6 +95,9 @@ def page(folder: Path, days: float = 2) -> list[str]:
         for r in by[kind]:
             each[r["what"]].append(r["ms"])
         out += ["", title] + [f"  {k:22} {spread(v, ' ms', 0)}" for k, v in sorted(each.items(), key=lambda kv: -sum(kv[1]))[:14]] + ([] if each else ["  nothing yet"])
+    may = {("step", k): r[3] for k, r in can.ROWS.items()} | {("tool", k): t.most for k, t in capabilities.TOOLS.items()}
+    late = collections.Counter(r["what"] for kind in ("step", "tool") for r in by[kind] if r["ms"] > 1000 * may.get((kind, r["what"]), 1e9))
+    out += ["", "took longer than it should: " + (", ".join(f"{k} {n}x" for k, n in late.most_common(8)) or "nothing")]
     slips = collections.Counter(r["what"] for r in by["slip"])
     return out + ["", "mistakes: " + (", ".join(f"{k} {n}" for k, n in slips.most_common()) or "none")]
 

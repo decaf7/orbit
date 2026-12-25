@@ -1,5 +1,5 @@
-"""One number for each wish, from his last word to hers, so that a single one can be followed: who took it and why not somebody else, how long each part took,
-what went wrong, and how full the Mac was. It writes one line for each wish into facts.jsonl and puts the number on the lines that are there already.
+"""One number for each wish, from his last word to hers, so that a single one can be followed: what kind it was, who took it and why not somebody else, how long
+each part took and how much of it was checking, what went wrong, and how full the Mac was before and after. It writes one line for each wish into facts.jsonl and puts the number on the lines that are there already.
 
 Never a word he said: every text is looked up in a closed list, and what is not in it is written as "other".
 Read it: .venv/bin/python -I trail.py [how many | a number like k7f2q]"""
@@ -56,9 +56,14 @@ class Trail:
     def begin(self, ended: float | None = None, typed: bool = False, lang: str = "en") -> str:
         """A sentence has been read. ended: when he stopped talking, on the same clock."""
         t, id_ = self.now(), "k" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5))
+        try:
+            m = self.look()
+            was = {"free_was": m.free, "swap_was": m.swap}
+        except Exception:  # noqa: BLE001
+            was = {}
         with self.lock:
             lost = [k for k, r in self.open.items() if t - r["t0"] > OPEN][:KEEP] or ([next(iter(self.open))] if len(self.open) >= KEEP else [])
-            self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0}
+            self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0, "check": 0.0, "was": was}
         for k in lost:
             self.end(k, False, "lost")                  # nobody ever said what became of it: that is worth knowing
         return id_
@@ -83,9 +88,9 @@ class Trail:
         return self.ties.get((kind, n), "")
 
     def mark(self, id_: str, what: str) -> None:
-        """"wrote": the first word of the answer is there. "voice": it sounds. Only the first time counts."""
+        """"wrote": the first word of the answer is there. "voice": it sounds. "tool": her mind did something for it. Only the first time counts."""
         with self.lock:
-            if what in ("wrote", "voice") and (r := self.open.get(id_)):
+            if what in ("wrote", "voice", "tool") and (r := self.open.get(id_)):
                 r.setdefault(what, self.now())
 
     @contextmanager
@@ -116,14 +121,30 @@ class Trail:
                 if a in r and b in r:
                     span[name] = max(0.0, r[b] - r[a])
             first = {"first": r["voice"] - r["t0"]} if "voice" in r else {}
-            self._note("wish", id=id_, ok=int(ok), by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
-                       **span, **first, steps=r["steps"], act=r["act"], s=t - r["t0"], pressure=m.pressure, free=m.free, swap=m.swap, **({} if ok else {"fail": r.get("fail") or fault(detail) or "other"}))
+            kind = "order" if r["by"] in ("rules", "local") else "task" if "tool" in r or r["steps"] else "talk"
+            check = r["check"] + (self._checked(id_) if "tool" in r else 0.0)
+            self._note("wish", id=id_, ok=int(ok), type=kind, by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
+                       **span, **first, steps=r["steps"], act=r["act"], check=check, s=t - r["t0"], **r["was"], pressure=m.pressure, free=m.free, swap=m.swap, **({} if ok else {"fail": r.get("fail") or fault(detail) or "other"}))
         except Exception as e:  # noqa: BLE001
             print(f"[trail: {type(e).__name__}: {e}]", flush=True)
 
     def note(self, kind: str, **numbers) -> None:
         """In the place of Facts.note (actions.FACTS = trail): the same line, with the number of the wish it belongs to."""
-        self._note(kind, **numbers, **({"id": _here.get()} if _here.get() else {}))
+        id_ = _here.get()
+        with self.lock:
+            if (r := self.open.get(id_)) and isinstance(numbers.get("check"), (int, float)):
+                r["check"] += numbers["check"] / 1000
+        self._note(kind, **numbers, **({"id": id_} if id_ else {}))
+
+    def _checked(self, id_: str) -> float:
+        """Seconds her tools spent checking for this wish: they run in another process and have written it down. Only the end of the file, so it costs nothing."""
+        try:
+            with open(self.file.with_name("facts.jsonl"), "rb") as f:
+                f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
+                rows = [json.loads(x) for x in f.read().splitlines()[1 if f.tell() > 65536 else 0:] if id_.encode() in x and b'"tool"' in x]
+        except (OSError, ValueError):
+            return 0.0
+        return sum(r.get("check", 0) for r in rows if r.get("id") == id_ and r.get("kind") == "tool") / 1000
 
     def _word(self, why: str) -> str:
         return why if why in self.known or re.fullmatch(r"[A-Z][A-Za-z]{2,18}(?:Error|Expired)", why) else "other" if why else ""
