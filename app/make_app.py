@@ -102,7 +102,7 @@ def build(app: Path) -> None:
         icon(new / "Contents/Resources/Orbit.icns")
         (new / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Orbit", "CFBundleDisplayName": "Orbit", "CFBundleExecutable": "Orbit", "CFBundleIconFile": "Orbit",
-            "CFBundleIdentifier": "app.orbit.assistant", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.2",
+            "CFBundleIdentifier": "app.orbit.assistant", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3",
             "CFBundleVersion": "1", "LSMinimumSystemVersion": "26.0", "LSUIElement": True, "OrbitFolder": str(HERE), "OrbitMade": version(), **WHY}))
         subprocess.run(["codesign", "--force", "--sign", "-", new], check=True, capture_output=True)
         if app.exists():
