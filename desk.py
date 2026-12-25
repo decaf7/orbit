@@ -438,7 +438,11 @@ def key(combo: str, repeat: int = 1) -> str:
     code = _code(parts[-1].strip())
     if code is None:
         return f"Unknown key {parts[-1]}."
-    if own := keyboards.place(parts[-1].strip().lower(), bool(flags & MODS["cmd"])):
+    try:
+        own = keyboards.place(parts[-1].strip().lower(), bool(flags & MODS["cmd"]))
+    except keyboards.Unknown as e:
+        return f"Not pressed: {e}."
+    if own:
         code, flags = own[0], flags | (MODS["shift"] if own[1] else 0)
     for _ in range(max(1, repeat)):
         for down in (True, False):

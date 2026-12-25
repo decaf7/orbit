@@ -20,6 +20,10 @@ US = {c: i for i, c in enumerate("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\
 LIKE_US = {"U.S.", "ABC", "British", "Australian", "Arabic", "Arabic PC", "ArabicPC"}
 
 
+class Unknown(LookupError):
+    """The active keyboard gives no answer. On a French one the American place of Cmd+A is Cmd+Q, so no guess is made."""
+
+
 def pieces(text: str) -> list[tuple[str, str]]:
     """[(language, words)] in typing order. Blanks, figures and signs stay with what came before them, as a hand would do."""
     out: list[list[str]] = []
@@ -105,7 +109,7 @@ def layout() -> dict:
         return {}
     said = _helper._say("now")
     if not said:
-        _rest = time.monotonic() + 60
+        _rest = time.monotonic() + 5
     elif said.get("same"):
         _plain = his
     return {} if not said or said.get("same") else said
@@ -119,7 +123,11 @@ def warm() -> None:
 
 def place(letter: str, cmd: bool = True) -> tuple[int, bool] | None:
     """(key, with shift) for this letter or sign on the active keyboard, with Cmd held or without. None = where an American keyboard has it."""
-    if len(letter) != 1 or not (now := layout()):
+    if len(letter) != 1:
+        return None
+    if not (now := layout()):
+        if cmd and time.monotonic() < _rest and letter.lower() in US and not LIKE_US.issuperset(enabled() or ("?",)):
+            raise Unknown("which key makes this letter on his keyboard is not known at the moment, so the shortcut was not pressed")
         return None
     held, plain = now.get("cmd") or {}, now.get("plain") or {}
     if not cmd and letter in plain:

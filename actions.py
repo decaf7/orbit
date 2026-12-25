@@ -393,7 +393,11 @@ def _post_key(chord: str) -> bool:
     code = KEYCODES.get(key)
     if code is None or any(m not in MODS for m in mods):
         return False
-    if own := keyboards.place({"plus": "+"}.get(key, key), "cmd" in mods):
+    try:
+        own = keyboards.place({"plus": "+"}.get(key, key), "cmd" in mods)
+    except keyboards.Unknown:
+        return False
+    if own:
         code, mods = own[0], [*mods, "shift"] if own[1] else mods
     flags = 0
     for m in mods:
@@ -1591,7 +1595,7 @@ def _type(a: dict, ar: bool) -> Result:
     mode, app = typing_mode(), insert.app_of()
     plain = lambda s: "".join(ch for ch in (s or "").casefold() if ch.isalnum())      # noqa: E731
     reads = lambda: ax_tree.ending(el) if long else ax_tree.focused()[2]      # noqa: E731
-    arrived = lambda: (now := reads()) is not None and now != was and plain(now).count(t := plain(a["text"])) > long * plain(was).count(t)      # noqa: E731
+    arrived = lambda: (now := reads()) is not None and now != was and plain(now).count(t := plain(a["text"])) > plain(was).count(t)      # noqa: E731
     there = False
     try:
         for way in insert.order(a["text"], el, role, *app, _in_terminal(), not long, long) if mode == "fast" else [mode]:

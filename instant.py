@@ -310,6 +310,7 @@ def _ar_tell(m, st):
 
 _N = r"(?:\d{1,4}(?:\.\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty five)"
 _FOR_TIME = re.compile(r"(?i)\b(?:timer|countdown|remind|alarm)\b|مؤقت|موقت|تايمر|منبه|ذكرن|ذكرين|نبهن|نبهين")
+_IN_TIME = re.compile(r"(?i)^\W*(?:please )?(?:let me know in|give me)\s+(?P<n>[\w-]+ (?:seconds?|minutes?|hours?))(?: on the clock)?\W*$")
 _HALF = re.compile(r"(?i)\b(?P<n>an?|one|two|three|\d{1,3}) (?:(?P<u>hour|minute)s? and a half|and a half (?P<v>hour|minute)s?)\b|(?<!\w)(?P<a>ساع[ةه]|دقيق[ةه]) و ?نص(?!\w)")
 _BETWEEN = re.compile(r"(?i)\b(number (?:between|from) \w+) and (?=\w+\W*$)(\b)")
 
@@ -1150,7 +1151,7 @@ def _pause(m, st):
     return st.step("media", act="pause")
 
 
-@_rule("en", rf"(?:resume|unpause|continue|keep playing|start playing)(?: {_TUNE}| playing)", rf"play (?:it|this|(?:the|this|that) (?:music|video|song|track|movie|film|show|podcast|episode))(?: again)?",
+@_rule("en", rf"(?:resume|unpause|continue|keep playing|start playing|carry on with)(?: {_TUNE}| playing)", rf"play (?:it|this|(?:the|this|that) (?:music|video|song|track|movie|film|show|podcast|episode))(?: again)?",
        r"unpause(?: it)?", r"(?:press|hit) (?:the )?play(?: button)?", r"resume playback")
 def _play(m, st):
     return st.step("media", act="play") if not st.opened else None
@@ -1230,6 +1231,8 @@ def _done_with(m, st):
     if re.fullmatch(r"(?:this|the|that|current|my|\s)*tab", m["n"]):
         return st.on_front("tab", act="close") if m.group(0).startswith("get rid") and st.in_browser() else None
     app = _app(m["n"]) if not m["n"].endswith(" window") else None
+    if app == "TV" or re.fullmatch(r"turn .+ down", m[0]):
+        return None                                      # "turn the TV down" is about the one in the room
     return st.step("quit", app=app) if app else None
 
 
@@ -1313,7 +1316,7 @@ def _search_en(m, st):
 def _quit(m, st):
     if re.fullmatch(r"(?:the |this |that |my |current )*window|it|this|that", m["n"]) and not m.group(0).startswith(("kill", "shut")):
         if m.group(0).startswith("close"):
-            if app := _just_opened(st):
+            if m["n"] in ("it", "this", "that") and (app := _just_opened(st)):       # "this window" is the one he looks at
                 return st.window("close", app)
             if m["n"] in ("it", "this", "that") and not st.app and st.front in actions.BROWSERS | {""}:
                 return None  # the tab, a popup or the window with all his tabs? too much to lose
@@ -1833,6 +1836,8 @@ def _mended(text: str, lang: str, ctx) -> list[Step] | None:
     if not was or len(was) != 1 or was[0].op not in ("volume", "brightness", "open"):
         return None
     now = match(parts[1], lang, ctx)
+    if now is None and "by" in was[0].args and (way := _FLIP.get(parts[1].strip(" .!").lower())):
+        now = [Step(was[0].op, {**was[0].args, "by": way * abs(was[0].args["by"])})]      # "volume up, I mean down"
     if now is None and was[0].op == "open":
         now = match(("افتحي " if was[0].args.get("lang") == "ar" else "open ") + parts[1], lang, ctx)
     if now is None and "to" in was[0].args and (n := _number(parts[1].removeprefix("to ").strip())) is not None and 0 <= n <= 100:
@@ -1878,8 +1883,43 @@ def _bare(text: str) -> str:
 _STRAY = re.compile(r"(?i)^(\W*(?:(?:ok|okay|now|please|hey|orbit|so|and|then)[\s,]+)*)(?:or|to|in|you|at|of|a)\s+(?=(?:open|close|quit)\s+\S)")
 
 
+# He takes it back before he has finished: "lock the screen, hold on, not yet". Only a new value for the same thing is still an order.
+TAKES_BACK = re.compile(r"(?i)\w\W*[,،.…!;]\s*(?:(?:oh|um|uh|ah)\s+)?(?:no(?! more\b| problem\b| rush\b| hurry\b)|nope|nah|wait|hold on|hang on|actually|never ?mind|not yet|scratch that|forget (?:it|that)|i mean|i meant|(?:just )?kidding|leave it|let it (?:play|be))\b"
+                        r"|\S\s*[,،.…!]\s*(?:و?لا [اأ]?قول|[اأ]قول|لا لا|لا(?=\s*[,،.]|$)|لحظ[ةه]|[اأ]?قصدي|[اأ]قصد|خلاص لا|مو الحين)(?!\w)|\S\s+خلي?[هي]ا? كذا(?!\w)")
+ONCE_THAT = re.compile(r"(?i)\bthe (?:second|moment|minute|instant) (?:this|that|it|he|she|they|i|we|my|the)\b|(?<!\w)(?:[اأ]ول ما|وقت ما)(?!\w)")
+_LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
+_SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
+_IT_UP = re.compile(r"(?i)\b(?:turn|bring|crank|put|take) it (?:up|down)\b|\b(?:turn|bring|crank) (?:up|down) it\b")
+_FLIP = {"up": 1, "higher": 1, "louder": 1, "brighter": 1, "down": -1, "lower": -1, "quieter": -1, "darker": -1}
+
+
+def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
+    """What the rest of the sentence says about it: "it's too bright, crank it down" is the light, "where did Podcasts go, bring it up" is no sound at all."""
+    if not got:
+        return got
+    if len(got) == 2 and got[0] == got[1] and got[0].op == "song" and got[0].args.get("swap"):
+        return got[:1]                                   # "ما عجبتني، اللي بعدها": the reason and the wish
+    if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _SOUND.search(text):
+        rest = text[:m.start()] + text[m.end():]
+        if _LIGHT.search(rest) and "phone" not in rest.lower():
+            return [Step("brightness", dict(got[0].args))]
+        if re.search(r"(?i)\bwhere\b|\b(?:app|window|page|tab|file|folder)\b", rest):
+            return None
+    return got
+
+
 def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     """The steps this sentence asks for, or None when it needs thinking: as he said it, then without the small words around it."""
+    if not isinstance(text, str):
+        return _matched(text, lang, ctx)
+    if ONCE_THAT.search(text):
+        return None                                      # "the second this song ends, lock the screen"
+    if len(text) <= MAX_CHARS and TAKES_BACK.search(_bare(text)):
+        return _typed(text, ctx) or _mended(text, lang, ctx)
+    return _sense(text, _matched(text, lang, ctx))
+
+
+def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     if isinstance(text, str) and AR_DONT.search(text):  # "لا تفتحين الواتساب" must not open WhatsApp
         return None
     if (got := _match(text, lang, ctx)) or not isinstance(text, str) or len(text) > MAX_CHARS:
@@ -1908,6 +1948,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one (2 s each in her mind).
     text = re.sub(r"(?i)(\w)[.,]+ (?:let me (?:see|look|check)|so i can see)\W*$", r"\1", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = _IN_TIME.sub(r"set a timer for \g<n>", text)
     if (time := _FOR_TIME.search(text)) or _SUM_WORDS.search(text):
         text = (_WORDY_LONG if time else _WORDY).sub(lambda m: str(_said_number(m[0])), text)          # "twelve minutes", "nineteen times six"
     text = _HALF.sub(_whole_minutes, text) if _FOR_TIME.search(text) else _BETWEEN.sub(r"\1 to \2", text)      # an "and" inside a number parts nothing
@@ -1932,6 +1973,8 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
         got = _one(clause, st, i == 0)
         if got is None:
             return None  # one part needs the mind, so the mind gets everything and keeps the order
+        if i + 1 < len(clauses) and any(s.op == "tell" and s.args.get("about") for s in got):
+            return None  # "remind me in an hour to call mom and close Discord": the rest is for in an hour too
         steps += got
         st.last = got[-1]
     return steps

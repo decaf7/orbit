@@ -268,9 +268,10 @@ def _breath(stop: Stop) -> None:
 SEND_WAIT = 2.0
 SENDS = re.compile(r"(?:send|reply all|post|publish|tweet|submit)(?: (?:now|message|voice message|voice note|recording|email|mail|reply|all|comment|post|anyway|tweet))?$"
                    r"|(?:إرسال|ارسال|أرسل|ارسل|نشر|انشر|إرسال الآن)$", re.I)
-PAYS = re.compile(r"(?:pay(?: now| with .+| .*\d.*)?|buy(?: now| it now| with .+)?|(?:buy|donate)\b.*(?:[$€£¥﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED|riyals?|dollars?|euros?)\b|\d[.,]\d\d\b).*|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
-                  r"|donate(?: now)?|transfer (?:now|money|funds)|delete (?:forever|permanently|account|my account)"
-                  r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد) (?:الشراء|الدفع|الطلب)|حذف نهائيا?ً?|حوّ?ل الآن)$", re.I)
+PAYS = re.compile(r"(?:(?:(?:confirm|review|book|reserve|agree|accept|subscribe|order|place (?:your )?order) (?:and|&) )?pay(?: in full| now| with .+| .*\d.*)?|buy(?: now| it now| with .+)?|(?:buy|donate)\b.*(?:[$€£¥﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED|riyals?|dollars?|euros?)\b|\d[.,]\d\d\b).*|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
+                  r"|buy now with .+|(?:submit|send)(?: your)? (?:order|payment)|(?:complete|confirm)(?: your)? (?:booking|reservation|transfer)|book now|send money|withdraw(?: .*\d.*)?|subscribe (?:now|for .*\d.*)|(?:start|begin) (?:your |my )?(?:free )?(?:trial|subscription)"
+                  r"|donate(?: now)?|transfer (?:now|money|funds)|erase (?:all .+|this mac)|delete (?:forever|permanently|account|my account)"
+                  r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائيا?ً?|حوّ?ل الآن)$", re.I)
 SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
 LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
 RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
@@ -315,6 +316,21 @@ def _gate(label: str, stop: Stop, role: str = "") -> str:
             return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
     elif SENDS.match(bare) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name):
         _before_send(f"Sending: {name[:60]}", stop)
+    return ""
+
+
+def _holder(it: ax_tree.Item) -> str:
+    """The role of what is really pressed: words in a button press the button around them (ax_tree.activate)."""
+    if it.role not in ("StaticText", "Heading"):
+        return it.role
+    try:
+        el = it.el
+        for _ in range(4):
+            el = ax_tree._attr(el, "AXParent")
+            if (role := str(ax_tree._attr(el, "AXRole") or "") if el is not None else "") in ax_tree.ACTIONABLE or not role:
+                return role.removeprefix("AX")
+    except Exception:  # noqa: BLE001 - then it counts as a button
+        pass
     return ""
 
 
@@ -935,7 +951,7 @@ def _press_once(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
     name = f"{it.role} “{it.label}”"
     if _his_question():
         return False, HIS
-    if it.role not in ("TextField", "TextArea", "StaticText", "Heading") and (no := _gate(it.label, stop, it.role)):
+    if it.role not in ("TextField", "TextArea") and (no := _gate(it.label, stop, _holder(it))):
         return False, no
     if _effect is not None:
         _effect.of(it.el)
@@ -1249,7 +1265,10 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         from Foundation import NSURL
         if not is_url and not os.path.exists(path):
             return False, f"There is no file {t}."
-        if not is_url and Path(path).suffix.lower() in RUNS:
+        if t.lower().startswith("file:"):               # the same file, only written as an address
+            path = str(NSURL.URLWithString_(t).path() or "") if NSURL.URLWithString_(t) is not None else ""
+        here = Path(path) if not is_url or t.lower().startswith("file:") else None
+        if here and (here.suffix.lower() in RUNS or here.is_file() and not here.suffix and os.access(here, os.X_OK)):      # a bare program opens in Terminal and runs
             if not _may_run(f"Orbit wants to open “{Path(path).name}”. Opening it runs it. Allow it?", stop):
                 return False, "Not opened: opening that file runs it, and he did not allow it."
         full = t if ":" in t.split("/")[0] else "https://" + t

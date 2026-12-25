@@ -488,6 +488,8 @@ OPENS_EN = re.compile(r"(?i)^\W*(?:open|launch|start|close|quit|kill|exit|hide|p
 
 def because(text: str, ctx: dict) -> list[Step] | None:
     """The order at the end of a sentence that begins with the reason for it, when the quick rules know that order whole and nothing else in it is a wish."""
+    if instant.ONCE_THAT.search(text) or instant.TAKES_BACK.search(instant._bare(text)):
+        return None
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     text = re.sub(r"(?<=\s)(خلصت|انهيت|عندي|من|في|عن|كل) شغلي(?=\s)", r"\1 الشغل", " " + text).strip()      # "my work", no "play"
     cuts = [m.span() for m in re.finditer(r"\s*[,،.;!]+\s+", text)][-1:]
@@ -498,7 +500,7 @@ def because(text: str, ctx: dict) -> list[Step] | None:
     why, order = text[:cuts[0][0]].strip(), text[cuts[0][1]:].strip()
     plain = SOFT.sub("", why).strip()
     if (len(plain.split()) < 2 or not arabic and not A_WHY.match(plain) or arabic and re.search(rf"(?:^|\s){_HER_VERB}(?=\s|$)", plain) or "?" in text or "؟" in text or re.search(r"[,،.;!]\s", why)
-            or NO_WHY.search(plain) or NOT.search(order) or NOT.search(plain) and not re.search(r"(?i)\bcan'?t\b", plain) or OTHERS.search(plain) or HER.search(plain) or ASKS.search(plain) or LATER.search(order)
+            or ELSEWHERE.search(plain) or NO_WHY.search(plain) or NOT.search(order) or NOT.search(plain) and not re.search(r"(?i)\bcan'?t\b", plain) or OTHERS.search(plain) or HER.search(plain) or ASKS.search(plain) or LATER.search(order)
             or re.search(r"(?i)\b(?:when|while|after|before|until|once|tomorrow|tonight|later|every)\b|بعد|قبل|بكر[ةه]", plain) or re.match(r"(?i)(?:\W*(?:please|and|then)\W+)*(?:tell|" + CLAUDES.pattern.removeprefix("(?i)") + ")", plain)
             or re.search(r"(?:^|\s)(?:[اأ]رسلي|[اأ]كتبي|[اأ]بحثي|دوري|ردي|كلمي|[اأ]رسمي|[اأ]حذفي|[اأ]مسحي|قولي|ترجمي|لخصي|ذكريني)(?=\s|$)", plain) or instant.match(why, "ar" if arabic else "en", ctx)):
         return None
@@ -563,6 +565,107 @@ def _other_thing(kind: str, text: str) -> bool:
     return kind in ("another song", "next", "previous") and bool(_THAT.search(text))
 
 
+# A verb and a name are not yet an order. When, unless, except, instead: LATER knows only some of them.
+_NUM = r"(?:\d{1,2}(?::\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)"
+_AT = re.compile(rf"(?i)\bat (?:{_NUM}|night)\b|\b(?:by|in) (?:{_NUM}|noon|midnight)\b(?! (?:tabs?|windows?|apps?))")
+_NOT_NOW = re.compile(r"(?i)\b(?:on|next|this|every) (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year|time)\b|\b(?:during|(?<!for a )(?<!a little )while(?! i (?:read|eat|write|cook|watch|listen|look)\b)|unless|except|apart from|other than|instead of|rather than|in case|whether|how to)\b|"
+                      r"\bfor (?:prayers?|the meeting|the call)\b|\b(?:all|every\w*|any\w*)(?: \w+)? but\b|\b(?:show|tell|teach) me (?:how|when)\b(?! (?:much|many|long|hot|cold|is|the|it|full)\b)|"
+                      r"(?:^|\s)(?:[اإ]لا (?!ربع|ثلث)|(?<!الماك )(?<!الجهاز )(?<!اللابتوب )الليل[ةه]|الساع[ةه] (?!الحين)\S|يوم ال|وقت ال|[اأ]ثناء|قبل|بدل ال?\w+ ?$)")
+# He takes it back, or puts another name in its place, after he began: "quit Spotify... no, Discord".
+_TAKES_BACK = re.compile(r"(?i)\w\W*[,.…!;]\s*(?:no(?! more\b)|nope|wait|actually|sorry|(?:just )?kidding|forget it)\b|\w\W+(?:i mean|i meant|no wait|wait no|(?:actually )?forget (?:it|that)|scratch that|never ?mind)\b|\bleave (?:it|them|this|that)\b|"
+                         r"\S\s+لا(?=\s|$)|\S\s+(?:قصدي|[اأ]قصد)(?=\s)")
+_MANY = re.compile(r"(?i)\b(?:all|every|each|both|other|rest of)\b (?:the |my |of |these |those |open |other )*(?:tabs?|windows?|apps?)\b|(?:كل|باقي|بقي[ةه]) (?:ال)?(?:تبويبات|تابات|نوافذ|شي)")
+# Things with a sound, a light, a lock or a door that are not this Mac.
+ELSEWHERE = re.compile(r"(?i)\b(?:tv|telly|television|radio|iphone|ipad|(?<!on the )(?<!on my )(?:phone|mobile)|a/?c|air ?con\w*|heat(?:er|ing)?|(?<!there's a )(?<!there is a )fan|lamp|candle|oven|stove|fridge|freezer|microwave|washing machine|dishwasher|(?<!at the )(?<!at my )(?:doors?|gate)|garage|curtains?|blinds|car|bike|truck)\b|"
+                       r"(?:^|\s)(?:و|ب|ل)?(?:ال|لل)?(?:تلفزيون|تلفاز|راديو|جوال|جوالي|موبايل|مكيف|دفاي[ةه]|مروح[ةه]|لمب[ةه]|فرن|ثلاج[ةه]|غسال[ةه]|باب|سيار[ةه]|ستار[ةه])(?=\s|$|[،,.؟!])")
+_ONLY_SOME = re.compile(r"(?i)\bnotifications?\b|\bmute (?:me|us|him|her|them)\b|\b(?:this|the|that) (?:tab|chat|group|call|channel)\b|[اإ]شعار|قروب|محادث")
+_MADE_TO = re.compile(r"(?i)\b(?P<v>tell|ask|remind|get|have|make|let|want|need|help) (?P<n>\w+) (?:to )?(?:open|close|quit|shut|lock|mute|unmute|turn|play|pause|stop|hide|restart|switch|put|take|scroll|save|copy|type|press|click)\b|(?:^|\s)خلي? (?P<a>\S+) ي\w+")
+_SAYS = re.compile(r"(?i)\b(\w+) (?:says?|said)\b|(?:^|\s)(\S+) (?:[يت]قول|قالت?)(?=\s)")
+_ABOUT = re.compile(r"(?i)^\W*(?:the|my|our|this|that) (\w+) (?:is|are|was|looks|sounds)\b")
+_ITS_PLACE = re.compile(r"(?i)\b(?:in|on|at|from|for|inside|via|using|(?<!rid )(?<!out )(?<!sick )(?<!tired )of)\s+(?:the |my )?$|(?:^|\s)(?:في|على|علي|حق|حقت)\s+$")
+_GOES_ON = re.compile(r"(?i)^(?:\W*$|\s*[,،.;!?؟…]|(?:'s)?\s+(?:app|application|program|windows?|and|then|please|pls|now|right|real|quick\w*|for (?:me|now|good)|too|also|as well|down|up|away|out|off(?=\W*$| (?:my|the) (?:screen|desktop|mac)| completely| entirely| now| please)|for an? (?:bit|while|moment|minute|second|sec)|a fresh start|again|completely|entirely|fully|gone|closed|hidden|"
+                      r"is|it'?s|because|cause|cuz|since|so|before|i|i'?m|from (?:my|the|this) (?:screen|view|sight|desktop)|needs|has|should|must|any ?more|disappear|a (?:restart|rest|break)|immediately|asap|orbit|thanks|thank|aside|behind|can (?:go|close|leave|be closed)(?=\W*$| away| now| please)|"
+                      r"تطبيق|بليز|لو|معلق\w*|علق\w*|خرب\w*|الله|نها[يئ]\w*|عن (?:الشاش[ةه]|وجهي)|رستر\S*|الحين|تكفين|طيب|و\S*|بسرع[ةه]|خلاص|كامل|مر[ةه]|شوي|عشان|لان\w*|يا|ثم|بعدين|كمان|عني|من (?:الشاش[ةه]|قدامي)|ما|(?:سكر|[اأ]?قفل|شيل|[اأ]?خف|طف|خب|وخر)\S*)(?!\w))")
+
+
+_HIS = re.compile(r"((?:hide|quit|close|restart)\s+)حقت?\s+$")                 # "سوي hide حق Safari"
+_FINISHED = re.compile(r"(?:^|\s)(?:و|ف)?خلصت\s")      # "my work in Reminders is done, close it"
+
+
+def _meant(name: str, text: str) -> bool:
+    """This app itself is to be closed or hidden, not something in it ("the poll in WhatsApp", "Discord notifications"). A name he did not say again is the one from before."""
+    words, there = list(re.finditer(r"[\w'.]+", text)), False
+    for n in (3, 2, 1):
+        for i in range(len(words) - n + 1):
+            a, b = words[i].start(), words[i + n - 1].end()
+            part = text[a:b].rstrip(".")
+            if _same(part, name) or n == 1 and part[:1] in "وفبل" and len(part) > 3 and _same(part[1:], name):
+                there = True
+                if not text[:a].strip(" ,.") and _HAS_A_FAULT.match(text[a + len(part):]):
+                    return True                          # "Safari froze again, restart it"
+                before = _HIS.sub(r"\1", text[:a])
+                if (not _ITS_PLACE.search(before) or _FINISHED.search(before)) and _GOES_ON.match(text[a + len(part):]):
+                    return True
+    return not there
+
+
+_NEXT_WHAT = re.compile(r"(?i)\b(?:next|previous) (?!songs?\b|tracks?\b|one\b|tunes?\b|video\b|episode\b|please\b|thing\b|now\b|again\b|music\b|short\b|reel\b|clip\b|and\b|then\b|in\b|on\b|for\b)\w+")
+_HAS_A_FAULT = re.compile(r"(?i)^(?:'s)?\s+(?:is |has |was )?(?:just |been |all |totally |completely )*(?:frozen|froze|freezes|freezing|crash\w*|hangs?|hanging|hung|stuck|stopped|stops|died|dead|broke|broken|acting|not (?:responding|working)|slow|laggy|lagging)\b.*\bit\b")
+_LESS = re.compile(r"(?i)\b(?:minus|negative) \w+|(?<!\S)-\d|(?<!\w)(?:سالب|ناقص)(?!\w)")
+_ROW = re.compile(r"(?i)(?:please )?(?:open|close|quit|shut|lock|mute|play|pause|hide|minimi[sz]e|restart)(?: \S|$)|(?:افتحي|سكري|اقفلي|شغلي|وقفي|خبي)(?!\w)")
+_SHUTS, _STARTS = re.compile(r"(?i)\b(?:shut|close|quit|kill|exit)\b|(?<!\w)(?:سكر|اقفل|قفل)"), re.compile(r"(?i)re-?(?:start|open|launch)|\b(?:open|start|launch|fresh)\b|(?<!\w)(?:افتح|شغل|رستر|جديد|ارجع)|\bback\b")
+_INTO_FULL = re.compile(r"(?i)رجع\w*\s+(?:ل|الى |على )?(?:full|فل)")
+_OF_WINDOW = {"fullscreen", "exit_fullscreen", "maximize", "minimize", "left", "right", "topleft", "topright", "bottomleft", "bottomright", "center", "close"}
+
+
+def _not_so(out: str, text: str, ctx: dict) -> str:
+    """Why this sentence is no order for now, for her, or for this whole thing, although verb and name stand in it."""
+    parts = [" ".join(p.split()) for p in out.strip().strip(".").lower().split(", ")]
+    if any(TIMER.fullmatch(p) for p in parts) and _LESS.search(text):
+        return "not his number"                          # "in minus five minutes"
+    acts = [p for p in parts if not CARRY.fullmatch(p) and not TIMER.fullmatch(p) and not p.startswith("tell ")]
+    if not acts:
+        return ""
+    if _NOT_NOW.search(re.sub(r"(?i)\bbefore\b|قبل", " ", text)) or _AT.search(text) and not all(re.match(r"volume|brightness|speed|seek|tab |pick ", p) for p in acts):
+        return "not now, or not all of it"
+    if instant.ONCE_THAT.search(text):
+        return "later"
+    if instant.TAKES_BACK.search(instant._bare(SOFT.sub("", text.strip()))) or _TAKES_BACK.search(re.sub(r"(?i)^\W*(?:(?:no|nope|wait|لا)\W+)+|\bone i mean(?:t)?\b", "", SOFT.sub("", text.strip()))):
+        return "taken back"
+    if ELSEWHERE.search(text):
+        return "not on the Mac"
+    for m in _MADE_TO.finditer(text):
+        w = m["n"] or m["a"]
+        if m["v"] and m["v"].lower() in ("tell", "ask", "remind") or not re.fullmatch(rf"(?i)you|me|us|to|things?|everything|all|{_AT_REST}|{_SMALL}", w) and not _MAC_WORD.fullmatch(w) and not actions.resolve(w):
+            return "somebody else"
+    if any((m[1] or m[2]).lower() not in ("i", "just", "already", "انا", "أنا") for m in _SAYS.finditer(text)):
+        return "somebody else"
+    if len(row := [x for x in re.split(r"(?i)\s*[,،;]\s*(?:and |then |و)?|\s+and\s+(?:then\s+)?", text.strip()) if _ROW.match(x)]) > max(2, len(parts)):
+        return "more than that"                          # five orders in a row, and only three of them came back
+    if any(p in ("next", "previous") for p in acts) and _NEXT_WHAT.search(text):
+        return "something else"                          # "go to the next top"
+    if re.match(r"right(?! half| side)\b", acts[0]) and re.match(r"(?i)\W*right\s*[,.]", text) and len(re.findall(r"(?i)\bright\b", text)) == 1:
+        return "not in his words"                        # "Right, uh, Discord please"
+    if any(p.startswith("restart ") for p in acts) and _SHUTS.search(text) and not _STARTS.search(text):
+        return "something else"                          # "shut it again"
+    if "exit_fullscreen" in acts and _INTO_FULL.search(text):
+        return "the other way round"
+    if any(p in _OF_WINDOW for p in acts) and not any(p.startswith("open ") for p in acts) and (front := actions.resolve(str(ctx.get("front_app") or "")) or ctx.get("front_app")) \
+            and any((a := actions.resolve(w)) and a != front for w in re.findall(r"(?<=\s)[A-Z][\w.]+", text)):
+        return "not that window"                         # "I want Notes to fill the screen", and something else is in front
+    ends = [p for p in acts if re.match(r"(?:quit|hide|restart) |(?:close|closetab|mute|unmute|lock)\b", p)]
+    if ends and re.search(r"(?i)\w\W+or\b", text):
+        return "one or the other"
+    if any(p in ("close", "closetab") for p in ends) and _MANY.search(text) or any(p in ("mute", "unmute") for p in ends) and _ONLY_SOME.search(text):
+        return "not all of it"
+    if any(p in ("lock", "close", "save", "undo") for p in acts) and len(said := _pieces(text)) > 1 and _IT.search(said[-1]) and (m := _ABOUT.match(said[0])) \
+            and not re.fullmatch(r"(?i)thing|one|stuff", m[1]) and not any(_MAC_WORD.fullmatch(w) or actions.resolve(w) for w in re.findall(r"\w+", said[0])):
+        return "which one?"                              # "the game is over, close it"
+    if any((m := re.fullmatch(r"(?:quit|hide|restart) (.+)", p)) and not _meant(m[1], text) for p in acts):
+        return "something in it"
+    return ""
+
+
 def _held(text: str) -> str:
     if _no_order(text):
         return "no order"
@@ -581,6 +684,8 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
     text = plainer(text)
     if _other_thing(out.strip().strip(".").lower(), text):
         return None, "something else"
+    if why := _not_so(out, text, ctx):
+        return None, why
     got, why = _judge(out, text, lang, ctx)
     if got is None and why in ("no order", "more than that", "part of it is Claude's", "not in his words", "later") and (two := _why_first(text)):
         bare, order = two
@@ -680,6 +785,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
         elif m := TIMER.fullmatch(p):
             long = round(int(m[1]) * {"s": 1 / 60, "m": 1, "h": 60}[m[2]], 3)
             about = given(m[3], text) if m[3] else ""
+            if about and k + 1 < len(parts):
+                return None, "more than that"            # "... to call mom and close Discord": that is for later as well
             if long not in durations(text):
                 return None, "not his number"
             if re.search(r"[\u0621-\u064a]", about) or re.search(r"(?i)\bremind|ذكر", text) and not about and re.search(r"(?i)\bto \w", text):

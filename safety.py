@@ -39,8 +39,8 @@ end run"""
 
 def _writes_outside(command: str) -> bool:
     """Output sent to an absolute path. Only /dev/null is nobody's file."""
-    targets = (rest.lstrip() for rest in command.split(">")[1:])
-    return any(t.startswith("/") and not t.startswith("/dev/null") for t in targets)
+    targets = (rest.lstrip(" \t|\"'") for rest in command.split(">")[1:])
+    return any(t.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not t.startswith("/dev/null") for t in targets)
 
 
 def _parts(command: str) -> list[str]:
@@ -65,7 +65,7 @@ def _parts(command: str) -> list[str]:
 def _runs_what_came(command: str) -> bool:
     """A download, and a program that could run it. A word inside an address is no program, and one that only reads JSON is none either."""
     bare = re.sub(r"\"https?://[^\"$`]*\"|'https?://[^']*'|https?://[^\s|;&<>()\"'`$]+", " ", command)
-    return any(set(re.findall(r"\w+", p)) & RUNNERS and not READS_IT.match(p) for p in _parts(bare))
+    return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(p) or "$(" in p or "`" in p) for p in _parts(bare))
 
 
 def why(command: str) -> str:

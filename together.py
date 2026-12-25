@@ -55,6 +55,8 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     clauses = [c for x in instant._once(instant._clauses(text) or []) for c in _unglue(x)]
     if len(clauses) < 2 or _ONE.search(text) or _TOLD.search(text):
         return [], []
+    if instant.ONCE_THAT.search(text) or instant.TAKES_BACK.search(instant._bare(text)):
+        return [], []                                    # "turn it up, nah, it's fine": no half of it is an order
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     st = instant._State("ar" if arabic else "en", ctx or {})
     now: list[Step] = []
@@ -75,6 +77,8 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
         if rest and _POINTS.search(clause) and _about_else(" ".join(rest)):
             rest.append(clause)                         # "the soup is too hot, turn it down": not the sound
             continue
+        if i + 1 < len(clauses) and any(s.op == "tell" and s.args.get("about") for s in got):
+            return [], []                                # what comes after it may be part of the reminder
         asked += [(len(rest), s, clause) for s in got if s.op == "tell"]
         now += got
         st.last = got[-1]
@@ -83,6 +87,9 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     for g in guessed:                                    # "my ears hurt, make it quieter": the first part is why, not a second order
         if sum(s == g for s in now) > 1:
             now = [s for s in now if s is not g]
+    if len(now) == 1 and now[0].op == "volume":
+        if not (now := instant._sense(text, now)):       # "it's too bright, crank it up" is the light
+            return [], []
     if rest and any(s.op == "quit" for s in now) and not all(_BESIDE.match(c.strip()) for c in rest):
         return [], []
     if rest and asked:

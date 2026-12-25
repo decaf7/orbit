@@ -565,7 +565,10 @@ class Computer:
             flags |= MODS[m]
         if key == "delete" and "command" in mods:
             key = "backspace"  # what every Mac menu means by Cmd+Delete
-        own = keyboards.place(key.lower() if mods else key, "command" in mods) if len(key) == 1 else None
+        try:
+            own = keyboards.place(key.lower() if mods else key, "command" in mods) if len(key) == 1 else None
+        except keyboards.Unknown as e:
+            raise ActionError(str(e)) from None
         if own and own[1] and "shift" not in mods:
             mods, flags = [*mods, "shift"], flags | MODS["shift"]
         if len(key) == 1 and key not in CODES and not own:
