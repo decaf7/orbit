@@ -63,6 +63,17 @@ SMALL = (           # (what he says, all of it; what she says in English, in Ara
     (r"(?:i'?m|i am|i feel)(?: (?:so|very|really|a bit|a little))? (?:sad|down|upset|lonely)(?: today)?|(?:أنا|انا) (?:زعلان[ةه]?|حزين[ةه]?|متضايق[ةه]?|ضايق[ةه]?)(?: اليوم)?",
      ("I'm sorry to hear that. I'm here. Want some music, or a joke?",), ("سلامة قلبك. أنا هنا. تبي أشغل لك شي، ولا أقول لك نكتة؟",)),
     (r"(?:i'?m|i am) (?:so )?bored|(?:أنا|انا)?\s*(?:طفشان[ةه]?|زهقان[ةه]?|مليت)", ("Then let's do something. A song, or a joke?",), ("يلا نسوي شي. أغنية ولا نكتة؟",)),
+    (r"(?:(?:i'?m|i am) )?(?:good|fine|great|okay|not bad|all good|doing (?:good|well|great))(?:,? (?:thanks|thank you|and you|how about you|what about you))*|(?:الحمد ?لله|بخير|طيب|تمام|زين|كويس)(?:[ ,،]+(?:الحمد ?لله|بخير|طيب|طيبة|تمام|زين|وانت|وأنت|وانتي|وأنتي|كيفك))*",
+     ("Good to hear! What are we doing?", "Nice. I'm all yours."), ("دوم يا رب! وش نسوي؟", "الحمد لله. آمرني.")),
+    (r"what are you (?:doing|up to)(?: (?:now|today))?|(?:ش|شو |وش |ايش )(?:مسوي[ةه]?|تسوي|تسوين|قاعد[ةه] تسوين)(?: (?:الحين|اليوم))?", ("Waiting for you. What do you need?", "Just hanging around on your Mac."), ("جالسة أنتظرك، وش تحتاج؟", "ولا شي، معك. آمرني.")),
+    (r"(?:are you (?:there|here|awake|listening)|can you hear me|do you hear me|where are you)(?: orbit)?|(?:انتي|أنتي|انت) (?:هنا|معي)|تسمعيني|تسمعني|وينك", ("I'm here. I hear you.",), ("معك، أسمعك.",)),
+    (r"(?:can|do) you (?:speak|talk|know|understand) (?:arabic|english)|(?:تتكلمين|تعرفين|تقدرين تتكلمين) (?:عربي|انجليزي|إنجليزي)", ("I do, both Arabic and English. Just say: speak Arabic.",), ("إيه، عربي وإنجليزي. قل لي: تكلمي إنجليزي.",)),
+    (r"(?:talk|speak) to me|say something|tell me something|سولفي(?: علي| معي)?|كلميني|قولي شي", ("Sure. How's your day going?", "Okay! What's on your mind?"), ("يلا. كيف يومك؟", "أبشر، وش في بالك؟")),
+    (r"tell me (?:something )?about (?:you|yourself)", (WHO["en"] + " " + MADE["en"],), (WHO["ar"] + " " + MADE["ar"],)),
+    (r"(?:good job|well done|nice(?: one| job)?|awesome|amazing|perfect|cool|wow)|كفو|ممتاز[ةه]?|حلو|رهيب[ةه]?|احسنتي|أحسنتي|ما قصرتي", ("Thank you!", "Happy to help."), ("تسلم!", "من ذوقك.")),
+    (r"(?:i'?m )?sorry|my bad|آسف|اسف|معليش", ("No worries.",), ("ولا يهمك.",)),
+    (r"(?:i'?m|i am) (?:so |very |really )?(?:tired|sleepy|exhausted)|(?:أنا |انا )?(?:تعبان[ةه]?|نعسان[ةه]?|مرهق[ةه]?)(?: اليوم)?", ("Then take a break. Want some calm music?",), ("ارتاح شوي. تبي أشغل لك شي هادي؟",)),
+    (r"(?:i'?m|i am) (?:so |very |really )?(?:happy|excited)|(?:أنا |انا )?(?:مبسوط[ةه]?|فرحان[ةه]?)(?: اليوم)?", ("I love that! What happened?",), ("دوم الفرح! وش صار؟",)),
 )
 SMALL = tuple((re.compile(rf"(?i)(?:{rx})"), en, ar) for rx, en, ar in SMALL)
 LEAD = re.compile(rf"(?i)^{_HI}{_YOU}[\s,،.!]+(?=\S)")

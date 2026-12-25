@@ -349,6 +349,9 @@ class App:
             ears.tap_voice = lambda on: self.parts.mouth and self.parts.mouth.tap(*own.listen(on))
         self.working = ears.deaf = bool(self.set.get("ears_closed"))      # closed before the first sound comes in
         self.working and log("·  ears still closed, as he left them")
+        if self.working:                                # the menu was told before this was known: it said "Listening" while she heard nothing
+            self.push_config()
+            self.switched("just" if self.silent else "deaf")
         ears.start()
         return ears
 

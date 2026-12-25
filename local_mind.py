@@ -24,6 +24,7 @@ import little
 from actions import Step
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "localmind"
+PATIENT = 1.5            # ... unless there is no Claude to give it to
 WAIT = 0.35              # seconds: a slower answer is no help, Claude gets the sentence
 SURE = 0.5               # how likely its own words must be, set from the test below
 ROOMY = 12.0             # GB in the Mac from which the bigger copy is used
@@ -55,7 +56,7 @@ KEYS = {"escape": r"esc|اسكيب|هروب", "space": r"\bspace|سبيس|مسا
 SAY |= {f"key {k}": f"press {k}" for k in KEYS}
 # how much of it: "a bit louder", "much louder"
 SAY |= {f"{k} {a}": f"{v} a {a}" for k, v in {"volume up": "turn it up", "volume down": "turn it down", "brightness up": "brightness up", "brightness down": "brightness down", "scroll up": "scroll up", "scroll down": "scroll down"}.items() for a in ("little", "lot")}
-MUCH = {"little": re.compile(r"(?i)\b(?:little|bit|tad|touch|slightly|smidge)\b|شوي|قليل|بسيط"), "lot": re.compile(r"(?i)\blot\b|\bmuch\b|\bway\b|\bfar\b|really|كثير|واجد|مر[ةه]|بقو[ةه]")}
+MUCH = {"little": re.compile(r"(?i)\b(?:little|bit|tad|touch|slightly|smidge|hair|notch|tiny)\b|شوي|قليل|بسيط"), "lot": re.compile(r"(?i)\blot\b|\bmuch\b|\bway\b|\bfar\b|really|كثير|واجد|مر[ةه]|بقو[ةه]")}
 MOVES = ("left", "right", "top", "bottom", "center", "fullscreen", "maximize", "minimize", "next_display")
 NAMED = re.compile(rf"(open|quit|hide|{'|'.join(MOVES)}) (.{{1,40}})")
 LEVEL = re.compile(r"(volume|brightness) (\d{1,3})")
@@ -84,11 +85,13 @@ OPENS = re.compile(
     r"let (?:this|that|the|it)\b|tuck|snap|slide|shift|throw|stick|push|drag|dock|cent(?:er|re)|expand|enlarge|shrink|blow|fill|copy|cut|paste|duplicate|save|select|highlight|undo|redo|take|grab|capture|snapshot|screenshot|screen ?shot|lock|sleep|mute|unmute|silence|hush|pause|unpause|freeze|"
     r"play|resume|continue|keep|skip|jump|hop|flip|scroll|zoom|page|refresh|reload|show|give|pop|bye|goodbye|hit|use|ditch|dismiss|clear|restore|unhide|return|step|cycle|visit|check|tell|do (?:that|it|a|the|another|this)|"
     r"stop(?! \w+ing\b)|"                                              # "stop trying to…" is no order for the Mac
-    r"next|previous|prev|last|first|back|forward|even|another|other|new|full|half|left|right|middle|top|bottom|up|down|more|less|louder|quieter|softer|brighter|dimmer|darker|bigger|smaller|higher|faster|again|once more|one more|a (?:bit|little|tad|touch|new|tiny|lot|screenshot)|"
+    r"next|previous|prev|last|first|back|forward|even|another|other|new|full|half|left|right|middle|top|bottom|up|down|more|less|louder|quieter|softer|brighter|dimmer|darker|bigger|smaller|higher|faster|again|once more|one more|a (?:bit|little|tad|touch|smidge|hair|notch|new|tiny|lot|screenshot)|"
+    r"nudge|knock|scoot|shove|toss|slow|speed up|lose the|back to|get past|way (?:louder|quieter|brighter|darker|dimmer|bigger|smaller|up|down)|can (?:this|the) (?:window|screen|text|page|volume|sound|font)|heads or tails|(?:upper|lower)|captions|"
     r"volume|brightness|sound|audio|music|screen|window|tab|battery|dark|light|max(?:imum)?|min(?:imum)?|too|way too|much|all|as (?:loud|bright|big|dark|low|high|far)|still too|"
     r"the (?:other|next|previous|last|first|new|same|volume|sound|audio|music|song|track|brightness|light|screen|display|window|tab|page|browser|time|date|battery|app|text|font|left|right|top|bottom|mac)|"
     r"my (?:ears?|eyes?|volume|sound|screen|battery|mac|window|browser|music)|(?:it|that|this)(?:'?s| is) (?:\w+ )?(?:too|so|very|loud|quiet|low|dark|bright|dim|small|tiny|big|deafening|blinding)|"
-    r"the (?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d) tab|search|google|look (?:up|for)\b|find|type|write|click|press|tap|choose|remind|watch|listen to|restart|relaunch|timer|countdown|weather|wi-?fi|settings|rewind|fast forward|shake|wiggle|jiggle|bounce|spin|circle|reset|address|surprise|undo|revert|speed|double speed|normal speed|half speed|subtitles?|captions?|flip|roll|where'?s? (?:is )?the \w+(?: \w+)? button|what(?:'?s| is) \d|calculate|put|number|show|will it (?:rain|be)|is it (?:going to|gonna) rain|"
+    r"the (?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d) tab|search|google|look (?:up|for)\b|find|type|write|click|press|tap|choose|remind|watch|listen to|restart|relaunch|timer|countdown|weather|wi-?fi|settings|rewind|fast forward|shake|wiggle|jiggle|bounce|spin|circle|reset|address|surprise|undo|revert|speed|double speed|normal speed|half speed|subtitles?|captions?|flip|roll|where'?s? (?:is )?the \w+(?: \w+)? button|what(?:'?s| is) (?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred|half)\b)|how much is \d|calculate|where do i (?:find|click|press|tap)|put|number|show|will it (?:rain|be)|is it (?:going to|gonna) rain|"
+    r"(?:how(?:'?s| is) (?:it|the weather)(?: looking| like)? (?:out|in)|what(?:'?s| is) it like (?:out|in)|what will the weather|(?:tomorrow'?s|today'?s) weather|any rain|(?:what'?s|how'?s) the (?:temperature|forecast))|(?:كيف|وش|شلون) (?:ال)?(?:جو|طقس|حرار)|(?:ب?تمطر|بيمطر|يمطر)|فيه مطر|وين (?:زر|ال?زر|خان[ةه]|صندوق)|رقم(?=\s)|كم (?:\d|\w+ (?:ضرب|زايد|زائد|ناقص|تقسيم|في|على)\b)|"
     r"what'?s (?:the )?(?:weather|playing|this song)|what song|(?:who|what) is (?:singing|playing)|how(?:'?s| is) the weather|how (?:hot|cold)|how much (?:space|room|storage)|"
     r"i (?:want|need|wanna)\b|i'?d (?:like|love)\b|you got the time|night mode|no sound\b|i(?:'?m| am) (?:all |so )?(?:done|finished|through|bored|tired|sick)\b|i (?:can'?t|cannot|can ?(?:barely|hardly|not)) (?:hear|see|read)\b|"
     r"what'?s (?:the|today'?s|my) (?:time|date|day|battery)|what (?:time|day|date)|how(?:'?s| is) (?:the|my) battery|how much (?:battery|charge|power|juice)|someone|"
@@ -135,18 +138,18 @@ PROOF = {k: re.compile("(?i)" + v) for k, v in {
     "shake": r"\bshak|\bjiggle|هز|رج", "wiggle": r"\bwiggl|\bjiggl|هز", "bounce": r"\bbounc|\bjump|نطط", "circle": r"\bcircle|\bspin|\bround|لف|دور|دائر|داير", "roam": r"\b(?:keep|non ?stop|around|moving)\b|حرك|استمر|كمل",
     "takeback": r"\b(?:back|undo|revert|reverse|was|before|cancel)\b|رجع|الغ|تراجع|زي ما|مثل ما|قبل", "lasttab": r"\blast tab|اخر (?:تاب|تبويب)|آخر (?:تاب|تبويب)", "her": r"\byour?\b|surprise|ذوقك|كيفك|بالك|مزاجك|تحبي|المفضل",
     "key": r"\b(?:press|hit|push|key|button|tap)\b|اضغط|دوس|زر|كبس", "pick": r"\d|\bnumber|رقم", "desktop": r"\bdesktop|\bhide (?:everything|all)|\bminimi[sz]e (?:everything|all)|سطح المكتب|كل شي|كل النوافذ", "newwindow": r"\bwindow|نافذ", "addressbar": r"address|url|عنوان|الرابط", "findbar": r"\bfind\b|search|ابحث|بحث|دور",
-    "another": r"\b(?:another|other|different|else|change|switch)\b|ثاني|غير|بدل", "coin": r"\b(?:flip|toss)\b|heads|عمل[ةه]|قرع[ةه]", "dice": r"\bdic?e\b|نرد|زهر", "subtitles": r"subtitle|caption|ترجم|سبتايتل", "skip": r"\b(?:intro|opening|recap|ads?|advert\w*|commercials?)\b|مقدم|انترو|اعلان|إعلان",
+    "another": r"\b(?:another|other|different|else|change|switch)\b|ثاني|غير|بدل", "coin": r"\b(?:flip|toss)\b|\bheads or tails|عمل[ةه]|قرع[ةه]", "dice": r"\bdic?e\b|نرد|زهر", "subtitles": r"subtitle|caption|ترجم|سبتايتل", "skip": r"\b(?:intro|opening|recap|ads?|advert\w*|commercials?)\b|مقدم|انترو|اعلان|إعلان",
     "sleep": r"\b(?:mac\w*|computer|laptop|machine)\b|ماك|جهاز|لابتوب|كمبيوتر", "check": r"set ?up|missing|connected|install|ناقص|جاهز|الاعداد|الربط", "where": r"\bwhere|\bfind\b|\bpoint\b|\bshow\b|وين|فين",
-    "calc": r"\d|plus|minus|times|divided|percent|زائد|ناقص|ضرب|تقسيم|بالمي[ةه]|في", "weather": r"weather|rain|hot|cold|temperature|الجو|طقس|حر|برد", "seek": r"\b(?:skip|jump|go|back|forward|rewind|ahead|move)\b|قدم|رجع|ارجع|طوف|نط",
+    "calc": r"\d|plus|minus|times|divided|percent|زائد|ناقص|ضرب|تقسيم|بالمي[ةه]|في", "weather": r"weather|rain|hot|cold|temperature|outside|الجو|طقس|حر|برد", "seek": r"\b(?:skip|jump|go|back|forward|rewind|ahead|move)\b|قدم|رجع|ارجع|طوف|نط",
     "speed": r"\bspeed|\bfaster|\bslower|\d ?x\b|سرع", "showtab": r"\btab|تاب|تبويب", "closetab": r"\btab|\bpage|تبويب|تاب|صفح"}.items()}
 # Which way he meant: what he must have said for it, and what speaks against it.
 WAYS = {k: (re.compile("(?i)" + a), re.compile("(?i)" + b) if b else None) for k, (a, b) in {
     "quit": (r"\b(?:clos\w*|quit\w*|kill\w*|shut\w*|exit|end|done|finished|rid|stop|off|no more|(?:don'?t|do not) (?:need|want)|can go|terminate)\b|سكر|قفل|طف|غلق|خلصت|(?:ما|مو) (?:عاد )?(?:ابي|ابغى|احتاج)|اطلعي من|شيل|فكي|فكني|وخر|close|quit", ""),
     "open": (r"\b(?:open\w*|launch|start|show|go|going|switch|need|want|wanna|get|give|let|let's|bring|pull|put|load|take|jump|back|fire|pop|hop|use|run\w*|see|look|throw|please)\b|فتح|شغل|ابي|ابغ|وري|وريني|طلع|روح|نروح|ود|جيب|خل|ادخل|دخل|احتاج|حول|رجع|ارجع|اشوف|اوبن|أوبن|open", ""),
-    "volume up": (r"\b(?:up|louder|raise|hear|quiet|low|more|increase|crank|pump|boost)\b|رفع|زيد|علي|طول|كبر|واطي|ضعيف|قصير|سمع", r"\btoo loud|\bdown\b|\blower\b|\bquieter|\bless\b|قصري|نزل|وطي\b|خفف|اخفض|عالي|مرتفع"),
-    "volume down": (r"\b(?:down|lower|loud|quieter|soft\w*|less|reduce|hurts?|blasting)\b|قصر|نزل|وطي|خفف|اخفض|عالي|مرتفع|قوي|مزعج|توجع", r"\blouder|\bturn (?:it|this|that) up|\braise|too quiet|رفع|زيد|واطي|ضعيف|قصير"),
-    "brightness up": (r"\b(?:up|bright(?:er|en|ness)|more|raise|dim|dark|barely)\b|رفع|زيد|علي|نور|ظلام|مظلم", r"\btoo bright|\bdown\b|\bdarker|\blower|\bless\b|\bhurt|نزل|خفف|قصر|وطي|قوي|تعمي"),
-    "brightness down": (r"\b(?:down|dim\w*|darker|lower|less|hurts?|blind\w*|burn\w*|too bright)\b|نزل|خفف|قصر|وطي|قوي|تعمي", r"\bbrighter|\btoo (?:dim|dark)|\bup\b|رفع|زيد|ظلام|مظلم")}.items()}
+    "volume up": (r"\b(?:up|louder|raise|hear|quiet|low|more|increase|crank|pump|boost|bump)\b|رفع|زيد|علي|طول|كبر|واطي|ضعيف|قصير|سمع", r"\btoo loud|\bdown\b|\blower\b|\bquieter|\bless\b|قصري|نزل|وطي\b|خفف|اخفض|عالي|مرتفع"),
+    "volume down": (r"\b(?:down|lower|drop|knock|cut|loud|quieter|soft\w*|less|reduce|hurts?|blasting)\b|قصر|نزل|وطي|خفف|اخفض|عالي|مرتفع|قوي|مزعج|توجع", r"\blouder|\bturn (?:it|this|that) up|\braise|too quiet|رفع|زيد|واطي|ضعيف|قصير"),
+    "brightness up": (r"\b(?:up|bump|bright(?:er|en|ness)|more|raise|dim|dark|barely)\b|رفع|زيد|علي|نور|ظلام|مظلم", r"\btoo bright|\bdown\b|\bdarker|\blower|\bless\b|\bhurt|نزل|خفف|قصر|وطي|قوي|تعمي"),
+    "brightness down": (r"\b(?:down|drop|knock|cut|dim\w*|darker|lower|less|hurts?|blind\w*|burn\w*|too bright)\b|نزل|خفف|قصر|وطي|قوي|تعمي", r"\bbrighter|\btoo (?:dim|dark)|\bup\b|رفع|زيد|ظلام|مظلم")}.items()}
 WINDOWS = {"left", "right", "top", "bottom", "center", "fullscreen", "exit_fullscreen", "maximize", "minimize", "next_display", "restore", "topleft", "topright", "bottomleft", "bottomright", "bigger", "smaller", "nudge", "shake", "wiggle", "bounce", "circle", "roam"}
 A_WINDOW = re.compile(r"(?i)\bwindow|\bfull ?screen|\b(?:other|second|external|whole|entire) (?:screen|monitor|display)|\bmonitor|\bdock\b|\bmaximi|\bminimi|نافذ|شباك|فل سكرين|full screen|الشاشه|الشاشة")
 MOVED = {"open", "window"}
@@ -174,6 +177,16 @@ def numbers(text: str) -> set[int]:
     """Every number he said, in digits or in words, in both languages."""
     words = instant.norm(text).split()
     return {n for k in (1, 2, 3) for i in range(len(words) - k + 1) if (n := instant._number(" ".join(words[i:i + k]).removesuffix("%"))) is not None}
+
+
+def digits(text: str) -> str:
+    """"eighteen percent of two hundred" -> "18 percent of 200"."""
+    words, out = text.split(), []
+    while words:
+        k = next((k for k in (3, 2, 1) if len(words) >= k and instant._number(" ".join(words[:k])) is not None), 0)
+        out.append(str(instant._number(" ".join(words[:k]))) if k else words[0])
+        del words[:k or 1]
+    return " ".join(out)
 
 
 def question(text: str, ctx: dict) -> str:
@@ -206,6 +219,8 @@ def proved(p: str, text: str, ctx: dict) -> bool:
     if word in WINDOWS and " " not in p and not A_WINDOW.search(text) and not any(s.op in MOVED for s in recent):
         return False                                     # "move to the right" may be about her, or about a drawing
     if p in {w for s in recent if (w := spoken(s))} and len(text.split()) <= 6:
+        return True
+    if word in ("volume", "brightness") and any(s.op == word for s in recent) and len(text.split()) <= 6 and (way := WAYS.get(" ".join(p.split()[:2]))) and way[0].search(text) and not way[1].search(text):
         return True
     if way := WAYS.get(p) or WAYS.get(" ".join(p.split()[:2])) or WAYS.get(word):
         only = word == "open" and len(re.sub(r"(?i)لو سمحت\w*|بليز|تكفين|الحين|please|now|for me|[^\w\s]", " ", text).split()) <= 2      # "سفاري لو سمحتي": the name says it all
@@ -265,10 +280,10 @@ def carried(kind: str, value: str, text: str, st) -> Step | None:
     if kind in ("google", "youtube"):
         return instant._search(st, "YouTube" if kind == "youtube" else "Google", plain)
     if kind == "weather":
-        got = instant.match("what's the weather in " + his, "en", {"front_app": st.front})
+        got = instant.match("what's the weather in " + his, "en", {"front_app": st.front}) or instant.match("كيف الجو في " + his, "ar", {"front_app": st.front})
         return got[0] if got and got[0].op == "tell" else None
     if kind == "calc":
-        got = instant.match("what is " + plain, "en", {"front_app": st.front})
+        got = instant.match("what is " + (plain := digits(plain)), "en", {"front_app": st.front}) or instant.match("كم " + plain, "ar", {"front_app": st.front})
         return got[0] if got and got[0].args.get("what") == "sum" else None
     if kind == "where":
         return st.step("point", name=his) if len(his) <= 40 and len(his.split()) <= 4 and not instant._NO_NAME.fullmatch(plain) else None
@@ -281,6 +296,7 @@ def carried(kind: str, value: str, text: str, st) -> Step | None:
 
 def _no_order(text: str) -> bool:
     """A no, talk about somebody else, or a sentence that does not begin like an order (an app's name begins one too: "Safari, please")."""
+    text = re.sub(r"(?i)\bnever ?mind\b|\b(?:the way|how|like) (?:they|it|things) (?:was|were)(?: before)?\b", "back", text)
     if NOT.search(text) or OTHERS.search(text):
         return True
     rest = SOFT.sub("", text.strip()).strip(" ,.!?،؟")
@@ -334,6 +350,11 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
     for kind in {m[1] for m in bags} | ({"timer"} if timers else set()):
         rest = re.sub({"google": r"(?i)\b(?:search|find)\b|[اأ]بحثي?|دوري?", "youtube": r"(?i)\b(?:search|find)\b|[اأ]بحثي?|دوري?", "video": r"(?i)\bfind\b|دوري?", "press": r"(?i)\b(?:click|press)\b|اضغطي?", "type": r"(?i)\b(?:type|write)\b|[اأ]كتبي?",
                        "timer": r"(?i)\bremind\b"}.get(kind, r"(?!)"), " ", rest, count=1)
+    for word, off in (("another song", r"(?i)\bfind\b"), ("findbar", r"(?i)\bsearch\b"), ("subtitles on", r"(?:ال)?ترجم[ةه](?!\w)"), ("subtitles off", r"(?:ال)?ترجم[ةه](?!\w)"), ("takeback", r"(?:زي|مثل) ما كان\w*")):
+        if word in parts:
+            rest = re.sub(off, " ", rest)
+    if any(m[1] in ("weather", "where", "calc") for m in bags):
+        rest = re.sub(r"كيف|وين|وش|شلون", " ", rest)
     if any(p.startswith(("key ", "pick ")) for p in parts):
         rest = re.sub(r"(?i)\b(?:press|click)\b|اضغطي?", " ", rest, count=1)
     if not all(p.startswith("tell ") for p in parts) and (ASKS.search(rest) and not any(m[1] in ("where", "calc", "weather") for m in bags) or HER.search(rest) and parts != ["her song"] or TALKS.search(rest) or CLAUDES.search(rest)):
@@ -388,7 +409,7 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
                 return None, "not in his words"
             said.append(f"open {m[1]} settings")
         elif m := BY.fullmatch(p):
-            if abs(int(m[2])) not in numbers(text) or not WAYS[f"{m[1]} {'up' if m[2][0] == '+' else 'down'}"][0].search(text):
+            if abs(int(m[2])) not in numbers(text) or not (way := WAYS[f"{m[1]} {'up' if m[2][0] == '+' else 'down'}"])[0].search(text) or way[1].search(re.sub(r"(?i)\bbright\w*", " ", text)):
                 return None, "not his number"
             said.append(f"turn the {m[1]} {'up' if m[2][0] == '+' else 'down'} by {m[2][1:]}")
         elif m := SEEK.fullmatch(p):
@@ -401,7 +422,7 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
             steps.append(steps_)
         elif m := SPEED.fullmatch(p):
             v = float(m[1])
-            words = {2.0: r"double|twice|دبل|مضاعف|مرتين", 1.0: r"normal|regular|عادي", 0.5: r"half|نص"}.get(v, r"(?!)")
+            words = {2.0: r"double|twice|دبل|مضاعف|مرتين", 1.5: r"one and a half|مر[ةه] ونص|واحد ونص", 1.0: r"normal|regular|عادي", 0.5: r"half|نص"}.get(v, r"(?!)")
             if not 0.25 <= v <= 4 or not re.search(rf"(?<![\d.]){re.escape(m[1])}(?![\d.])|(?i:{words})", text) or not read():
                 return None, "not his number"
             steps.append(Step("player", {"act": "speed", "value": v}))
@@ -418,7 +439,7 @@ def judge(out: str, text: str, lang: str, ctx: dict) -> tuple[list[Step] | None,
                 return None, "not his app"
             said.append(f"{'go to' if m[1] == 'showtab' else 'close'} the {m[2]} tab")
         elif p in SAY:
-            if p.startswith("subtitles ") and bool(re.search(r"(?i)\boff\b|remove|hide|no more|طف|سكر|شيل|اخف", text)) != (p == "subtitles off"):
+            if p.startswith("subtitles ") and bool(re.search(r"(?i)\boff\b|remove|hide|lose|no more|without|طف|سكر|شيل|اخف", text)) != (p == "subtitles off"):
                 return None, "the other way"
             if (much := MUCH.get(p.split()[-1])) and not much.search(text):
                 p = p.rsplit(" ", 1)[0]                     # the size was its own idea: the plain one then
@@ -551,7 +572,7 @@ class LocalMind:
             if not self.ready:
                 return "", 0.0
             self.n += 1
-            n, end = self.n, time.monotonic() + WAIT
+            n, end = self.n, time.monotonic() + (PATIENT if ctx.get("offline") or ctx.get("alone") else WAIT)
             try:
                 self.p.stdin.write(json.dumps({"id": n, "ask": question(text, ctx)}, ensure_ascii=False) + "\n")
                 self.p.stdin.flush()

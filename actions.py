@@ -1019,6 +1019,14 @@ def _tab(a: dict, ar: bool) -> Result:
                 return Result(True, "", f"brought back a tab in {name}")
             return _no(ar, "There was no tab to bring back.", "ما فيه تبويب أرجعه.")
     elif act == "close":
+        if (w := _attr(_ax(pid), "AXFocusedWindow")) is not None and scripted:       # the menu item takes milliseconds; asking the browser itself took three seconds the first time
+            title = lambda: str(_attr(_attr(_ax(pid), "AXFocusedWindow"), "AXTitle") or "")          # noqa: E731
+            was = title()
+            if done := shortcut(pid, "cmd+w"):
+                changed = _wait(lambda: title() != was, 0.5, 0.03)
+                if str(_attr(_attr(_ax(pid), "AXFocusedWindow"), "AXSubrole") or "") in ("AXDialog", "AXSystemDialog"):      # "Leave this site?"
+                    return _no(ar, "The tab is still there. It is asking you something.", "التبويب للحين موجود، يسألك شي.")
+                return Result(True, "", f"closed a tab in {name}", sure=bool(changed))       # the next one may have the same title: she looks if it matters
         if scripted:
             what = "current tab" if name == "Safari" else "active tab"
             count = f'tell application "{name}"\nset n to 0\nrepeat with w in windows\nset n to n + (count of tabs of w)\nend repeat\nreturn n\nend tell'

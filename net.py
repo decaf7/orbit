@@ -27,10 +27,32 @@ def reach(limit: float = 3.0) -> bool:
         return False
 
 
+def routed() -> bool:
+    """Has this Mac any way out at all? macOS knows without asking anybody, in no time. True when it can't be told."""
+    import ctypes
+    try:
+        sc = ctypes.CDLL("/System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration")
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        sc.SCNetworkReachabilityCreateWithAddress.restype = ctypes.c_void_p
+        sc.SCNetworkReachabilityCreateWithAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        sc.SCNetworkReachabilityGetFlags.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        cf.CFRelease.argtypes = [ctypes.c_void_p]
+        ref = sc.SCNetworkReachabilityCreateWithAddress(None, bytes([16, socket.AF_INET]) + bytes(14))
+        if not ref:
+            return True
+        flags = ctypes.c_uint32()
+        ok = sc.SCNetworkReachabilityGetFlags(ref, ctypes.byref(flags))
+        cf.CFRelease(ref)
+        return not ok or bool(flags.value & 2)
+    except (OSError, AttributeError):
+        return True
+
+
 class Net:
     EVERY, FAILS = 2.0, 3           # three misses in a row, about 5 s: a hiccup is not an outage
 
-    def __init__(self, emit, waiting, reach=reach, log=print) -> None:
+    def __init__(self, emit, waiting, reach=reach, log=print, routed=routed) -> None:
+        self.routed = routed
         self.emit, self.waiting, self.reach, self.log = emit, waiting, reach, log
         self.up, self.misses, self.closed = True, 0, threading.Event()
         # Behind a proxy a direct connection says nothing about Claude.
@@ -52,6 +74,10 @@ class Net:
                 self.log(f"[net: {type(e).__name__}: {e}]")
 
     def look(self) -> None:
+        if self.up and not self.routed():               # Wi-Fi off, cable out: known before he asks for anything
+            self.up = False
+            self.log("[net: this Mac is offline]")
+            return self.emit({"ev": "net", "up": False})
         if self.up and not self.waiting():
             self.misses = 0
             return

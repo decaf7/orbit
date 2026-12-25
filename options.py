@@ -173,7 +173,7 @@ def installed_apps() -> str:
     for d in ("/Applications", "/Applications/Utilities", "/System/Applications",
               "/System/Applications/Utilities", str(Path.home() / "Applications")):
         try:
-            names.update(n[:-4] for n in os.listdir(d) if n.endswith(".app"))
+            names.update(n[:-4] for n in os.listdir(d) if n.endswith(".app") and not n.startswith("Orbit"))      # not herself
         except OSError:
             pass
     return ", ".join(sorted(names, key=str.lower))

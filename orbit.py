@@ -133,7 +133,15 @@ LOST = {"en": "Sorry, I lost that one. Say it again?", "ar": "معليش، ضا�
 HELLO_AGAIN = {"en": "I'm here.", "ar": "معك."}
 GOODNIGHT = {"en": "Quiet mode. Say Orbit when you need me.", "ar": "وضع الهدوء. نادني إذا احتجتني."}
 # Problems are written beside her, never spoken: she says nothing about the net, her mind or the microphone.
-NET_DOWN = {"en": "No internet. I can't think until it's back.", "ar": "النت مقطوع. ما أقدر أفكر لين يرجع."}
+# Without internet: said once, with what still works. After that only a small note when something really needs it.
+NET_DOWN = {"en": "No internet. The quick things still work: apps, windows, sound, typing, timers.", "ar": "النت مقطوع. الأشياء السريعة شغالة: التطبيقات، النوافذ، الصوت، الكتابة، والمؤقت."}
+NET_ONLY = {"en": "We're offline, so for now I can only do quick things, like apps, windows, sound and typing.",
+            "ar": "النت مقطوع، فأقدر الحين على الأشياء السريعة بس، مثل التطبيقات والنوافذ والصوت والكتابة."}
+NEEDS_NET = {"en": "That one needs the internet.", "ar": "هذا يحتاج نت."}
+ABOUT_NET = re.compile(r"(?i)\b(?:offline|without (?:the )?(?:wi-?fi|internet)|no (?:wi-?fi|internet)|(?:wi-?fi|internet) (?:is )?(?:down|off|gone|back|working))\b|بدون (?:ال)?(?:نت|واي)|(?:ال)?نت (?:مقطوع|شغال|رجع|طافي)|فيه نت|اوف ?لاين")
+SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عربي."}
+# What the ears make of "close" and "open" when he says them fast. Only looked at when the sentence is no order as it stands and is one with the right word.
+MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|plus|closed|closer)\s+(?=\w)"), "close "), (re.compile(r"(?i)^(?:opened|hoping|oben|upon|opens|opening)\s+(?=\w)"), "open "))
 NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
 NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
 MIC_DOWN = {"en": "I've lost the microphone. Trying to get it back. You can still type to me.", "ar": "ضاع مني المايك وأحاول أرجعه. تقدر تكتب لي."}
@@ -309,7 +317,7 @@ class Orbit:
         self.work_t = 0.0                               # when this task's first step began
         self.loud_t = -1e9                              # when he last switched quiet mode off himself
         self.hurried = False                            # he wants this task faster
-        self.offline, self.net_lost = False, False      # no internet; he asked for something meanwhile
+        self.offline, self.net_lost, self.net_told = False, False, False      # no internet; he asked for something meanwhile; she has said what still works
         self.trouble = ""                               # why her mind last failed, while that note is up
         self.passed: list[tuple[float, str]] = []       # what he said that she let go by in silence
         self.unheard: list[float] = []                  # when she last took his words for somebody else's
@@ -771,7 +779,7 @@ class Orbit:
         sp = self._talking() or bool(self.held)
         cut = self.cut
         on = bool(self.p.media and self.p.media())
-        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front(), "sound": on, "alone": self.alone}
+        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front(), "sound": on, "alone": self.alone, "offline": self.offline}
         return State(speaking=sp, said=cut.said if cut else self.last_said, current=cut.current if cut else "", rest=cut.rest if cut else "",
                      cut_ago=t - cut.t if cut else 1e9, spoke_ago=0 if sp else t - self.last_voice_t, asked=self.asked and t - self.last_voice_t < 120,
                      busy=bool(self.busy_id or self.handling), acting=self.acting or bool(self.handling), paused=self.paused, in_call=self.in_call and not self._among(),
@@ -810,6 +818,11 @@ class Orbit:
                           + ". Don't do it again; do only the rest.]")
                 if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
                     d = Decision("ask", text, note=d.note)
+        if d.kind == "ask" and not typed and len(text.split()) <= 5 and (mended := next((rx.sub(w, text) for rx, w in MISHEARD if rx.match(text)), "")):
+            d2 = decide(mended, lang, s, named, over_her, conf, self._match)
+            if d2.kind == "instant":                    # "clause Google", "plus Google"
+                self.log(f"[orbit] taken for “{mended}”")
+                text, d, alt = mended, d2, ""
         if alt and d.kind in ("ask", "extend", "steer", "aside"):
             # The other reading is a plain control word or command: nobody says "mute yourself till I tell you" by chance.
             alt_lang = "ar" if re.search(r"[\u0621-\u064a]", alt) else "en"
@@ -841,6 +854,7 @@ class Orbit:
             d = Decision("ignore", why="something is playing, and nobody called her")
         if self.film and (typed or named) and ALOUD.search(text) and self.p.mouth:
             self.p.mouth.enabled = True                 # he wants to hear her over it, until it ends
+        plain = d.note                                  # what is known besides how well he was heard
         if alt and d.kind in ("ask", "extend", "redirect", "steer", "aside"):
             d.note = (d.note + "\n" if d.note else "") + f"[Not heard clearly. It may also have been: “{alt[:200]}”]"
         elif conf < ROUGH and not typed and d.kind in ("ask", "extend", "redirect", "steer", "aside"):
@@ -865,10 +879,10 @@ class Orbit:
         if self.p.local_heard and not other and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
-        if self.p.local and d.kind == "ask" and not d.note and not (d.ack or self.busy_id or s.asked or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
-            if steps := self.p.local(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx):
+        if self.p.local and d.kind == "ask" and not plain and not (d.ack not in ("", "on_it") or self.busy_id or s.asked and not self.offline or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
+            if steps := self._here(d.text, alt, bool(d.note), s.ctx):
                 d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
-        if d.kind == "ask" and not d.steps and self.p.act and not (d.note and not done or alt or self.busy_id or self.handling or s.asked or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
+        if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or other or between or whole or self.film or self.mate[0] or self._among()):
             now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
             if done and now[:len(done)] == done:        # she began with it while he was still speaking
                 now, whole = now[len(done):], not rest
@@ -885,7 +899,7 @@ class Orbit:
                 d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
                 d.why = "part of it at once"
         if self.p.facts and d.kind in ("instant", "ask"):       # who answered him, so that the way a wish takes is judged by what really happens
-            self.p.facts.note("who", by="claude" if d.kind == "ask" else "local" if d.why == "understood on this Mac" else "rules")
+            self.p.facts.note("who", by=("spare" if self.offline or self.alone else "claude") if d.kind == "ask" else "local" if d.why == "understood on this Mac" else "rules")
         self.took = d.kind
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
@@ -1366,13 +1380,29 @@ class Orbit:
         self._idle()
         self._ask(d.text, d.note, t, d.ack)
 
+    def _here(self, text: str, alt: str, rough: bool, ctx: dict) -> list:
+        """The local mind's reading. Not heard clearly: then only what can be taken back with a word, and never two different readings."""
+        lang = lambda t: "ar" if re.search(r"[\u0621-\u064a]", t) else "en"     # noqa: E731
+        got = self.p.local(text, lang(text), ctx) or []
+        if alt:
+            other = self.p.local(alt, lang(alt), ctx) or []
+            if got and other and [(x.op, x.args) for x in got] != [(x.op, x.args) for x in other]:
+                return []
+            got = got or other
+        return [] if rough and any(x.op in ("type", "touch", "lock", "sleep", "edit", "press") for x in got) else got
+
     def _no_net(self) -> bool:
-        """Without internet nothing goes to the mind: it would only hang. The note says why; she shakes her head."""
+        """Without internet nothing goes to the mind: it would only hang. The first time she says what still works, after that a small note is enough."""
         if not self.offline:
             return False
         self.owed, self.net_lost = None, True
-        self.note("net", NET_DOWN[self.lang])           # again: he may have hidden it
         self._gesture("shake")
+        if self.net_told:
+            self.note("net", NEEDS_NET[self.lang], secs=3.0)
+        else:
+            self.net_told = True
+            self.note("net", NET_DOWN[self.lang], secs=8.0)
+            self.say(NET_ONLY[self.lang])
         return True
 
     def note(self, key: str, text: str, kind: str = "problem", secs: float = 0.0) -> None:
@@ -1392,12 +1422,15 @@ class Orbit:
             return
         self.offline = not e["up"]
         if self.offline:
-            self.net_lost = bool(self.busy_id)
-            if self.busy_id:
+            self.net_lost, self.net_told, waits_ = bool(self.busy_id), False, bool(self.busy_id)
+            if waits_:
                 self._drop_work()
             self.owed = None
             self._mind_ok(say=False)                    # one note for one problem
-            self.note("net", NET_DOWN[self.lang])
+            if waits_ and not (self.ask_text and self.p.spare and self._without(self.ask_text)):
+                self._no_net()
+            elif not waits_:
+                self.note("net", NET_DOWN[self.lang], secs=8.0)
         else:
             self._mind_ok(say=False)
             self.note("net", (NET_AGAIN if self.net_lost else NET_BACK)[self.lang], "good", 10.0 if self.net_lost else 6.0)
@@ -1451,6 +1484,14 @@ class Orbit:
         if not self.p.spare or not text:
             return False
         self.spare_n, n = self.spare_n + 1, self.spare_n + 1
+        if self.offline and ABOUT_NET.search(text) and len(text.split()) <= 12:      # he asks about it himself
+            self.net_told = self.answered = True
+            self.say(NET_ONLY[self.lang])
+            return True
+        if len(text.split()) <= 6 and (to := asked_for(text)):
+            self.answered = True
+            self.say(SPEAKS[to])
+            return True
         if words := self.p.spare.small(text, self.lang, self.meeting):
             self.meeting = self.meeting and not options.owner()
             self.answered = True
