@@ -529,8 +529,8 @@ def _tool(fn):
         except Exception as e:                  # else it only says "Error executing tool", and nobody can see why
             import traceback
             try:
-                from options import WORKDIR
-                with open(WORKDIR / "faults.log", "a") as f:
+                from options import WORKDIR, cut_log
+                with open(cut_log(WORKDIR / "faults.log"), "a") as f:
                     f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {fn.__name__}\n{traceback.format_exc()}\n")
             except OSError:
                 pass

@@ -919,4 +919,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from options import patient_log
+    patient_log()
     main()

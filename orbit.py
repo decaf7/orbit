@@ -346,6 +346,7 @@ class Orbit:
         self.q: queue.Queue = queue.Queue()
         self.timers: list[tuple[float, int, object]] = []
         self._tn = 0
+        self.tick_t = -1e9                              # when the loop last came round, by the clock on the wall
         self.running = False
         self.beat = time.monotonic()                    # the last sign of life of this loop; app.py watches it
         self.due_n = 0                                  # reminders shown so far
@@ -472,6 +473,9 @@ class Orbit:
             if not self._safe(lambda: getattr(self, "on_" + ev["ev"], self._unknown)(ev)):
                 self._safe(lambda: self._rescue(ev, before))
         t = self.now()
+        if self.tick_t - t > 5:
+            self._set_back(self.tick_t - t)
+        self.tick_t = t
         ready = sorted((x for x in self.timers if x[0] <= t), key=lambda x: x[:2])
         self.timers = [x for x in self.timers if x[0] > t]
         for _, _, fn in ready:
@@ -485,6 +489,16 @@ class Orbit:
                 threading.Thread(target=self.p.terminal.together, daemon=True, name="terminal").start()
         if self.mate[0] and self.mate[0] != self.busy_id:       # he asked for something else in the middle of it
             self._safe(lambda: self._mate_done("The user asked for something else in between; ask again if it is still needed.", "failed"))
+
+    def _set_back(self, back: float) -> None:
+        """The clock on the wall was set back. What was to come in two seconds still does, and what just happened does not lie an hour ahead."""
+        self.log(f"[orbit] the clock was set back by {back:.0f}s")
+        t = self.now()
+        self.timers = [(at - back, n, fn) for at, n, fn in self.timers]
+        self.voices = {v: until - back for v, until in self.voices.items()}
+        for k, v in list(vars(self).items()):
+            if isinstance(v, float) and v > t:
+                setattr(self, k, v - back)
 
     def _safe(self, fn) -> bool:
         try:

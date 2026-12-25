@@ -468,11 +468,18 @@ class Store:
         self.rlock = threading.RLock()
         self.w = self.r = None
         self.rebuilt = 0
-        try:
-            self._open()
-            self.r.execute("SELECT count(*) FROM lines").fetchone()
-        except sqlite3.DatabaseError as e:
-            self.repair(e)
+        for left in (2, 1, 0):
+            try:
+                self._open()
+                self.r.execute("SELECT count(*) FROM lines").fetchone()
+                return
+            except sqlite3.DatabaseError as e:
+                if self.broken(e):
+                    return self.repair(e)
+                self.close()
+                if not left:                # a full disk, or another program holds it: the file itself is good and stays where it is
+                    raise
+                time.sleep(0.3)
 
     def _connect(self, path: Path) -> sqlite3.Connection:
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
@@ -541,6 +548,14 @@ class Store:
                     self.w.execute("ROLLBACK")
                 raise
 
+    def sound(self) -> bool:
+        """Asked on a new connection: one that has read the search index before the last change calls a good file damaged."""
+        c = self._connect(self.path)
+        try:
+            return c.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally:
+            c.close()
+
     def close(self) -> None:
         for c in (self.r, self.w):
             try:
@@ -554,7 +569,7 @@ class Store:
     def broken(e: BaseException) -> bool:
         s = str(e).lower()
         return isinstance(e, sqlite3.DatabaseError) and ("malformed" in s or "not a database" in s or "disk image" in s
-                                                         or "corrupt" in s or "no such table" in s or "vtable" in s)
+                                                         or "corrupt" in s or "no such table" in s or "vtable" in s or "file format" in s)
 
     def repair(self, why: BaseException | str) -> None:
         """Set the broken file aside, start from the last good copy, and add what can still be read."""
@@ -833,6 +848,7 @@ class Memory:
         self._busy = 0.0                        # last recall: background work waits a moment
         self._q: queue.Queue = queue.Queue()
         self._warm_once, self._learning = threading.Lock(), threading.Lock()
+        self._noting, self._held = threading.RLock(), False
         self._closed = False
         self._loader: threading.Thread | None = None
         try:
@@ -995,7 +1011,7 @@ class Memory:
 
     def _upkeep(self, first: bool) -> None:
         self.db.fresh()
-        if first and self.db.read("PRAGMA quick_check")[0][0] != "ok":
+        if first and not self.db.sound():
             raise sqlite3.DatabaseError("malformed: quick_check failed")
         self._read_note()
         copy = self.db.copy
@@ -1017,6 +1033,21 @@ class Memory:
 
     # -- the note in Obsidian
 
+    @contextmanager
+    def _alone(self):
+        """Nobody else, in no process, reads or changes the note now. A new fact stands in the file a moment before its line stands in the
+        note (and a forgotten one is gone from the file first): read in between, the one looks deleted by hand and the other comes back."""
+        with self._noting:
+            if self._held:
+                yield
+                return
+            self._held = True
+            try:
+                with flocked(self.folder / "note.lock"):
+                    yield
+            finally:
+                self._held = False
+
     def _read_note(self) -> None:
         """Take over what the note already says: once, and again only after someone else changed it
         (Dev by hand, or the old remember tool). Reading never changes the note."""
@@ -1024,6 +1055,12 @@ class Memory:
             st = self.note.stat()
         except FileNotFoundError:
             return
+        if self._meta("note") != f"{st.st_mtime_ns}:{st.st_size}":
+            with self._alone():
+                self._take_note()
+
+    def _take_note(self) -> None:
+        st = self.note.stat()
         mark = f"{st.st_mtime_ns}:{st.st_size}"
         if self._meta("note") == mark:
             return
@@ -1050,7 +1087,7 @@ class Memory:
 
     def _edit_note(self, change: Callable[[str], str]) -> bool:
         """Rewrite the note in one step, so Obsidian never sees half of it."""
-        with flocked(self.folder / "note.lock"):
+        with self._alone():
             try:
                 old = self.note.read_text()
             except FileNotFoundError:
@@ -1180,8 +1217,6 @@ class Memory:
             with self.db.change() as c:
                 i = self._add_fact(c, fact, about, self.now(), "note")
                 gone.extend(r[0] for r in c.execute("SELECT text FROM facts WHERE by=? AND src='note'", (i,)))
-        self._safely(save)
-
         def edit(text: str) -> str:     # same shape as always: "- 2026-12-22: ..." under its heading
             text = "\n".join(ln for ln in text.splitlines() if not (ln.startswith("- ") and ln.split(": ", 1)[-1].strip() in gone)) + "\n"
             if head not in text:
@@ -1191,7 +1226,9 @@ class Memory:
             j = i + nxt.start() if nxt else len(text)
             line = f"- {dt.date.fromtimestamp(self.now()).isoformat()}: {fact}"
             return text[:j].rstrip("\n") + "\n" + line + "\n" + ("\n" + text[j:].lstrip("\n") if nxt else "")
-        self._edit_note(edit)
+        with self._alone():
+            self._safely(save)
+            self._edit_note(edit)
         self._q.put(None)       # give it its vector
         return "Saved to memory." + (f" It replaces: {gone[0]}" if gone else "")
 
@@ -1202,7 +1239,8 @@ class Memory:
             return "Tell me a bit more of what to forget."
         self.flush()
         self._safely(self._read_note)
-        return str(self._safely(self._forget, want, key) or "I could not reach my memory just now.")
+        with self._alone():
+            return str(self._safely(self._forget, want, key) or "I could not reach my memory just now.")
 
     def _forget(self, want: str, key: list[str]) -> str:
         ways, only_name = [set(key)], None

@@ -22,7 +22,7 @@ import tastes
 from allowance import Allowance
 from night import Night
 from share import Share
-from options import MODELS, REMINDERS, SETTINGS, TURN, WORKDIR, find_vault, halt_now, heard_talk, hurry, load_settings, owner, person
+from options import MODELS, REMINDERS, SETTINGS, TURN, WORKDIR, find_vault, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person
 
 FRESH = {"reset", "new conversation", "start over", "start fresh", "fresh start", "forget this conversation",
          "محادثة جديدة", "ابدي من جديد", "ابدأ من جديد"}
@@ -189,8 +189,11 @@ class App:
                 self.hands_off()
             except Exception as e:  # noqa: BLE001
                 log(f"✗ [hands: {type(e).__name__}: {e}]")
-            self.stay_awake()
-            self.night.look()
+            for look in (self.stay_awake, self.night.look):
+                try:
+                    look()
+                except Exception as e:  # noqa: BLE001 - a caffeinate that can't start must not cost him his settings
+                    log(f"✗ [{getattr(look, '__name__', 'look')}: {type(e).__name__}: {e}]")
             data = load_settings()
             now = (data.get("model"), data.get("speed"), data.get("owner"))
             if data and bool(data.get("silent")) != quiet:
@@ -513,9 +516,12 @@ class App:
     def _timed_routines(self) -> None:
         """Routines with a clock time. Looking at the clock costs nothing and asks nobody."""
         while not self.closing:
-            for r in (self.routines.due() if self.routines else []):
-                from actions import Step
-                self.core.hands.put(([Step("routine", {"id": r.id})], r.name, time.time()))
+            try:
+                for r in (self.routines.due() if self.routines else []):
+                    from actions import Step
+                    self.core.hands.put(([Step("routine", {"id": r.id})], r.name, time.time()))
+            except Exception as e:  # noqa: BLE001 - a full disk or a busy list now must not end every routine after it
+                log(f"✗ [timed routines: {type(e).__name__}: {e}]")
             time.sleep(15)
 
     def _watch(self):
@@ -1102,4 +1108,5 @@ class App:
 
 
 if __name__ == "__main__":
+    patient_log()
     App().run()

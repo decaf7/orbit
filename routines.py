@@ -100,9 +100,13 @@ class JsonFile:
             data = copy.deepcopy(self.read(strict=True))
             yield data
             tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{threading.get_ident()}")
-            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-                json.dump(data, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, self.path)
+            try:
+                with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=1)
+                os.replace(tmp, self.path)
+            except BaseException:               # a full disk: every process and thread would leave its own half file behind
+                tmp.unlink(missing_ok=True)
+                raise
         finally:
             os.close(fd)
 

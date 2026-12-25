@@ -28,6 +28,43 @@ TURN = WORKDIR / "asked"       # its time is when he last asked for something ne
 TALK = WORKDIR / "talking"     # its time is when somebody was last heard talking
 
 
+class Patient:
+    """What she prints goes into a file. On a full disk a line of it is lost, never the step that wanted to write it (her whole loop ended with it)."""
+
+    def __init__(self, to) -> None:
+        self.to = to
+
+    def write(self, text: str) -> int:
+        try:
+            return self.to.write(text)
+        except OSError:
+            return len(text)
+
+    def flush(self) -> None:
+        try:
+            self.to.flush()
+        except OSError:
+            pass
+
+    def __getattr__(self, name: str):
+        return getattr(self.to, name)
+
+
+def patient_log() -> None:
+    sys.stdout, sys.stderr = Patient(sys.stdout), Patient(sys.stderr)
+
+
+def cut_log(path: Path, most: int = 2_000_000) -> Path:
+    """Before a log is opened: one that has grown too long keeps only its newest half."""
+    try:
+        if path.stat().st_size > most:
+            end = path.read_bytes()[-most // 2:]
+            path.write_bytes(end[end.find(b"\n") + 1:])
+    except OSError:
+        pass
+    return path
+
+
 def talking(quiet: float = 2.5) -> bool:
     """Somebody talks right now, or did a moment ago and waits for her answer. Heavy work holds its breath then."""
     try:
@@ -83,7 +120,7 @@ INTERPRET = WORKDIR / "interpret"          # there while she interprets between 
 
 def interpreting() -> bool:
     try:
-        return time.time() - INTERPRET.stat().st_mtime < 20 * 60
+        return 0 <= time.time() - INTERPRET.stat().st_mtime < 20 * 60
     except OSError:
         return False
 
@@ -95,7 +132,8 @@ def interpret(on: bool) -> None:
 def halted(since: float) -> bool:
     """Has he said stop after this moment? Asked before every movement of the mouse, by everything that has hands."""
     try:
-        return os.stat(HALT).st_mtime > since
+        said, now = os.stat(HALT).st_mtime, time.time()
+        return said > since or since > now + 1 and now - 60 < said          # "since" is still to come: the clock was set back in the middle of it
     except OSError:
         return False
 
@@ -126,6 +164,13 @@ def load_settings() -> dict:
         return {}
     except (OSError, ValueError) as e:
         print(f"✗ Ignoring {SETTINGS} ({e}).")
+        try:                    # the next thing she saves writes a new file: what he had in this one must not be gone with it
+            kept = SETTINGS.with_suffix(f".broken-{int(SETTINGS.stat().st_mtime)}")
+            if isinstance(e, ValueError) and not kept.exists():
+                kept.write_bytes(SETTINGS.read_bytes())
+                kept.chmod(0o600)
+        except OSError:
+            pass
         return {}
     return {k.replace("-", "_"): v for k, v in data.items()} if isinstance(data, dict) else {}
 

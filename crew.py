@@ -75,6 +75,8 @@ class Crew:
                 self._new.notify_all()
             if id in self._open:
                 self._answers[id] = {"text": text, "status": status}
+                for old in list(self._answers)[:-30]:       # whoever asked hung up before the answer came: nobody fetches these
+                    del self._answers[old]
                 self._open.discard(id)
                 write_down(who="Orbit", to="Claude Code", status=status, text=text[:MOST])
                 self._new.notify_all()

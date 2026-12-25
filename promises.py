@@ -42,6 +42,11 @@ class Promises:
         self.file, self.now, self.telling, self.missed = JsonFile(path, []), now, set(), []
 
     @staticmethod
+    def good(r) -> bool:
+        """An entry without a time or words (the file was edited by hand) is left alone: it must not silence all the others."""
+        return isinstance(r, dict) and isinstance(r.get("text"), str) and all(isinstance(x, (int, float)) for x in (r.get("due"), r.get("lead") or 0))
+
+    @staticmethod
     def key(r: dict) -> str:
         return r.get("id") or f"{r['due']}|{r['text']}"
 
@@ -50,24 +55,24 @@ class Promises:
         lead = 0 if before < 0 else before or lead_for(away)
         r = {"id": uuid.uuid4().hex[:8], "due": due, "text": text.strip(), "soon": soon.strip(), "lead": lead * 60 if lead < away else 0, "every": every}
         with self.file.change() as items:
-            items[:] = [x for x in items if not (x["text"] == r["text"] and abs(x["due"] - due) < 60)] + [r]
+            items[:] = [x for x in items if not (self.good(x) and x["text"] == r["text"] and abs(x["due"] - due) < 60)] + [r]
         return r
 
     def cancel(self, part: str) -> int:
         with self.file.change() as items:
             n = len(items)
-            items[:] = [r for r in items if part.lower() not in r["text"].lower()]
+            items[:] = [r for r in items if not self.good(r) or part.lower() not in r["text"].lower()]
             return n - len(items)
 
     def drop(self, key: str) -> bool:
         """Exactly this one, by its key."""
         with self.file.change() as items:
             n = len(items)
-            items[:] = [r for r in items if self.key(r) != key]
+            items[:] = [r for r in items if not self.good(r) or self.key(r) != key]
             return len(items) < n
 
     def list(self) -> list[dict]:
-        return sorted(self.file.read(), key=lambda r: r["due"])
+        return sorted(filter(self.good, self.file.read()), key=lambda r: r["due"])
 
     def ready(self) -> list[tuple[str, str, str]]:
         """What is to be said now: (key, "soon" or "due", words). Each is handed out once, until told() or a restart."""
@@ -92,13 +97,13 @@ class Promises:
     def told(self, key: str, what: str) -> None:
         with self.file.change() as items:
             for r in list(items):
-                if self.key(r) != key:
+                if not self.good(r) or self.key(r) != key:
                     continue
                 if what == "soon":
                     r["lead"] = 0
                 elif step := EVERY.get(r.get("every") or ""):
-                    while r["due"] <= self.now():
-                        r["due"] += step
+                    while r["due"] <= self.now():       # in days of the calendar: nine o'clock stays nine when the clocks change
+                        r["due"] = (dt.datetime.fromtimestamp(r["due"]) + dt.timedelta(step // 86400)).timestamp() if step >= 86400 else r["due"] + step
                     r["lead"] = lead_for(step / 60) * 60
                 else:
                     items.remove(r)

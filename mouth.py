@@ -126,7 +126,7 @@ class Splitter:
 
     def _end(self, s: str, final: bool) -> int | None:
         """Index just after the first sentence that is certainly complete, or None."""
-        i, n = 0, len(s)
+        i, n, looked = 0, len(s), False
         while i < n:
             c = s[i]
             if s.startswith("```", i) or ("```".startswith(s[i:i + 3]) and i + 3 > n and not final):
@@ -154,8 +154,8 @@ class Splitter:
                     return j
                 i = j
                 continue
-            if i >= _LONG:
-                k = self._pause(s)
+            if i >= _LONG and not looked:       # once is enough: it only reads the first _LONG letters
+                looked, k = True, self._pause(s)
                 if k:
                     return k
             i += 1
@@ -1596,7 +1596,8 @@ class Mouth:
         self._acks_try = {"en": 0.0, "ar": 0.0}
         self._news: queue.SimpleQueue = queue.SimpleQueue()
         self.home.mkdir(parents=True, exist_ok=True)
-        self._err = open(self.home / "mouth.log", "ab")
+        from options import cut_log
+        self._err = open(cut_log(self.home / "mouth.log"), "ab")
         for lang in ("en", "ar"):
             self._load_clips(lang)
         threading.Thread(target=self._announce, daemon=True).start()

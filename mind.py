@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Callable
 
 import tokens
-from options import load_settings, BIN, LEARNED, MEMORY, MODELS, RULES, SETTINGS, WORKDIR, identity_section, installed_apps, memory_now, memory_section, obsidian_section, rules_section, theirs
+from options import cut_log, load_settings, BIN, LEARNED, MEMORY, MODELS, RULES, SETTINGS, WORKDIR, identity_section, installed_apps, memory_now, memory_section, obsidian_section, rules_section, theirs
 
 HERE = Path(__file__).resolve().parent
 WHILE_WORKING = "[he said this while you were working]"
@@ -603,7 +603,7 @@ class Mind:
         self._streamed = None         # id of the reply that is arriving word by word
         self._out: queue.Queue = queue.Queue()
         self._tick = threading.Event()
-        self._log = open(self.workdir / "mind.log", "a")
+        self._log = open(cut_log(self.workdir / "mind.log"), "a")
         self._speaker = threading.Thread(target=self._speak, daemon=True, name="mind-events")
         self._speaker.start()
         with self._lock:
