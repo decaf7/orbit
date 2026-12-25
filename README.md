@@ -12,7 +12,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 مساعدة صوتية تعيش في جهازك، تسولف معك وتنجز لك.
 
 
-[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety)
+[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
@@ -47,7 +47,9 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 | "Wave goodbye" | «لوحي» | Two hands grow out of the orb, and it waves |
 
 <details>
-<summary><b>Everything it does straight away</b></summary>
+<summary><b>Everything it does straight away: 32 kinds of orders</b></summary>
+
+Each of them in many wordings, in English and Arabic, and several in one sentence.
 
 | Area | Commands |
 |---|---|
@@ -56,10 +58,11 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 | **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; back, forward, reload |
 | **On the page** | Scroll, zoom, click something by its name, show numbers and click one, point at something |
 | **Text and keys** | Type what you say, press a key, copy, paste, undo, redo, save, select all |
-| **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen |
-| **Music and video** | Play, pause, next, previous; a song by name, one Orbit picks, or "another one", on Spotify or, without it, on YouTube; a video by name |
+| **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen, put the Mac to sleep |
+| **Music and video** | Play, pause, next, previous; a song by name, one Orbit picks, or "another one", on Spotify or, without it, on YouTube; a video by name; skip ahead or back in a video, its speed, subtitles, skip the intro |
 | **Little things** | Weather, timers and reminders, sums, what song is on, free space, Wi-Fi |
 | **Small questions** | Time, date, battery |
+| **System Settings** | Opens the page you name |
 | **Orbit** | Check the setup and connect things, undo what it just did, wave and other gestures |
 
 </details>
@@ -271,18 +274,18 @@ flowchart TB
     Check --> Answer(["Orbit answers, aloud and in writing"])
 ```
 
-1. **It listens.** Your words appear on the screen while you talk, in both languages. What your Mac itself is playing is taken out first.
+1. **It listens.** Your words appear on the screen while you talk, in both languages. What your Mac itself is playing is taken out first. When it isn't sure what you said, a second, more careful listener hears the same sentence. If the two heard something different, the one that heard you well counts, or Orbit asks: *"Did you say close Google?"*
 2. **It waits for you to finish.** A pause to think is not the end of a sentence, so it doesn't jump in.
 3. **It decides who does it.** The quickest part that is sure takes it, and nothing is done by half:
    - **Simple orders** happen straight away on your Mac, in under a millisecond of thinking.
    - **Simple orders in your own words** can be understood by the quick brain, a small AI on your Mac. It never acts by itself: it only says which order it thinks you mean, and that is checked against what you really said.
    - **Everything else**, and everything that is unclear, goes to Claude.
 4. **It works.** Claude uses Orbit's 89 tools in the apps you already have, with the pointer and keyboard you can see. Touch the mouse, and it lets go.
-5. **It checks.** After opening, moving, playing or typing something, it looks whether that really happened, and says so if it didn't.
+5. **It checks.** After opening, moving, playing or typing something, it looks whether that really happened, and says so if it didn't. For a few things there is nothing to look at, like scrolling, zooming or pressing a key; then it doesn't claim more than it knows.
 6. **It answers.** It starts speaking while the rest of the answer is still being written. You can cut in at any time.
 
 > [!NOTE]
-> **The quick brain comes with the download,** unless your Mac has less than 8 GB of memory. It turns orders in your own words into commands on your Mac, also without internet. It answers in about 30 ms and needs about 1 GB of memory, for moments 1.3. The numbers for real requests and simple orders [below](#numbers) were measured without it.
+> **The quick brain comes with the download,** unless your Mac has less than 8 GB of memory. It turns orders in your own words into commands on your Mac, also without internet. It answers in less than a tenth of a second and needs about 1 GB of memory, for moments 1.3. The numbers for real requests and simple orders [below](#numbers) were measured without it.
 
 | On your Mac | At Claude, through your account |
 |---|---|
@@ -428,9 +431,11 @@ To add it later: `./setup.sh --obsidian`.
 |---|---|
 | A quick look | Checks your Mac, and whether Claude Code is there and signed in. What is missing is installed for you. |
 | What would you like? | Arabic voice, memory in Obsidian, working with Claude Code, voice messages, pictures. It shows how much there is to download. |
-| Setting up | Every step with a tick and how much has arrived, while a short text says how Orbit remembers. If something stops, **Try again** goes on from there. |
+| Setting up | Every step with its time, and how much has arrived, like "3.1 of about 9.3 GB". You can use your Mac meanwhile. **Stop** asks first, and what is finished stays. |
 | Sign in to Claude | Only if no account is signed in. It opens Claude Code's own sign-in in Terminal, and the window goes on when you're done. Or go on without Claude. |
-| I'm ready | Opens Orbit. |
+| I'm ready | Three things to say first, what macOS will ask and in which order, and anything that was left out. Then it opens Orbit. |
+
+If something is in the way, like no internet, too little space or an Orbit that is still open, the window says which, and has the button that helps. **Try again** goes on where it stopped, with the same choices, also after you closed the window.
 
 It runs the same `setup.sh` as the way through Terminal, and puts Orbit's code in `~/.orbit-app`.
 
@@ -531,8 +536,9 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | Setup stops halfway | Choose **Try again**, or run `./setup.sh` again. It continues where it stopped. The details are in `setup.log`. |
 | Orbit doesn't open, or closes at once | Run `./run.sh` in the Orbit folder. It says what is wrong. If you moved the folder, run `./setup.sh` again. |
 | A card says something is missing | Press its button. For a permission, macOS opens the right list: turn Orbit on there. If it is already on, turn it off and on. If only Privacy & Security opens, the card names the list to look for. |
-| Orbit doesn't hear you | Check Orbit under Privacy & Security > Microphone and Speech Recognition, and the input in Sound settings. Then open Orbit again. You can type to it meanwhile. |
-| Orbit hears you wrong | Move closer, or use a headset. In a loud room, say "Orbit" first. |
+| Orbit doesn't hear you | Check Orbit under Privacy & Security > Microphone, and the input in Sound settings. Then open Orbit again. You can type to it meanwhile. |
+| Orbit hears you wrong | Move closer, or use a headset. In a loud room, say "Orbit" first. If it asks "Did you say …?", just say yes or no. |
+| Orbit asks too often before commands | Turn it off with `"ask_before_risky": false` in `settings.json`. It still asks before a button that pays. |
 | No voice | Say or type "use your voice", and check the volume. After opening, or after a long rest, the first sentence can take a few seconds. |
 | Friends in a call see Orbit but don't hear it | That needs the sound cable: `./setup.sh --voice-notes`. |
 | The Arabic voice says a word strangely | Ask it to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
@@ -553,6 +559,7 @@ Orbit is a beta. These things can happen:
 | Problem | What I know |
 |---|---|
 | **It can misunderstand you** | In my test with 149 real requests, 3 went wrong. For example, asked to write a birthday wish "here", it answered with the wish instead of typing it. |
+| **Words that sound alike** | "Close" and "plus", or "close it" and «خلاص». Two listeners help, but not every time. |
 | **Loud, long noise** | A noise that comes exactly when Orbit wants to speak can hold its answer back. This happened in 4 of 2,400 simulated conversations. Say it again. |
 | **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed. |
 | **Some tasks are slow** | Sending a chat message or circling something takes 8 to 10 seconds, and finding one exact web page took 17. |
@@ -560,6 +567,7 @@ Orbit is a beta. These things can happen:
 | **The Arabic voice** | It sometimes says a word strangely. |
 | **Apps and sites change** | After an update, Orbit may click the wrong thing or not find a button. Say "stop" and use the name on the button. |
 | **Other Macs** | Everything was measured on one M4 Pro with 24 GB. Orbit is made for every M chip, but nobody has tried it on an M1 or with 8 GB yet. By my calculation, the voice needs about 1.3 seconds to begin on an M1, not 0.2, and longer when the Mac is hot. |
+| **The setup window** | It is new. Its steps are tested, but nobody has set up a brand-new Mac with it yet. |
 | **Not tried in a real call yet** | The new messages about being heard in calls were tested with a simulated call. |
 
 ## Quick answers
@@ -569,8 +577,8 @@ Orbit is a beta. These things can happen:
 | **What does it cost?** | Orbit is free. Claude is not: for the full Orbit you need a paid plan or credit, and what Orbit asks Claude counts towards your own limit. |
 | **Does it work without internet?** | Orders, listening, both voices and a bit of conversation do. Everything that needs Claude, the web or streaming doesn't. |
 | **Is my voice sent anywhere?** | No. It is turned into words on your Mac. The words go to Claude when the request needs it. |
-| **Will it send things by itself?** | It is told to send only what you asked for, to say to whom first, and to check the name. Voice messages always wait for your yes. |
-| **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. |
+| **Will it send things by itself?** | It is told to send only what you asked for, to say to whom first, and to check the name. Before it presses Send you have two seconds to say "stop". Voice messages always wait for your yes. |
+| **Will it buy something or move money?** | It is told never to do that, and to leave that step to you. If it is about to press a button that says pay or buy, a window asks you first, always. |
 | **Can it delete my files?** | When you ask. They go to the Trash, and a risky shell command opens a window first. |
 | **Can others see it when I share my screen?** | Not unless you turn on *Unhide on screen share*. |
 | **Does it slow down my Mac?** | It rests when nobody talks. While it talks, the voice needs about 2 GB of memory, for moments up to 2.8. On my 24 GB Mac, the voice, the listener and the quick brain together took 5.4 to 5.7 GB, for moments up to 7. The rest of Orbit adds about 1.4. |
@@ -629,6 +637,19 @@ The other 2% go to Claude, so they are slower but not lost. These are orders sai
 | Memory of the voice, English only | 1.3 GB, for moments 2.5 |
 | Growth in 40 hours of simulated talk, without the voice, on my own copy | from 44 to 52 MB |
 
+**What Orbit asks of your Mac.** The voice, the listener and the quick brain together, typical values of three rounds:
+
+| While | Processor | Graphics chip | Memory |
+|---|---:|---:|---:|
+| Nobody talks | 0% | 0% | 5.4 GB |
+| It listens to you | 3% | 4% | 5.4 GB |
+| You two are talking | 14% | 17% | 5.4 GB |
+| It speaks without a break | 18% | 20% | 5.6 GB |
+
+The processor is counted in percent of one core; this Mac has more than ten. When Orbit makes its voice, the graphics chip works hard for a moment, up to 99%, typically for a fifth of a second, and then rests again. That is normal: the sound is made faster than it is spoken. In my tests the voice never broke off, another app beside it stayed smooth, and the Mac didn't get hot. A heavy game beside it is not tested yet.
+
+After opening, the English voice is ready in about 2 seconds, the Arabic one in 3.
+
 **What these numbers leave out:** the time you speak, the short wait until Orbit is sure you have finished, and real apps that load slowly. In everyday use of an earlier build, the first spoken word came typically 4.0 seconds after people stopped talking, and between 2.4 and 9.7 seconds in most cases. It should be quicker now, but I have not measured that in everyday use yet.
 
 ## Privacy and safety
@@ -638,7 +659,22 @@ The other 2% go to Claude, so they are slower but not lost. These are orders sai
 - **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
 - **Some features use the internet:** Hugging Face, GitHub and Python's package index for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
-- **Risky shell commands ask first.** Deleting files, for example, opens a window where Cancel is the default. This catches the usual cases, not every one, so keep backups.
+
+### When it asks first
+
+These are locks in Orbit's own code, not only instructions to Claude:
+
+| Before it | What happens |
+|---|---|
+| Presses a button that pays, buys or can't be taken back | A window asks you. This can't be switched off |
+| Runs a command that deletes or moves files, touches keys or sign-ins, sends data away, changes who may do what, ends programs, or runs something it just downloaded | A window asks you and says why. Cancel is the default |
+| Opens a file that would run something | A window asks you |
+| Keeps a rule for good that sends things, or stops it from asking | You see the rule and decide |
+| Presses Send | It says so, and you have two seconds to say "stop" |
+| Sends a voice message | It waits for your yes |
+| Closes something, but isn't sure it heard you right | It asks "Did you say …?" |
+
+**What these locks can't do.** They go by what a button says and what a command does, so they catch the usual cases, not every one. A web page or a mail can also contain text that tries to give Orbit orders. It is told not to follow such text, and the locks above stop much of what it could lead to, but not everything. So stay nearby, and keep backups.
 
 ## Contributing
 
