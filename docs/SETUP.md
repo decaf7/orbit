@@ -4,7 +4,7 @@
 
 `./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`.
 
-**After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 1.6 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
+**After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 2.1 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
 
 - **The app** is `Orbit.app` in Applications. It is made on your Mac for the folder you installed from, so keep that folder where it is, or run `./setup.sh` again after moving it. An Orbit.app from another folder is never replaced.
 - **From Terminal:** `./run.sh` starts Orbit too, and shows what it is doing.

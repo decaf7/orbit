@@ -12,7 +12,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 مساعدة صوتية تعيش في جهازك، تسولف معك وتنجز لك.
 
 
-[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first)
+[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [How setup works](#how-setup-works) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
@@ -292,8 +292,107 @@ flowchart TB
 | Listening, and turning speech into words | Understanding everything that isn't a simple order |
 | Both voices | Planning the steps of a task |
 | Simple orders | Writing texts and answers |
-| Memory, settings and reminders | Reading the screen text or picture a task needs |
+| Memory, settings and reminders | Looking at your screen: its text, and a small picture when it changed |
 | Moving the pointer, typing, opening apps | |
+
+### One sentence, from start to finish
+
+Say *"Open Safari, and tell me what this page is about."*
+
+| When | What happens |
+|---|---|
+| You start to speak | The orb shows that it listens. Your words appear while you talk. In the same moment Orbit looks which app is in front |
+| You stop | It listens to the melody of your voice: is that an end, or are you only thinking? It checks after 0.2, 0.35, 0.5 and 0.75 seconds of silence |
+| At once | "Open Safari" is a simple order. It is done on your Mac, without Claude |
+| Side by side | The rest needs thinking, so it goes to Claude, together with what is in front of you |
+| Within about a second | If Claude needs longer, Orbit nods, or says a word, so you know it heard you |
+| While Claude still writes | The first finished sentence is spoken already, about a quarter of a second after it is there |
+| Afterwards | It looks whether Safari is really open, and is ready for the next thing |
+
+### The parts, one by one
+
+<details>
+<summary><b>Hearing:</b> how it tells you from everything else</summary>
+
+- **Only what comes from the room.** macOS takes out what your Mac itself plays: music, videos and Orbit's own voice.
+- **Is that a person?** A small detector listens for speech, not for loudness. So you can speak quietly, and a door that slams is no order.
+- **Two listeners.** The first one writes along live, in English and Arabic at the same time. When it is unsure, the second, more careful one hears the same sentence again.
+- **Names.** It knows the names of your apps and your people, and puts them right when they were heard wrong.
+- **Is it for Orbit?** "Mm-hm", talk with somebody else, or a word in a film is left alone. In quiet mode it needs its name.
+
+</details>
+
+<details>
+<summary><b>Understanding:</b> who does what, and why some things are instant</summary>
+
+1. **The rules.** Simple orders in English and Arabic, in many wordings, understood in under a millisecond. They only take a sentence they understand completely. A wrong quick action is worse than a slower right one.
+2. **The quick brain.** It gets what the rules didn't know, and has about a third of a second. It can only name orders from a fixed list. Every app and name in its answer must really stand in your sentence, and the rules then read it again. What doesn't pass goes to Claude.
+3. **Claude.** Everything else: questions, texts, plans, and anything on your screen.
+
+Several wishes in one sentence are taken apart. What is clear is done at once, things that don't disturb each other run side by side, and only the rest goes to Claude. If the quick brain gets the same kind of order wrong twice, Claude does that kind until you open Orbit again.
+
+</details>
+
+<details>
+<summary><b>Seeing:</b> how it knows what is on your screen</summary>
+
+- **Real buttons.** It reads the buttons, links and fields the way VoiceOver does, with their exact names and places. So it doesn't have to guess from a picture.
+- **Text in pictures.** Videos, games, PDFs and remote desktops are read with macOS's own text recognition, on your Mac.
+- **A small picture.** When a sentence goes to Claude and your screen looks different from last time, a small picture of it goes along. That is how it can answer "what is this?" without a detour. The picture is never saved by Orbit. `"eyes": false` in `settings.json` switches it off; then Claude gets a picture only when a task needs one.
+- **Never an old place.** A spot on the screen counts only while the screen still is what Orbit saw. If it changed, it looks again before it clicks.
+
+</details>
+
+<details>
+<summary><b>Working:</b> clicking, typing and checking</summary>
+
+- **The surest way first.** The app's own commands, then its real buttons, then pointer and keys.
+- **Typing.** The words go into the field in one go and are read back. If an app ignores that, Orbit pastes, and puts your clipboard back as it was. Only where nothing else works it types letter by letter.
+- **Checking.** Is the app open, the window there, the text in the field, the song playing? If not, it says so. If it can't tell, it says that too.
+- **Your hands come first.** When you touch the mouse or the keyboard while it works, it lets go. It only notices *that* you did, never which key.
+- **Big tasks** show their plan on a small card and tick it off. Longer ones can run in the background while you talk about something else.
+
+</details>
+
+<details>
+<summary><b>Speaking:</b> why it answers so soon</summary>
+
+- **Sentence by sentence.** It doesn't wait for the whole answer. Each sentence is spoken as soon as it is written, and the next one is made meanwhile.
+- **Two voices,** English and a Saudi Arabic one, both made on your Mac.
+- **You can cut in.** After about half a second of your voice it stops. If it was only a noise or an "mm-hm", it goes on.
+- **It fits the moment.** Late in the evening it is softer. With the voice off, it writes.
+
+</details>
+
+<details>
+<summary><b>Remembering and learning</b></summary>
+
+- **Memory** is searched by words and by meaning, in both languages, on your Mac. Only what fits your sentence goes to Claude.
+- **Habits.** If you ask for the same two things one after the other three times, Orbit may offer the second one. It never does it by itself.
+- **Mistakes.** It notes when you had to correct or repeat something. Once a day, one small request to Claude turns that into at most three short lessons about how it works. A lesson can never give it more freedom: anything about sending, paying, deleting or not asking is thrown away.
+- **Routines** you teach it are repeated without Claude. A step that sends, buys or deletes still asks.
+
+</details>
+
+<details>
+<summary><b>Staying light:</b> memory, heat and battery</summary>
+
+- **When nobody talks, it rests:** no graphics chip, and next to no processor.
+- **It gives memory back.** After half an hour without talk, the voice and the quick brain leave the memory; on a full Mac sooner. They come back when you start to speak.
+- **When your Mac is full,** the part you will miss least goes first, and never one that is in use.
+- **It tells you once** when your Mac is hot, or low on memory, battery or space.
+
+</details>
+
+<details>
+<summary><b>When something goes wrong:</b> no internet, a crash, a restart</summary>
+
+- **No internet:** it says so once. Simple orders, both voices and a bit of talk go on. When the connection is back, it tells you.
+- **Separate programs.** Voice, listener, quick brain and the orb each run on their own. If one stops, the others go on and it is started again.
+- **An unfinished task** is written down step by step. After a crash or a restart Orbit knows how far it got, for 24 hours.
+- **Reminders** leave the list only when it has really told you.
+
+</details>
 
 ## Working with Claude Code
 
@@ -467,6 +566,62 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
 
 **Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. [Without an account](#without-a-claude-account) Orbit still installs, opens and does a good part of it.
 
+### How setup works
+
+The window and `./setup.sh` do the same, in this order. You answer everything at the beginning; after that you can leave it alone.
+
+| Step | What happens | Where it goes |
+|---|---|---|
+| 1. A look | Chip, macOS and free space. If Orbit is open, or another setup is running, it stops here and says so | Nothing is changed yet |
+| 2. Python | Orbit's own copy, 0.1 GB. Your Mac's Python isn't touched | `~/.orbit/python` |
+| 3. Claude Code | Only if it is missing: the official installer of Anthropic | Its own place, `~/.local/bin` |
+| 4. Orbit's parts | Python packages, the tool for sound and video, and the small microphone helpers | In Orbit's folder: `~/.orbit-app`, or the one you cloned |
+| 5. Two engines | One for the voices, one for listening. Each has its own room, so a crash in one never takes the other along | `~/.orbit/tts-venv`, `~/.orbit/ears-venv` |
+| 6. Voices and hearing | The models in the table below. The voices are made smaller on your Mac, then the big originals are deleted | `~/.orbit`, and the cache of Hugging Face |
+| 7. A trial | The quick brain has to answer once. If it can't, the one before comes back | |
+| 8. The app | It is made and signed on your Mac, for your folder | Applications |
+| 9. What you chose | Pictures, Claude Code, Obsidian, voice messages. If one of them fails, the rest is still ready, and you see what was left out | |
+
+**What is downloaded:**
+
+| Part | Download | What for |
+|---|---:|---|
+| English voice | 3.0 GB, 2.1 GB stay | Speaking |
+| Careful listener | 2.6 GB, or 0.6 GB for less than 16 GB of memory, or both for 16 and 18 GB | What the live listener is unsure of |
+| Voice shape | 0.5 GB | Lets the voices sound like Orbit |
+| Quick brain | 0.6 GB, or 0.3 GB for less than 12 GB of memory. None for less than 8 GB | Orders in your own words |
+| Memory search | 0.2 GB | Finding by meaning, not only by word |
+| Speech detector, end of sentence | under 0.1 GB | When you speak, and when you are finished |
+| Arabic voice, if you want it | 2.1 GB | The Saudi voice |
+| Picture maker, if you want it | 16 GB, 9 GB stay | Pictures from a description |
+
+The live listener is part of macOS and needs no download from here.
+
+**How it keeps you safe:**
+
+- **Everything is checked.** Each model is fetched in exactly the version I tested. Its checksum must be right, or it isn't used.
+- **It goes on where it stopped.** Finished parts stay, half finished downloads continue, damaged ones are fetched again. If the line breaks, press Try again and it goes on from there.
+- **New beside old.** In an update, a new voice or engine is made next to the old one and takes its place only when it is whole.
+- **It stays in its places.** The folders in the table, Applications, and the shared cache. It changes no setting of your Mac. If you choose Claude Code, Obsidian or voice messages, it also adds Orbit to Claude Code's settings, a folder to your vault, or the sound driver.
+- **It never replaces another Orbit.** If one from a different folder is in Applications, the new one goes into the Applications folder in your home folder.
+- **No password for Orbit.** Only the sound driver needs your Mac's password, and macOS itself asks for it.
+
+**The switches, for Terminal:**
+
+| Command | What it does |
+|---|---|
+| `./setup.sh` | Sets up or updates everything |
+| `./setup.sh --english` | Without the Arabic voice |
+| `./setup.sh --arabic` | With the Arabic voice, also later |
+| `./setup.sh --obsidian` | Memory and brain in Obsidian |
+| `./setup.sh --voice-notes` | The sound cable for voice messages |
+| `./setup.sh --claude` | Connects Claude Code |
+| `./setup.sh --pictures` | The picture maker |
+| `./run.sh` | Starts Orbit and shows what it is doing |
+| `.venv/bin/python install.py --check` | Names what is missing or damaged |
+| `.venv/bin/python install.py --back` | Brings the quick brain from before back |
+| `./uninstall.sh` | Takes Orbit off your Mac, into the Trash |
+
 ### Without a Claude account
 
 | Works | Needs Claude |
@@ -599,6 +754,7 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `silent` | `true`, `false` | Write instead of speaking |
 | `obsidian` | `"auto"` or a path | Your Obsidian vault, if you use one |
 | `ask_before_risky` | `true`, `false` | Ask before risky shell commands. On unless you turn it off |
+| `eyes` | `true`, `false` | Send a small picture of the screen along when it changed. On unless you turn it off |
 | `guard_list` | `true`, `false` | Keep the private list of protected actions. On unless you turn it off |
 | `local_mind` | `true`, `false` | Use the quick brain. On unless you turn it off |
 
@@ -655,7 +811,7 @@ After opening, the English voice is ready in about 2 seconds, the Arabic one in 
 ## Privacy and safety
 
 - **Hearing and speaking happen on your Mac.** Your voice is not sent anywhere.
-- **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text, screenshots and memory it needs.
+- **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text and memory it needs, and a small picture of your screen when that has changed. Orbit saves no such picture. `"eyes": false` in the [settings](#settings) keeps it to the pictures a task needs.
 - **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
 - **Some features use the internet:** Hugging Face, GitHub and Python's package index for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.

@@ -1594,6 +1594,8 @@ class Orbit:
         self._gesture("shake")
         if self.net_told:
             self.note("net", self._net_note(2), secs=3.0)
+        elif self.paused:                               # quiet mode: he reads it, and hears it when she speaks again
+            self.note("net", self._net_note(), secs=8.0)
         else:
             self.net_told = True
             self.note("net", self._net_note(), secs=8.0)
@@ -1900,14 +1902,14 @@ class Orbit:
     def _on_it(self, mid: int, kind: str = "on_it") -> None:
         """A short word that she has begun: once a turn, and only while she has not said anything herself."""
         if self.busy_id == mid != self.acked and mid not in self.spoken and not self.answered and not self._talking() and not self.talker \
-                and not self.in_call and self.now() > self.quiet_until:
+                and not self.in_call and not self.paused and self.now() > self.quiet_until:
             self.acked = mid
             self._ack(kind)
 
     def _long_wait(self, mid: int) -> None:
         """Seconds of nothing after her "hmm": one short sentence, once, so that it never feels frozen. Not while her hands are seen at work."""
         if self.busy_id == mid and self.p.mind.busy() and mid not in self.spoken and not self.answered and not self.acting and not self.talker and not self.in_call \
-                and not self._talking() and self.now() > self.quiet_until and self.now() - self.last_voice_t > 2.0:
+                and not self.paused and not self._talking() and self.now() > self.quiet_until and self.now() - self.last_voice_t > 2.0:
             self.say(random.choice(WAIT[self.lang]), mind=mid)
             self.waiting = self.reply.voice if self.reply else 0
 

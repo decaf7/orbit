@@ -198,7 +198,7 @@ def back(folder: Path) -> None:
 @contextlib.contextmanager
 def fresh(folder: Path, keep: bool = False):
     """A new version is made beside the one she uses and takes its place only when it is whole. If anything goes wrong before, the old one is still there.
-    For that moment both lie on the disk: 1.6 GB more for the English voice, about 1 for the others.
+    For that moment both lie on the disk: 2.1 GB more for the English voice, about 1 for the others.
     keep: the old one stays beside it as "….before", until the new one has shown that it works. Never more than one: when the one that goes was
     still on trial itself, the one before it is the last that is known to work."""
     part, old = (folder.with_name(folder.name + end) for end in (".part", ".old"))
@@ -363,7 +363,7 @@ def original(p: Part, into: Path) -> Path:
 
 
 def english(python: Path) -> None:
-    """Her English voice, kept the way she uses it: 1.6 GB instead of 3."""
+    """Her English voice, kept the way she uses it: 2.1 GB instead of 3."""
     load = VOICE.with_name("english.download")
     if not is_ready(VOICE):
         say("getting the English voice")
