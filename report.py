@@ -106,6 +106,7 @@ def page(folder: Path, days: float = 2) -> list[str]:
     late = collections.Counter(r["what"] for kind in ("step", "tool") for r in by[kind] if r["ms"] > 1000 * may.get((kind, r["what"]), 1e9))
     out += ["", "took longer than it should: " + (", ".join(f"{k} {n}x" for k, n in late.most_common(8)) or "nothing")]
     slips = collections.Counter(r["what"] for r in by["slip"])
+    out += ["", f"ended without closing (a crash, or somebody stopped her): {len(by['cut'])} times"] if by["cut"] else []
     return out + ["", "mistakes: " + (", ".join(f"{k} {n}" for k, n in slips.most_common()) or "none")]
 
 

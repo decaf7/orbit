@@ -31,10 +31,17 @@ TALK = WORKDIR / "talking"     # its time is when somebody was last heard talkin
 class Patient:
     """What she prints goes into a file. On a full disk a line of it is lost, never the step that wanted to write it (her whole loop ended with it)."""
 
+    beside = None                      # second_log(): the same lines once more, in the program that is Orbit herself
+
     def __init__(self, to) -> None:
         self.to = to
 
     def write(self, text: str) -> int:
+        if Patient.beside:
+            try:
+                Patient.beside.write(text)
+            except (OSError, ValueError):           # a full disk, or closed this moment
+                pass
         try:
             return self.to.write(text)
         except OSError:
@@ -52,6 +59,37 @@ class Patient:
 
 def patient_log() -> None:
     sys.stdout, sys.stderr = Patient(sys.stdout), Patient(sys.stderr)
+
+
+def second_log(folder: Path) -> Path | None:
+    """The app empties agent.log before any of this code runs. When she crashed or was killed, what led to it was gone with the next start: only a proper end keeps
+    the log. So her lines are written a second time, and a crash of Python itself adds where it was. A proper end takes the second one away
+    (first_log_kept); if one is still here, she ended without closing. It is put with the others then, and this gives its new name."""
+    import faulthandler
+    try:
+        folder.mkdir(exist_ok=True)
+        now, found = folder / "running.log", None
+        if now.exists() and now.stat().st_size:
+            found = folder / time.strftime("agent-%Y-%m-%d-%H%M%S-cut.log", time.localtime(now.stat().st_mtime))
+            now.replace(found); cut_log(found)
+            for f in sorted(folder.glob("agent-*-cut.log"))[:-10]:             # one that crashes at every start fills no disk
+                f.unlink()
+        f = os.fdopen(os.open(now, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", buffering=1, encoding="utf-8", errors="replace")
+        faulthandler.enable(f)
+        Patient.beside = f
+        return found
+    except OSError:
+        return None
+
+
+def first_log_kept(folder: Path) -> None:
+    """A proper end, and agent.log is safe: the second one isn't needed."""
+    import faulthandler
+    f, Patient.beside = Patient.beside, None
+    if f:
+        faulthandler.disable()
+        f.close()
+        (folder / "running.log").unlink(missing_ok=True)
 
 
 def cut_log(path: Path, most: int = 2_000_000) -> Path:

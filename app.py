@@ -22,7 +22,7 @@ import tastes
 from allowance import Allowance
 from night import Night
 from share import Share
-from options import MODELS, REMINDERS, SETTINGS, TURN, WORKDIR, find_vault, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person
+from options import MODELS, REMINDERS, SETTINGS, TURN, WORKDIR, find_vault, first_log_kept, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person, second_log
 
 FRESH = {"reset", "new conversation", "start over", "start fresh", "fresh start", "forget this conversation",
          "محادثة جديدة", "ابدي من جديد", "ابدأ من جديد"}
@@ -941,7 +941,8 @@ class App:
                 continue
             log(f"✗ [guard: the core has stood still for {still:.0f} s]")
             try:
-                faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+                for to in filter(None, (sys.stderr, getattr(sys.stderr, "beside", None))):       # closing may hang as well, and then only the second log is left
+                    faulthandler.dump_traceback(file=to, all_threads=True)
                 last = mark.stat().st_mtime if mark.exists() else 0
                 if time.time() - last < self.HUNG_AGAIN:
                     time.sleep(60)
@@ -1012,7 +1013,8 @@ class App:
 
     def keep_log(self) -> None:
         """The next start empties the log, and with it what went wrong before. What becomes of old ones: aftercare.tidy."""
-        self.copy_log()
+        if self.copy_log():
+            first_log_kept(WORKDIR / "logs")
         try:
             import aftercare
             aftercare.close(WORKDIR / "agent.log", WORKDIR)
@@ -1020,23 +1022,29 @@ class App:
         except Exception as e:
             log(f"[aftercare: {type(e).__name__}: {e}]")
 
-    def copy_log(self) -> None:
+    def copy_log(self) -> bool:
         try:
             old = WORKDIR / "logs"
             old.mkdir(exist_ok=True)
             self.kept = getattr(self, "kept", "") or time.strftime("agent-%Y-%m-%d-%H%M%S.log")
             (old / self.kept).write_bytes((WORKDIR / "agent.log").read_bytes())
+            return True
         except OSError as e:
             log(f"[the log was not kept: {e}]")
+            return False
 
     def run(self) -> None:
         import first_run
         if not first_run.done():        # who is she working for? Only asked once
             sys.exit(1)
         self._one = one_copy()
+        cut = second_log(WORKDIR / "logs")
         self.lacks = permissions()          # she starts all the same: her card shows what is missing, and waits with him until it is there
         t = time.time()
         self.build()
+        if cut:
+            log(f"✗ [the last time she ended without closing (a crash, or somebody stopped her): what she wrote until then is in logs/{cut.name}]")
+            self.parts.facts and self.parts.facts.note("cut")
         self.keys()
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, lambda *_: self.core.post({"ev": "quit"}))
