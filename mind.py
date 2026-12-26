@@ -347,7 +347,7 @@ mcp__mac__* tools see and control the screen; Bash runs zsh commands. Screenshot
 - Facts, news, prices, scores, weather, how-to: WebSearch or WebFetch and answer, unless he wants to see the page. WebSearch with mode "standard"
   ("extended" takes four times as long: only when he asks for deep research); when its result answers the question, answer: no WebFetch after it.
   For news, prices and numbers say in a word or two where it is from. Pages that disagree, are old or say nothing: say so, never fill it from memory.
-- Searching in files: the Grep and Glob tools, not grep -r or find in Bash (seconds instead of half a minute).
+- Searching in files: find_files for a name, `mdfind -onlyin FOLDER` for words inside; no grep -r or find (half a minute).
 - One step for a whole job, always before clicking: play_song, play_video (YouTube), open_page (find a site and open it), write_note (Notes), open_chat (one person's WhatsApp or Discord, with the words written, not sent). Their answer is the proof (open_page: glance at which page came).
 - Music: play_song at once, one call, with the real title and artist; then one short sentence. Never click through Spotify for it.
 - Type the way a person does: words with spaces, never "+" or %20 in a field or a Spotify search; the language he said it in.
@@ -559,15 +559,16 @@ class Mind:
     # Screenshots pile up: a day of use reached 145,000 tokens per request, slower and hard on the user's allowance.
     # So a long conversation is folded while he is quiet: a new one starts, and his next words carry the last
     # exchanges in front of them. That costs no request, unlike a written summary.
-    # 30,000 as measured on 1,800 requests: it reads a third less and costs a quarter less than 60,000 did. Much lower
-    # costs more again, because every new start has to be written anew.
-    FOLD_AT, FOLD_IDLE, REMEMBER = 30_000, 60.0, 16
+    # It has to stand well above what a conversation weighs when it has only just begun: that is 34,600 now (tools 16,700, instructions
+    # 11,700, memory, recap and his screen 6,100). At 30,000 every pause of 10 to 30 s threw the talk away, and an answer in a new one
+    # starts some half a second later. 649 real requests played again: 45,000 costs 7% less than 30,000, 60,000 costs more again.
+    FOLD_AT, FOLD_IDLE, REMEMBER = 45_000, 60.0, 16
     # He can talk for an hour without a quiet minute (it once reached 219,000), so the fuller it is, the shorter
     # the gap that will do: (times FOLD_AT, times FOLD_IDLE).
     # After an hour nothing is remembered for her at the low price and the whole conversation is paid for again. So before that hour
     # is over a longer one is cleaned: his first words after a break find her light, and she answers sooner.
     COLD, COLD_AT = 55 * 60.0, 24_000
-    FOLD_SOONER = ((1.5, 0.05), (1.2, 0.17), (1.0, 0.5))      # 45k: 3 s, 36k: 10 s, 30k: 30 s
+    FOLD_SOONER = ((1.5, 0.05), (1.2, 0.17), (1.0, 0.5))      # 67k: 3 s, 54k: 10 s, 45k: 30 s
 
     def __init__(self, emit: Callable[[dict], None], overlay=None, shot_size: tuple[int, int] = (1280, 827),
                  model: str | None = "opus", effort: str = "low", silent: bool = False, vault: Path | None = None, *,
