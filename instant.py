@@ -1920,7 +1920,7 @@ AR_DONT = re.compile(r"(?:^|[\s،,.])و?لا[\s،,]+(?:عاد )?ت[\u0621-\u064a
 # What only makes an order kinder. It says neither what nor when: "when you get a second" is not a time.
 _KIND_LAST = re.compile(r"(?i)[\s,،]+(?:when(?:ever)? you (?:get|have|'?ve got) (?:a|one) (?:sec|second|minute|moment|chance)|if you (?:can|could|don'?t mind|would)(?: please)?|if that'?s (?:ok|okay|alright)|before i (?:forget|lose (?:it|this|that|track))|"
                         r"(?:would|will|could|can) you(?: please)?|for me|يا (?:شيخ[ةه]|حلو[ةه]|قمر|عسل|بنت|قلبي|روحي|حياتي|عمري|عيوني|[اأ]وربت)|الله (?:يعافي\w*|يخلي\w*|يسعد\w*|يرضى علي\w*)|[اإ]ذا (?:ممكن|تقدرين|ما عليك [اأ]مر)|لا هنتي?|بالله|لو تكرمتي?|لو سمحتي?|تكفين)\W*$")
-_KIND_FIRST = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|alright|so|um|uh|listen|orbit|طيب|يلا|هلا)\W+)*(?:(?:could|can|would|will) you (?:maybe|possibly|just|quickly|please|kindly) (?:please )?|do me a favou?r and |be a dear and |لو ما عليك [اأ]مر\W+|بالله\W+|الله يعافيك\W+|ياليت (?=ت))")
+_KIND_FIRST = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|alright|so|um|uh|listen|orbit|طيب|يلا|هلا)\W+)*(?:(?:could|can|would|will) you (?:maybe|possibly|just|quickly|please|kindly) (?:please )?|go ahead and |do me a favou?r and |be a dear and |لو ما عليك [اأ]مر\W+|بالله\W+|الله يعافيك\W+|ياليت (?=ت))")
 
 
 def _bare(text: str) -> str:
@@ -2004,6 +2004,16 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     return _sense(text, _matched(text, lang, ctx))
 
 
+# The name first: "Chrome, open it", "كروم افتحيه". Only the whole name of an app that is here, and nothing else in the sentence.
+_NAME_FIRST = re.compile(r"(?P<n>\S+(?: \S+){0,3}?) (?:(?:open|launch)(?: it)?(?: up)?|ا?فتحي?(?:ه|ها)?)")
+
+
+def _name_first(text: str, lang: str, ctx) -> list[Step] | None:
+    m = _NAME_FIRST.fullmatch(_strip(norm(re.sub(r"[,،.!]+(?=\s|$)", " ", text))))
+    t = actions.resolve(m["n"], ("app",)) if m else None
+    return _match("open " + t.name, "en", ctx) if t and actions._apps().get(actions._squash(m["n"])) == t else None
+
+
 def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     if isinstance(text, str) and AR_DONT.search(text):  # "لا تفتحين الواتساب" must not open WhatsApp
         return None
@@ -2015,6 +2025,8 @@ def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[St
         got = _match(m[1] + text[m.end():], lang, ctx)
         if got and not all(s.op in ("open", "quit") and (s.args.get("name") or s.args.get("app")) for s in got):
             got = None                                   # "you close it", "in open water"
+    if not got and "?" not in text and "؟" not in text and len(text.split()) <= 7:
+        got = _name_first(text, lang, ctx)
     if got and got == (ctx or {}).get("last_steps") and re.match(r"(?i)\W*(?:no|nope|nah|لا)\b", text):
         return None                                      # "no, open Kick" right after that very step: it went wrong, so think
     return got
