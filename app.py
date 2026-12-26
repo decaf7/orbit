@@ -513,7 +513,7 @@ class App:
             try:
                 for r in (self.routines.due() if self.routines else []):
                     from actions import Step
-                    self.core.hands.put(([Step("routine", {"id": r.id})], r.name, time.time()))
+                    self.core.hands.put(([Step("routine", {"id": r.id, "timed": True})], r.name, time.time()))
             except Exception as e:  # noqa: BLE001 - a full disk or a busy list now must not end every routine after it
                 log(f"✗ [timed routines: {type(e).__name__}: {e}]")
             time.sleep(15)

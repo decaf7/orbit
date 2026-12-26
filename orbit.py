@@ -1591,6 +1591,11 @@ class Orbit:
         if (h := self._went_wrong()) and not e["failed"]:
             e = {**e, "failed": f"{h['failed']} ({together.told(h['left'])})", "went": [*h.get("went", []), *(s for s in e["steps"] if s not in h["left"])]}
         self.log(f"⚡ {e['text']} -> {e['failed'] or 'done'} ({self.now() - e['t0']:.2f}s after he stopped talking)")
+        if e["failed"] and any(getattr(s, "op", "") == "routine" and s.args.get("timed") for s in e["steps"]):     # the clock began it, not he: nobody asked her mind for anything
+            self._over("said", e["t0"], False, e["failed"])
+            self.notes.append(f"His routine “{e['text']}” should have run by itself just now and did not work: {e['failed']}. He sees that in writing. Don't run it unless he asks.")
+            self.note("routine", f"ما اشتغل الروتين “{e['text']}” في وقته." if self.lang == "ar" else f"The routine “{e['text']}” didn't work at its time.", "problem", 12.0)
+            return
         if e["failed"] and e.get("why"):                # no internet, no permission: there is no other way either, and he hears the reason at once
             self._over("said", e["t0"], False, e["failed"])
             self.notes.append(f"He asked “{e['text']}”. {e['failed']}" + (f". Done of it: {together.told(e['went'])}" if e.get("went") else "") + ". You told him.")
