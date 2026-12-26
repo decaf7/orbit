@@ -242,6 +242,8 @@ class App:
         self.parts.still = self.still
         self.core = Orbit(self.parts, self.lang, log=log, save=self.set.save)
         post = self.core.post
+        import starting
+        starting.tell = post                            # an app that took longer than a moment: ready, or not there after all
         self.push_config()
         from needs import Needs
         self.needs = Needs(self.overlay.need, app=self, lang=lambda: self.core.lang, ready=self.connected, log=log)

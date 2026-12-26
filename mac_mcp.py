@@ -1517,6 +1517,8 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
             return True, f"Opened {t}" + (f" in {name}." if name and name != t else ".")
         if stop.wait(0.05):
             raise HandsOff("stopped")
+    if _front_name() != name and not is_url:
+        return False, f"{t} was asked to start and macOS took the order, but it is not in front yet: this Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
     return _front_name() == name, f"Opened {t}, but no window of it came to the front."
 
 

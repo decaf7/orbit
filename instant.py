@@ -188,9 +188,9 @@ def _last_op(st: _State, *ops: str) -> bool:
 
 # ---- names ------------------------------------------------------------------------------------------------------
 _DOMAIN = re.compile(r"(?:https?://)?((?:[a-z0-9-]+\.)+(?:com|net|org|sa|io|dev|app|ai|co|tv|me|gov|edu)(?:/[\w./-]*)?)")
-_KIND = re.compile(r"(.+?) (app|application|program|website|site|web site|page|folder)")
-_AR_KIND = re.compile(r"(تطبيق|برنامج|موقع|صفحه|مجلد) (.+)")
-_KINDS = {"app": ("app",), "application": ("app",), "program": ("app",), "website": ("site",), "site": ("site",),
+_KIND = re.compile(r"(.+?) (app|application|program|browser|website|site|web site|page|folder)")
+_AR_KIND = re.compile(r"(تطبيق|برنامج|متصفح|المتصفح|موقع|صفحه|مجلد) (.+)")
+_KINDS = {"app": ("app",), "browser": ("app",), "متصفح": ("app",), "المتصفح": ("app",), "application": ("app",), "program": ("app",), "website": ("site",), "site": ("site",),
           "web site": ("site",), "page": ("site",), "folder": ("folder",),
           "تطبيق": ("app",), "برنامج": ("app",), "موقع": ("site",), "صفحه": ("site",), "مجلد": ("folder",)}
 
@@ -207,8 +207,15 @@ def _target(name: str) -> tuple[actions.Target | None, bool]:
     return actions.resolve(name), False
 
 
-def _open(st: _State, name: str, verb: str = "open") -> Step | None:
+def _open(st: _State, name: str, verb: str = "open", plain: bool = False) -> Step | None:
+    """plain: he said open, launch or start. "Bring up the numbers" and "go to the edge" are no apps that are missing."""
     t, sure = _target(name)
+    if t is None and plain:
+        bare = re.sub(r" (?:app|application|program|browser)$|^(?:the |my )+|^(?:تطبيق|برنامج|متصفح) ", "", name.strip())
+        t = actions.heard(bare)
+        if t is None and (bare == name.strip() or _KIND.fullmatch(name) or _AR_KIND.fullmatch(name)) and (known := actions.KNOWN.get(actions._squash(bare))):       # a real app, only not here: she says so, or finds it in an unusual place
+            st.opened, st.site, st.app = True, False, known
+            return st.step("open", name=known, known=True)
     if t is None or (not sure and t.name in NEEDS_APP_WORD):
         return None
     if verb == "show" and (t.name in ASKS_FOR_CONTENT or t.kind == "site" or t.name == "Desktop"):
@@ -1245,7 +1252,7 @@ def _nudge(m, st):
        r"(?P<v>start|start up|run|fire up|boot up) (?P<n>.+)", r"(?P<s>show|show me|get|get me|give me) (?P<n>.+)", r"bring (?P<n>.+?) (?:to the front|up|forward|to front)")
 def _open_en(m, st):
     g = m.groupdict()
-    return _open(st, g["n"], "run" if g.get("v") else "show" if g.get("s") else "open")
+    return _open(st, g["n"], "run" if g.get("v") else "show" if g.get("s") else "open", bool(re.match(r"(?:open|launch|start|fire up|boot up)\b", m.group(0))))
 
 
 @_rule("en", r"(?:turn off|shut down|get rid of|close out of|(?:i am|i'?m|we'?re) (?:all )?(?:done|finished) with) (?P<n>.+)", r"(?:close|shut|turn) (?P<n>.+) (?:down|off)", r"(?P<n>.+?) can go(?: now| away)?")
@@ -1640,7 +1647,7 @@ def _ar_open(m, st):
     verb = "run" if g.get("r") else "show" if g.get("s") else "open"
     if g.get("g") and n.startswith("ل") and _target(n)[0] is None:
         n = "ا" + n  # لليوتيوب -> اليوتيوب
-    return _open(st, n, verb)
+    return _open(st, n, verb, verb == "open" and not g.get("g"))
 
 
 @_rule("ar", rf"(?:{_v('بحث')}|دور|دوري)(?: لي)? (?:في |ب|علي )?(?P<w>قوقل|جوجل|غوغل|اليوتيوب|يوتيوب) (?:عن |علي )(?P<q>.+)", r"(?:ابحث|دور|دوري)(?: لي)? (?:عن |علي )(?P<q>.+) (?:في |ب|علي )(?P<w>قوقل|جوجل|غوغل|اليوتيوب|يوتيوب)")

@@ -1,0 +1,83 @@
+"""An app that needs its time. The order to open it was given and macOS took it; from then on it is only watched, never given again:
+    asked  ->  running (its process is there)  ->  ready (it is in front)
+           ->  gone (it was there and went away again) or never (macOS took the order and nothing came)
+A slow start is no failure: a Mac that is short of memory can need half a minute for a browser. Only "gone" and "never" are, and only those are told."""
+from __future__ import annotations
+
+import threading
+import time
+from typing import Callable
+
+LONGEST = 60.0          # seconds until an app of which nothing was seen counts as not started
+SHOWS = 20.0            # it runs, but he looks at something else: then it is fine where it is
+GONE = 3.0              # this long without its process: gone. One that restarts itself (an update, a helper handing over) is back sooner
+EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five seconds, and after them
+
+tell: Callable[[dict], None] = lambda e: None        # app.py puts her core here: {"ev": "started", "name", "state", "secs", "ar"}
+_lock, _going = threading.Lock(), {}                 # name -> when it was asked
+
+
+def going(name: str) -> bool:
+    """It was asked to start a moment ago and is still on its way."""
+    with _lock:
+        return name in _going
+
+
+def done(name: str, state: str, ar: bool = False) -> None:
+    with _lock:
+        t = _going.pop(name, None)
+    if t is not None:
+        try:
+            tell({"ev": "started", "name": name, "state": state, "secs": round(time.monotonic() - t, 1), "ar": ar})
+        except Exception:  # noqa: BLE001 - a report that gets lost must not end anything
+            pass
+
+
+def age(name: str) -> float:
+    """Seconds since it was asked to start; 0 when it isn't on its way."""
+    with _lock:
+        return time.monotonic() - _going[name] if name in _going else 0.0
+
+
+off: Callable[[], bool] = lambda: False              # he said stop to what her hands are doing (orbit.py): then nothing waits on
+
+
+def forget(name: str) -> None:
+    """He closes it himself: that it goes away is no news then."""
+    with _lock:
+        _going.pop(name, None)
+
+
+def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic) -> threading.Thread | None:
+    """Follows it to its end in a thread of its own. Never more than one for an app."""
+    with _lock:
+        if name in _going:
+            return None
+        _going[name] = now()
+
+    def follow() -> None:
+        seen, lost, t0 = 0.0, 0.0, now()
+        while going(name):
+            try:
+                p = pid()
+            except Exception:  # noqa: BLE001 - one question without an answer: ask again
+                p = None
+            t = now()
+            if p:
+                seen, lost = seen or t, 0.0
+                try:
+                    there = front() == p
+                except Exception:  # noqa: BLE001
+                    there = False
+                if there or t - seen > SHOWS:
+                    return done(name, "ready", ar)
+            elif seen:
+                lost = lost or t
+                if t - lost >= GONE:
+                    return done(name, "gone", ar)
+            elif t - t0 > LONGEST:
+                return done(name, "never", ar)
+            sleep(EVERY if t - t0 < 5 else LATER)
+    th = threading.Thread(target=follow, daemon=True, name=f"starting {name}")
+    th.start()
+    return th

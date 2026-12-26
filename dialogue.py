@@ -247,6 +247,9 @@ REQUEST = re.compile(r"^\W*(?:(?:and|also|oh)\W+)?(?:can|could|would|will) (?:yo
 ADDS = re.compile(r"^\W*(?:and|also|then|plus|after that|one more|oh and|as well|و|وبعدين|بعدين|بعدها|كمان|وكمان|برضو|ثم|بعد)\b", re.I)
 PRONOUN = re.compile(r"\b(?:it|that|this|them|those|there|him|her)\b|(?:^|\s)(?:هذا|هذي|هذاك|عليه|عليها|فيه|فيها|معه)(?=\s|$)|"
                      r"(?:^|\s)(?:كبر|صغر|سكر|قفل|شغل|وقف|افتح|حط|جيب)ي?(?:ه|ها)(?=\s|$)", re.I)
+# Said while she works at something else, these mean the Mac and not her task: "turn it down a little", "what time is it", "close this window".
+OWN_IT = re.compile(r"(?i)\b(?:turn|crank|bring) (?:it|that|this) (?:down|up)\b|\bwhat(?:'s| is)? (?:the )?(?:time|day|date)\b|\b(?:louder|quieter|brighter|darker|too loud|too quiet)\b")
+THIS_WINDOW = re.compile(r"(?i)^\W*(?:(?:okay|ok|please|now|just|can you|could you)[ ,]+)*(?:close|minimi[sz]e|hide) (?:this|the|that|my) window\b|^\W*(?:please )?minimi[sz]e this\W*$")
 QUESTION = re.compile(r"^\W*(?:what|who|when|where|why|how|which|is|are|was|were|do|does|did|can you tell|tell me|have you|should|would|will|"
                       r"وش|ايش|إيش|مين|متى|وين|ليش|كيف|كم|هل|شنو|تعرفين|تدرين|قولي)\b|[?؟]\s*$", re.I)
 ACTION = re.compile(r"\b(?:open|play|draw|search|close|show|delete|make|create|write|type|click|find|take|start|render|paint|colou?r|put|move|"
@@ -436,9 +439,10 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
 
     if match and not HANGING.search(text) and not AR_DONT.search(text):
         body = rest if turned and len(norm(rest)) >= 2 else text
-        if not (s.busy and (s.acting or tasky(s.ask_text)) and PRONOUN.search(body)):   # "make it full screen" belongs to what she is opening
+        its = s.busy and (s.acting or tasky(s.ask_text)) and PRONOUN.search(body)       # "make it full screen" belongs to what she is opening
+        if not its or OWN_IT.search(body) or THIS_WINDOW.search(body):
             steps = match(body, lang, s.ctx)
-            if steps:
+            if steps and (not its or THIS_WINDOW.search(body) or all(getattr(x, "op", "") in ("volume", "brightness", "tell") for x in steps)):
                 return Decision("instant", body, steps=steps)
 
     if s.busy:

@@ -24,7 +24,8 @@ _here: contextvars.ContextVar[str] = contextvars.ContextVar("wish", default="")
 BY = {"rules": "this Mac", "local": "this Mac", "spare": "this Mac", "claude": "Anthropic", "nobody": ""}                # who: where it is thought
 MODELS = ("opus", "sonnet", "haiku", "fable")
 _SRC = Path(__file__).with_name("local_mind.py")
-REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked"}
+REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
+           "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
 FAULTS = (("lost", r"^lost$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
           ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
           ("not there", r"isn't open|can't find|couldn't find|not installed|not on this Mac|is missing|nothing is in front|no tabs|no page|no .{1,60} folder|not in front|isn't ready"),
@@ -72,10 +73,18 @@ class Trail:
         """Who takes it. why: for Claude the reason the local mind gave (LocalMind.why), else Decision.why."""
         self._put(id_, by=by if by in BY else "nobody", why=self._word(why), model=next((m for m in MODELS if m in model.lower()), "other") if model else "", asked=self.now())
 
+    def sure(self, id_: str, conf: float) -> None:
+        """How sure the ears were of his words, 0 to 1."""
+        self._put(id_, conf=round(float(conf), 2))
+
     def tie(self, id_: str, kind: str, n: int) -> None:
         """Her mind and her voice count for themselves: their number belongs to this wish. For the mind it is also written down for her tools."""
         with self.lock:
+            before = self.ties.get((kind, n))
             self.ties[kind, n] = id_
+        if before and before != id_:                    # he added something to what she was doing: from here on the newer wish stands for both. The
+            self.end(before, True, "joined")            # older one stayed open for ever, and counted as a task of 10 to 22 minutes that never was
+        with self.lock:
             while len(self.ties) > 4 * KEEP:
                 self.ties.pop(next(iter(self.ties)))
         if kind == "mind":
@@ -123,7 +132,7 @@ class Trail:
             first = {"first": r["voice"] - r["t0"]} if "voice" in r else {}
             kind = "order" if r["by"] in ("rules", "local") else "task" if "tool" in r or r["steps"] else "talk"
             check = r["check"] + (self._checked(id_) if "tool" in r else 0.0)
-            self._note("wish", id=id_, ok=int(ok), type=kind, by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
+            self._note("wish", id=id_, ok=int(ok), type=kind, by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure", "conf") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
                        **span, **first, steps=r["steps"], act=r["act"], check=check, s=t - r["t0"], **r["was"], pressure=m.pressure, free=m.free, swap=m.swap, **({} if ok else {"fail": r.get("fail") or fault(detail) or "other"}))
         except Exception as e:  # noqa: BLE001
             print(f"[trail: {type(e).__name__}: {e}]", flush=True)

@@ -26,11 +26,12 @@ from types import SimpleNamespace
 import hearing
 import options
 import quick
+import starting
 import together
 import unfinished
 from memory import is_secret
 from actions import Step
-from dialogue import NOD, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
+from dialogue import NOD, PRONOUN, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
 
 REACT = 0.9              # a request with no word from her by then, counted from his last word, gets a short "on it": he hears her within a second
@@ -63,6 +64,20 @@ YOURS = {"en": ["All yours.", "Go ahead, I'll wait.", "You drive.", "Sure, after
 MINE = {"en": ["Okay, back to it.", "Carrying on.", "Thanks, picking up where I was."],
         "ar": ["طيب، أكمل شغلي.", "أرجع أكمل.", "يلا، أكمل من وين وقفت."]}
 SHOWN = {"setup", "pane", "reopen", "desktop", "song", "video", "open", "quit", "hide", "window", "appearance", "brightness", "volume", "undo_last", "media", "tab", "site_tab", "key", "numbers", "pick", "type"}
+# What the small model reads into a few words may only run beside her work when the words name the thing: "brighter colors", "light mode instead",
+# "the text is too loud", "next one", "use Safari" are about her task.
+NAMES_IT = {"volume": r"volume|sound|mute|music|صوت", "brightness": r"screen|brightness|display|سطوع|شاش[ةه]", "appearance": r"\bmac\b|system|computer|laptop|الماك|الجهاز"}
+
+
+def _beside(x, text: str, sound: bool) -> bool:
+    op = getattr(x, "op", "")
+    if op == "media":
+        return sound or bool(re.search(r"(?i)music|song|video|movie|موسيق|[أا]غني|فيديو", text))
+    if op == "open":
+        return not re.search(r"(?i)\b(?:use|using|try|instead|with|in)\b|استخدم|بدال", text)          # that says how to do her task
+    return op == "tell" or op in NAMES_IT and bool(re.search("(?i)" + NAMES_IT[op], text))
+
+
 ASIDE_AGAIN = 40.0         # he touches the Mac again soon after: she steps aside without announcing it every time
 # Her language changes only when he asks for it. Not when he speaks another one, not by a word that sounds like it.
 _TONGUE = r"(?:arabic|english|عربي|العربي|العربية|انجليزي|إنجليزي|الإنجليزي|الانجليزي|انقليزي|إنجلش|انجلش|انقلش)"
@@ -968,9 +983,22 @@ class Orbit:
         if self.p.local_heard and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
-        if self.p.local and d.kind == "ask" and not plain and not (d.ack not in ("", "on_it") or self.busy_id or s.asked and not self.offline or s.paused or between or whole or self.film or self.mate[0] or self._among()):
-            if steps := self._here(d.text, alt, bool(d.note), s.ctx):
-                d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
+        here = ""                                       # why the quick brain left it to Claude: her log and her numbers must be able to say it
+        away = "after her question" if s.asked and not self.offline else "paused" if s.paused else "something plays" if self.film else \
+            "not alone" if between or self.mate[0] or self._among() else "part of the talk" if whole or plain or d.ack not in ("", "on_it", "ok") else ""
+        beside = bool(self.busy_id) and d.kind in ("steer", "aside") and not alt and conf >= ROUGH and len(text.split()) <= 6 and not PRONOUN.search(text)
+        if self.p.local and (d.kind == "ask" and not self.busy_id or beside):
+            if away and not (beside and away == "part of the talk"):
+                here = away
+            elif steps := self._here(d.text, alt, bool(d.note) and not beside, s.ctx):
+                if not beside or all(_beside(x, d.text, bool(s.ctx.get("sound"))) for x in steps):       # a short plain order while she works at something else: it need not wait for that
+                    d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
+                else:
+                    here = "she is busy"
+            else:
+                here = str(getattr(getattr(self.p.local, "__self__", None), "why", "") or "") or "not sure"
+        elif self.p.local and self.busy_id and d.kind in ("ask", "steer", "aside"):
+            here = "she is busy"
         if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()):
             now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
             if done and now[:len(done)] == done:        # she began with it while he was still speaking
@@ -993,7 +1021,8 @@ class Orbit:
             self.p.facts.note("who", by=by)
             if self.p.trail:
                 wish = self.p.trail.begin(t_end, typed, self.lang)
-                self.p.trail.took(wish, by, getattr(self.p.local, "why", "") if by == "claude" and not d.why else d.why)
+                self.p.trail.took(wish, by, here if by == "claude" and not d.why else d.why)
+                self.p.trail.sure(wish, conf)
                 self.p.trail.tie(wish, "said", t_end)
         self.took = d.kind
         if d.kind != "ignore":
@@ -1001,7 +1030,7 @@ class Orbit:
         if d.kind != "ignore":
             c = self.cut                                # his yes may have come in the middle of her question
             options.about_install(text, f"{c.said} {c.current} {c.rest}" if c and self.now() - c.t < 30 else self.last_said)
-        self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ''})")
+        self.log(f"{'⌨' if typed else '🎙'}  {'(something private)' if is_secret(text) else text}  ({d.kind}{': ' + d.why if d.why else ': to Claude, ' + here if here and d.kind in ("ask", "steer", "aside", "extend") else ''})")
         if self.p.slips and not s.asked and d.kind in ("ask", "extend", "redirect", "steer"):
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
         mine = typed or self.talker in (0, utt)         # False: he is already in his next sentence, so go on listening
@@ -1453,6 +1482,7 @@ class Orbit:
                 if wish and r:
                     self.p.trail.did(wish, str(getattr(st, "op", "")), r.ok, getattr(r, "sure", True), str(getattr(r, "detail", "")), (time.monotonic() - t) * 1000)
                 return r
+            starting.off = lambda: mine != self.drops
             got = together.run(steps, act) if steps else []
             went = [st for st, r in zip(steps, got) if r and r.ok and getattr(r, "sure", True)]
             unseen = [st for st, r in zip(steps, got) if r and r.ok and not getattr(r, "sure", True)]      # sent, and nobody could see that it worked
@@ -1473,6 +1503,23 @@ class Orbit:
                     self.post({"ev": "half", "failed": failed, "went": went, **more})
                 continue
             self.post({"ev": "did", "text": text, "steps": steps, "say": " ".join(says) if any(getattr(st, "op", "") == "tell" for st in steps) else says[-1] if says else "", "failed": failed, "went": went, "t0": t0, "sure": sure, **more})
+
+    def on_started(self, e) -> None:
+        """An app that needed longer than a moment (starting.py). There: nobody has to hear it. Not there after all: he hears it once, and nobody opens it a second time by himself."""
+        name, state = str(e["name"]), e["state"]
+        self.log(f"⚡ {name}: {state} after {e['secs']} s")
+        self.p.facts and self.p.facts.note("started", how=state, s=e["secs"])
+        if state == "ready":
+            return
+        ar = bool(e.get("ar")) or self.lang == "ar"
+        if state == "gone":
+            text = f"{name} انفتح وسكر على طول." if ar else f"{name} started, but closed again right away."
+        else:
+            text = f"{name} ما اشتغل. الماك قبل الأمر، بس ما طلع شي." if ar else f"{name} didn't start. The Mac took the order, but nothing came up."
+        self.notes.append(f"You were asked to open {name}, and it did not start ({state}). You told him. Open it again only if he asks.")
+        if self.paused or self.in_call or self.film or self.now() < self.quiet_until:       # unasked, and seconds later: then he reads it
+            return self.note("started", text, secs=8.0)
+        self.say(text)
 
     def on_half(self, e) -> None:
         """A part she did ahead of her mind went wrong, and her mind had been told that it happens."""
@@ -1517,7 +1564,9 @@ class Orbit:
         if e["failed"] and e.get("why"):                # no internet, no permission: there is no other way either, and he hears the reason at once
             self._over("said", e["t0"], False, e["failed"])
             self.notes.append(f"He asked “{e['text']}”. {e['failed']}" + (f". Done of it: {together.told(e['went'])}" if e.get("went") else "") + ". You told him.")
-            return self.say(e["why"])
+            self.say(e["why"])
+            self.asked = self.asked or e["why"].endswith(("?", "؟"))      # "Want its website instead?": a yes belongs to that
+            return
         if e["failed"]:                                 # the quick way failed: the mind finds another one
             self._ask(e["text"], note=f"[The quick way to do this failed: {e['failed']}. " + (f"Already done, don't repeat it: {together.told(e['went'])}. " if e.get("went") else "")
                       + (f"{UNSEEN}: {together.told(e['unseen'])}. " if e.get("unseen") else "") + "Do the rest another way.]", t=e["t0"])

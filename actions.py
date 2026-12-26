@@ -32,6 +32,7 @@ import Quartz
 import carry
 import checking
 import keyboards
+import starting
 from ax_tree import _attr, _frame
 from options import hurrying
 
@@ -244,6 +245,10 @@ class Target:
 _index: tuple[float, dict[str, Target], dict[str, Target]] = (0.0, {}, {})
 
 
+_MAKER = re.compile(r"(?i)^(?:adobe|microsoft|google|affinity|jetbrains|autodesk|blackmagic)\s+")
+_YEAR = re.compile(r"\s+(?:20\d\d|v?\d+(?:\.\d+)*|CC|Pro \d+)$")
+
+
 def set_apps(apps: dict[str, str]) -> None:
     """Use exactly these apps (name -> path). The tests use it; normal use scans the disk."""
     global _index
@@ -254,6 +259,10 @@ def set_apps(apps: dict[str, str]) -> None:
         for name, (where, words) in table.items():
             for w in words.split(","):
                 spoken[_squash(w)] = Target(kind, name, where)
+    for name, app in list(found.items()):                 # "Adobe Photoshop 2026" is Photoshop to him, unless something else has that name
+        short = _squash(_MAKER.sub("", _YEAR.sub("", app.name)))
+        if len(short) >= 4 and short != name and short not in found and short not in spoken:
+            spoken[short] = app
     for name, words in ALIASES.items():  # an installed app wins over the site of the same name
         if app := found.get(_squash(name)):
             for w in words.split(","):
@@ -265,10 +274,20 @@ def _apps() -> dict[str, Target]:
     # A scan takes a few ms, so it is cached; a new app is found within five minutes.
     if not _index[1] or 0 < _index[0] < time.monotonic() - 300:
         apps = {"Finder": FINDER}
+        inside = []
         for d in APP_DIRS:
             try:
                 for e in os.scandir(d):
                     if e.name.endswith(".app") and not e.name.startswith("."):
+                        apps.setdefault(e.name[:-4], e.path)
+                    elif d in APP_DIRS[:1] and not e.name.startswith(".") and e.name != "Utilities" and e.is_dir():
+                        inside.append(e.path)            # "/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app", "/Applications/Setapp/..."
+            except OSError:
+                continue
+        for d in inside[:200]:
+            try:
+                for e in os.scandir(d):
+                    if e.name.endswith(".app") and not re.search(r"(?i)uninstall|updater?\b|helper|crash", e.name):
                         apps.setdefault(e.name[:-4], e.path)
             except OSError:
                 continue
@@ -296,6 +315,78 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
     best = names[scored[0][1]]
     rival = next((r for r, k in scored if names[k] != best), 0.0)
     return best if scored[0][0] - rival > 0.05 else None
+
+
+# What the ears make of a name that is no word by itself is found by its sound (heard). These are real words, so they are only taken for the
+# app after "open" and its like, and only while no app is really called that.
+MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "chromes", "groom", "crumb", "krome", "khrome"), "Safari": ("so far e", "sef ari", "suffer e"),
+            "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
+            "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander")}
+_SOUNDS = ((r"ph", "f"), (r"ght", "t"), (r"ch(?=[rl])|ck|q|kh|c(?![eihy])|ch$", "k"), (r"c(?=[eiy])|z", "s"), (r"x", "ks"), (r"wh", "w"), (r"y$", "i"), (r"e$", ""), (r"(.)\1", r"\1"))
+
+
+def _sound(word: str) -> str:
+    for a, b in _SOUNDS:
+        word = re.sub(a, b, word)
+    return word
+
+
+@functools.lru_cache(maxsize=1)
+def _english() -> frozenset[str]:
+    """The word list that comes with every Mac: what stands in it was said on purpose. Read once, and only when a name was not found."""
+    try:
+        return frozenset(w.lower() for w in Path("/usr/share/dict/words").read_text().split())
+    except OSError:
+        return frozenset()
+
+
+def heard(name: str) -> Target | None:
+    """The app a misheard name sounds like ("krome", "sofari"), when it is one app and no other. Only for opening: that takes nothing away from him."""
+    said = " ".join(norm(name).split())
+    for app, words in MISHEARD.items():
+        if said in words and (t := resolve(app, ("app",))):
+            return t
+    key = _squash(name)
+    if len(key) < 5 or not key.isascii() or not key.isalpha() or not _english() or key in _english() or said in _english() or key.rstrip("s") in _english():
+        return None
+    s, bare = _sound(key), lambda x: re.sub(r"[aeiouy]", "", x)
+    if len(bare(s)) < 3:
+        return None
+    near = {t.name: t for k, t in _apps().items() if t.kind == "app" and k.isascii() and bare(_sound(k)) == bare(s) and difflib.SequenceMatcher(None, _sound(k), s).ratio() >= 0.75}
+    return next(iter(near.values())) if len(near) == 1 else None
+
+
+# Apps people ask for by name. Not on this Mac: then that is the answer, at once, instead of a long search in her mind for something that isn't there.
+KNOWN = {_squash(n): n for n in ("Arc", "Firefox", "Brave Browser", "Microsoft Edge", "Opera", "Vivaldi", "Photoshop", "Illustrator", "Premiere Pro", "After Effects", "Lightroom", "InDesign",
+         "Final Cut Pro", "Logic Pro", "GarageBand", "iMovie", "DaVinci Resolve", "Blender", "Sketch", "Affinity Designer", "Affinity Photo", "Slack", "Telegram", "Signal", "Zoom", "Skype",
+         "Discord", "WhatsApp", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft OneNote", "Obsidian", "Evernote", "Notion", "Todoist",
+         "Spotify", "VLC", "Stremio", "Steam", "Minecraft", "Roblox", "OBS", "Visual Studio Code", "Cursor", "Xcode", "PyCharm", "IntelliJ", "Android Studio", "Docker", "Postman", "iTerm", "Warp",
+         "Raycast", "Alfred", "1Password", "Google Chrome", "Pages", "Numbers", "Keynote", "AutoCAD", "Unity", "Audacity", "Ableton Live", "CapCut", "TeamViewer", "AnyDesk")}
+KNOWN |= {_squash(w): n for w, n in (("chrome", "Google Chrome"), ("word", "Microsoft Word"), ("excel", "Microsoft Excel"), ("powerpoint", "Microsoft PowerPoint"), ("outlook", "Microsoft Outlook"),
+         ("teams", "Microsoft Teams"), ("edge", "Microsoft Edge"), ("brave", "Brave Browser"), ("vs code", "Visual Studio Code"), ("premiere", "Premiere Pro"), ("davinci", "DaVinci Resolve"),
+         ("فوتوشوب", "Photoshop"), ("الفوتوشوب", "Photoshop"), ("تيليجرام", "Telegram"), ("تلقرام", "Telegram"), ("التلقرام", "Telegram"), ("سلاك", "Slack"), ("زوم", "Zoom"), ("فايرفوكس", "Firefox"))}
+
+
+WEB = {"Slack": "https://app.slack.com", "Zoom": "https://app.zoom.us/wc", "Notion": "https://www.notion.so", "Telegram": "https://web.telegram.org", "Discord": "https://discord.com/app",
+       "WhatsApp": "https://web.whatsapp.com", "Spotify": "https://open.spotify.com", "Todoist": "https://app.todoist.com", "Visual Studio Code": "https://vscode.dev",
+       "Microsoft Word": "https://www.office.com", "Microsoft Excel": "https://www.office.com", "Microsoft PowerPoint": "https://www.office.com",
+       "Microsoft Outlook": "https://outlook.office.com", "Microsoft Teams": "https://teams.microsoft.com"}       # the same thing in the browser: offered, never opened by itself
+
+
+def elsewhere(name: str) -> Target | None:
+    """An app that is on this Mac but in none of the usual folders. Spotlight knows it in about 30 ms; asked only when the name was not found."""
+    if not re.fullmatch(r"[\w .&+-]{2,40}", name):
+        return None
+    ok, out = _cmd(["mdfind", "-onlyin", "/", f"kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == '*{name}*'cd"], 1.0)
+    want = _squash(name)
+    for path in out.splitlines() if ok else ():
+        stem = Path(path).stem
+        if path.count(".app") == 1 and not re.search(r"/(?:\.Trash|Library|node_modules|DerivedData)/", path) and not path.startswith("/Volumes/") \
+                and want in (_squash(stem), _squash(_MAKER.sub("", _YEAR.sub("", stem)))):
+            t = Target("app", stem, path)
+            _apps()[_squash(stem)] = _index[2][_squash(stem)] = t      # so that its next step, "close it" and "quit it" know it too
+            return t
+    return None
 
 
 # ---- apps that are running --------------------------------------------------------------------------
@@ -856,6 +947,9 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
 Handler = Callable[[dict[str, Any], bool], Result]  # (args, speak Arabic?) -> Result
 
 
+NOT_HERE = "not possible now: "          # the same words as can.BLOCKED: nobody has to look for another way, he hears the reason
+
+
 def _open(a: dict, ar: bool) -> Result:
     if url := a.get("url"):
         if not re.match(r"https?://", url):
@@ -863,12 +957,18 @@ def _open(a: dict, ar: bool) -> Result:
         t = Target("site", a.get("name") or urllib.parse.urlsplit(url).netloc.removeprefix("www."), url)
     else:
         t = resolve(str(a.get("name", "")))
+        if t is None and (t := elsewhere(str(a.get("name", "")))) is None and a.get("known"):
+            web = WEB.get(a["name"], "")
+            return _no(ar, f"{a['name']} isn't on this Mac." + (" Want its website instead?" if web else ""), f"{a['name']} مو موجود على هذا الماك." + (" تبي أفتح موقعه؟" if web else ""),
+                       detail=f"{NOT_HERE}{a['name']} isn't on this Mac" + (f"; you offered its website, {web}" if web else ""))
     if t is None:
         return _no(ar, f"I can't find {a.get('name')}.", f"ما لقيت {a.get('name')}.")
     where = os.path.expanduser(t.where)
     if t.kind == "folder" and not os.path.isdir(where):
         return _no(ar, f"There's no {t.name} folder.", f"ما فيه مجلد {t.name}.")
     running = _pid_of(t) if t.kind == "app" else None
+    if t.kind == "app" and not running and starting.going(t.name) and starting.age(t.name) < 15:       # asked twice while it is still coming up: once is enough. Later the order may have been lost
+        return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
     if not ok and not late(err):
         return _no(ar, f"{t.name} wouldn't open.", f"{t.name} ما فتح.", detail=err[:200])
@@ -880,10 +980,13 @@ def _open(a: dict, ar: bool) -> Result:
         pid = _pid_of(app)
         return pid is not None and front_pid() == pid
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
+        starting.done(t.name, "ready")
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
-    if _pid_of(app):
-        return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} launched, not in front yet", sure=False)
-    return _no(ar, f"{t.name} didn't start.", f"{t.name} ما اشتغل.")
+    # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
+    # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (starting.py), without holding up what he says next.
+    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar)
+    return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
+                  f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 
 
 def _running(a: dict, ar: bool) -> tuple[int, str] | Result:
@@ -926,6 +1029,8 @@ def _alive(pid: int) -> bool:
 
 
 def _quit(a: dict, ar: bool) -> Result:
+    if (t := resolve(str(a.get("app") or ""), ("app",))) and starting.going(t.name) and _pid_of(t) is None:      # "close it" before it was even there
+        _wait(lambda: starting.off() or _pid_of(t) is not None, 15.0, 0.15)
     got = _running(a, ar)
     if isinstance(got, Result):
         return got
@@ -933,6 +1038,7 @@ def _quit(a: dict, ar: bool) -> Result:
     app = _app(pid)
     if name == "Finder" or pid in (os.getpid(), os.getppid()) or app is None:
         return _no(ar, f"{name or 'That'} has to stay open.", "هذا لازم يبقى مفتوح.")
+    starting.forget(name)
     app.terminate()  # a polite quit: the app still asks about unsaved work, never forced
     if _wait(lambda: not _alive(pid), 1.5, 0.05):
         return Result(True, _line("quit", ar, name), f"quit {name}")
@@ -1689,7 +1795,8 @@ _ran_at: float | None = None
 
 def recent_open(seconds: float = 12.0) -> str:
     """The app opened in the last few seconds that was still starting then, "" if none."""
-    return _opened[0] if time.monotonic() - _opened[1] < seconds else ""
+    name, at = _opened
+    return name if name and (time.monotonic() - at < seconds or starting.going(name)) else ""      # a slow one is "it" until it has come
 
 
 def since_last() -> float | None:
@@ -1697,6 +1804,7 @@ def since_last() -> float | None:
     return None if _ran_at is None else time.monotonic() - _ran_at
 
 
+SLOW_STEP = 30.0            # how long a next step waits for an app that is still coming up
 NEEDS_FRONT = {"tab", "page", "scroll", "zoom", "edit"}
 
 
@@ -1706,8 +1814,16 @@ def _ready(step: Step, ar: bool) -> Result | None:
         return None
     t = resolve(name, ("app",))
     with checking.Look(real=False):
-        if t and _wait(lambda: (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid), 3.0, 0.08):
+        def up():
+            return (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid)
+        if t and _wait(up, 3.0, 0.08):
             return None
+        if t and starting.going(t.name):                 # "open Chrome and a new tab" on a slow Mac: wait for it, don't hand the whole order to her mind
+            _wait(lambda: starting.off() or up() or not starting.going(t.name), SLOW_STEP, 0.15)
+            if starting.off():
+                return Result(False, "", "cancelled")
+            if _wait(up, 3.0, 0.08):
+                return None
     return _no(ar, f"{name} isn't ready yet.", f"{name} للحين ما جهز.")
 
 
@@ -1731,7 +1847,7 @@ def run(step: Step) -> Result:
     if step.op == "open" and r.ok and step.args.get("name"):
         t = resolve(str(step.args["name"])) if "url" not in step.args else None
         # Once it is in front, "it" is simply the front app; only one that is still starting needs a note.
-        _opened = (t.name if t and t.kind == "app" and "not in front yet" in r.detail else "", _ran_at)
+        _opened = (t.name if t and t.kind == "app" and ("not in front yet" in r.detail or "asked to start" in r.detail) else "", _ran_at)
     elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (together.py) changes nothing about it
         _opened = ("", _ran_at)
     if FACTS:
