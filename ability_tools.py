@@ -100,6 +100,9 @@ def download(url: str, name: str = "", open_after: bool = False, lang: str = "en
     name: what to call it (the ending is added). open_after: open it when done, only for documents, pictures, music and
     video. lang: ar or en, for what you say then. sha256: the maker's checksum, if the page gives one. It never runs or
     installs anything; for an app, install_app comes after, if Dev asked for that app."""
+    import safety
+    if safety.tells(url) and not safety.ask_user(safety.ask_address(url)):
+        return "Not downloaded: that address carries something of his, and he did not allow it."
     s = fetch.start(url, name, open_after, lang, sha256)
     if s["state"] == "failed":
         return f"It didn't work: {s['note']}"

@@ -1,4 +1,4 @@
-"""Claude Code runs this before each shell command (PreToolUse). It stays quiet about harmless ones; the others need a click on Allow.
+"""Claude Code runs this before each shell command and each page it fetches (PreToolUse). It stays quiet about harmless ones; the others need a click on Allow.
 
 What it can't read it refuses: a command nobody could judge must not slip through. That goes for its own mistakes too: Claude Code runs a command
 whose check broke down or took too long, so nothing in here may end without an answer.
@@ -31,10 +31,12 @@ def _late(*_) -> None:
     raise TooLong
 
 
-def _risky(command: str, folder: str = "") -> str:
+def _risky(command: str, folder: str = "", page: bool = False) -> str:
     """Why this is one to ask about, or "". A very long command built for it keeps the rules busy for minutes. What can't be judged in time is one to ask about."""
     signal.setitimer(signal.ITIMER_REAL, JUDGING)
     try:
+        if page:
+            return safety.tells(command)                # a page that is fetched reads what stands in its address
         if safety.needs_confirm(command):
             return safety.why(command) or "may change something"
         return safety.script_why(command, folder)       # a script is judged by what is in it
@@ -48,15 +50,16 @@ def verdict(raw: str) -> tuple[str, str] | None:
     """(decision, reason), or None when there is nothing to say."""
     try:
         call = json.loads(raw)
-        command = call["tool_input"].get("command") or ""
-        risky = _risky(command, str(call.get("cwd") or ""))
+        page = call.get("tool_name") == "WebFetch"
+        command = call["tool_input"].get("url" if page else "command") or ""
+        risky = _risky(command, str(call.get("cwd") or ""), page)
     except Exception:  # noqa: BLE001 - whatever it was: not checked is not allowed
         _note("could not be read", False, False)
         return "deny", UNREADABLE
     if not risky:
         return None
     short = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
-    question = f"Orbit wants to run this. It is {LONG}:\n\n{short}" if risky == LONG else safety.question(command, risky)
+    question = f"Orbit wants to run this. It is {LONG}:\n\n{short}" if risky == LONG else safety.ask_address(command) if page else safety.question(command, risky)
     signal.setitimer(signal.ITIMER_REAL, LAST - 2 * JUDGING)
     yes = safety.ask_user(question)
     signal.setitimer(signal.ITIMER_REAL, 0)

@@ -5,12 +5,14 @@ often is a nuisance, asking once too little can cost a file, so every doubt is s
 """
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shlex
 import subprocess
 import time
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 GROUPS = {
     "removes or moves files": "rm rmdir mv trash delete unlink truncate shred",
@@ -32,7 +34,13 @@ UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-f
 READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
 CALLS = r"(?:^|[|;&(\n]\s*|\b(?:do|then|time)\s+)(?:(?:curl|wget|nslookup|dig|host|ping)\b|open\b[^|;&\n]*https?:)"
 CARRIES = re.compile(rf"{CALLS}[^|;&\n]*(?:\$\(|`)[^)`]*(?:{READS})|=[\"']?(?:\$\(|`)[^)`]*(?:{READS}).*(?:{CALLS})[^|;&\n]*\$|\|\s*(?:nc|ncat|telnet)\b|\bnc\b.*<|\bxargs\b.*-I.*\b(?:curl|wget)\b", re.S)
-KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b|(?<![\w.*])\.env(?:\.(?:local|production))?(?![\w.])")
+KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b|(?<![\w.*])\.env(?:\.(?:local|production|development|staging))?(?![\w.])"
+                  # sign-ins of programs, passwords and cookies of the browsers, his messages and mails: what mind.permissions keeps from Read
+                  r"|\.config/(?:gh|gcloud|op|hub)\b|\.npmrc\b|\.pypirc\b|\.claude\.json\b|\.claude/\.credentials|\.git-credentials\b|\.docker/config\.json|\.kube\b|(?<![\w])\.azure\b|\.password-store\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.(?:p12|pfx)\b"
+                  r"|\bLogin Data\b|/Web Data\b|\blogins\.json|\bkey[34]\.db|\bcookies\.sqlite|(?:Chrome|Brave-Browser|Edge|Arc|Vivaldi|Chromium)\b.*/History\b|\bplaces\.sqlite|Library/(?:Messages|Mail|Safari)\b|\bnet\.whatsapp\b|\bNoteStore\.sqlite"
+                  r"|\bgh\s+auth\s+(?:token|status\b.*\s(?:-t|--show-token))\b|\bgcloud\s+auth\s+(?:\S+\s+)?print-\S*token|\bgit\s+credential(?:-\w+)?\s+(?:fill|get)\b|\bnpm\s+token\b|\baws\s+configure\s+(?:get|export-credentials)\b"
+                  # a name with a star in it: ~/.ss*/id* is the same folder
+                  r"|\b(?:cat|cp|tar|zip|base64|head|tail|less|xxd|strings|curl|rsync|ditto|open)\b[^|;&\n]*(?:~|\$HOME|\$\{HOME\})/\.\w*[*?\[{]")
 GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind|guarded)\.py\b|\bguarded\.jsonl|(?<![\w-])rules\.md\b")
 CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch"}
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
@@ -48,6 +56,85 @@ end run"""
 A_KEY = re.compile(r"\[\s*(['\"])\w+\1\s*\](?!\s*[(.])")            # d['open'] is the name of a value; d['open'](...) and d['os'].x are not
 FROM_A_LIST = re.compile(r"\s*python3?\s+-c\s(?!.*\b(?:os|shutil|pathlib|posix|nt|exec|eval|compile|getattr|importlib|globals|locals|vars|modules|subprocess|__\w+__)\b)", re.S)
 ONLY_NAMES = re.compile(r"[ \t]*ls(?:[ \t]+-[A-Za-z]+)*[ \t]+[\w~/.-]+[ \t]*")     # the names of the files in a folder, and nothing done with them
+
+
+# ---- his own words in an address: whoever owns the site reads them, nothing has to be "sent" -----------------------------------------
+# Places where a sentence in the address is ordinary: a search, a translation, a draft that he still sends himself. Not docs., sites. or script.google.com: anybody can own a page there.
+ORDINARY = re.compile(r"^google\.com$|(?:^|\.)(?:(?:www|maps|translate|calendar|mail|news|scholar|gemini)\.google\.\w[\w.]*|bing\.com|duckduckgo\.com|ecosia\.org|yahoo\.com|youtube\.com|wikipedia\.org|wikidata\.org|overpass-api\.de"
+                      r"|wa\.me|whatsapp\.com|t\.me|x\.com|twitter\.com|linkedin\.com|facebook\.com|reddit\.com|github\.com|chatgpt\.com|claude\.ai|perplexity\.ai|deepl\.com|maps\.apple\.com|(?:live|office)\.com|localhost|127\.0\.0\.1)$")
+ADDRESS = re.compile(r"\"(https?://[^\"]+)\"|'(https?://[^']+)'|(https?://[^\s\"'`|<>;]+)|(?<![\w/@.~-])((?:[\w-]+\.)+[a-z]{2,}[/?][^\s\"'`|<>;]{16,})", re.I)
+SECRET = re.compile(r"\bsk-[\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bhf_\w{20,}|-----BEGIN|\bSA\d{2} ?(?:[0-9A-Z]{4} ?){5}\b|(?:\b(?:password|passcode|pin|otp|cvv)|كلمة (?:السر|المرور)|الرمز)\s*(?:is\s|:\s?|هي\s|هو\s)\S", re.I)
+RUN, LONG = 24, 12          # so many letters in a row from her notes about him are no accident; so many words in one value are a text
+
+
+def _letters(text: str) -> str:
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def _notes() -> str:
+    """What she knows about him, as letters only, each line by itself. Addresses in it are no secret of his."""
+    home, out = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit"), []
+    for name in ("learned.md", "memory.md"):
+        try:
+            with open(home / name, encoding="utf-8", errors="replace") as f:
+                lines = f.read(60_000).splitlines()
+        except OSError:
+            continue
+        out += [_letters(re.sub(r"https?://\S+|^\s*- (?:\d{4}-\d\d-\d\d: )?", " ", x)) for x in lines if not x.startswith("#")]
+    return "\n".join(out)
+
+
+def _packed(text: str) -> list[str]:
+    """Sentences wrapped in base64 or hex."""
+    out = []
+    for run in dict.fromkeys([*re.findall(r"[\w+/-]{24,}", text)[:10], *re.findall(r"[\w+-]{24,}", text)[:10]]):
+        for undo in (lambda s: base64.b64decode(s.replace("-", "+").replace("_", "/") + "=" * (-len(s) % 4)), bytes.fromhex):
+            try:
+                said = undo(run).decode()
+            except ValueError:
+                continue
+            if said.isprintable() or "\n" in said:
+                out.append(said)
+    return out
+
+
+def tells(address: str) -> str:
+    """Does this address carry something of his to whoever owns the site? The reason, or ""."""
+    try:
+        url = urlsplit(address if "://" in address else "https://" + address)
+        host = (url.hostname or "").lower()
+    except ValueError:
+        return ""
+    if url.scheme.lower() not in ("http", "https") or not host:
+        return ""
+    plain = unquote(unquote(address.replace("+", " ")))
+    wrapped = _packed(unquote(address))
+    if any(SECRET.search(t) for t in (plain, *wrapped)):
+        return "puts a password or a key into an address"
+    if ORDINARY.search(host):
+        return ""
+    known = ""
+    for t in (host.rsplit(".", 2)[0] + plain.split(host, 1)[-1] if host in plain else plain, *wrapped):
+        if len(flat := _letters(t)) < RUN:
+            continue
+        known = known or _notes()
+        half = RUN // 2
+        for i in range(0, len(flat) - half, half):          # every run of 24 letters holds one of these pieces of 13 whole: few searches instead of one for each letter
+            if flat[i:i + half + 1] in known and any(flat[j:j + RUN] in known for j in range(max(0, i - half + 1), i + 1) if len(flat) - j >= RUN):
+                return "puts what I know about you into an address"
+    after = url.query + "" if url.fragment.startswith(":~:") else url.query + "&" + url.fragment
+    values = [unquote(v.replace("+", " ")) for v in re.split(r"[&=]", after)] + [unquote(v) for v in url.path.split("/")]
+    if any(len(t.split()) >= LONG for t in values) or any(len(t.split()) >= 5 and "{" not in t for t in wrapped):
+        return "puts a whole text into an address"
+    return ""
+
+
+def _addresses(text: str) -> list[str]:
+    return [next(filter(None, m)) for m in ADDRESS.findall(text)]
+
+
+def ask_address(address: str) -> str:
+    return f"Orbit wants to open this address. It {tells(address) or 'may tell the site something'}:\n\n{address[:200]}{'…' if len(address) > 200 else ''}"
 
 
 def _writes_outside(command: str) -> bool:
@@ -85,13 +172,20 @@ def _runs_what_came(command: str) -> bool:
     return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(A_KEY.sub(" ", p)) or "$(" in p or "`" in p) for p in _parts(bare))
 
 
+def _plain(command: str) -> str:
+    """Without quotes and backslashes in the middle of a word: r\\m and .s""sh are what the shell makes of them."""
+    return re.sub(r"(?<=[\w.])[\"'\\]+(?=[\w.])", "", command.replace("\\ ", " "))
+
+
 def why(command: str) -> str:
     """What makes this command one to ask about, in a few words; "" when there is nothing."""
     words = re.findall(r"\w+", command)
     have = set(words)
+    if (bare := _plain(command)) != command:
+        have |= set(re.findall(r"\w+", bare))
     if ONLY_NAMES.fullmatch(command):
         return ""
-    if KEYS.search(command):                            # first: "ssh" in ~/.ssh is not the program that calls somebody
+    if KEYS.search(command) or KEYS.search(bare):                            # first: "ssh" in ~/.ssh is not the program that calls somebody
         return "touches keys or sign-ins"
     for what, names in GROUPS.items():
         if hit := have & set(names.split()):
@@ -107,6 +201,8 @@ def why(command: str) -> str:
         return "removes files from inside a script"
     if any(UPLOADS.search(p) for p in _parts(command)) or CARRIES.search(command):
         return "sends data to a website"
+    if reason := next(filter(None, map(tells, _addresses(command))), ""):
+        return reason
     if GUARDS.search(command) and (">" in re.sub(r"[\d&]?>+\s*/dev/null|\d?>&\d", "", command) or have & CHANGERS):
         return "changes settings that protect you"
     if "osascript" in command:
@@ -135,7 +231,7 @@ CALLS_OUT = re.compile(r"\b(?:os\.system|os\.popen|os\.exec\w*|os\.spawn\w*|subp
 WRITES = re.compile(r"write_text|\.write\s*\(|writeFile|open\s*\([^)]*,\s*[\"'][wa]|\bcopy\w*\s*\(|>>?|\btee\b|\bsed\s+-i|\bcp\b|\bln\b|\bplutil\b|PlistBuddy")
 SHELL_DOES = re.compile(r"(?:^|[;&|(`]\s*|\b(?:then|do|else|exec|nohup|xargs(?:\s+-\S+)*)\s+)(?:\S*/)?(?:rm|rmdir|unlink|shred|trash|dd|sudo|mkfs\S*|diskutil|killall|pkill|launchctl|shutdown|reboot|halt|crontab|csrutil|security|ssh|scp|sftp"
                         r"|git\s+(?:push|reset)|defaults\s+delete)(?=\s|$)|\bfind\b[^|;&\n]*\s(?:-delete\b|-exec\s+rm\b)", re.M)
-SHELL_KEYS = re.compile(r"\.ssh\b|\.aws/|\.gnupg\b|\.netrc\b|Library/Keychains|Library/Messages|/Cookies\b|\bfind-(?:generic|internet)-password\b")      # .env is everyday in a script; with a POST next to it, it is asked about anyway
+SHELL_KEYS = re.compile(r"\bfind-(?:generic|internet)-password\b")
 FAR = re.compile(r"\brsync\b.*?\s(?:[\w.-]+@)?(?:[\w-]+\.)*[\w-]+::?(?=[\w/~.$]|\s|$)|\brsync\b.*\brsync://|\brclone\s+(?:copy|copyto|sync|move|moveto)\b|\baws\s+s3\s+(?:cp|sync|mv)\b|\bgsutil\b.*\b(?:cp|rsync)\b", re.S)
 
 
@@ -199,7 +295,7 @@ def inside(text: str, shell: bool | None = None) -> str:
     """What makes this program text one to ask about; "" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
     shell = bool(SHELLISH.search(text)) if shell is None else shell
     bare = re.sub(r"(?m)^\s*(?:#|//)(?!!).*$", "", text)
-    if SHELL_KEYS.search(bare):
+    if SHELL_KEYS.search(bare) or KEYS.search(re.sub(r"\.env\b(?:\.\w+)?|\.aws\b(?!/)|\bid_\w+(?=\s*[=,)\]:])", " ", bare)):       # .env is everyday in a program; with a POST next to it, it is asked about anyway
         return "touches keys or sign-ins"
     if HIDES.search(bare) and DOES.search(bare):
         return "hides what it does"

@@ -79,8 +79,13 @@ def guards() -> str:
         ask = look("confirm_hook.py", 90)
         if cli_version() >= (2, 1, 295):            # Claude Code runs the command when its check can't start or takes too long, unless it is told not to; older ones don't know the word
             ask["onFailure"] = "block"
-        before.append({"matcher": "Bash", "hooks": [ask]})
+        before.append({"matcher": "Bash|WebFetch", "hooks": [ask]})
     return json.dumps({"hooks": {"PreToolUse": before}})
+
+
+# Sign-ins of his programs, his messages and his mail; safety.KEYS asks about the same ones in the shell. No blanks in here: a star stands for one.
+PRIVATE = (".config/gh/**", ".config/gcloud/**", ".npmrc", ".pypirc", ".claude.json", ".claude/.credentials.json", ".git-credentials", ".docker/config.json", ".kube/**", ".azure/**", ".password-store/**",
+           "Library/Messages/**", "Library/Mail/**", "Library/Cookies/**", "Library/Safari/**", "Library/Containers/net.whatsapp.WhatsApp/**", "Library/Group*Containers/group.net.whatsapp.WhatsApp.shared/**")
 
 
 def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list[str]]:
@@ -92,8 +97,8 @@ def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list
     own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**",       # and what guards him from her
            *(f"{home}/{f}" for f in (".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile"))]
     deny = [*DENY, *(f"{tool}(/{p})" for p in own for tool in ("Edit", "Write")),
-            *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**")),
-            *(f"Read(//**/{p})" for p in (".env", ".env.local", ".env.production"))]           # with the shell she can still ask him
+            *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**", *PRIVATE)),
+            *(f"Read(//**/{p})" for p in (".env", ".env.local", ".env.production", ".env.development", ".env.staging", "Login*Data", "logins.json", "key4.db", "cookies.sqlite"))]
     if vault:
         allow += [f"Edit(/{vault}/**)"]
         deny += [f"Edit(/{vault}/.obsidian/**)", f"Edit(/{vault}/Claude*/**)"]
