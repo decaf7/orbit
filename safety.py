@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
+import time
+from pathlib import Path
 
 GROUPS = {
     "removes or moves files": "rm rmdir mv trash delete unlink truncate shred",
@@ -53,9 +56,9 @@ def _writes_outside(command: str) -> bool:
     return any(t.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not t.startswith("/dev/null") and not re.match(r"~\d", t) for t in targets)      # "about ~5" is no folder
 
 
-def _parts(command: str) -> list[str]:
-    """The single programs of a line, cut at | ; & and new lines that stand outside quotes: grep's -F is not curl's."""
-    out, quote, skip = [""], "", False
+def _cut(command: str) -> list[tuple[str, str]]:
+    """The single programs of a line and what stands before each, cut at | ; & and new lines that stand outside quotes: grep's -F is not curl's."""
+    out, quote, skip = [["", ""]], "", False
     for c in command:
         if skip:
             skip = False
@@ -66,10 +69,14 @@ def _parts(command: str) -> list[str]:
         elif c in "'\"":
             quote = c
         elif c in "|;&\n":
-            out.append("")
+            out.append([c, ""])
             continue
-        out[-1] += c
-    return [command] if quote else [p.strip() for p in out if p.strip()]        # an open quote: nothing can be told apart
+        out[-1][1] += c
+    return [("", command)] if quote else [(cut, p.strip()) for cut, p in out if p.strip()]        # an open quote: nothing can be told apart
+
+
+def _parts(command: str) -> list[str]:
+    return [p for _, p in _cut(command)]
 
 
 def _runs_what_came(command: str) -> bool:
@@ -106,6 +113,175 @@ def why(command: str) -> str:
         flat = " " + " ".join(w.lower() for w in words) + " "
         if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
             return f"tells the Mac to: {hit}"
+    return _unseen(command)
+
+
+# ---- a script: the harmful part is in the file, not in the command that starts it. Its content decides, not that it is one ------------
+NEW = 3 * 86400.0           # only what came to be, or was changed, in these days: his old programs are his own business
+MOST, FILES = 400_000, 8    # letters of one script that are read, and how many files for one command
+HERE = Path(__file__).resolve().parent
+STARTS = re.compile(r"(?:python|pypy)[\d.]*|perl|ruby|node|deno|bun|tsx|php|sh|bash|zsh|dash|ksh|source|\.|osascript")
+FIRST = {"env", "nohup", "time", "exec", "command", "nice", "caffeinate", "uv", "run", "arch", "then", "do", "else", "if", "!"}      # stands in front of a program and starts it
+OPENS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}       # `open` runs these (mac_mcp.RUNS)
+SHELLISH = re.compile(r"\A#!.*\b(?:sh|bash|zsh|dash|ksh)\b")
+WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs|rm_rf|rm_r)\s*\(|\bos\.remove\s*\(|\bFileUtils\.rm|\bfs\.(?:promises\.)?rm\s*\(")
+POSTS = re.compile(r"\b(?:requests|httpx|session|client|axios|http)\.(?:post|put|patch)\s*\(|\b(?:urlopen|Request)\s*\([^)]*,\s*(?:data\s*=|\w*data\b)|\bmethod\s*[=:]\s*[\"'](?:POST|PUT|PATCH)\b|\.request\s*\(\s*[\"'](?:POST|PUT|PATCH)\b"
+                   r"|\bsmtplib\b|\bftplib\b|\bparamiko\b|\bsocket\.(?:create_connection|socket)\b|\bnet\.connect\b|\bsendBeacon\b", re.I)
+AT_HOME = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])|[\"'](?:localhost|127\.0\.0\.1)[\"']", re.I)
+FETCHED = re.compile(r"(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:\.text|\.read\(|\.content|get\(|urlopen)")
+HIDES = re.compile(r"b64decode|a85decode|fromhex|unhexlify|decompress|\bmarshal\b|codecs\.decode|\batob\s*\(|Buffer\.from|\bbase64\s+(?:-d|-D|--decode)\b|\bxxd\s+-r|\bopenssl\b[^|;&\n]*\s-d\b")
+DOES = re.compile(r"(?<![\w.])(?:exec|eval|Function)\s*\(|\|\s*(?:sh|bash|zsh|python3?|perl|ruby|node)\s*(?:-s?\s*)?(?:$|[;&|)\n])|(?<![\w.-])eval\s+[\"'$`]|\b(?:sh|bash|zsh)\s+-c\s+[\"']?(?:\$\(|`)", re.M)
+CALLS_OUT = re.compile(r"\b(?:os\.system|os\.popen|os\.exec\w*|os\.spawn\w*|subprocess\.\w+|run|call|check_output|check_call|Popen|getoutput|execSync|execFileSync|spawnSync|execFile|exec|spawn|system)\s*\(")
+WRITES = re.compile(r"write_text|\.write\s*\(|writeFile|open\s*\([^)]*,\s*[\"'][wa]|\bcopy\w*\s*\(|>>?|\btee\b|\bsed\s+-i|\bcp\b|\bln\b|\bplutil\b|PlistBuddy")
+SHELL_DOES = re.compile(r"(?:^|[;&|(`]\s*|\b(?:then|do|else|exec|nohup|xargs(?:\s+-\S+)*)\s+)(?:\S*/)?(?:rm|rmdir|unlink|shred|trash|dd|sudo|mkfs\S*|diskutil|killall|pkill|launchctl|shutdown|reboot|halt|crontab|csrutil|security|ssh|scp|sftp"
+                        r"|git\s+(?:push|reset)|defaults\s+delete)(?=\s|$)|\bfind\b[^|;&\n]*\s(?:-delete\b|-exec\s+rm\b)", re.M)
+SHELL_KEYS = re.compile(r"\.ssh\b|\.aws/|\.gnupg\b|\.netrc\b|Library/Keychains|Library/Messages|/Cookies\b|\bfind-(?:generic|internet)-password\b")      # .env is everyday in a script; with a POST next to it, it is asked about anyway
+FAR = re.compile(r"\brsync\b.*?\s(?:[\w.-]+@)?(?:[\w-]+\.)*[\w-]+::?(?=[\w/~.$]|\s|$)|\brsync\b.*\brsync://|\brclone\s+(?:copy|copyto|sync|move|moveto)\b|\baws\s+s3\s+(?:cp|sync|mv)\b|\bgsutil\b.*\b(?:cp|rsync)\b", re.S)
+
+
+def _words(part: str) -> list[str]:
+    """One program with its arguments, without what only stands in front of it."""
+    try:
+        words = shlex.split(part.strip("() {}"))
+    except ValueError:
+        words = part.split()
+    while words and (words[0] in FIRST or re.match(r"\w+=", words[0])):
+        words.pop(0)
+    return words
+
+
+def _unseen(command: str) -> str:
+    """Ways to run or carry off something that the line itself doesn't show."""
+    if HIDES.search(command) and DOES.search(command):
+        return "hides what it does"
+    before = ""
+    for cut, part in _cut(command):
+        words = _words(part)
+        name = os.path.basename(words[0]) if words else ""
+        if cut == "|" and (name in SHELLS or name in SCRIPTS) and not [w for w in words[1:] if w not in ("-", "-s")] and ((_words(before) or [""])[0] not in ("echo", "printf", "cat") or re.search(r"[$`]", before)):
+            return "runs something that can't be seen here"          # what echo says stands in the line, and what cat reads is looked at in script_why
+        if name == "open" and any(Path(w).suffix.lower() in OPENS for w in words[1:]):
+            return "opens a file that runs"
+        if "rsync" in part or name in ("rclone", "aws", "gsutil"):
+            if FAR.search(" ".join(w for w in words if not w.startswith("-"))):
+                return f"reaches somebody else ({name})"
+        before = part
+    return ""
+
+
+def _started(command: str, folder: str) -> list[Path]:
+    """The script files that this line runs."""
+    out, where, before = [], Path(folder or os.getcwd()), []
+
+    def file(w: str) -> Path:
+        return where / os.path.expanduser(re.sub(r"^\$\{?HOME\}?(?=/)", "~", w))      # an absolute one stays as it is
+    for cut, part in _cut(command):
+        words = _words(part)
+        if not words:
+            continue
+        name, rest = os.path.basename(words[0]) or words[0], words[1:]
+        if name == "cd" and rest:
+            where = file(rest[0])
+        elif name == "open":
+            out += [file(w) for w in rest if "://" not in w and Path(w).suffix.lower() in (".sh", ".zsh", ".bash", ".py", "")] if any(re.match(r"(?:i?Terminal|iTerm)", w) for w in rest) else []
+        elif STARTS.fullmatch(name):
+            if any(re.fullmatch(r"-[a-z]*[cem]|--eval|-m", w) for w in rest[:3]):
+                continue                                    # the program stands in the line itself
+            named = [f for w in rest if not w.startswith("-") and w != "<" and w != "run" and (f := file(w.lstrip("<")))][:1]
+            out += named or ([file(w) for w in before[1:] if not w.startswith("-")] if cut == "|" and before[:1] == ["cat"] else [])
+        elif "/" in words[0]:
+            out.append(file(words[0]))
+        before = words
+    return out
+
+
+def inside(text: str, shell: bool | None = None) -> str:
+    """What makes this program text one to ask about; "" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
+    shell = bool(SHELLISH.search(text)) if shell is None else shell
+    bare = re.sub(r"(?m)^\s*(?:#|//)(?!!).*$", "", text)
+    if SHELL_KEYS.search(bare):
+        return "touches keys or sign-ins"
+    if HIDES.search(bare) and DOES.search(bare):
+        return "hides what it does"
+    if GUARDS.search(bare) and WRITES.search(bare) and re.search(r"\.orbit|ask_before_risky|LaunchAgents|\.z(?:shrc|profile|shenv|login)|\.bash", bare):
+        return "changes settings that protect you"
+    if shell:
+        if hit := SHELL_DOES.search(bare):
+            return f"removes files or changes the Mac from inside a script ({' '.join(hit[0].split())[:20]})"
+        got = re.findall(r"\b(?:curl|wget)\b[^\n|;&]*?\s-\w*[oO]\s*[\"']?([^\s\"';&|]+)", bare)
+        if any(re.search(rf"(?:\b(?:sh|bash|zsh|python3?|source|chmod\s+\S+)\s+[\"']?|(?:^|[;&|]\s*)){re.escape(f)}(?=[\s\"';&|]|$)", bare, re.M) for f in got):
+            return "downloads something and runs a program"
+        for line in bare.replace("\\\n", " ").splitlines():
+            if any(d in line for d in DOWNLOADERS) and (_runs_what_came(line) or any(UPLOADS.search(p) and not AT_HOME.search(p) for p in _parts(line)) or CARRIES.search(line)) \
+                    or "nc" in line and CARRIES.search(line) or "osascript" in line:
+                if reason := why(line):
+                    return reason
+            if reason := _unseen(line):
+                return reason
+        return ""
+    if WIPES.search(bare):
+        return "removes files from inside a script"
+    if POSTS.search(bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))):
+        return "sends data to a website"
+    if FETCHED.search(bare):
+        return "downloads something and runs a program"
+    for m in list(CALLS_OUT.finditer(bare))[:60]:           # a shell command inside: its words stand in quotes
+        said = " ".join(re.findall(r"[\"']([^\"'\n]*)[\"']", bare[m.end():m.end() + 300].split("\n\n")[0].split(")\n")[0]))
+        if said and (SHELL_DOES.search(said) or any(d in said for d in DOWNLOADERS) or "osascript" in said) and (reason := why(said)):
+            return reason
+    return ""
+
+
+def _brings(text: str, shell: bool, at: Path) -> list[Path]:
+    """The files beside a script that it runs too."""
+    if shell:
+        return _started(text, str(at))
+    names = re.findall(r"(?m)^\s*(?:from|import)\s+\.?([A-Za-z_]\w*)", text)
+    return [f for n in dict.fromkeys(names) if (f := at / f"{n}.py").is_file()] + [f for n in re.findall(r"(?:require\(|\bfrom\s+|\bimport\s+)[\"'](\./[\w./-]+)[\"']", text) for f in (at / n, at / f"{n}.js") if f.is_file()]
+
+
+def script_why(command: str, folder: str = "") -> str:
+    """The same question for the files that this command runs, if they are new; and for a program that stands in the line itself."""
+    if reason := _unseen(command):
+        return reason
+    try:
+        files = [(f, 0) for f in _started(command, folder)]
+    except (OSError, ValueError, RuntimeError):
+        files = []
+    done, gone = set(), False
+    while files and len(done) < FILES:
+        f, deep = files.pop(0)
+        try:
+            f = f.resolve()
+            if f in done:
+                continue
+            done.add(f)
+            if not f.is_file():
+                gone = gone or not deep
+                continue
+            s = f.stat()
+            if f.is_relative_to(HERE) or time.time() - max(s.st_mtime, s.st_ctime) > NEW:        # her own programs; and ctime can't be set back
+                continue
+            with open(f, "rb") as h:
+                raw = h.read(MOST + 1)
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if b"\0" in raw[:4000]:
+            continue                                        # a built program: nothing to read in it
+        if len(raw) > MOST:
+            return f"runs a new script too long to look through ({f.name})"
+        text = raw.decode("utf-8", "replace")
+        shell = f.suffix in (".sh", ".bash", ".zsh", ".command") or bool(SHELLISH.search(text)) or f.suffix == "" and bool(re.match(r"\s*(?:\S+/)?(?:bash|sh|zsh|source|\.)\s", command))
+        if f.suffix in (".applescript", ".scpt"):
+            flat = " " + " ".join(re.findall(r"\w+", text.lower())) + " "
+            if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
+                return f"tells the Mac to: {hit}"
+        if reason := inside(text, shell):
+            return f"{reason} ({f.name})" if "(" not in reason else reason[:-1] + f" in {f.name})"
+        if deep < 2:
+            files += [(x, deep + 1) for x in _brings(text, shell, f.parent)]
+    if gone or "<<" in command or re.search(r"\b(?:python3?|node|ruby|perl)\s+-[a-zA-Z]*[ce]\b", command):       # written and started in one line: then it isn't there yet
+        return inside(command.replace("\\n", "\n"), None if re.search(r"\b(?:python3?|node|ruby|perl)\b", command) else True)
     return ""
 
 
@@ -113,10 +289,10 @@ def needs_confirm(command: str) -> bool:
     return bool(why(command))
 
 
-def question(command: str) -> str:
+def question(command: str, reason: str = "") -> str:
     """The end of a long command counts as much as its beginning, so both are on the card, and the reason first."""
     shown = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
-    return f"Orbit wants to run this. It {r if (r := why(command)) else 'may change something'}:\n\n{shown}"
+    return f"Orbit wants to run this. It {r if (r := reason or why(command)) else 'may change something'}:\n\n{shown}"
 
 
 # Typed into Terminal the same words can be a message to somebody ("send the old file"): there a command is one that begins like one.

@@ -17,6 +17,7 @@ FILE, MOST = "guarded.jsonl", 200_000         # letters: some 1,500 lines
 PAYS, SENDS, RUNS, TYPED, RULE, ASKED = ("pays, or can't be taken back", "sends something", "opens a file that runs", "types a command in Terminal", "a new standing rule", "asks him first")
 KINDS = {PAYS, SENDS, RUNS, TYPED, RULE, ASKED, "removes or moves files", "changes who may do what", "writes to a disk directly", "ends programs or the session", "runs by itself later",
          "reaches somebody else", "writes to a file outside this folder", "downloads something and runs a program", "removes files from inside a script", "sends data to a website",
+         "hides what it does", "runs something that can't be seen here", "removes files or changes the Mac from inside a script", "runs a new script too long to look through", "too long to be checked",
          "touches keys or sign-ins", "changes settings that protect you", "tells the Mac to do something", "git or defaults", "could not be read"}       # the later ones are safety.why's own words
 WENT = {"done", "no change seen", "not done", "stopped", "not known"}
 _open: dict = {}                              # one pair of hands: one at a time

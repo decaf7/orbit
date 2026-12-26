@@ -20,6 +20,9 @@ JUDGING = 4.0       # seconds for the rules themselves; nearly every command nee
 LAST = 80.0         # Claude Code waits 90: before it gives up on this program, the answer is no
 
 
+LONG = "too long to be checked"
+
+
 class TooLong(BaseException):
     """Not an Exception: nothing on the way may swallow it."""
 
@@ -28,23 +31,15 @@ def _late(*_) -> None:
     raise TooLong
 
 
-def _risky(command: str) -> bool:
-    """A very long command built for it keeps the rules busy for minutes. What can't be judged in time is one to ask about."""
+def _risky(command: str, folder: str = "") -> str:
+    """Why this is one to ask about, or "". A very long command built for it keeps the rules busy for minutes. What can't be judged in time is one to ask about."""
     signal.setitimer(signal.ITIMER_REAL, JUDGING)
     try:
-        return safety.needs_confirm(command)
+        if safety.needs_confirm(command):
+            return safety.why(command) or "may change something"
+        return safety.script_why(command, folder)       # a script is judged by what is in it
     except TooLong:
-        return True
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-
-
-def _said(what, otherwise: str) -> str:
-    signal.setitimer(signal.ITIMER_REAL, JUDGING)
-    try:
-        return what()
-    except TooLong:
-        return otherwise
+        return LONG
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
 
@@ -52,19 +47,20 @@ def _said(what, otherwise: str) -> str:
 def verdict(raw: str) -> tuple[str, str] | None:
     """(decision, reason), or None when there is nothing to say."""
     try:
-        command = json.loads(raw)["tool_input"].get("command") or ""
-        risky = _risky(command)
+        call = json.loads(raw)
+        command = call["tool_input"].get("command") or ""
+        risky = _risky(command, str(call.get("cwd") or ""))
     except Exception:  # noqa: BLE001 - whatever it was: not checked is not allowed
         _note("could not be read", False, False)
         return "deny", UNREADABLE
     if not risky:
         return None
     short = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
-    question = _said(lambda: safety.question(command), f"Orbit wants to run this. It is too long to be checked:\n\n{short}")
+    question = f"Orbit wants to run this. It is {LONG}:\n\n{short}" if risky == LONG else safety.question(command, risky)
     signal.setitimer(signal.ITIMER_REAL, LAST - 2 * JUDGING)
     yes = safety.ask_user(question)
     signal.setitimer(signal.ITIMER_REAL, 0)
-    _note(_said(lambda: safety.why(command), "too long to be checked"), True, yes)
+    _note(risky, True, yes)
     return ("allow", YES) if yes else ("deny", NO)
 
 

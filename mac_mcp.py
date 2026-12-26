@@ -460,7 +460,8 @@ def _type_gate(text: str, stop: Stop) -> str:
         there = bool(TERMINALS.match((desk.current()[0] or "").strip()))
     else:
         there = _in_terminal()
-    if there and safety.typed_risk(text) and not _may_run(safety.question(text), stop, guarded.TYPED):
+    reason = safety.script_why(text) if there else ""
+    if there and (reason or safety.typed_risk(text)) and not _may_run(safety.question(text, reason), stop, guarded.TYPED):
         return "Not typed: he did not allow this command. Don't try it another way."
     return NO_PASSWORD if _wants_password(None, _pid()) else ""
 
