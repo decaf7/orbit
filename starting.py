@@ -15,6 +15,7 @@ EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five s
 
 tell: Callable[[dict], None] = lambda e: None        # app.py puts her core here: {"ev": "started", "name", "state", "secs", "ar"}
 _lock, _going = threading.Lock(), {}                 # name -> when it was asked
+_where: dict[str, tuple[str, float]] = {}            # name -> (its place on the disk, when it was asked by the clock on the wall): to find out why, if it fails
 
 
 def going(name: str) -> bool:
@@ -23,12 +24,26 @@ def going(name: str) -> bool:
         return name in _going
 
 
+def _reason(state: str, path: str, since: float) -> str:
+    """Why it did not start, as a key of broken_start.SAY; "" when nothing can be seen. Only asked after a real failure."""
+    if state == "ready" or not path:
+        return ""
+    try:
+        import broken_start
+        import hardware
+        said = hardware._sysctl("kern.memorystatus_vm_pressure_level")[0]
+        return broken_start.why(path, state, since, int(said) if said.isdigit() else 1)
+    except Exception:  # noqa: BLE001 - without a reason she still says that it didn't start
+        return ""
+
+
 def done(name: str, state: str, ar: bool = False) -> None:
     with _lock:
-        t = _going.pop(name, None)
+        t, (path, since) = _going.pop(name, None), _where.pop(name, ("", 0.0))
     if t is not None:
+        secs = round(time.monotonic() - t, 1)
         try:
-            tell({"ev": "started", "name": name, "state": state, "secs": round(time.monotonic() - t, 1), "ar": ar})
+            tell({"ev": "started", "name": name, "state": state, "secs": secs, "ar": ar, "why": _reason(state, path, since)})
         except Exception:  # noqa: BLE001 - a report that gets lost must not end anything
             pass
 
@@ -46,14 +61,16 @@ def forget(name: str) -> None:
     """He closes it himself: that it goes away is no news then."""
     with _lock:
         _going.pop(name, None)
+        _where.pop(name, None)
 
 
-def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic) -> threading.Thread | None:
+def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic, path: str = "") -> threading.Thread | None:
     """Follows it to its end in a thread of its own. Never more than one for an app."""
     with _lock:
         if name in _going:
             return None
         _going[name] = now()
+        _where[name] = (path, time.time())
 
     def follow() -> None:
         seen, lost, t0 = 0.0, 0.0, now()

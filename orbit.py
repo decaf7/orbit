@@ -1508,8 +1508,9 @@ class Orbit:
     def on_started(self, e) -> None:
         """An app that needed longer than a moment (starting.py). There: nobody has to hear it. Not there after all: he hears it once, and nobody opens it a second time by himself."""
         name, state = str(e["name"]), e["state"]
-        self.log(f"⚡ {name}: {state} after {e['secs']} s")
-        self.p.facts and self.p.facts.note("started", how=state, s=e["secs"])
+        why = str(e.get("why") or "")
+        self.log(f"⚡ {name}: {state} after {e['secs']} s{' (' + why + ')' if why else ''}")
+        self.p.facts and self.p.facts.note("started", how=state, s=e["secs"], **({"why": why} if why else {}))
         if state == "ready":
             return
         ar = bool(e.get("ar")) or self.lang == "ar"
@@ -1517,10 +1518,16 @@ class Orbit:
             text = f"{name} انفتح وسكر على طول." if ar else f"{name} started, but closed again right away."
         else:
             text = f"{name} ما اشتغل. الماك قبل الأمر، بس ما طلع شي." if ar else f"{name} didn't start. The Mac took the order, but nothing came up."
-        self.notes.append(f"You were asked to open {name}, and it did not start ({state}). You told him. Open it again only if he asks.")
+        from broken_start import SAY
+        if why == "crashed":
+            text = f"{name} " + SAY[why][1] if ar else f"{name} didn't start. {SAY[why][0]}"       # "started, but closed again" says the same twice
+        else:
+            text += " " + SAY.get(why, SAY[""])[ar]
+        self.notes.append(f"You were asked to open {name}, and it did not start ({state}{', ' + why if why else ''}). You told him: “{text}” Open it again only if he asks or says yes.")
         if self.paused or self.in_call or self.film or self.now() < self.quiet_until:       # unasked, and seconds later: then he reads it
             return self.note("started", text, secs=8.0)
         self.say(text)
+        self.asked = self.asked or text.endswith(("?", "؟"))      # a yes belongs to that
 
     def on_half(self, e) -> None:
         """A part she did ahead of her mind went wrong, and her mind had been told that it happens."""

@@ -1,0 +1,84 @@
+"""Why an app did not start. Only looked at after it really failed (starting.py: "gone" or "never"): a few small files, about 20 ms, nothing is changed."""
+from __future__ import annotations
+
+import os
+import platform
+import plistlib
+import subprocess
+import time
+from pathlib import Path
+
+REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
+ROSETTA = Path("/Library/Apple/usr/share/rosetta/rosetta")
+# what she says after "Chrome didn't start.", and what can be done about it
+SAY = {
+    "missing": ("It isn't where it used to be; it may have been moved or deleted.", "ما عاد هو في مكانه، يمكن انتقل أو انحذف."),
+    "damaged": ("Its files are incomplete. Installing it again should fix that.", "ملفاته ناقصة. لو تثبته من جديد يضبط."),
+    "newer": ("It needs a newer macOS than this Mac has.", "يحتاج نظام ماك أحدث من اللي عندك."),
+    "rosetta": ("It was made for older Macs and needs Rosetta, which isn't installed here.", "معمول للأجهزة القديمة ويحتاج روزيتا، وهي مو مثبتة."),
+    "crashed": ("It crashed while it was starting. Want me to try once more?", "طاح وهو يفتح. أجرب مرة ثانية؟"),
+    "asks": ("macOS may be asking you first whether it may be opened. Look for that window.", "يمكن الماك يسألك أول إذا تسمح بفتحه. شوف إذا طلعت لك نافذة."),
+    "memory": ("This Mac is very short of memory right now. Closing something big first should help. Want me to try again after that?", "الماك ذاكرته شبه ممتلية الحين. لو تسكر شي ثقيل يساعد. أجرب بعدها؟"),
+    "": ("Want me to try once more?", "أجرب مرة ثانية؟"),
+}
+
+
+def _version(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in str(v).split(".") if x.isdigit())
+
+
+def _run(*cmd: str) -> str:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=1.5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _arm(exe: Path) -> bool | None:
+    """Made for this kind of chip? Read from the first bytes of the program itself: the usual tools for it are not on every Mac, and asking for them
+    opens a window that wants to install them. None: can't tell."""
+    try:
+        with open(exe, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return None
+    magic, ARM = head[:4], 0x0100000C
+    if magic == b"\xcf\xfa\xed\xfe":
+        return int.from_bytes(head[4:8], "little") == ARM
+    if magic in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+        n, step = int.from_bytes(head[4:8], "big"), 20 if magic[3] == 0xBE else 32
+        return any(int.from_bytes(head[8 + i * step:12 + i * step], "big") == ARM for i in range(min(n, 20)))
+    return None
+
+
+def crashed(exe: str, since: float) -> bool:
+    """macOS wrote a crash report for it since then. Only its name and time are looked at."""
+    try:
+        return any(e.name.startswith((exe + "-", exe + "_")) and e.name.endswith((".ips", ".crash")) and e.stat().st_mtime >= since - 1 for e in os.scandir(REPORTS))
+    except OSError:
+        return False
+
+
+def why(path: str, state: str, since: float, pressure: int = 1) -> str:
+    """The key of SAY. path: the app; since: when it was asked (time.time()); pressure: macOS's own word for its memory, 1 fine, 2 tight, 4 critical."""
+    app = Path(path)
+    if not app.exists():
+        return "missing"
+    try:
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return "" if (app / "Wrapper").exists() else "damaged"           # an iPad app keeps its own inside
+    exe = str(info.get("CFBundleExecutable") or app.stem)
+    if not (app / "Contents/MacOS" / exe).exists():
+        return "damaged"
+    if _version(info.get("LSMinimumSystemVersion", "0"))[:2] > _version(platform.mac_ver()[0])[:2]:       # Safari asks for 27.3.1 and runs on what calls itself 27.3
+        return "newer"
+    if crashed(exe, since):
+        return "crashed"
+    if _arm(app / "Contents/MacOS" / exe) is False and not ROSETTA.exists():
+        return "rosetta"
+    if pressure >= 4:
+        return "memory"
+    if state == "never" and (q := _run("/usr/bin/xattr", "-p", "com.apple.quarantine", path)) and not int(q.split(";")[0] or "0", 16) & 0x40:
+        return "asks"                                                     # downloaded, and nobody has allowed it yet
+    return ""

@@ -984,7 +984,7 @@ def _open(a: dict, ar: bool) -> Result:
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
     # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
     # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (starting.py), without holding up what he says next.
-    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar)
+    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "")
     return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 
