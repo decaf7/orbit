@@ -1227,20 +1227,28 @@ def _see_text(query: str, rows: bool = False):
 @seek.counted("press")
 def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: float = 5.0) -> tuple[bool, str]:
     """Wait for a control with these words, then press it."""
-    end, look, near = time.monotonic() + timeout, 0, []
+    import findkind
+    pid = _pid() or ax_tree.front_pid()
+    if findkind.again(pid, text):
+        timeout = min(timeout, 1.5)     # not there a moment ago: one more look, not the whole wait again
+    end, look, near, seen = time.monotonic() + timeout, 0, [], {}
+    most = end + 3.0
     while True:
-        mark = _listen()
-        app, items = ax_tree.scan(text, _pid(), menus=not role, far=look % 6 == 0)
+        mark, before = _listen(), seen.get("n", 0)
+        app, items = ax_tree.scan(text, _pid(), menus=not role, far=look % 6 == 0, want=role, seen=seen)
         it, near = ax_tree.choose(items, role, nth)
         if it is not None and it.enabled:
             ok, said = _press_item(it, stop)
+            if ok and "AX" + it.role not in ax_tree.FIELDS and (asked := findkind.kind(text)) and asked[0] == "search" \
+                    and (role == "field" or asked[1] and ax_tree._attr(it.el, "AXSubrole") == "AXSearchField"):
+                return _opened_search(text, app, said, stop)
             if ok or it.visible or time.monotonic() > end:
                 return ok, said
         elif it is None and nth <= 0 and len([r for r in near if r.score >= ax_tree.PRESS_MIN]) > 1:
             return False, (f"{len(near)} controls fit “{text}”; say which one with nth or role:\n"
                            + "\n".join(f"nth={i}: {_line(i, r).split(' ', 1)[1]}" for i, r in enumerate(near, 1)))
         look += 1
-        if not items and look % 5 == 2 and (spot := _see_text(text)):
+        if not items and look % 5 == 2 and not _in_browser_search(text) and (spot := _see_text(text)):
             if _his_question():
                 return False, HIS
             if no := _gate(text, stop):
@@ -1248,12 +1256,82 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
             _pointer_click(*spot, stop)  # drawn, not a real control: games, canvases, remote screens
             return True, f"Clicked the words “{text}”."
         if time.monotonic() > end:
-            break
+            if time.monotonic() > most or look < 2 or not findkind.patient(seen, before):
+                break
         _next(stop, mark)
     if it is not None:
         return False, f"{it.role} “{it.label}” stayed disabled."
-    hint = ", ".join(f"“{r.label}”" for r in near if r.label)
-    return False, f"No control called “{text}” in {app}." + (f" Closest: {hint}." if hint else "")
+    code, why = findkind.why_not(_pid() or ax_tree.front_pid(), text, seen, app, near, role)
+    seek.coded[0] = findkind.WORDS.get(code, "")
+    if code in ("not_found", "not_accessible") and (said := _address_key(text, app, stop) or _bar_instead(text, app, stop)):
+        return True, said
+    return False, why
+
+
+BAR_INSTEAD = ("This page has no search field of its own, so this is the browser's address bar instead (what is typed there "
+               "searches the web).")
+
+
+def _field_takes_keys(stop: Stop, page: bool = False, looks: int = 20) -> bool:
+    """Has a text field got the keyboard, within a moment? page: it must be one in the web page, not the browser's own."""
+    for _ in range(looks):
+        el, role, _ = ax_tree.focused(_pid())
+        if role in ax_tree.FIELDS and (not page or _in_page(el)):
+            return True
+        if stop.wait(0.02):
+            raise HandsOff("stopped")
+    return False
+
+
+def _in_page(el) -> bool:
+    for _ in range(40):
+        el = ax_tree._attr(el, "AXParent") if el is not None else None
+        if el is None:
+            return False
+        if ax_tree._attr(el, "AXRole") == "AXWebArea":
+            return True
+    return False
+
+
+def _in_browser_search(text: str) -> bool:
+    """A picture cannot tell the page's "Search" from the words in the address bar."""
+    import findkind
+    return (k := findkind.kind(text)) is not None and k[0] == "search" and findkind.browser(_pid() or ax_tree.front_pid())
+
+
+def _bar_instead(text: str, app: str, stop: Stop) -> str:
+    """"search bar" in a browser whose page, read completely, has none: the address bar, and it is said. A bare "Search" never."""
+    import findkind
+    k = findkind.kind(text)
+    if not k or not k[1] or k[0] != "search" or _desk() or not _in_browser_search(text):
+        return ""
+    ok, said = _press_text("address bar", stop, "field", 0, 1.0)
+    return f"{BAR_INSTEAD} {said}" if ok else ""
+
+
+def _opened_search(text: str, app: str, said: str, stop: Stop) -> tuple[bool, str]:
+    """A button was pressed where a search field was asked for: done only when a field then has the keyboard."""
+    import findkind
+    page = findkind.browser(_pid() or ax_tree.front_pid())
+    if _field_takes_keys(stop, page, 60):
+        return True, said
+    _, items = ax_tree.scan(text, _pid(), menus=False, want="field")        # it opened a field and left the cursor elsewhere
+    it, _ = ax_tree.choose([r for r in items if "AX" + r.role in ax_tree.FIELDS], "field")
+    if it is not None and _press_item(it, stop)[0] and _field_takes_keys(stop, page):
+        return True, f"{said} Then focused the field it opened."
+    return False, f"Found the search control of {app} and pressed it, but no text field took the keyboard: don't type yet; look."
+
+
+def _address_key(text: str, app: str, stop: Stop) -> str:
+    """A browser's address bar that could not be found by looking: Cmd+L, and only counted when a field outside the page then has the keyboard."""
+    import actions
+    import findkind
+    asked = findkind.kind(text)
+    if not asked or asked[0] != "address" or _desk() or app not in actions.BROWSERS or (_pid() or ax_tree.front_pid()) != ax_tree.front_pid():
+        return ""
+    if _key("super+l", 1, stop) != "OK" or not _field_takes_keys(stop):
+        return ""
+    return "" if _in_page(ax_tree.focused(_pid())[0]) else f"The address bar of {app} has the keyboard (Cmd+L)."
 
 
 NOT_TEXT = {"AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXImage", "AXSlider", "AXMenuItem", "AXPopUpButton"}
@@ -1609,16 +1687,20 @@ def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, 
 
 def _find(words: str, stop: Stop, timeout: float, role: str = "", nth: int = 0) -> tuple[ax_tree.Item | None, str]:
     """Wait for one control with these words: (it, "") or (None, why not)."""
-    end = time.monotonic() + timeout
+    import findkind
+    end, seen, look = time.monotonic() + timeout, {}, 0
+    most = end + 3.0 if timeout else end
     while True:
-        mark = _listen()
-        app, items = ax_tree.scan(words, _pid(), menus=False)
+        mark, before = _listen(), seen.get("n", 0)
+        app, items = ax_tree.scan(words, _pid(), menus=False, want=role, seen=seen)
         it, near = ax_tree.choose(items, role, nth)
         if it is not None:
             return it, ""
-        if time.monotonic() > end:
-            hint = ", ".join(f"“{r.label}”" for r in near if r.label)
-            return None, f"Nothing called “{words}” in {app}." + (f" It could be: {hint}." if hint else "")
+        look += 1
+        if time.monotonic() > end and (time.monotonic() > most or look < 2 or not findkind.patient(seen, before)):
+            code, why = findkind.why_not(_pid() or ax_tree.front_pid(), words, seen, app, near, role, "Nothing called")
+            seek.coded[0] = findkind.WORDS.get(code, "")
+            return None, why
         _next(stop, mark)
 
 
@@ -1706,15 +1788,17 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
             _own.append((time.monotonic(), x, y))
         return done, "Clicked." if said == "OK" else said
     if verb == "type":
+        note = ""
         if o.get("into"):
             ok, said = _press_text(str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout)
             if not ok:
                 return ok, said
+            note = BAR_INSTEAD + " " if said.startswith(BAR_INSTEAD) else ""
         ok, said = _do_type(str(v or ""), stop, bool(o.get("clear")), hand=bool(o["hand"]) if o.get("hand") is not None else None)
         if ok and o.get("enter"):
             _key("Return", 1, stop)
             said = "Typed and pressed Return."
-        return ok, said
+        return ok, note + said
     if verb == "quit":
         import actions
         r = actions._quit({"app": str(v or "")}, False) if v else None

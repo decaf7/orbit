@@ -15,6 +15,7 @@ import ax_tree
 
 NOTE = lambda kind, **n: None        # noqa: E731 - mac_mcp.py puts its _note here
 pics, _found = [0], [0.0]             # pictures read so far; when the control of this search was found
+coded = [""]                          # the trouble, when the search itself could tell (findkind.why_not)
 
 
 def found() -> None:
@@ -44,7 +45,7 @@ def counted(what: str):
     def around(fn):
         @functools.wraps(fn)
         def run(*a, **kw):
-            t0, asked, read, _found[0] = time.monotonic(), ax_tree.asked[0], pics[0], 0.0
+            t0, asked, read, _found[0], coded[0] = time.monotonic(), ax_tree.asked[0], pics[0], 0.0, ""
             try:
                 front = ax_tree.front_pid()
             except Exception:  # noqa: BLE001
@@ -54,7 +55,7 @@ def counted(what: str):
                 t, at = time.monotonic(), _found[0]
                 field = what == "press" and "field" in (*a, *kw.values())
                 NOTE("seek", what="field" if field else what, ok=int(bool(ok)), ms=round((t - t0) * 1000), **({"found": round((at - t0) * 1000)} if at else {}), ax=ax_tree.asked[0] - asked,
-                     **({"pics": pics[0] - read} if pics[0] > read else {}), **({} if ok else {"fail": why(str(said), field, ax_tree.front_pid() != front)}))
+                     **({"pics": pics[0] - read} if pics[0] > read else {}), **({} if ok else {"fail": coded[0] or why(str(said), field, ax_tree.front_pid() != front)}))
             except Exception:  # noqa: BLE001 - a missing number must never cost him anything
                 pass
             return ok, said

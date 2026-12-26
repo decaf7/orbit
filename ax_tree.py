@@ -33,7 +33,7 @@ STATED = {"AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXPopUpBu
 MENUS = {"AXPopUpButton", "AXMenuButton"}  # pressing one holds the call until its menu closes
 TIMEOUT = 1.0           # seconds an app that hangs may hold one call (macOS waits 6)
 PRESS_MIN = 0.55        # a weaker match than this is only suggested, never pressed
-_NODE = ["AXRole", "AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXChildren"]
+_NODE = ["AXRole", "AXTitle", "AXDescription", "AXPosition", "AXSize", "AXEnabled", "AXChildren", "AXSubrole"]
 _CANNOT_COMPLETE, _GONE = -25204, -25202
 BOOK = 20_000           # letters: a field with more is never read whole
 
@@ -50,6 +50,7 @@ class Item:
     value: str = ""                            # what a field says now, or what a switch or slider is set to, next to its name
     score: float = 0.0
     page: bool = False                         # in the web page itself, not in the browser around it
+    sub: str = ""                              # the subrole as macOS says it: "AXSearchField"
 
     @property
     def center(self) -> tuple[float, float]:
@@ -60,6 +61,7 @@ class Item:
 _last: dict[int, Item] = {}   # id -> control, from the most recent elements() call
 _sleepy: dict[int, int] = {}  # how often an app didn't take the question yet
 _awake: set[int] = set()      # apps already asked to show their web content
+_woke_at: dict[int, float] = {}       # when an app was first asked: its content appears a while after
 AX.AXUIElementSetMessagingTimeout(AX.AXUIElementCreateSystemWide(), TIMEOUT)  # for the whole process
 
 
@@ -272,11 +274,19 @@ def who(app) -> str:
     return f"{app.localizedName() or ''} {app.bundleIdentifier() or ''}".strip() if app is not None else ""
 
 
+_CHROMIUM = re.compile(r"com\.google\.chrome|chromium|com\.brave|com\.microsoft\.edgemac|com\.vivaldi|com\.operasoftware|company\.thebrowser", re.I)
+_written: dict[int, float] = {}       # when a Chromium browser was last asked
+QUIET = 2.5           # seconds it is left alone: from its source, it switches on 2 s after the LAST time it was asked
+
+
 def _wake(root, pid: int) -> bool:
     """Chrome and Electron apps only show their web content to Accessibility when asked. Once per app, but an app
     that is still starting doesn't hear it: then again at the next looks."""
-    if pid in _awake:
+    if pid in _awake or time.monotonic() - _written.get(pid, -1e9) < QUIET:
         return False
+    if _CHROMIUM.search(who(pid)):
+        _written[pid] = time.monotonic()
+    _attr(root, "AXRole")       # from its source, this reading alone switches Chromium's accessibility on
     took = AX.AXUIElementSetAttributeValue(root, "AXManualAccessibility", True) == 0
     _sleepy[pid] = _sleepy.get(pid, 0) + 1
     if took or _sleepy[pid] >= 40:
@@ -289,6 +299,8 @@ def _wake(root, pid: int) -> bool:
                 _awake.add(pid)
         else:
             _awake.add(pid)
+    if _sleepy[pid] == 1:
+        _woke_at[pid] = time.monotonic()
     return took or _sleepy[pid] == 1
 
 
@@ -386,6 +398,41 @@ def _let_go(look):
     return run
 
 
+# "email box", "name input", "شريط الرسالة": a kind of control and a name. A menu bar, a check box and the like are not fields.
+_BOXED = re.compile(r"(?:the )?(?P<name>.+?) (?:text ?field|text ?box|field|box|bar|input)")
+_BOXED_AR = re.compile(r"(?:ال)?(?:شريط|خانه|حقل|مربع|صندوق) (?P<name>.+)")
+_NOT_BOXED = re.compile(r"\b(?:menu|tab|tool|side|scroll|progress|status|title|nav|navigation|activity|bookmarks|favorites) bar$"
+                        r"|\b(?:check|combo|list|drop ?down|dialog|tick|radio) box$"
+                        r"|(?:ال)?شريط (?:ال)?(?:قوايم|تبويب|تبويبات|ادوات|جانبي|تمرير|تقدم|حاله|تنقل)|(?:ال)?مربع (?:ال)?(?:اختيار|حوار)")
+
+
+def field_name(query: str) -> str | None:
+    """The name in "<name> field", or None when the words don't ask for a field."""
+    q = norm(query)
+    if _NOT_BOXED.search(q):
+        return None
+    m = _BOXED.fullmatch(q) or _BOXED_AR.fullmatch(q)
+    return m["name"] if m else None
+
+
+def _fields_first(items: list[Item], query: str) -> None:
+    """Asked for a field: one that takes text and has that name beats a button or a caption that says the same."""
+    import findkind
+    name = field_name(query)
+    if not name or findkind.kind(query):        # a search field and an address bar have their own rules
+        return
+    bare = lambda t: re.sub(r"\bال", "", norm(t))
+    named = []
+    for it in items:
+        if "AX" + it.role in FIELDS and (score := max(match(name, it.label), 0.98 * match(bare(name), bare(it.label)))) >= 0.7:
+            it.score = max(it.score, score)
+            named.append(it)
+    if named:
+        for it in items:
+            if "AX" + it.role not in FIELDS and norm(it.label) != norm(query):     # one called exactly so stays
+                it.score = 0.0
+
+
 # ---- walking the tree ------------------------------------------------------------------------------------
 def _inside(fr, clip) -> bool:
     return (fr[0] < clip[0] + clip[2] and fr[0] + fr[2] > clip[0]
@@ -397,7 +444,7 @@ def _cut(fr, clip):
     return x, y, min(fr[0] + fr[2], clip[0] + clip[2]) - x, min(fr[1] + fr[3], clip[1] + clip[3]) - y
 
 
-def _walk(start, end: float, everything: bool = False, menu: bool = False) -> tuple[list[Item], bool]:
+def _walk(start, end: float, everything: bool = False, menu: bool = False, note: dict | None = None) -> tuple[list[Item], bool]:
     """Controls under `start`, and whether some big part of it was empty (web content still waking up)."""
     out: list[Item] = []
     hollow, seen, i = False, 0, 0
@@ -405,7 +452,11 @@ def _walk(start, end: float, everything: bool = False, menu: bool = False) -> tu
     while i < len(queue) and time.monotonic() < end and seen < 8000:
         el, clip, page = queue[i]
         i, seen = i + 1, seen + 1
-        role, title, desc, pos, size, enabled, kids = _many(el, _NODE)
+        role, title, desc, pos, size, enabled, kids, subrole = _many(el, _NODE)
+        if role == "AXWebArea" and kids and note is not None:
+            note["web"] = True
+        if role is None and note is not None:
+            note["silent"] = note.get("silent", 0) + 1
         fr = _rect(pos, size)
         shown = fr is not None and (clip is None or _inside(fr, clip))
         if fr and clip and not shown and not everything:
@@ -420,13 +471,17 @@ def _walk(start, end: float, everything: bool = False, menu: bool = False) -> tu
                 label = label or (_late_label(el, role, kids) if role not in FIELDS else "")
                 if label or role in FIELDS:
                     out.append(Item(role.removeprefix("AX"), label, fr or (0, 0, 0, 0), el,
-                                    shown and not menu, enabled is not False and enabled != 0, value=value, page=page))
+                                    shown and not menu, enabled is not False and enabled != 0, value=value, page=page, sub=subrole or ""))
         if role in ("AXWindow", "AXScrollArea", "AXWebArea", "AXSheet", "AXPopover") and fr:
             clip = _cut(fr, clip) if clip and shown else (clip or fr)
         if not kids and (role == "AXWebArea" or (role == "AXGroup" and fr and fr[2] * fr[3] > 90_000)):
             hollow = True
         page = page or role == "AXWebArea"
         queue.extend((k, clip, page) for k in kids or [])
+    if note is not None:
+        note["n"] = note.get("n", 0) + seen
+        note["cut"] = note.get("cut", False) or i < len(queue)
+        note["hollow"] = note.get("hollow", False) or hollow
     return out, hollow
 
 
@@ -453,16 +508,24 @@ def _rank(items: list[Item], query: str) -> list[Item]:
         return sorted(items, key=lambda r: (not r.focused, round(r.frame[1] / 14), r.frame[0]))
     for it in items:
         it.score = max(match(query, it.label), 0.9 * match(query, it.value) if it.value and "AX" + it.role in FIELDS else 0.0)     # "off" is no name of a switch
+    _fields_first(items, query)
     bonus = lambda r: (0.12 * r.visible + 0.05 * r.enabled + 0.06 * ("AX" + r.role in ACTIONABLE) + 0.04 * r.focused)
     return sorted((r for r in items if r.score), key=lambda r: (-r.score - bonus(r), r.frame[1], r.frame[0]))
 
 
 @_let_go
 def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bool = True,
-         far: bool = True) -> tuple[str, list[Item]]:
+         far: bool = True, want: str = "", seen: dict | None = None) -> tuple[str, list[Item]]:
     """(app name, controls best first). `menus`: also look in the menu bar; `far`: also at what is
     scrolled out of sight and in the app's other windows. Both only when the window itself has no
-    exact match, because they take longer."""
+    exact match, because they take longer. `want`: the role asked for; `seen`: filled with how complete the look was."""
+    import findkind
+    kinded = findkind.kind(query)
+    page = bool(kinded) and kinded[0] == "search" and findkind.browser(pid or front_pid())
+    if kinded and not (kinded[1] or want == "field"):
+        kinded = None            # a bare "search" may be the button that says so: by its words, as before
+    elif kinded:
+        kinded = kinded[0], True  # a field was asked for, by the words or by the role
     end = time.monotonic() + budget
     pid = pid or front_pid()
     root = _root(pid)
@@ -474,23 +537,39 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
         # Menus and popovers that are open right now live in small windows of their own.
         extra = [w for w in every[:8] if w != win and _attr(w, "AXSubrole") not in ("AXStandardWindow", "AXDialog")]
         found, hollow = [], False
-        for w in ([win] if win is not None else []) + extra[:3]:
-            got, h = _walk(w, end)
+        open_now = ([win] if win is not None else []) + extra[:3]
+        if kinded and (sure := findkind.targeted(kinded[0], open_now, focus, end, page)):
+            looked.update(win=True, seen=len(sure), late=False)
+            return _app_name(pid), sure
+        if seen is not None:
+            seen.clear()
+        for w in open_now:
+            got, h = _walk(w, end, note=seen)
             found, hollow = found + got, hollow or h
         if not (hollow and woke and time.monotonic() - woke < 0.8 and time.monotonic() < end - 0.1):
             break
         time.sleep(0.08)  # first look at a web app: its content appears a moment after being asked for
     looked.update(win=win is not None, seen=len(found), late=time.monotonic() >= end)
-    items = _rank(_tidy(found, focus), query)
+    tidy = findkind.page_only(_tidy(found, focus), pid, query) if page else _tidy(found, focus)
+    items = _rank(tidy, query)
+    if kinded:
+        items = findkind.weigh(*kinded, items, tidy, page)
     sure = lambda: any(r.score >= 0.98 and "AX" + r.role in ACTIONABLE for r in items)
     if query and menus and not sure():
         bar = _attr(root, "AXMenuBar")
         if bar is not None:
             items = _rank(items + _walk(bar, min(end, time.monotonic() + 0.4), True, True)[0], query)
     if query and far and not any(r.score >= PRESS_MIN for r in items):
-        more = [it for w in ([win] if win is not None else []) + [w for w in every[:6] if w != win]
-                for it in _walk(w, end, everything=True)[0]]
-        items = _rank(_tidy(more, focus), query) or items
+        # a field to type into is only looked for in the window in front: another window's field would take the keys elsewhere
+        others = [] if kinded else [w for w in every[:6] if w != win]
+        deeper: dict = {}       # the same controls again: only what went wrong is added to the count of the first look
+        more = [it for w in ([win] if win is not None else []) + others
+                for it in _walk(w, end, everything=True, note=deeper)[0]]
+        if seen is not None:
+            seen["cut"] = seen.get("cut", False) or deeper.get("cut", False)
+            seen["silent"] = seen.get("silent", 0) + deeper.get("silent", 0)
+        tidy = findkind.page_only(_tidy(more, focus), pid, query) if page else _tidy(more, focus)
+        items = (findkind.weigh(*kinded, _rank(tidy, query), tidy, page) if kinded else _rank(tidy, query)) or items
     return _app_name(pid), items
 
 
