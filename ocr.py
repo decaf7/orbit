@@ -49,13 +49,40 @@ _ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
 AR, EN = ["ar-SA", "en-US"], ["en-US", "ar-SA"]
 
 
-def _read(img, orders: list, fast: bool = False) -> list[list[tuple]]:
-    """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left."""
+def _read(img, orders: list, fast: bool = False, query: str = "") -> list[list[tuple]]:
+    """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left.
+    query: where these words stand in a line, the box is only theirs."""
     with objc.autorelease_pool():       # a tool's thread has no run loop: without a pool every reading left some 50 MB behind until the thread
-        return _recognize(img, orders, fast)            # ended, and a long row of steps that waits for words grew to 7 GB (25 Dec)
+        return _recognize(img, orders, fast, query)            # ended, and a long row of steps that waits for words grew to 7 GB (25 Dec)
 
 
-def _recognize(img, orders: list, fast: bool) -> list[list[tuple]]:
+def place_of(query: str, line: str) -> tuple[int, int] | None:
+    """(start, length) of the words asked for in a line as it was read: whole words first, and Arabic however it is written. None: not as such in it."""
+    from ax_tree import norm
+    want, flat, at = "".join(norm(query).split()), "", []
+    for i, c in enumerate(line):
+        n = "".join(norm(c).split())
+        flat, at = flat + n, at + [i] * len(n)
+    best, i = None, flat.find(want) if want else -1
+    while i >= 0:
+        a, b = at[i], at[i + len(want) - 1] + 1
+        if (a == 0 or not line[a - 1].isalnum()) and (b == len(line) or not line[b].isalnum()):
+            return a, b - a
+        best, i = best or (a, b - a), flat.find(want, i + 1)
+    return best
+
+
+def _box(cand, obs, query: str):
+    """The box of the words asked for, not of the whole line: "Settings" in "Home Library Settings" was clicked in the middle, on Library."""
+    if query.strip() and (at := place_of(query, line := str(cand.string()))):
+        u16 = lambda t: len(t.encode("utf-16-le")) // 2
+        got, _ = cand.boundingBoxForRange_error_((u16(line[:at[0]]), u16(line[at[0]:at[0] + at[1]])), None)
+        if got is not None and (b := got.boundingBox()).size.width > 0:
+            return b
+    return obs.boundingBox()
+
+
+def _recognize(img, orders: list, fast: bool, query: str = "") -> list[list[tuple]]:
     reqs = Foundation.NSMutableArray.array()
     for langs in orders:
         req = Vision.VNRecognizeTextRequest.alloc().init()
@@ -72,7 +99,7 @@ def _recognize(img, orders: list, fast: bool) -> list[list[tuple]]:
         rows = []
         for obs in req.results() or []:
             if cand := obs.topCandidates_(1):
-                b = obs.boundingBox()
+                b = _box(cand[0], obs, query)
                 rows.append((str(cand[0].string()), (b.origin.x, b.origin.y, b.size.width, b.size.height)))
         out.append(rows)
     return out
@@ -105,11 +132,11 @@ def read_text(comp, query: str = "", fast: bool = False, image=None, size: tuple
     def wanted(text: str) -> bool:
         return not query.strip() or bool(q and q in norm(text)) or match(query, text) >= 0.55
     if fast:                                    # the quick reading knows no Arabic at all
-        found = _read(img, [EN], True)[0]
+        found = _read(img, [EN], True, query)[0]
     elif not query.strip():
         found = _together(*_read(img, [AR, EN]))
     else:
-        found = [r for r in _read(img, [AR])[0] if wanted(r[0])] or _read(img, [EN])[0]
+        found = [r for r in _read(img, [AR], False, query)[0] if wanted(r[0])] or _read(img, [EN], False, query)[0]
     rows = [(text, int((x + bw / 2) * w), int((1 - y - bh / 2) * h)) for text, (x, y, bw, bh) in found if wanted(text)]
     rows.sort(key=lambda r: (r[2] // 12, r[1]))  # reading order: top to bottom, left to right
     return rows

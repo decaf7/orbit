@@ -308,7 +308,7 @@ def search(h, text: str, app: str, stop) -> Found:
     if stop.is_set():
         return f.end("A", "Stopped.")
     f.lap("find")
-    was = h.ax_tree.focused(h._pid())[0]
+    was, home = h.ax_tree.focused(h._pid())[0], 0 if desk else h.ax_tree.front_pid()
     if was != it.el:
         ok, said = h._press_item(it, stop)
         if not ok or not said.startswith("Focused") and not has_keyboard(h, it.label, it, was, 1.5, stop):
@@ -317,11 +317,13 @@ def search(h, text: str, app: str, stop) -> Found:
     f.lap("focus")
     items = look(h)                             # from here on: some apps show what they find while it is being typed
     before = set() if says(items, text) else before | {i.label for i in items}
-    ok, said = h._do_type(text, stop, clear=True)
+    ok, said = h._do_type(text, stop, clear=True, home=home)
     f.lap("type")
     if not ok or said != "Typed." and not _until(lambda: look(h), lambda i: says(i, text), 1.0, stop)[0]:      # "Typed.": the whole field was read and is right
         return f.end("C", (said if said.startswith(C) else C + said) + " The search was not sent.")
     f.way = f"typed into “{it.label}”"
+    if h._elsewhere(home):
+        return f.end("C", f"“{text}” stands in the field, but another app came to the front, so the search was not sent.")
     h._key("Return", 1, stop)
     f.lap("send")
     return _tell(f, text, *results(h, before, text, stop))
