@@ -13,6 +13,10 @@ import os
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")        # the models are here already; the network can only slow the start
 os.environ.setdefault("TQDM_DISABLE", "1")
+# The graphics chip gets its work in smaller portions (MLX 0.33: 40 by default), so what one step needed is free again before the next. Measured on an
+# M4 Pro: the same sound bit for bit, no slower, and 0.6 GB less at the highest point of a sentence. Read by MLX at its first work: it must stand above
+# the import. Only here: the careful listener and the quick brain gained nothing worth it. A newer MLX may count differently: measure again.
+os.environ.setdefault("MLX_MAX_MB_PER_BUFFER", "5")
 
 import gc
 import hashlib
@@ -79,6 +83,46 @@ class Rows:
         return mx.array(self.a[np.array(ids)])
 
 
+class Later:
+    """Stands in for the part that listens to clips while the model is loaded. The library fetches its 0.5 GB from the disk at every start; she needs it
+    only for a voice she has not studied yet, and study() loads it then."""
+
+    def sanitize(self, weights) -> dict:
+        return {}
+
+    def load_weights(self, *_, **__) -> None:
+        pass
+
+    def parameters(self) -> dict:
+        return {}
+
+
+def lean(load):
+    """load() without what she never uses. The library puts every number of the file into the memory at once, 2 GB, and half of it was thrown away a
+    moment later: at every start, and at every return after the Mac was short of memory."""
+    from mlx_audio.tts.models.chatterbox_turbo.chatterbox_turbo import ChatterboxTurboTTS as Whole
+    whole = Whole.load_weights
+
+    def only(model, weights, strict: bool = True) -> None:
+        parts: dict = {"ve": [], "t3": [], "s3gen": []}
+        for k, v in dict(weights).items():
+            part, _, name = k.partition(".")
+            if part in parts and not (part == "t3" and name.startswith(("tfmr.wte.", "text_head."))):
+                parts[part].append((name, v))
+        for part, own in parts.items():
+            if own:
+                getattr(model, part).load_weights(own, strict=False)         # nothing is read yet: small() takes them one by one
+        model._s3tokenizer = Later()
+
+    Whole.load_weights = only
+    try:
+        model = load()
+    finally:
+        Whole.load_weights = whole
+    model._s3tokenizer = None
+    return model
+
+
 class English:
     """Chatterbox Turbo. Speech tokens come one by one (25 a second of sound); every so often all tokens so
     far become a spectrogram, whose finished part is frozen, and the new part of it becomes sound."""
@@ -94,7 +138,7 @@ class English:
     def __init__(self) -> None:
         from mlx_audio.tts.utils import load_model
         here = Path(ENGLISH).expanduser()                    # made small by install.py, the same way as small() does it
-        self.m = load_model(here if (here / "model.safetensors").is_file() else ENGINES["en"], lazy=True)       # nothing is in memory before it is made small
+        self.m = lean(lambda: load_model(here if (here / "model.safetensors").is_file() else ENGINES["en"], lazy=True))      # nothing is in memory before it is made small
         self.t3, self.s3 = self.m.t3, self.m.s3gen
         self.t3.tfmr.pop("wte", None)                   # two tables that only training needs: 0.4 GB
         self.t3.pop("text_head", None)
