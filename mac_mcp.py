@@ -26,6 +26,7 @@ import sys
 import threading
 import re
 
+import objc
 import Quartz
 import time
 from collections import deque
@@ -526,7 +527,8 @@ def _tool(fn):
     @functools.wraps(fn)
     def run(*a, **kw):
         try:
-            return fn(*a, **kw)
+            with objc.autorelease_pool():       # see ax_tree._let_go
+                return fn(*a, **kw)
         except HandsOff:
             return "This was called off before it was finished: the user said stop or took the mouse. Do nothing more until he asks."
         except ActionError as e:

@@ -11,6 +11,7 @@ scrolled out of sight is skipped until nothing on screen matches.
 from __future__ import annotations
 
 import difflib
+import functools
 import re
 import time
 import unicodedata
@@ -18,6 +19,7 @@ import urllib.parse
 from dataclasses import dataclass
 
 import ApplicationServices as AX
+import objc
 
 AX.AXUIElementGetPid            # loaded now: two threads asking for it first at the same moment is a KeyError
 from AppKit import NSRunningApplication, NSWorkspace
@@ -375,6 +377,15 @@ def match(query: str, label: str) -> float:
     return 0.3 + 0.3 * near if near >= 0.75 else 0.0
 
 
+def _let_go(look):
+    """A look at a web page left 2 to 3 MB behind in every thread without a run loop, which is where her tools run: here it goes back at once."""
+    @functools.wraps(look)
+    def run(*a, **kw):
+        with objc.autorelease_pool():
+            return look(*a, **kw)
+    return run
+
+
 # ---- walking the tree ------------------------------------------------------------------------------------
 def _inside(fr, clip) -> bool:
     return (fr[0] < clip[0] + clip[2] and fr[0] + fr[2] > clip[0]
@@ -446,6 +457,7 @@ def _rank(items: list[Item], query: str) -> list[Item]:
     return sorted((r for r in items if r.score), key=lambda r: (-r.score - bonus(r), r.frame[1], r.frame[0]))
 
 
+@_let_go
 def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bool = True,
          far: bool = True) -> tuple[str, list[Item]]:
     """(app name, controls best first). `menus`: also look in the menu bar; `far`: also at what is
