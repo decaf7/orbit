@@ -1060,14 +1060,18 @@ def _quit(a: dict, ar: bool) -> Result:
         return _no(ar, f"{name or 'That'} has to stay open.", "هذا لازم يبقى مفتوح.")
     starting.forget(name)
     app.terminate()  # a polite quit: the app still asks about unsaved work, never forced
-    if _wait(lambda: not _alive(pid), 1.5, 0.05):
+    if _wait(lambda: starting.off() or not _alive(pid), 1.5, 0.05) and not _alive(pid):
         return Result(True, _line("quit", ar, name), f"quit {name}")
     born = getattr(app, "launchDate", lambda: None)()
     if born is not None and -born.timeIntervalSinceNow() < 40:       # still starting up: it hears a quit only when it is there
         for _ in range(8):
+            if starting.off():                          # he said stop: it is not asked again and again
+                break
             app.terminate()
-            if _wait(lambda: not _alive(pid), 1.0, 0.05):
+            if _wait(lambda: starting.off() or not _alive(pid), 1.0, 0.05) and not _alive(pid):
                 return Result(True, _line("quit", ar, name), f"quit {name}")
+    if starting.off():
+        return Result(False, "", "cancelled")
     return _no(ar, f"{name} is still open. It may be asking you something.", f"{name} للحين مفتوح، يمكن يسألك شي.")
 
 
@@ -1090,7 +1094,7 @@ def _reopen(a: dict, ar: bool) -> Result:
         return _open({"name": a.get("app", "")}, ar)    # it was not open: then open is what he wants
     r = _quit(a, ar)
     if not r.ok:
-        if not _alive(got[0]) or not _wait(lambda: not _alive(got[0]), 4.0, 0.05):
+        if starting.off() or not _alive(got[0]) or not _wait(lambda: starting.off() or not _alive(got[0]), 4.0, 0.05) or starting.off():
             return r
     return _open({"name": got[1]}, ar)
 
