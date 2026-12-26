@@ -475,7 +475,22 @@ CHATS = re.compile(r"messages|whatsapp|telegram|slack|discord|messenger|signal|t
 BROWSERS = re.compile(r"safari|chrome|brave|arc|firefox|edge|opera|vivaldi", re.I)
 
 
-AROUND = (170, 26)                          # what is read around a place, in the picture's pixels: a button and its word
+AROUND = (170, 26)                          # what is read around a place, in points: a button and its word
+
+
+def _around(gx: float, gy: float):
+    """(the piece of the screen around a place, its size, where the place lies in it). Only this piece is photographed, sharp, on whichever display it is."""
+    if not _desk():
+        left, top = int(gx) - AROUND[0], int(gy) - AROUND[1]
+        size = 2 * AROUND[0], 2 * AROUND[1]
+        return comp._capture(True, (left, top, *size)), size, (gx - left, gy - top)
+    pic, (x, y) = _shown(True), _to_shot(gx, gy)
+    box = (max(0, int(x) - AROUND[0]), max(0, int(y) - AROUND[1]), min(pic.width, int(x) + AROUND[0]), min(pic.height, int(y) + AROUND[1]))
+    size = box[2] - box[0], box[3] - box[1]
+    if size[0] < 20 or size[1] < 10:
+        return None, size, (0, 0)
+    part = pic.crop(box)
+    return part.resize((part.width * 2, part.height * 2)), size, (x - box[0], y - box[1])         # small print reads better
 
 
 def _words_there(gx: float, gy: float) -> str:
@@ -487,16 +502,10 @@ def _words_there(gx: float, gy: float) -> str:
         pass
     try:
         import ocr
-        pic, (x, y) = _shown(_desk()), _to_shot(gx, gy)
-        box = (max(0, int(x) - AROUND[0]), max(0, int(y) - AROUND[1]), min(pic.width, int(x) + AROUND[0]), min(pic.height, int(y) + AROUND[1]))
-        if box[2] - box[0] < 20 or box[3] - box[1] < 10:
-            return ""
-        part = pic.crop(box)
-        if max(hi - lo for lo, hi in part.convert("RGB").getextrema()) < 25:
+        part, size, at = _around(gx, gy)
+        if part is None or max(hi - lo for lo, hi in part.convert("RGB").getextrema()) < 25:
             return ""                       # one colour: nothing is written there
-        part = part.resize((part.width * 2, part.height * 2))         # small print reads better
-        at = x - box[0], y - box[1]
-        rows = ocr.read_text(comp, image=part, size=(box[2] - box[0], box[3] - box[1]))
+        rows = ocr.read_text(comp, image=part, size=size)
         near = [(abs(rx - at[0]), t) for t, rx, ry in rows if abs(ry - at[1]) <= 16 and abs(rx - at[0]) <= 80 + 4 * len(t)]        # the nearest line; a button is wider than its word
         return min(near)[1] if near else ""
     except Exception as e:  # noqa: BLE001 - what can't be read is no reason to stop her
