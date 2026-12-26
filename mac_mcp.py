@@ -1742,19 +1742,20 @@ def _do_type(text: str, stop: Stop, clear: bool | None = False, check: bool = Tr
         clear = _over(el, role or "", "", text)
     nowhere = check and before is None and reach.on_page(el, role, ax_tree)
     front = home or ax_tree.front_pid()
+    marked = bool(before) and not clear and _marked()        # asked now: once it is typed, nothing tells any more that it took the place of what stood there
     mode = typing_mode() if hand is None else "fast" if not hand else "careful" if typing_mode() == "careful" else hand if hand == "quick" else "normal"
     _typing_in[0], way = front, "by hand"
     try:
         if _elsewhere(front):
             ok, said = False, AWAY
         elif mode == "fast":
-            ok, said, way = _type_fast(text, stop, clear, el, role, before, tail, front)
+            ok, said, way = _type_fast(text, stop, clear, el, role, before, tail, front, marked)
         else:
             here = Here(stop, front)
             if clear:
                 comp.run("key", {"text": "super+a"}, here)
             comp.run("type", {"text": text, "hand": mode}, here)
-            ok, said = _arrived(text, before, clear, stop, again=True, tail=tail) if check else (True, "Typed.")
+            ok, said = _arrived(text, before, clear, stop, again=True, tail=tail, marked=marked) if check else (True, "Typed.")
     except Elsewhere:
         ok, said = False, AWAY
     finally:
@@ -1770,7 +1771,8 @@ def _typed_note(text: str, mode: str, way: str, seen: bool, s: float, fail: str 
     _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen), **({"fail": fail} if fail else {}))
 
 
-def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None, front: int = 0) -> tuple[bool, str, str]:
+def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None, front: int = 0,
+               marked: bool = False) -> tuple[bool, str, str]:
     """The quickest way that works in this app (insert.py), the next one when the field stayed as it was. -> (ok, what to say, the way)"""
     import insert
     app, path = insert.app_of()
@@ -1785,12 +1787,12 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
             got = (insert.direct if way == insert.DIRECT else insert.value)(el, text, clear)
             if got == "no":
                 continue
-            ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop, tail=tail)
+            ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop, tail=tail, marked=marked)
         else:
             if clear:
                 comp.run("key", {"text": "super+a"}, Here(stop, front))
             comp.run("type", {"text": text, "way": way}, Here(stop, front))
-            ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE, tail=tail)
+            ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE, tail=tail, marked=marked)
         if ok:
             if said != BLIND:
                 insert.learned(app, text, way)
@@ -1829,9 +1831,9 @@ def _marked() -> bool:
     return bool((insert._range(_field()[0]) or (0, 0))[1])
 
 
-def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False, tail: str | None = None) -> tuple[bool, str]:
+def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False, tail: str | None = None, marked: bool = False) -> tuple[bool, str]:
     """Read the field until the whole text stands in it. again: letters that got lost may be written once more, one by one.
-    tail: how a text too long to be read ended before."""
+    tail: how a text too long to be read ended before. marked: words of the field were selected before, so the text took their place."""
     if before is None and tail is not None and (want := _letters(text[:4000])):
         for _ in range(15):
             now = ax_tree.ending(_field()[0]) or ""
@@ -1843,12 +1845,12 @@ def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool
         return True, BLIND if text.strip() else "Typed."
     want = _letters(text[:4000])
     # The same words may have stood there before: then only one more of them counts. Not when they were replaced: marked ones, or the whole field.
-    old = 0 if clear or not want or _marked() else _letters(before).count(want)
+    old = 0 if clear or not want or marked else _letters(before).count(want)
     for _ in range(40):
         now = _field()[2]
         if now is None:
             return True, BLIND
-        if _stands(text, now, before, clear, old) or set(now) <= set("•●*") and now != before:
+        if _stands(text, now, before, clear, old) or (now or "\n" in text) and set(now) <= set("•●*") and now != before:      # an empty field is no success, unless Return sent it off
             return True, "Typed."                   # dots: a password field
         time.sleep(0.02)
     if now == before:
