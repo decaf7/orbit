@@ -76,7 +76,11 @@ class Engine:
         import mlx.core as mx
         from mlx_audio.stt import load
         self.mx = mx
-        self.m = load(folder(name))
+        self.m = load(folder(name), lazy=True)
+        for head in ("word_timestamp_head", "word_boundary_head"):      # they say when each word was spoken; nobody here asks: 81 MB that never come in
+            self.m.pop(head, None)
+        self.m._alignment_tokenizer = None
+        mx.eval(self.m.parameters())
         self.eos = self.m.config.eos_token_id
         self.dtype = self.m.model["encoder"].subsampler.layers[0].weight.dtype
         self.limit = self.m.config.decoder_config.get("max_position_embeddings", 1024) - 16
