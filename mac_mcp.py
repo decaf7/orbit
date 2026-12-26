@@ -1000,6 +1000,7 @@ SILENT = re.compile(r"(?:super|cmd|command)\+(?:shift\+)?[cs]$", re.I)      # co
 _effects = True        # tests with a made-up screen switch this off
 _effect: "Effect | None" = None
 _acted_at = 0.0        # when the last action was sent off
+_earlier: list = [-1e9, None]      # when the last action began, and how the window looked just before it
 _nothing: dict[str, tuple[int, float]] = {}   # what -> (times without any effect, when)
 
 
@@ -1027,6 +1028,7 @@ class Effect:
         self.el, self.pid = None, _pid()
         ax_watch.notices.follow(self.pid or ax_tree.front_pid())
         self.picture = _picture()
+        _earlier[:] = time.monotonic(), self.picture
         self.before, self.mark = ax_watch.look(self.pid), ax_watch.notices.count
 
     def of(self, el) -> None:
@@ -3024,16 +3026,20 @@ def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0,
     saw = [] if saw is None else saw
     look, stop, begun = look or _picture, stop or Stop(), time.monotonic()
     first = last = look() if most > 1.5 else None
-    still, moved = begun, False
+    still, moved, early = begun, False, False
+    # What she waits for may be there already: the window is not the one from before her last action. Two seconds then, as the first change may be an empty page.
+    if first and _earlier[1] and begun - _earlier[0] < 20.0 and len(_earlier[1]) == len(first) and sum(abs(a - b) > 6 for a, b in zip(_earlier[1], first)) >= 24:
+        moved = early = True
     while (left := begun + most - time.monotonic()) > 0:
         if stop.wait(min(left, 0.3 if first else left)):
             return False
         if not first or not (now := look()):
             continue
         if sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
-            last, still, moved = now, time.monotonic(), True
-        elif moved and time.monotonic() - still >= calm:
-            saw.append(f"The window changed and stands still now, after {time.monotonic() - begun:.1f} s.")
+            last, still, moved, early = now, time.monotonic(), True, False
+        elif moved and time.monotonic() - still >= (max(calm, 2.0) if early else calm):
+            saw.append(f"The window had changed before this wait and stood still for {time.monotonic() - begun:.1f} s. If what you wait for is missing, wait for its words." if early else
+                       f"The window changed and stands still now, after {time.monotonic() - begun:.1f} s.")
             return True
     if first:
         saw.append(f"{most:g} s are over and the window is still moving." if moved else
