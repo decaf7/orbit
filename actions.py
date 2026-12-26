@@ -432,8 +432,28 @@ def _press(el) -> bool:
     return AX.AXUIElementPerformAction(el, "AXPress") == 0
 
 
+class _Serial(ctypes.Structure):
+    _fields_ = [("high", ctypes.c_uint32), ("low", ctypes.c_uint32)]
+
+
+def _front_direct() -> int | None:
+    """What lsappinfo would say, asked from macOS itself: 0.05 ms instead of two programs that start (11 to 16 ms). An old call, so None when a macOS no longer has it."""
+    try:
+        app, pid = _Serial(), ctypes.c_int32()
+        if _AS.GetFrontProcess(ctypes.byref(app)) == 0 and _AS.GetProcessPID(ctypes.byref(app), ctypes.byref(pid)) == 0 and pid.value > 0:
+            return pid.value
+    except AttributeError:
+        pass
+    return None
+
+
+_AS = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+
+
 def front_pid() -> int | None:
     """Process id of the app in front, fresh even without a run loop."""
+    if pid := _front_direct():
+        return pid
     ok, asn = _cmd(["lsappinfo", "front"], 0.5)
     if ok and asn:
         ok, out = _cmd(["lsappinfo", "info", "-only", "pid", asn], 0.5)
