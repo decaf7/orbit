@@ -365,11 +365,48 @@ def _holder(it: ax_tree.Item) -> str:
 
 
 def _his_question(pid: int | None = None) -> bool:
-    """The card that asks him about her own commands: only his own hand answers it."""
-    return ax_tree._app_name(pid if pid is not None else ax_tree.front_pid()).lower() == "osascript"
+    """The card that asks him about her own commands, and the windows of macOS that want his password or his finger: only his own hand answers them."""
+    if ax_tree._app_name(pid if pid is not None else ax_tree.front_pid()).lower() in ASKS_HIM:
+        return True
+    return pid is None and not _desk() and _password_window()
 
 
-HIS = "Not done: that question is for him, he answers it himself."
+ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # these names are the same in every language
+HIS = "Not done: that window is for him; he answers it, and types his password, himself."
+NO_PASSWORD = "Not typed: this wants a password, and he types that himself. Ask him to, in one sentence, and never let him say it aloud."
+WANTS_PASSWORD = re.compile(r"(?:password|passphrase|passcode|كلمة المرور|كلمة السر)\b[^\n]{0,80}[:：]\s*$", re.I)       # sudo and ssh in Terminal
+
+
+def _password_window() -> bool:
+    """It lies above every app and has the keyboard, but Accessibility may go on naming the app below it."""
+    try:
+        import Quartz
+        for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
+            b = w.get("kCGWindowBounds") or {}
+            if str(w.get("kCGWindowOwnerName") or "").lower() in ("securityagent", "coreautha") and w.get("kCGWindowAlpha", 1) > 0 and b.get("Width", 0) >= 150 and b.get("Height", 0) >= 80:
+                return True
+    except Exception as e:  # noqa: BLE001 - the name of the app in front still counts
+        print(f"[hands] can't see if a password window is open: {type(e).__name__}", file=sys.stderr, flush=True)
+    return False
+
+
+def _wants_password(el=None, pid: int | None = None) -> bool:
+    """Does the keyboard go to a password? el: the field, if somebody has just looked."""
+    try:
+        if el is None:
+            el = ax_tree.focused(pid)[0]
+        if el is None:
+            return False
+        if ax_tree._attr(el, "AXSubrole") == "AXSecureTextField":
+            return True
+        if pid is None and _in_terminal():
+            value = ax_tree.ending(el) or ax_tree._attr(el, "AXValue")
+            return isinstance(value, str) and bool(WANTS_PASSWORD.search(value[-400:]))
+    except Exception as e:  # noqa: BLE001 - not every app says what has the keyboard
+        print(f"[hands] can't see if this is a password: {type(e).__name__}", file=sys.stderr, flush=True)
+    return False
+
+
 CHATS = re.compile(r"messages|whatsapp|telegram|slack|discord|messenger|signal|teams|الرسائل|واتساب", re.I)
 BROWSERS = re.compile(r"safari|chrome|brave|arc|firefox|edge|opera|vivaldi", re.I)
 
@@ -384,8 +421,15 @@ def _spot_gate(gx: float, gy: float, stop: Stop, left: bool = True) -> str:
     return _gate(str(ax_tree._label(el) or ""), stop, role) if left else ""
 
 
+def _writes(keys: str) -> bool:
+    parts = _combo(keys) or [""]
+    return parts[-1] == "v" and any(m in parts for m in ("super", "command", "cmd")) or len(parts[-1]) == 1 and not {"super", "command", "cmd", "ctrl", "control"} & set(parts)
+
+
 def _key_gate(keys: str, stop: Stop) -> str:
     """Return and space press things as well: the button that has the keyboard, or the one a sheet has ready for Return."""
+    if _writes(keys) and _wants_password(None, _pid()):         # a password letter by letter, or pasted
+        return NO_PASSWORD
     if _return_sends(keys):
         _before_send("Sending", stop)
         return ""
@@ -407,8 +451,10 @@ def _key_gate(keys: str, stop: Stop) -> str:
 
 
 def _type_gate(text: str, stop: Stop) -> str:
-    """A command typed into Terminal is a command, on whichever screen."""
+    """A command typed into Terminal is a command, on whichever screen. And a password is typed by him."""
     import safety
+    if not _desk() and _his_question():
+        return HIS
     if _desk():
         import desk
         there = bool(TERMINALS.match((desk.current()[0] or "").strip()))
@@ -416,7 +462,7 @@ def _type_gate(text: str, stop: Stop) -> str:
         there = _in_terminal()
     if there and safety.typed_risk(text) and not _may_run(safety.question(text), stop, guarded.TYPED):
         return "Not typed: he did not allow this command. Don't try it another way."
-    return ""
+    return NO_PASSWORD if _wants_password(None, _pid()) else ""
 
 
 def _play_gate(kind: str, what, stop: Stop) -> None:
@@ -1537,6 +1583,8 @@ def _do_type(text: str, stop: Stop, clear: bool | None = False, check: bool = Tr
             return False, f"No text field has the keyboard (a {role.removeprefix('AX')} does). Press the field first."
     else:
         el, role, before = ax_tree.focused()
+    if el is not None and _wants_password(el):               # the page has only now put the cursor there
+        return False, NO_PASSWORD
     tail = ax_tree.ending(el) if before is None and el is not None else None        # a Terminal with hours of work in it: its end tells enough
     if clear is None:                           # nobody said: the last search is replaced, everything else goes on
         clear = _over(el, role or "", "", text)
