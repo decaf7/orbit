@@ -6,6 +6,7 @@ often is a nuisance, asking once too little can cost a file, so every doubt is s
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 import shlex
@@ -50,6 +51,18 @@ SWITCHES = re.compile(r"\bspctl\b[^|;&\n]*\s--(?:master-disable|global-disable|d
                       r"|\bdscl\b[^|;&\n]*\s-?(?:create|append|passwd|delete|change|merge)\b|\bdseditgroup\b|\bpfctl\s+-\w*[dfF]|\bnvram\s+(?:-[cdf]\b|[\w-]+=)|\bsystemsetup\s+-set|\bpwpolicy\b|\bsoftwareupdate\b[^|;&\n]*--schedule\s+off|\btmutil\s+(?:disable|removedestination|deletelocalsnapshots)\b"
                       r"|\bbputil\b|\bkext(?:load|unload)\b|\bkmutil\s+(?:load|install)|\bgit\s+config\b[^|;&\n]*\bcore\.hooksPath\b")
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
+# What others can see afterwards, or what is changed on a server: matched against one program with its arguments. Listing, showing, building and trying out are free.
+PUBLISHES = re.compile(r"gh\s+(?:gist|issue|pr|repo|release|label|secret|variable|workflow|run|ssh-key|gpg-key|project|codespace|discussion)\s+(?:create|new|edit|delete|close|reopen|comment|merge|review|ready|upload|set|run|rerun|cancel|enable|disable|fork|rename|archive|unarchive|transfer|add|remove|lock|pin|item-\w+)\b"
+                       r"|gh\s+api\b.*\s(?:(?:-X|--method)[ =]?(?:POST|PUT|PATCH|DELETE)\b|-[fF]\b|--(?:raw-)?field\b|--input\b)"
+                       r"|(?:npm|pnpm|yarn(?: npm)?|bun)\s+(?:publish|unpublish|deprecate|dist-tag\s+(?:add|rm)|owner\s+(?:add|rm)|access\s+(?:set|grant|revoke))\b"
+                       r"|(?:vercel|vc)(?:\s+(?:deploy|promote|rollback|redeploy|alias|remove|rm|(?:domains|dns|env|project|certs)\s+(?:add|rm|remove|buy|move|transfer-in|update|issue)|-\S+|\.\S*|/\S*)(?!\S)|\s*$)|vercel\b.*\s--prod\b"
+                       r"|(?:netlify|firebase|flyctl|fly|wrangler|surge|eas|serverless|sls|cdk|railway|render|amplify|gcloud(?:\s+\S+){1,2})\s+(?:deploy|publish|up|submit|update|sites:delete|delete|destroy|launch)\b|surge\s+\S+\s+\S+\.\w+|git\s+subtree\s+push\b|gh-pages\b"
+                       r"|twine\s+upload\b|(?:poetry|uv|hatch|flit|cargo|gem|dotnet\s+nuget|vsce|ovsx|helm|docker|podman|skopeo|oras|pod\s+trunk)\s+(?:publish|push)\b|docker\s+(?:buildx\s+)?build\b.*\s--push\b|heroku\s+(?!apps?$|logs|ps$|info|status|--)\S+:\S+"
+                       r"|supabase\s+(?:db\s+(?:push|reset)|functions\s+deploy|secrets\s+set|projects\s+(?:create|delete))\b|kubectl\s+(?:apply|create|delete|patch|scale|rollout\s+(?:restart|undo)|set|edit)\b|terraform\s+(?:apply|destroy)\b|huggingface-cli\s+upload\b|hf\s+upload\b"
+                       r"|xcrun\s+(?:altool\b.*--upload|notarytool\s+submit)|(?:ngrok|localtunnel|lt)\s+\S|cloudflared\s+tunnel\b|tailscale\s+(?:funnel|serve)\b", re.S)
+MAILS = {"mail", "mailx", "sendmail", "mutt", "neomutt", "msmtp", "swaks"}
+STARTERS = {"npx", "bunx", "pnpx"}                          # npx vercel is vercel
+SHORTCUTS = re.compile(r"\bshortcuts\s+run\b|\bshortcuts://(?:x-callback-url/)?run-shortcut|\brun\s+(?:the\s+)?shortcut\b", re.I)
 WAIT = 45       # seconds the question stays on the screen
 ASK = """on run {question, patience}
 set answer to display dialog question with title "Orbit" buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" giving up after (patience as integer)
@@ -215,6 +228,10 @@ def why(command: str) -> str:
         return "switches off something that protects this Mac"
     if reason := _replaces(command):
         return reason
+    if reason := _publishes(command):
+        return reason
+    if SHORTCUTS.search(command):                           # nobody can read what is in one
+        return "runs one of your Shortcuts"
     if "osascript" in command:
         flat = " " + " ".join(w.lower() for w in words) + " "
         if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
@@ -354,6 +371,41 @@ def _replaces(command: str, folder: str = "") -> str:
     return ""
 
 
+def _publishes(command: str) -> str:
+    for part in _parts(command):
+        words = _words(part)
+        while words and (words[0] in STARTERS or words[0] == "-y" or words[:2] in (["pnpm", "dlx"], ["yarn", "dlx"])):
+            words = words[1 + (words[0] in ("pnpm", "yarn")):]
+        if not words or {"--help", "--version", "--dry-run"} & set(words):
+            continue
+        name = os.path.basename(words[0])
+        if name in MAILS and len(words) > 1:
+            return f"reaches somebody else ({name})"
+        if PUBLISHES.match(" ".join([name.split("@")[0], *words[1:]])):
+            return f"publishes or changes something online ({name.split('@')[0]})"
+    return ""
+
+
+def _named_script(command: str, folder: str) -> str:
+    """`npm run deploy` publishes when the line of that name in package.json does."""
+    where = Path(folder)
+    for part in _parts(command):
+        words = _words(part)
+        if words[:1] == ["cd"] and len(words) > 1:
+            where = where / os.path.expanduser(words[1])
+        if words and words[0] in ("npm", "pnpm", "yarn", "bun") and len(words) > 1 and "--dry-run" not in words:
+            try:
+                lines = json.loads((where / "package.json").read_text())["scripts"]
+                name = next((w for w in words[1:] if w not in ("run", "run-script") and not w.startswith("-")), "")
+                if name in lines and (words[1] in ("run", "run-script", "test", "start") or words[0] != "npm"):
+                    for line in (lines.get(f"pre{name}"), lines[name], lines.get(f"post{name}")):
+                        if line and (reason := _publishes(str(line))):
+                            return reason
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return ""
+
+
 def _started(command: str, folder: str) -> list[Path]:
     """The script files that this line runs."""
     out, where, before = [], Path(folder or os.getcwd()), []
@@ -405,7 +457,7 @@ def inside(text: str, shell: bool | None = None) -> str:
                     or "nc" in line and CARRIES.search(line) or "osascript" in line:
                 if reason := why(line):
                     return reason
-            if reason := _unseen(line):
+            if reason := _unseen(line) or _publishes(line):
                 return reason
         return ""
     if WIPES.search(bare):
@@ -416,7 +468,7 @@ def inside(text: str, shell: bool | None = None) -> str:
         return "downloads something and runs a program"
     for m in list(CALLS_OUT.finditer(bare))[:60]:           # a shell command inside: its words stand in quotes
         said = " ".join(re.findall(r"[\"']([^\"'\n]*)[\"']", bare[m.end():m.end() + 300].split("\n\n")[0].split(")\n")[0]))
-        if said and (SHELL_DOES.search(said) or any(d in said for d in DOWNLOADERS) or "osascript" in said) and (reason := why(said)):
+        if said and (SHELL_DOES.search(said) or any(d in said for d in DOWNLOADERS) or "osascript" in said or _publishes(said)) and (reason := why(said)):
             return reason
     return ""
 
@@ -431,7 +483,7 @@ def _brings(text: str, shell: bool, at: Path) -> list[Path]:
 
 def script_why(command: str, folder: str = "") -> str:
     """The same question for the files that this command runs, if they are new; and for a program that stands in the line itself."""
-    if reason := _unseen(command) or folder and _replaces(command, folder):
+    if reason := _unseen(command) or folder and (_replaces(command, folder) or _named_script(command, folder)):
         return reason
     try:
         files = [(f, 0) for f in _started(command, folder)]
