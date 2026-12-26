@@ -18,6 +18,7 @@ PAYS, SENDS, RUNS, TYPED, RULE, ASKED, ADDRESS = ("pays, or can't be taken back"
 KINDS = {PAYS, SENDS, RUNS, TYPED, RULE, ASKED, ADDRESS, "removes or moves files", "changes who may do what", "writes to a disk directly", "ends programs or the session", "runs by itself later",
          "reaches somebody else", "writes to a file outside this folder", "downloads something and runs a program", "removes files from inside a script", "sends data to a website",
          "hides what it does", "runs something that can't be seen here", "removes files or changes the Mac from inside a script", "runs a new script too long to look through", "too long to be checked",
+         "switches off something that protects this Mac", "replaces parts of Orbit itself",
          "puts a password or a key into an address", "puts what I know about you into an address", "puts a whole text into an address",
          "touches keys or sign-ins", "changes settings that protect you", "tells the Mac to do something", "git or defaults", "could not be read"}       # the later ones are safety.why's own words
 WENT = {"done", "no change seen", "not done", "stopped", "not known"}

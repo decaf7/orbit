@@ -80,7 +80,7 @@ def guards() -> str:
         if cli_version() >= (2, 1, 295):            # Claude Code runs the command when its check can't start or takes too long, unless it is told not to; older ones don't know the word
             ask["onFailure"] = "block"
         before.append({"matcher": "Bash|WebFetch", "hooks": [ask]})
-    return json.dumps({"hooks": {"PreToolUse": before}})
+    return json.dumps({"disableAllHooks": False, "hooks": {"PreToolUse": before}})        # said here it counts more than a settings file that somebody puts into her folder
 
 
 # Sign-ins of his programs, his messages and his mail; safety.KEYS asks about the same ones in the shell. No blanks in here: a star stands for one.
@@ -94,8 +94,8 @@ def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list
              f"Edit(/{MEMORY})", f"Edit(/{LEARNED})"]
     # Off limits: the coding assistant's own settings and memory (hers go through the remember tool).
     home = Path.home()
-    own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**",       # and what guards him from her
-           *(f"{home}/{f}" for f in (".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile"))]
+    own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**", "/Applications/Orbit.app/**", f"{home}/Applications/Orbit.app/**", f"{WORKDIR}/**/.claude/**", "/**/.git/hooks/**",       # and what guards him from her
+           *(f"{home}/{f}" for f in (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile"))]
     deny = [*DENY, *(f"{tool}(/{p})" for p in own for tool in ("Edit", "Write")),
             *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**", *PRIVATE)),
             *(f"Read(//**/{p})" for p in (".env", ".env.local", ".env.production", ".env.development", ".env.staging", "Login*Data", "logins.json", "key4.db", "cookies.sqlite"))]

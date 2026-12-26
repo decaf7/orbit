@@ -41,8 +41,14 @@ KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cooki
                   r"|\bgh\s+auth\s+(?:token|status\b.*\s(?:-t|--show-token))\b|\bgcloud\s+auth\s+(?:\S+\s+)?print-\S*token|\bgit\s+credential(?:-\w+)?\s+(?:fill|get)\b|\bnpm\s+token\b|\baws\s+configure\s+(?:get|export-credentials)\b"
                   # a name with a star in it: ~/.ss*/id* is the same folder
                   r"|\b(?:cat|cp|tar|zip|base64|head|tail|less|xxd|strings|curl|rsync|ditto|open)\b[^|;&\n]*(?:~|\$HOME|\$\{HOME\})/\.\w*[*?\[{]")
-GUARDS = re.compile(r"ask_before_risky|\bsettings\.json|LaunchAgents|\.z(?:shrc|profile|shenv|login)\b|\.bash(?:rc|_profile)\b|\b(?:safety|confirm_hook|typing_guard|mind|guarded)\.py\b|\bguarded\.jsonl|(?<![\w-])rules\.md\b")
-CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch"}
+GUARDS = re.compile(r"ask_before_risky|disableAllHooks|\bsettings(?:\.local)?\.json|Launch(?:Agents|Daemons)|\.z(?:shrc|profile|shenv|login|logout)\b|\.bash(?:rc|_profile|_login)\b|(?<=/)\.profile\b|\.git/hooks\b|/etc/(?:sudoers|hosts|pam\.d|zshrc|zprofile)\b|\b(?:safety|confirm_hook|typing_guard|mind|guarded)\.py\b|\bguarded\.jsonl|(?<![\w-])rules\.md\b")
+CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch", "rsync", "ditto"}
+# The Mac's own protection: each of these switches some of it off, lets something past it, or sends his traffic another way. Looking at it is free.
+SWITCHES = re.compile(r"\bspctl\b[^|;&\n]*\s--(?:master-disable|global-disable|disable|add|remove|reset-default)\b|\btccutil\s+reset\b|\bxattr\b[^|;&\n]*\s-\w*c\w*\b|\bxattr\b[^|;&\n]*\s-\w*[dw]\w*\b[^|;&\n]*quarantine"
+                      r"|\bdefaults\b[^|;&\n]*\s(?:write|import)\b[^|;&\n]*\b(?:askForPassword\w*|LSQuarantine|autoLoginUser|LoginHook|LogoutHook|GuestEnabled|AutomaticCheckEnabled|AutomaticDownload|CriticalUpdateInstall|ConfigDataInstall|AllowJavaScriptFromAppleEvents|com\.apple\.(?:alf|TCC|security)\b|DisableScreenLock)"
+                      r"|\bprofiles\s+(?:install|remove|-[IRiD])\b|\bnetworksetup\s+-set(?:\w*prox\w*|dnsservers)\b|\bsocketfilterfw\b[^|;&\n]*\s--(?:set|add|remove|unblock)|\bfdesetup\s+(?:disable|enable|add|remove|changerecovery|removerecovery)\b|\bsysadminctl\b[^|;&\n]*\s-\w"
+                      r"|\bdscl\b[^|;&\n]*\s-?(?:create|append|passwd|delete|change|merge)\b|\bdseditgroup\b|\bpfctl\s+-\w*[dfF]|\bnvram\s+(?:-[cdf]\b|[\w-]+=)|\bsystemsetup\s+-set|\bpwpolicy\b|\bsoftwareupdate\b[^|;&\n]*--schedule\s+off|\btmutil\s+(?:disable|removedestination|deletelocalsnapshots)\b"
+                      r"|\bbputil\b|\bkext(?:load|unload)\b|\bkmutil\s+(?:load|install)|\bgit\s+config\b[^|;&\n]*\bcore\.hooksPath\b")
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
 WAIT = 45       # seconds the question stays on the screen
 ASK = """on run {question, patience}
@@ -205,10 +211,16 @@ def why(command: str) -> str:
         return reason
     if GUARDS.search(command) and (">" in re.sub(r"[\d&]?>+\s*/dev/null|\d?>&\d", "", command) or have & CHANGERS):
         return "changes settings that protect you"
+    if SWITCHES.search(command) or SWITCHES.search(bare):
+        return "switches off something that protects this Mac"
+    if reason := _replaces(command):
+        return reason
     if "osascript" in command:
         flat = " " + " ".join(w.lower() for w in words) + " "
         if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
             return f"tells the Mac to: {hit}"
+        if "login item" in flat and " make " in flat:
+            return "runs by itself later (login item)"
     return _unseen(command)
 
 
@@ -265,6 +277,83 @@ def _unseen(command: str) -> str:
     return ""
 
 
+# ---- her own program: with another one in its place no question would come up any more. A folder that is copied over it names no file -----
+HER_HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+HERS = [str(p).lower() for p in {HERE, *(x for q in ("/Applications/Orbit.app", "~/Applications/Orbit.app", "~/orbit", "~/.orbit-app") for x in (Path(q).expanduser(), Path(q).expanduser().resolve()))}]
+RULED = {"settings.json", "rules.md", "guarded.jsonl", "learned.md", "memory.md", ".claude"}       # what counts in the folder where she also keeps her papers
+GIT_WRITES = {"apply", "am", "checkout", "switch", "restore", "pull", "merge", "rebase", "cherry-pick", "revert", "stash", "clean"}
+
+
+def _hers(path: Path) -> bool:
+    here = str(path.resolve()).lower()                      # the disk doesn't tell Orbit from orbit
+    return any(here == p or here.startswith(p + "/") for p in HERS)
+
+
+def _brought(source: Path) -> set[str]:
+    """The names that a folder or an archive would put there; {"?"} when that can't be seen."""
+    try:
+        if source.is_dir():
+            return {x.name for x in source.iterdir()}
+        if source.suffix.lower() == ".zip":
+            import zipfile
+            with zipfile.ZipFile(source) as z:
+                return {n.removeprefix("./").split("/")[0] for n in z.namelist()}
+        if source.stat().st_size > 50_000_000:
+            return {"?"}
+        import tarfile
+        with tarfile.open(source) as t:
+            return {n.removeprefix("./").split("/")[0] for n in t.getnames()}
+    except Exception:  # noqa: BLE001 - broken, missing or no archive at all
+        return {"?"}
+
+
+def _replaces(command: str, folder: str = "") -> str:
+    """Does this put other files over her own program, or over her rules? Reading them, or copying from there, is free."""
+    where, says = Path(folder or "/nowhere"), "replaces parts of Orbit itself"
+    for _, part in _cut(command):
+        words = _words(part)
+        if not words:
+            continue
+        name, rest = os.path.basename(words[0]), words[1:]
+
+        def file(w: str) -> Path:
+            return where / os.path.expanduser(re.sub(r"^\$\{?HOME\}?(?=/|$)", "~", w))
+
+        def after(*flags: str) -> str:
+            return next((rest[i + 1] for i, w in enumerate(rest[:-1]) if w in flags), "")
+        plain = [w for w in rest if not w.startswith("-")]
+        to, source = None, []
+        if name == "cd":
+            where = file(rest[0]) if rest else Path.home()
+        elif name in ("cp", "rsync", "ditto", "install", "ln", "mv") and len(plain) > 1:
+            to, source = file(plain[-1]), [file(w) for w in plain[:-1] if w.endswith(("/", "/.")) or name in ("rsync", "ditto") and not file(w).is_dir() or name == "ditto"]
+        elif name in ("tar", "bsdtar") and rest and (re.match(r"-?\w*x", rest[0]) or "-x" in rest or "--extract" in rest):
+            to, source = file(after("-C", "--directory") or "."), [file(w) for w in plain if re.search(r"\.(?:tar|tgz|tbz2?|txz|gz|bz2|xz|zst)$", w)] or [Path("/nowhere")]
+        elif name == "unzip" and not {"-l", "-t", "-v", "-Z"} & set(rest) and plain:
+            to, source = file(after("-d") or "."), [file(plain[0])]
+        elif name == "git":
+            at, verbs = file(after("-C")) if "-C" in rest else where, set(plain)
+            to = at if verbs & GIT_WRITES and not verbs & {"list", "show"} else file(plain[-1]) if "clone" in verbs and len(plain) > 2 else None
+        elif name == "patch":
+            to = file(after("-d", "--directory") or (plain[0] if plain else "."))
+        elif name in ("tee", "touch", "truncate") or name in ("sed", "perl") and any(re.match(r"-\w*i", w) for w in rest):
+            to = next((f for w in plain if _hers(f := file(w))), None)
+        elif name in ("curl", "wget") and (out := next((rest[i + 1] for i, w in enumerate(rest[:-1]) if re.fullmatch(r"-\w*[oOP]|--output(?:-document|-dir)?", w)), "")):
+            to = file(out)
+        elif name in ("pip", "pip3") and {"install", "uninstall"} & set(rest) and "/" in words[0]:
+            to = file(words[0])
+        if to is None and re.search(r">\s*(?!/dev/|&|\s)[^\s>&]", re.sub(r"\"[^\"]*\"|'[^']*'", "''", part)):
+            to = where if "/" not in part.rsplit(">", 1)[1].strip()[:1] else None         # other places are asked about anyway (_writes_outside)
+        try:
+            if to is not None and _hers(to):
+                return says
+            if to is not None and source and str(to.resolve()).lower() == str(HER_HOME.resolve()).lower() and any(_brought(f) & (RULED | {"?"}) for f in source):
+                return "changes settings that protect you"
+        except (OSError, RuntimeError, ValueError):
+            return says
+    return ""
+
+
 def _started(command: str, folder: str) -> list[Path]:
     """The script files that this line runs."""
     out, where, before = [], Path(folder or os.getcwd()), []
@@ -299,7 +388,11 @@ def inside(text: str, shell: bool | None = None) -> str:
         return "touches keys or sign-ins"
     if HIDES.search(bare) and DOES.search(bare):
         return "hides what it does"
-    if GUARDS.search(bare) and WRITES.search(bare) and re.search(r"\.orbit|ask_before_risky|LaunchAgents|\.z(?:shrc|profile|shenv|login)|\.bash", bare):
+    if SWITCHES.search(bare):
+        return "switches off something that protects this Mac"
+    if WRITES.search(bare) and re.search(r"Orbit\.app\b|~/orbit/|[\"']orbit(?:-public)?[/\"']", bare):
+        return "replaces parts of Orbit itself"
+    if GUARDS.search(bare) and WRITES.search(bare) and re.search(r"\.orbit|disableAllHooks|LaunchDaemons|ask_before_risky|LaunchAgents|\.z(?:shrc|profile|shenv|login)|\.bash", bare):
         return "changes settings that protect you"
     if shell:
         if hit := SHELL_DOES.search(bare):
@@ -338,7 +431,7 @@ def _brings(text: str, shell: bool, at: Path) -> list[Path]:
 
 def script_why(command: str, folder: str = "") -> str:
     """The same question for the files that this command runs, if they are new; and for a program that stands in the line itself."""
-    if reason := _unseen(command):
+    if reason := _unseen(command) or folder and _replaces(command, folder):
         return reason
     try:
         files = [(f, 0) for f in _started(command, folder)]
