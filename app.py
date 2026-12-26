@@ -993,6 +993,7 @@ class App:
             self.awake.terminate()
         threading.Timer(4.0, lambda: os._exit(0)).start()       # quit must always quit
         self.core.running = False
+        self.copy_log()                             # already now: when something below hangs, the timer ends her, and the log that shows why would be gone
         self.share.end()                            # his microphone first
         if getattr(self, "local", None):
             threading.Thread(target=self.local.stop, daemon=True).start()
@@ -1010,21 +1011,23 @@ class App:
         self.keep_log()
 
     def keep_log(self) -> None:
-        """The next start empties the log, and with it what went wrong before. Two weeks of them stay, and the last five whatever their age."""
-        try:
-            old = WORKDIR / "logs"
-            old.mkdir(exist_ok=True)
-            (old / time.strftime("agent-%Y-%m-%d-%H%M%S.log")).write_bytes((WORKDIR / "agent.log").read_bytes())
-            for f in sorted(old.glob("agent-*.log"))[:-5]:
-                if time.time() - f.stat().st_mtime > 14 * 86400:
-                    f.unlink()
-        except OSError as e:
-            log(f"[the log was not kept: {e}]")
+        """The next start empties the log, and with it what went wrong before. What becomes of old ones: aftercare.tidy."""
+        self.copy_log()
         try:
             import aftercare
             aftercare.close(WORKDIR / "agent.log", WORKDIR)
+            aftercare.tidy(WORKDIR / "logs", agreed=self.set.get("old_logs") is True)
         except Exception as e:
             log(f"[aftercare: {type(e).__name__}: {e}]")
+
+    def copy_log(self) -> None:
+        try:
+            old = WORKDIR / "logs"
+            old.mkdir(exist_ok=True)
+            self.kept = getattr(self, "kept", "") or time.strftime("agent-%Y-%m-%d-%H%M%S.log")
+            (old / self.kept).write_bytes((WORKDIR / "agent.log").read_bytes())
+        except OSError as e:
+            log(f"[the log was not kept: {e}]")
 
     def run(self) -> None:
         import first_run

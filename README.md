@@ -445,7 +445,7 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | An unfinished task | A task is running | 24 hours |
 | Short requests, to learn what you usually want next | A request was carried out | The last 400, in `habits.json` |
 | Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most. A few short lessons about how it works stay |
-| Its log, with what it heard | Always, to find mistakes | Two weeks, and always at least the last five sessions |
+| Its log, with what it heard | Always, to find mistakes | Two weeks, then the Trash; the last five sessions always stay. Logs from before this rule stay until you put `"old_logs": true` in `~/.orbit/settings.json` |
 | What Orbit and Claude Code say to each other | They work together | Until you delete `crew.jsonl` |
 | Bigger jobs: what you asked for and what came out | You start one | Until you delete the `jobs` folder |
 | Speed, memory and tokens, in numbers. Never your words | Always | The newest ones, in `facts.jsonl` and `tokens.jsonl` |

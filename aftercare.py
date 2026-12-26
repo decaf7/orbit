@@ -86,5 +86,31 @@ def close(log: Path = HOME / "agent.log", home: Path = HOME) -> dict | None:
     return r
 
 
+LOG = re.compile(r"agent-(\d{4}-\d\d-\d\d-\d{6})\.log")
+
+
+def _trash(f: Path) -> bool:
+    from Foundation import NSURL, NSFileManager
+    return bool(NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(str(f)), None, None)[0])
+
+
+def tidy(folder: Path, agreed: bool = False, days: float = 14, keep: int = 5, trash=None) -> list[str]:
+    """Her own old logs go to the Trash after two weeks; the last five stay whatever their age. Only plain files with exactly the name she gives them.
+    Those from before this rule stay until he agrees ("old_logs": true in settings.json): the file .since says when it began."""
+    since = folder / ".since"
+    if not since.exists():
+        since.touch(mode=0o600)
+    began, gone = since.stat().st_mtime, []
+    hers = sorted(f for f in folder.iterdir() if LOG.fullmatch(f.name) and f.is_file() and not f.is_symlink())
+    for f in hers[:-keep]:
+        try:
+            made = time.mktime(time.strptime(LOG.fullmatch(f.name)[1], "%Y-%m-%d-%H%M%S"))
+        except (ValueError, OverflowError):
+            continue
+        if time.time() - max(made, f.stat().st_mtime) > days * 86400 and (agreed or made > began) and (trash or _trash)(f):
+            gone.append(f.name)
+    return gone
+
+
 if __name__ == "__main__":
     print(*lines(read(Path(sys.argv[1] if len(sys.argv) > 1 else HOME / "agent.log").read_text(errors="ignore"))), sep="\n")
