@@ -186,6 +186,8 @@ SURE_OF = {"en": "Did you say “{}”?", "ar": "تقصد “{}”؟"}
 UNSEEN = "Sent, but whether it worked you did not see: look before you say so, and don't send it a second time blindly"
 ORDER = re.compile(r"(?i)^(?:(?:(?:hey )?orbit|please|okay|ok|and|now|then|so|can you|could you)[ ,]+)*(?:open|close|quit|move|make|play|pause|show|search|find|type|write|scroll|go (?:to|back)|turn (?:it )?(?:on|off|up|down)|put|click|press|send|start|stop the)\s+\S"
                    r"|^(?:(?:يا )?(?:اوربت|أوربت)[ ،,]+|طيب |الحين |ممكن |لو سمحتي )*(?:افتحي?|سكري?|قفلي?|شغلي?|وقفي?|ابحثي?|دوري?|اكتبي?|حطي?|وديه|كبري?|صغري?|انزلي?|ارسلي?|ارفعي?|نزلي?) \S")
+# Orders as well, only rarer. When nothing came of one she shakes her head; she says nothing about it.
+RARER = re.compile(r"(?i)^\W*(?:(?:hey|orbit|please|okay|ok|and|now|then|so|can you|could you)[ ,]+)*(?:minimi[sz]e|maximi[sz]e|resize|hide|mute|unmute|zoom|skip|press|select|drag|rotate|duplicate|print|pin|share|lock|bring|enter|undo|redo)\s+\S")
 AT_HOME = re.compile(r"(?i)\b(?:door|curtains?|blinds?|fridge|oven|car|mouth|eyes|bottle|box|tap|light in|kitchen)\b|الباب|الستار|الثلاجة|الفرن|السيارة|فمك|عيونك|العلبة|المطبخ")
 SURE_FOR = 12.0
 HEARD_WELL = 0.7        # so sure was the live listener, and the careful one heard something that makes no sense here
@@ -1766,8 +1768,8 @@ class Orbit:
         self.waiting = 0
         self._face("problem", True)
         again = not (self.p.spare and kind in ("login", "missing")) and kind in LASTING and self.trouble == kind and self.now() - self.trouble_t < 120
-        if again and not self.offline:                  # it stands there; once is enough
-            return
+        if again and not self.offline:                  # it stands there; once is enough, and this wish gets no more than a sign
+            return self._gesture("shake")
         self.trouble_t = self.now()
         self._sound("error")
         if self.offline:
@@ -2169,6 +2171,9 @@ class Orbit:
             self.p.mouth.finish(r.voice)
         status, worked = e.get("status"), False
         text = e.get("text") or ""
+        empty = status == "ok" and not text.strip() and e["id"] not in self.unsaid
+        if empty:                                       # her mind ended without a word and without saying that it means to be silent: he must not be left with her "on it"
+            status = "silent"
         if not side:
             worked = self.acting
             if worked and self.p.facts:
@@ -2196,12 +2201,15 @@ class Orbit:
         if mate:
             self._mate_done(text, {"ok": "ok", "silent": "ok"}.get(status, "stopped" if status in ("stopped", "interrupted") else "failed"))
         if status == "silent":
+            self._mind_ok()                             # she thinks again: the note that she can't goes, also when there is nothing to say
             self._show("heard", "", True)
             if worked:                                  # done, and he saw it: a nod says enough
                 self._gesture("nod")
                 self.p.memory and self.p.memory.did(self.ask_text)
             elif not side and not mate:
-                self._let_go(e["id"])
+                self._let_go(e["id"], empty)
+            elif empty and not mate and not chat and e["id"] not in self.spoken:
+                self._gesture("shake")
         elif status == "error":
             self._mind_failed(text, e.get("kind", ""))
         elif status == "ok":
@@ -2231,7 +2239,7 @@ class Orbit:
             self.p.memory.said(text)
         self.log(f"💬 {text[:160]}  [{status}]")
 
-    def _let_go(self, mid: int) -> None:
+    def _let_go(self, mid: int, empty: bool = False) -> None:
         """She took it for talk among others. When he says it again, or calls her, it was for her: never silent twice."""
         t, said = self.now(), hearing.fold(self.ask_text)
         self.passed = [(at, x) for at, x in self.passed if t - at < 45]
@@ -2245,6 +2253,9 @@ class Orbit:
             self.notes.append("You asked him to say it again, because you had not understood.")
             self.say(random.choice(SAY_AGAIN[self.lang]))
             self.asked = True
+        elif mid not in self.spoken and (empty or (tasky(self.ask_text) or RARER.match(self.ask_text)) and not AT_HOME.search(self.ask_text) and (core(self.ask_text)[1] or not self.film and not self.in_call)):
+            # Something was to be done and nothing was: no words about it, but he sees that. After the nod of her "on it", or her body drops it (face_body.GESTURE_GAP).
+            self.later(max(0.0, self.ask_end + LATE + 2.1 - self.now()), lambda: self.busy_id or self._gesture("shake"))
 
     # ---- her voice ---------------------------------------------------------------------------------
     def say(self, text: str, show: bool = True, mind: int = 0) -> None:
