@@ -368,7 +368,7 @@ AROUND = re.compile(r"(?i)^(?:a|an|the|for|on|in|of|to|me|my|us|it|this|that|som
 def given(value: str, text: str) -> str:
     """The run of words in his sentence that this is, as he said it, or "". What it adds, leaves out in the middle or turns round is not his."""
     words = re.findall(r"[^\W_]+", value)
-    if not words:
+    if not words or instant.HUMS.fullmatch(" ".join(words)):          # "play me ummm": he is still looking for the name
         return ""
     join = r"[\W_]+".join(map(re.escape, words))
     m = re.search(rf"(?i)(?<![^\W_]){join}(?![^\W_])", text) or re.search(rf"(?:^|\s)(?:[ولبف]|لل|بال)({join})(?![^\W_])", text)

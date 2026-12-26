@@ -44,6 +44,8 @@ _HEARD = [(re.compile(p), r) for p, r in (
     (r"\b(?:per cent|percent)\b|%", " percent"),
     (r"\b(?:فل|فول|الفل|الفول) ?سكرين\b", "ملء الشاشه"), (r"\bملي? الشاشه\b", "ملء الشاشه"),
     (r"\b(?:التاب|تاب)\b", "التبويب"), (r"\b(لل|هال)تاب\b", r"\1تبويب"), (r"\bسكرين ?شوت\b", "سكرينشوت"))]
+# Only the sound of somebody still looking for the word: never the name of a song, an app or a page.
+HUMS = re.compile(r"(?i)(?:(?:[ue]+[hrm]+|[ae]+r*h+m*|h*m+|mhm+|ا?[هح]?م{2,}|[اآأ]+ه+م*|[اإ]ه+م+|ه+م{2,}|يعني|like|you know)\s*)+")
 _NAME = r"(?:hey |hi |ok |okay |yo )?(?:orbit|orbits|orbet|orbitt|or bit)|(?:يا )?(?:اوربت|اوربيت|اوربيته|اوربتي)"
 _LEAD = re.compile(
     r"(?:" + _NAME + r"|ok|okay|okey|so|um+|uh+|hmm+|er|well|alright|all right|right|now|just|also|please|pls|hey|yeah|yes|yep"
@@ -1056,6 +1058,8 @@ def _song(st, what: str, sure: bool, kind: str = "", only: bool = False):
     where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})      # "open YouTube and play X" means there; "open Discord and play X" is two things
     sure = sure or what in music.ARTISTS or st.alone
     if where or not what or re.fullmatch(r"(?:it|this|that|me|something|anything|a|some|any|another|the|my|شي|اي|لي|ثاني|ثانيه|علي ذوقك)(?: .*)?", what):
+        return None
+    if HUMS.fullmatch(what.strip()):
         return None
     return st.step("song", what=what, **({"kind": kind} if kind else {}), **({"only": True} if only else {})) if sure or spotify.known(what) else None
 
