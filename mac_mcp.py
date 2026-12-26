@@ -307,6 +307,41 @@ LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء)")      
 RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
 
 
+# "Continue" pays as well, on the page where one pays. There, and only there, such a button is asked about.
+GOES_ON = re.compile(r"(?:(?:continue|proceed)(?: (?:to|and|with) (?:pay|payment|order|purchase|review|confirm|place|submit|card|apple pay|google pay|paypal|mada|this card).*)?|next(?: step)?|confirm|submit|complete|finish|ok|okay|yes|agree(?: (?:and|&) .*)?|i agree|authori[sz]e|approve|verify"
+                     r"|checkout|proceed to checkout|الدفع|(?:المتابعة|متابعة) (?:إلى|الى|لل|ل)\s?(?:ال)?دفع|متابعة|المتابعة|استمرار|التالي|تأكيد|أكد|موافق|إتمام|إنهاء|نعم|إرسال|اعتماد)$", re.I)
+PRICED = re.compile(r"(?i)(?:continue|proceed|confirm|submit|complete|finish|place|subscribe|start|upgrade|متابعة|تأكيد|إتمام|اشترك|أكد)\b.*(?:[$€£¥﷼]\s?\d|\d\s?[€£﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED)\b|ر\.?س|ريال|\briyals?\b|\bdollars?\b)")
+TILL_HOST = re.compile(r"^(?:checkout|pay|payments?|secure-?pay\w*|buy|billing|cashier)\.|(?:^|\.)(?:myfatoorah|moyasar|tap\.company|hyperpay|payfort|paytabs|tabby|tamara|klarna|afterpay)\.\w+$|(?:^|\.)tap\.company$", re.I)
+TILL_PATH = {"checkout", "checkouts", "payment", "payments", "pay", "paynow", "billing", "placeorder", "place-order", "purchase", "confirm-order", "order-review", "review-order", "checkoutnow", "spc", "onepage", "webscr"}
+NO_TILL = re.compile(r"(?:^|[./])(?:docs?|developers?|help|support|blog|learn|community|wiki|api|reference|guides?|articles?|news|settings|github|gitlab|npmjs|stackoverflow)(?:[./]|$)|/(?:shipping|delivery|information|address(?:es)?|sign-?in|login|cart)/?$", re.I)          # to read about it, and the steps before the money
+TILL_NAME = re.compile(r"(?:secure |express )?(?:checkout|payment|pay)|payment (?:method|details|information)|(?:review|confirm|place) (?:your )?order|(?:صفحة )?الدفع|إتمام (?:الطلب|الشراء|الدفع)|تأكيد (?:الطلب|الدفع)", re.I)
+
+
+def _at_the_till() -> bool:
+    """Is the page in the window she works in one where money is paid? By its address, else by its name. Nothing of it is told to anybody."""
+    try:
+        pid = _pid() or ax_tree.front_pid()
+        if not BROWSERS.search(ax_tree._app_name(pid) or ""):
+            return False
+        root = ax_tree._root(pid)
+        win = ax_tree._attr(root, "AXFocusedWindow")
+        if win is None:
+            return False
+        where = str(ax_tree._attr(win, "AXDocument") or "")
+        if not where.startswith("http"):                # not every browser says it there
+            where = ax_tree._page_of(ax_tree._Brief(0.03), win, ax_tree._attr(root, "AXFocusedUIElement"))[0]
+        host, _, path = re.sub(r"^https?://", "", where).split("?")[0].split("#")[0].partition("/")
+        if host and NO_TILL.search(f"{host}/{path}"):
+            return False
+        if TILL_HOST.search(host.split(":")[0]) or TILL_PATH & {p.lower().removesuffix(".html").removesuffix(".php").removesuffix(".aspx") for p in path.split("/")}:
+            return True
+        name = str(ax_tree._attr(win, "AXTitle") or "")
+        return any(TILL_NAME.fullmatch(p.strip()) for p in re.split(r"\s[-–—|·:]\s|[|:]", name))
+    except Exception as e:  # noqa: BLE001 - not every app answers
+        print(f"[hands] can't see what page this is: {type(e).__name__}", file=sys.stderr, flush=True)
+        return False
+
+
 def _ask_him(question: str, stop: Stop, what: str = guarded.PAYS) -> bool:
     """The card. His hand goes to it, so for that long it is no sign that he wants the Mac back; and "stop" counts more than Allow."""
     from safety import ask_user
@@ -370,6 +405,9 @@ def _gate(label: str, stop: Stop, role: str = "") -> str:
     if what == "ask":
         if not _ask_him(f"Orbit is about to press “{name[:80]}”. Allow it?", stop):
             return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
+    elif PRICED.match(name) or GOES_ON.match(SHORTCUT.sub("", name)) and _at_the_till():
+        if not _ask_him(f"Orbit is about to press “{name[:80]}” on a page where one pays. Allow it?", stop):
+            return f"Not pressed: this page takes money, and he did not allow “{name[:60]}”. Leave it to him."
     elif what == "send":
         _before_send(f"Sending: {name[:60]}", stop)
     return ""
@@ -498,6 +536,21 @@ def _at_once(keys: str) -> tuple[str, str]:
     return "", ""
 
 
+def _in_page(el) -> bool:
+    """A field of the page itself, not the browser's address field."""
+    try:
+        for _ in range(25):
+            el = ax_tree._attr(el, "AXParent")
+            role = ax_tree._attr(el, "AXRole") if el is not None else None
+            if role in (None, "AXWindow", "AXToolbar"):
+                return False
+            if role == "AXWebArea":
+                return True
+    except Exception:  # noqa: BLE001 - then nothing is known about it
+        pass
+    return False
+
+
 def _key_gate(keys: str, stop: Stop) -> str:
     """Return and space press things as well: the button that has the keyboard, or the one a sheet has ready for Return. And some keys delete by themselves."""
     if _writes(keys) and _wants_password(None, _pid()):         # a password letter by letter, or pasted
@@ -511,9 +564,10 @@ def _key_gate(keys: str, stop: Stop) -> str:
     last = (_combo(keys) or [""])[-1]
     if last not in ("return", "space"):
         return ""
-    label = ""
+    label, field = "", None
     try:
         el, role, _ = ax_tree.focused(_pid())
+        field = el if role in ("AXTextField", "AXComboBox") else None
         if role in ("AXButton", "AXLink", "AXMenuItem", "AXMenuButton"):
             label = ax_tree._label(el)
         elif last == "return" and role != "AXTextArea":             # there it only makes a new line
@@ -522,7 +576,12 @@ def _key_gate(keys: str, stop: Stop) -> str:
             label, role = (ax_tree._label(ready), "AXButton") if ready is not None else ("", "")
     except Exception as e:  # noqa: BLE001 - not every app says what has the keyboard
         print(f"[hands] can't see what {last} would press: {e}", file=sys.stderr, flush=True)
-    return _gate(str(label), stop, role) if label else ""
+    if label:
+        return _gate(str(label), stop, role)
+    if last == "return" and field is not None and _in_page(field) and _at_the_till():         # in a form on a page Return presses its button, and nobody says which
+        if not _ask_him("Orbit is about to press Return on a page where one pays. Allow it?", stop):
+            return "Not pressed: this page takes money, and he did not allow Return there. Leave it to him."
+    return ""
 
 
 def _type_gate(text: str, stop: Stop) -> str:
