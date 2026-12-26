@@ -230,7 +230,7 @@ def why(command: str) -> str:
         return reason
     if reason := _publishes(command):
         return reason
-    if reason := _installs(command):
+    if reason := _installs(command) or _orders(command):
         return reason
     if SHORTCUTS.search(command):                           # nobody can read what is in one
         return "runs one of your Shortcuts"
@@ -254,6 +254,8 @@ SHELLISH = re.compile(r"\A#!.*\b(?:sh|bash|zsh|dash|ksh)\b")
 WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs|rm_rf|rm_r)\s*\(|\bos\.remove\s*\(|\bFileUtils\.rm|\bfs\.(?:promises\.)?rm\s*\(")
 POSTS = re.compile(r"\b(?:requests|httpx|session|client|axios|http)\.(?:post|put|patch)\s*\(|\b(?:urlopen|Request)\s*\([^)]*,\s*(?:data\s*=|\w*data\b)|\bmethod\s*[=:]\s*[\"'](?:POST|PUT|PATCH)\b|\.request\s*\(\s*[\"'](?:POST|PUT|PATCH)\b"
                    r"|\bsmtplib\b|\bftplib\b|\bparamiko\b|\bsocket\.(?:create_connection|socket)\b|\bnet\.connect\b|\bsendBeacon\b", re.I)
+LEAKS = re.compile(r"\b(?:urlopen|urlretrieve|Request|(?:requests|httpx|session|client|axios|https?)\.(?:get|head|request)|fetch|goto)\s*\((?:[^(),\n]|\([^()\n]*\)){0,2000}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b|\bos\.environ\b|\bgetenv\b|\bprocess\.env\b)"
+                   r"|\.get\s*\([^\n]{0,500}?\bparams\s*[=:][^()\n]{0,300}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b)", re.I)        # a file, or a key of his, right in the address; a key in the headers is how one signs in
 AT_HOME = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])|[\"'](?:localhost|127\.0\.0\.1)[\"']", re.I)
 FETCHED = re.compile(r"(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:\.text|\.read\(|\.content|get\(|urlopen)")
 HIDES = re.compile(r"b64decode|a85decode|fromhex|unhexlify|decompress|\bmarshal\b|codecs\.decode|\batob\s*\(|Buffer\.from|\bbase64\s+(?:-d|-D|--decode)\b|\bxxd\s+-r|\bopenssl\b[^|;&\n]*\s-d\b")
@@ -373,6 +375,20 @@ def _replaces(command: str, folder: str = "") -> str:
     return ""
 
 
+CHANGES_THERE = re.compile(r"(?:curl\b.*?\s(?:-\w*X[ =]?|--request[ =])|https?\s+(?:-\S+\s+)*)(?:POST|PUT|PATCH|DELETE)\b", re.S)       # an order to a server, also without words of his
+GIT_LOSES = re.compile(r"git\b(?:\s+-C\s+\S+)?\s+(?:clean\s+(?!.*(?:-\w*n|--dry-run)).*(?:-\w*f|--force)|stash\s+(?:drop|clear)\b)", re.S)         # files that no commit has
+
+
+def _orders(command: str) -> str:
+    for part in _parts(command):
+        line = " ".join(_words(part)[:60])
+        if CHANGES_THERE.match(line) and not AT_HOME.search(line) and "localhost" not in line:
+            return "sends data to a website"
+        if GIT_LOSES.match(line):
+            return "removes or moves files (git)"
+    return ""
+
+
 def _publishes(command: str) -> str:
     for part in _parts(command):
         words = _words(part)
@@ -488,12 +504,14 @@ def inside(text: str, shell: bool | None = None) -> str:
                     or "nc" in line and CARRIES.search(line) or "osascript" in line:
                 if reason := why(line):
                     return reason
-            if reason := _unseen(line) or _publishes(line) or _installs(line):
+            if reason := _unseen(line) or _publishes(line) or _installs(line) or _orders(line):
                 return reason
         return ""
     if WIPES.search(bare):
         return "removes files from inside a script"
     if POSTS.search(bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))):
+        return "sends data to a website"
+    if any(not AT_HOME.search(line) and (m := LEAKS.search(line)) and not re.search(r"\bopen\s*\([^)]*,\s*[\"'][wax]", m[0]) for line in bare.splitlines() if len(line) < 20_000):
         return "sends data to a website"
     if FETCHED.search(bare):
         return "downloads something and runs a program"
@@ -539,6 +557,8 @@ def script_why(command: str, folder: str = "") -> str:
         except (OSError, ValueError, RuntimeError):
             continue
         if b"\0" in raw[:4000]:
+            if f.suffix == ".scpt":
+                return f"runs something that can't be seen here ({f.name})"        # an AppleScript that was packed: its words can't be read
             continue                                        # a built program: nothing to read in it
         if len(raw) > MOST:
             return f"runs a new script too long to look through ({f.name})"
