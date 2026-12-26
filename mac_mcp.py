@@ -437,14 +437,44 @@ CHATS = re.compile(r"messages|whatsapp|telegram|slack|discord|messenger|signal|t
 BROWSERS = re.compile(r"safari|chrome|brave|arc|firefox|edge|opera|vivaldi", re.I)
 
 
+AROUND = (170, 26)                          # what is read around a place, in the picture's pixels: a button and its word
+
+
+def _words_there(gx: float, gy: float) -> str:
+    """The words at a screen point that macOS has no name for: from the text there, else read from the picture. "" when there are none; an icon stays unknown."""
+    try:
+        if words := ax_tree.words_at(gx, gy):
+            return str(words)
+    except Exception:  # noqa: BLE001 - then the picture has to tell
+        pass
+    try:
+        import ocr
+        pic, (x, y) = _shown(_desk()), _to_shot(gx, gy)
+        box = (max(0, int(x) - AROUND[0]), max(0, int(y) - AROUND[1]), min(pic.width, int(x) + AROUND[0]), min(pic.height, int(y) + AROUND[1]))
+        if box[2] - box[0] < 20 or box[3] - box[1] < 10:
+            return ""
+        part = pic.crop(box)
+        if max(hi - lo for lo, hi in part.convert("RGB").getextrema()) < 25:
+            return ""                       # one colour: nothing is written there
+        part = part.resize((part.width * 2, part.height * 2))         # small print reads better
+        at = x - box[0], y - box[1]
+        rows = ocr.read_text(comp, image=part, size=(box[2] - box[0], box[3] - box[1]))
+        near = [(abs(rx - at[0]), t) for t, rx, ry in rows if abs(ry - at[1]) <= 16 and abs(rx - at[0]) <= 80 + 4 * len(t)]        # the nearest line; a button is wider than its word
+        return min(near)[1] if near else ""
+    except Exception as e:  # noqa: BLE001 - what can't be read is no reason to stop her
+        print(f"[hands] can't read what is there: {type(e).__name__}", file=sys.stderr, flush=True)
+        return ""
+
+
 def _spot_gate(gx: float, gy: float, stop: Stop, left: bool = True) -> str:
     """The same questions for a click by place, on her own screen and in a game too: what lies under this screen point?"""
     el, role, pid = ax_tree.at(gx, gy)
-    if el is None:
-        return ""
-    if _his_question(pid):
+    if (el is not None or pid) and _his_question(pid):
         return HIS
-    return _gate(str(ax_tree._label(el) or ""), stop, role) if left else ""
+    if not left:
+        return ""
+    name = str(ax_tree._label(el) or "") if el is not None else ""
+    return _gate(name or ("" if role in ("AXTextField", "AXSearchField", "AXComboBox") else _words_there(gx, gy)), stop, role)
 
 
 def _writes(keys: str) -> bool:
@@ -1276,9 +1306,7 @@ def _do_click(x: float, y: float, button: str, clicks: int, modifiers: str, stop
         return _spot_gate(*desk.to_global(x, y), stop, button == "left") or desk.click(x, y, clicks=clicks, right=button == "right")
     lx, ly = comp.to_logical([x, y])
     el, role, pid = ax_tree.at(lx, ly)
-    if el is not None and _his_question(pid):
-        return HIS
-    if el is not None and button == "left" and (no := _gate(str(ax_tree._label(el) or ""), stop, role)):       # also the second try, and a double click
+    if no := _spot_gate(lx, ly, stop, button == "left"):       # also the second try, and a double click
         return no
     if button == "left" and clicks == 1 and not modifiers and not _again(f"{round(x / 6)},{round(y / 6)}"):
         if el is not None and pid == ax_tree.front_pid():  # a click behind the front window must raise it
@@ -1358,7 +1386,7 @@ def _drawn_label(query: str) -> str:
     at = ocr.place_of(query, line)
     for words in ([line[at[0]:]] if at else []) + [line]:
         words = " ".join(words.split())
-        if PAYS.match(words) or SENDS.match(words):
+        if _what_kind(words):
             return words
     return query
 
@@ -1418,7 +1446,8 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
         if not items and look % 5 == 2 and not _in_browser_search(text) and (spot := _see_text(text)):
             if _his_question():
                 return False, HIS
-            if no := _gate(_drawn_label(text), stop):
+            real = _words_there(*spot)          # she may have asked for "now", and it says "Pay now"
+            if no := _gate(next((w for w in (_drawn_label(text), real) if _what_kind(w)), text), stop):
                 return False, no
             if over := _covered(*spot):
                 return False, f"Not clicked: a window of {over} lies on “{text}”. Move it away or bring the right app to the front first."

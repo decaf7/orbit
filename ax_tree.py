@@ -620,6 +620,21 @@ def at(x: float, y: float) -> tuple[object, str, int]:
     return None, "", pid
 
 
+def words_at(x: float, y: float) -> str:
+    """What stands at a screen point where `at` finds no control: a button that a page only draws as a box with a word in it. "" for running text and big areas."""
+    err, el = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), x, y, None)
+    for _ in range(4):
+        if err or el is None or _attr(el, "AXRole") in ("AXTextArea", "AXWebArea", "AXScrollArea", "AXWindow", "AXTable", "AXApplication"):
+            return ""
+        frame = _frame(el)
+        if frame and (frame[2] > 700 or frame[3] > 120):
+            return ""
+        if name := _label(el):
+            return name if len(name) <= 120 else ""
+        el = _attr(el, "AXParent")
+    return ""
+
+
 def scroller(x: float, y: float):
     """The scrolling area under a point, to tell whether two points scroll the same thing."""
     err, el = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), x, y, None)
