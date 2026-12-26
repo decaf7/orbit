@@ -107,8 +107,8 @@ def _procs(root: int) -> dict[int, tuple[int, float, str]]:
         path, _, rest = b.partition(b"\0")
         args = rest.lstrip(b"\0").split(b"\0")[:int.from_bytes(raw.raw[:4], "little")]              # the arguments only, never what is in its environment
         use = (c.c_uint64 * 64)()
-        lib.proc_pid_rusage(pid, 4, c.byref(use))
-        out[pid] = up.get(pid, 0), use[8] / 1024 ** 2, b" ".join(args).decode(errors="ignore")
+        lib.proc_pid_rusage(pid, 4, c.byref(use))                       # [9] is what it costs him (phys_footprint, as Activity Monitor says it); until 27 Dec 2026 this was [8], resident
+        out[pid] = up.get(pid, 0), use[9] / 1024 ** 2, b" ".join(args).decode(errors="ignore")
     return out
 
 
