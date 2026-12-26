@@ -27,6 +27,7 @@ _SRC = Path(__file__).with_name("local_mind.py")
 REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
            "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
 COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "tools", "tries")       # seconds: local, mind, hands (of these the time in which a tool ran)
+AGAIN = {"went quiet", "ended", "settings", "signed out", "too long", "error"}       # why her mind had to be asked a second time: silent too long, its program was gone, ...
 ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # not simply done or failed: he went on speaking, wanted something else, she was closed ...
 FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
           ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
@@ -86,6 +87,8 @@ class Trail:
                 for k, v in (numbers or {}).items():
                     if k in COSTS and isinstance(v, (int, float)):
                         r["cost"][k] = max(v, r["cost"].get(k, 0)) if k == "size" else v + r["cost"].get(k, 0)
+                    elif k == "again" and v in AGAIN:
+                        r["cost"][k] = v
 
     def tie(self, id_: str, kind: str, n: int) -> None:
         """Her mind and her voice count for themselves: their number belongs to this wish. For the mind it is also written down for her tools."""
@@ -167,6 +170,10 @@ class Trail:
                        **({} if ok or detail in ENDS - {"lost"} else {"fail": f if (f := fault(detail)) not in ("", "other", "broke") else r.get("fail") or f or "other"}))
         except Exception as e:  # noqa: BLE001
             print(f"[trail: {type(e).__name__}: {e}]", flush=True)
+
+    def wish(self) -> str:
+        """The wish this thread is working for; "" when there is none."""
+        return _here.get()
 
     def note(self, kind: str, **numbers) -> None:
         """In the place of Facts.note (actions.FACTS = trail): the same line, with the number of the wish it belongs to."""

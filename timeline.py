@@ -72,7 +72,8 @@ def _step(r: dict, t0: float) -> str:
     elif k == "seek":
         bits = ([f"found after {_s(r['found'] / 1000)}"] if "found" in r else []) + [f"{r.get('ax', 0)} questions to the app"] + ([f"{r['pics']} pictures read"] if r.get("pics") else [])
     elif k == "started":
-        bits = [str(r.get("how"))]
+        bits = [str(r.get("how"))] + ([f"macOS took the order after {_s(r['took'])}"] if "took" in r else []) + ([f"its process was there after {_s(r['there'])}"] if "there" in r else
+                                      ["its process never came"] if r.get("how") == "never" else [])
     else:
         bits = [f"{a} {b}" for a, b in r.items() if a not in HIDE | {"n", "s", "fail", "seen", "check"}] + ([f"of it checking {_s(r['check'] / 1000)}"] if r.get("check") else []) + (["seen in the field"] if r.get("seen") else ["NOT seen in the field"] if k == "type" else [])
     if r.get("ok") == 0 or r.get("fail"):
@@ -91,7 +92,7 @@ def wish(r: dict, all_: list[dict], words: str = "") -> list[str]:
     parts and out.append("      " + ", ".join(parts))
     if r.get("calls"):
         out.append(f"      Claude: {r['calls']} requests, {_s(r.get('mind', 0))} in all, of that {_s(r.get('hands', 0))} tools; read {(r.get('read', 0) + r.get('new', 0)) / 1000:.0f}k tokens "
-                   f"({r.get('new', 0) / 1000:.1f}k of them new), wrote {r.get('wrote', 0)}" + (f"; HAD TO BE ASKED AGAIN {r['tries']}x" if r.get("tries") else ""))
+                   f"({r.get('new', 0) / 1000:.1f}k of them new), wrote {r.get('wrote', 0)}" + (f"; HAD TO BE ASKED AGAIN {r['tries']}x" + (f" ({r['again']})" if r.get("again") else "") if r.get("tries") else ""))
     if r.get("bad"):
         out.append(f"      the quick way broke at {r['bad']}: {r.get('fail') or 'then Claude did it'}")
     out.append("      " + _mem(r) + (f"; checking that it worked {_s(r['check'])}" if r.get("check") else ""))

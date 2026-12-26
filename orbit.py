@@ -1532,7 +1532,7 @@ class Orbit:
         name, state = str(e["name"]), e["state"]
         why = str(e.get("why") or "")
         self.log(f"⚡ {name}: {state} after {e['secs']} s{' (' + why + ')' if why else ''}")
-        self.p.facts and self.p.facts.note("started", how=state, s=e["secs"], **({"why": why} if why else {}))
+        self.p.facts and self.p.facts.note("started", how=state, s=e["secs"], **({"why": why} if why else {}), **(e.get("at") or {}))
         if state == "ready":
             return
         ar = bool(e.get("ar")) or self.lang == "ar"

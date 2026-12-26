@@ -15,6 +15,7 @@ EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five s
 
 tell: Callable[[dict], None] = lambda e: None        # app.py puts her core here: {"ev": "started", "name", "state", "secs", "ar"}
 _lock, _going = threading.Lock(), {}                 # name -> when it was asked
+_trace: dict[str, dict] = {}                         # name -> numbers for the trace: when macOS took the order, when the process was there, which wish it was
 _where: dict[str, tuple[str, float]] = {}            # name -> (its place on the disk, when it was asked by the clock on the wall): to find out why, if it fails
 
 
@@ -39,11 +40,11 @@ def _reason(state: str, path: str, since: float) -> str:
 
 def done(name: str, state: str, ar: bool = False) -> None:
     with _lock:
-        t, (path, since) = _going.pop(name, None), _where.pop(name, ("", 0.0))
+        t, (path, since), at = _going.pop(name, None), _where.pop(name, ("", 0.0)), _trace.pop(name, {})
     if t is not None:
-        secs = round(time.monotonic() - t, 1)
+        secs = round(time.monotonic() - at.pop("t0", t), 1)
         try:
-            tell({"ev": "started", "name": name, "state": state, "secs": secs, "ar": ar, "why": _reason(state, path, since)})
+            tell({"ev": "started", "name": name, "state": state, "secs": secs, "ar": ar, "why": _reason(state, path, since), "at": at})
         except Exception:  # noqa: BLE001 - a report that gets lost must not end anything
             pass
 
@@ -62,15 +63,17 @@ def forget(name: str) -> None:
     with _lock:
         _going.pop(name, None)
         _where.pop(name, None)
+        _trace.pop(name, None)
 
 
-def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic, path: str = "") -> threading.Thread | None:
-    """Follows it to its end in a thread of its own. Never more than one for an app."""
+def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic, path: str = "", at: dict | None = None) -> threading.Thread | None:
+    """Follows it to its end in a thread of its own. Never more than one for an app. at: what is known for the trace so far (_trace)."""
     with _lock:
         if name in _going:
             return None
         _going[name] = now()
         _where[name] = (path, time.time())
+        _trace[name] = at = dict(at or {})
 
     def follow() -> None:
         seen, lost, t0 = 0.0, 0.0, now()
@@ -81,6 +84,7 @@ def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | No
                 p = None
             t = now()
             if p:
+                "t0" in at and at.setdefault("there", round(t - at["t0"], 2))
                 seen, lost = seen or t, 0.0
                 try:
                     there = front() == p

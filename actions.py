@@ -989,7 +989,9 @@ def _open(a: dict, ar: bool) -> Result:
     running = _pid_of(t) if t.kind == "app" else None
     if t.kind == "app" and not running and starting.going(t.name) and starting.age(t.name) < 15:       # asked twice while it is still coming up: once is enough. Later the order may have been lost
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
+    t0, at = time.monotonic(), {}        # for the trace: when macOS took the order, when the process was there
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
+    at["took"] = round(time.monotonic() - t0, 2)
     if not ok and not late(err):
         return _no(ar, f"{t.name} wouldn't open.", f"{t.name} ما فتح.", detail=err[:200])
     if t.kind == "site":
@@ -998,13 +1000,17 @@ def _open(a: dict, ar: bool) -> Result:
 
     def up():
         pid = _pid_of(app)
+        if pid is not None:
+            at.setdefault("there", round(time.monotonic() - t0, 2))
         return pid is not None and front_pid() == pid
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
         starting.done(t.name, "ready")
+        if FACTS and t.kind == "app" and not running:
+            FACTS.note("started", how="ready", s=round(time.monotonic() - t0, 2), **at)
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
     # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
     # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (starting.py), without holding up what he says next.
-    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "")
+    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
     return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 

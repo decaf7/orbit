@@ -567,6 +567,7 @@ class _Turn:
     loose: int = 0                            # steps on the screen or in files since she last looked at what came of them
     proved: bool = False                      # she was asked once to look
     tries: int = 0
+    again: str = ""                           # why the last of these tries was needed, one of trail.AGAIN
     acts: int = 0                             # tool calls so far, and the seconds in which at least one was running: the rest of its time she was thinking
     hands: float = 0.0
     since: float = 0.0
@@ -1089,15 +1090,15 @@ class Mind:
             # A fresh process reads a renewed login; an overlong conversation starts over.
             if kind == "too_long":
                 self.session = None
-            self._again(turn)
+            self._again(turn, {"login": "signed out", "too_long": "too long"}.get(kind, "error"))
             self._hold = self._restart = True
             self._tick.set()
             return
         self._finish(turn, "error", kind, detail)
 
-    def _again(self, turn: _Turn) -> None:
+    def _again(self, turn: _Turn, why: str) -> None:
         """Put what was picked up back in front of the line, under a new message id (an old id would be skipped)."""
-        turn.tries += 1
+        turn.tries, turn.again = turn.tries + 1, why
         turn.waiting = {str(uuid.uuid4()): "\n".join(turn.picked), **turn.waiting}
         turn.picked, turn.running, turn.block, turn.ready = [], False, None, ""
         self._let(turn)
@@ -1136,7 +1137,7 @@ class Mind:
     def _cost(self, turn: _Turn, took: float) -> dict:
         """What this turn took, for the numbers of the wish. read: tokens that were in the cache, new: those that were not; size: the largest single request."""
         n, read, new, wrote = turn.used
-        return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "tools": turn.acts, "tries": turn.tries}
+        return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "tools": turn.acts, "tries": turn.tries, **({"again": turn.again} if turn.tries else {})}
 
     def _push(self, turn: _Turn, **ev) -> None:
         if not turn.stopping:
@@ -1218,12 +1219,13 @@ class Mind:
 
     def _rescue(self, why: str) -> None:
         """The process is gone. Decide for every turn: try again, carry on, or say so."""
+        word = "went quiet" if why == "went quiet" else "ended" if why != "settings" else "settings"
         for t in list(self._turns):
             self._let(t)
             if t.stopping:
                 self._finish(t, "interrupted")
             elif not t.running and t.waiting:         # it never saw this message: just send it again
-                t.tries += why != "settings"
+                t.tries, t.again = t.tries + (why != "settings"), t.again if why == "settings" else word
                 if t.tries > 2:
                     self._finish(t, "error", "stuck")
             elif t.ended:                             # she had finished her sentence
@@ -1231,9 +1233,9 @@ class Mind:
                 t.running = False
                 self._settle(t)
             elif not t.said and not t.acted and t.tries < 1:
-                self._again(t)
+                self._again(t, word)
             elif t.waiting and t.tries < 2:           # half done, but his newest words carry it on
-                t.tries += 1
+                t.tries, t.again = t.tries + 1, word
                 t.running, t.block, t.ready = False, None, ""
             else:
                 self._finish(t, "error", "stuck" if why == "went quiet" else "restarted")
