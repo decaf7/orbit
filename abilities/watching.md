@@ -7,7 +7,8 @@ Find it (open the search address itself; all but Netflix's result page were chec
 - Netflix https://www.netflix.com/search?q=WORDS (needs his login; "Who's watching": pick his profile, ask once if unsure)
 - Shahid https://shahid.mbc.net/ar/search?term=WORDS
 - Twitch https://www.twitch.tv/CHANNEL , search https://www.twitch.tv/search?term=WORDS
-- Stremio app (installed): open "stremio:///search?search=WORDS" [link form unverified; else open it and use its search field]
+- Stremio app (if installed): do_steps [{"search": "WORDS", "in": "Stremio"}] opens it, searches and answers with the titles that came up. Words he gives you are
+  searched exactly as he said them. Only when he leaves the choice to you, pick a title first (taste, what is praised) and search its name. Its start page only draws the search field, a film's page and the player have none.
 - TV app: open -a TV, then its search field.
 Not sure where it is shown: search "where to watch NAME Saudi Arabia". Only services he has or that are free and legal.
 Stremio: open the title and leave the choice of source to him; never add add-ons or look for pirated streams.

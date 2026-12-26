@@ -3,19 +3,22 @@
  1. direct     the field itself is given the words (Accessibility). Native Mac apps: a thousand letters in about 20 ms, no key, no clipboard.
  2. clipboard  one Cmd+V, then his clipboard is back as it was. Longer text on web pages and in apps built like one: they ignore 1 while macOS says OK.
  3. batched    key events that carry 16 letters each. Short text there, terminals, and everything while his clipboard can't be put back.
- 4. single     one letter at a time: only where the others lost something, or where nothing can be read back.
+ 4. value      the whole content of a one-line field (Accessibility), when keys did not reach it and it is empty or to be cleared. Web pages take this,
+               though they ignore 1, and it needs no keyboard at all.
+ 5. single     one letter at a time: only where the others lost something, or where nothing can be read back.
 
 What an app really took is remembered while Orbit runs, so the second time goes straight to the way that works."""
 from __future__ import annotations
 
+import re
 import time
 
 import ApplicationServices as AX
 
 import ax_tree
 
-DIRECT, PASTE, BATCH, SINGLE = "direct", "clipboard", "batched", "single"
-WAYS = (DIRECT, PASTE, BATCH, SINGLE)
+DIRECT, PASTE, BATCH, SINGLE, VALUE = "direct", "clipboard", "batched", "single", "value"
+WAYS = (DIRECT, PASTE, BATCH, SINGLE, VALUE)
 SHORT = 60              # up to here a web page gets key events: quicker than a paste, and his clipboard is never touched
 WEB = ("com.google.chrome", "com.apple.safari", "org.mozilla.", "com.microsoft.edgemac", "com.brave.", "company.thebrowser.", "com.operasoftware.", "com.electron.",
        "com.hnc.discord", "com.tinyspeck.slackmacgap", "com.microsoft.vscode", "md.obsidian", "notion.id", "com.spotify.client", "com.microsoft.teams")
@@ -89,6 +92,8 @@ def order(text: str, el, role: str, app: str, path: str, terminal: bool, readabl
             return ways
     else:
         ways = [BATCH, SINGLE] if short else [PASTE, SINGLE]
+        if role in ax_tree.FIELDS and role != "AXTextArea" and "\n" not in text:
+            ways.insert(1, VALUE)                                       # after keys that did not arrive, other keys are the same try again
     if role in ax_tree.FIELDS and not ("\n" in text and role != "AXTextArea") and not webby(el, app, path) and _settable(el):
         ways.insert(0, DIRECT)
     best = _works.get((app, short))
@@ -116,6 +121,52 @@ def direct(el, text: str, clear: bool = False, wait: float = 0.25) -> str:
         now = ax_tree._attr(el, "AXValue")
         if now == want:
             return "yes"
+        if time.monotonic() > end:
+            return "no" if now == before else "odd"
+        time.sleep(0.004)
+
+
+def bare(s: str) -> str:
+    return "".join(c for c in ax_tree.norm(s) if c.isalnum())
+
+
+def replaced(text: str, now: str, before: str = "") -> bool:
+    """After "clear and write": does the field say this text and nothing else? What a field makes of it by itself is right too: capitals, spaces, 055 123 4567,
+    +966 55 …, 01/02/2026, 1,000.00, an ending it proposes. What stood there before is not, and neither is a text that was cut off."""
+    a, b, old = bare(now), bare(text), bare(before)
+    if a == b:
+        return bool(b) or now.strip() == text.strip()
+    if not a or not b or old and a in (old + b, b + old):
+        return False
+    if b.isdigit():
+        if a.isdigit():
+            parts = lambda s: [int(x) for x in re.findall(r"\d+", ax_tree.norm(s))]
+            return (now.strip().startswith(("+", "00")) and a.endswith(b.lstrip("0")) and 0 < len(a) - len(b.lstrip("0")) <= 5 and len(b) >= 7
+                    or len(parts(text)) > 1 and parts(text) == parts(now)
+                    or re.fullmatch(r"[\d,. ]+\.\d\d?", now.strip()) is not None and _amount(now) is not None and _amount(now) == _amount(text))
+        return False                            # 12 that reads back as 123 is another number
+    return a.startswith(b)
+
+
+def _amount(s: str) -> float | None:
+    try:
+        return float(re.sub(r"[, ]", "", s.strip()))
+    except ValueError:
+        return None
+
+
+def value(el, text: str, clear: bool = False, wait: float = 0.4) -> str:
+    """The content of a one-line field as a whole, as in direct(). Only where nothing of his can get lost: an empty field, or one to be cleared."""
+    before = ax_tree._attr(el, "AXValue")
+    if not isinstance(before, str) or before.strip() and not clear:
+        return "no"
+    AX.AXUIElementSetAttributeValue(el, "AXValue", text)
+    end = time.monotonic() + wait
+    while True:
+        now = ax_tree._attr(el, "AXValue")
+        if now == text:
+            time.sleep(0.06)                    # a page that keeps its own idea of the field puts the old words back
+            return "yes" if ax_tree._attr(el, "AXValue") == text else "odd"
         if time.monotonic() > end:
             return "no" if now == before else "odd"
         time.sleep(0.004)
@@ -152,6 +203,13 @@ def _direct_long(el, many: int, text: str, clear: bool, wait: float) -> str:
 
 def learned(app: str, text: str, way: str) -> None:
     _works[app, len(text) <= SHORT and "\n" not in text] = way
+
+
+def unlearn(app: str, text: str, way: str) -> None:
+    """It worked here once and doesn't any more: not the first choice next time."""
+    key = app, len(text) <= SHORT and "\n" not in text
+    if _works.get(key) == way:
+        del _works[key]
 
 
 def forget() -> None:

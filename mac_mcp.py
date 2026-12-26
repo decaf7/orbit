@@ -53,6 +53,7 @@ from computer import TERMINALS, ActionError, Computer, HandsOff, _combo, _in_ter
 from overlay_client import Overlay, shapes_to_logical  # noqa: E402
 from options import asked_at, halt_now, halted, hands_wait, theirs  # noqa: E402
 import halfway  # noqa: E402
+import reach  # noqa: E402  from "search for this" to a proven field, words and results
 import seek  # noqa: E402
 import sighted  # noqa: E402
 from safety import ask_user  # noqa: E402
@@ -1233,6 +1234,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
         timeout = min(timeout, 1.5)     # not there a moment ago: one more look, not the whole wait again
     end, look, near, seen = time.monotonic() + timeout, 0, [], {}
     most = end + 3.0
+    _pressed_item[0] = None
     while True:
         mark, before = _listen(), seen.get("n", 0)
         app, items = ax_tree.scan(text, _pid(), menus=not role, far=look % 6 == 0, want=role, seen=seen)
@@ -1243,6 +1245,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
                     and (role == "field" or asked[1] and ax_tree._attr(it.el, "AXSubrole") == "AXSearchField"):
                 return _opened_search(text, app, said, stop)
             if ok or it.visible or time.monotonic() > end:
+                _pressed_item[0] = it
                 return ok, said
         elif it is None and nth <= 0 and len([r for r in near if r.score >= ax_tree.PRESS_MIN]) > 1:
             return False, (f"{len(near)} controls fit “{text}”; say which one with nth or role:\n"
@@ -1334,6 +1337,19 @@ def _address_key(text: str, app: str, stop: Stop) -> str:
     return "" if _in_page(ax_tree.focused(_pid())[0]) else f"The address bar of {app} has the keyboard (Cmd+L)."
 
 
+_pressed_item: list = [None]                     # the control _press_text pressed last; None: words in the picture
+
+
+def _last_pressed() -> ax_tree.Item | None:
+    return _pressed_item[0]
+
+
+def _app_path(name: str) -> str:
+    """Where this app lies, or ""."""
+    known = _find_app(name)
+    return next((f"{d}/{known}.app" for d in APP_DIRS if known and os.path.isdir(f"{d}/{known}.app")), "")
+
+
 NOT_TEXT = {"AXButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXImage", "AXSlider", "AXMenuItem", "AXPopUpButton"}
 
 
@@ -1367,6 +1383,9 @@ def _desk_type(desk, text: str) -> tuple[bool, str]:
 
 
 BLIND = "Typed, but this field can't be read back: see that it stands there before you say so."
+NOWHERE = ("Sent the letters, but the keyboard was on the page itself and in no text field: they were probably taken as shortcuts. Press the field first, "
+           "and never say it is written.")
+AWAY = "Another app came to the front before the text was written, so nothing more was typed. Bring the right one back first."
 
 
 def _put_right(before: str, now: str, text: str, clear: bool) -> bool:
@@ -1391,7 +1410,7 @@ def _put_right(before: str, now: str, text: str, clear: bool) -> bool:
     return False
 
 
-def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, hand: bool | str | None = None) -> tuple[bool, str]:
+def _do_type(text: str, stop: Stop, clear: bool | None = False, check: bool = True, hand: bool | str | None = None) -> tuple[bool, str]:
     """Type into the focused field and see that it arrived. hand: None = the way he chose (options.typing_mode), True = letter by letter like a
     person, False = at once. What the app made of it is put right."""
     import crew_hook
@@ -1406,10 +1425,10 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
         return _desk_type(desk, text)
     began, el = time.monotonic(), None
     if check:  # a page that has just opened puts the cursor in its field a moment later
-        for _ in range(20):
+        for n in range(20):
             el, role, before = ax_tree.focused()
-            if role and role not in NOT_TEXT:
-                break
+            if role and role not in NOT_TEXT and (n >= 12 or not reach.on_page(el, role, ax_tree)):
+                break                            # the page itself has it: a field that was just pressed gets it a moment later
             if stop.wait(0.05):
                 raise HandsOff("stopped")
         if role in NOT_TEXT:
@@ -1418,16 +1437,22 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
     else:
         el, role, before = ax_tree.focused()
     tail = ax_tree.ending(el) if before is None and el is not None else None        # a Terminal with hours of work in it: its end tells enough
+    if clear is None:                           # nobody said: the last search is replaced, everything else goes on
+        clear = _over(el, role or "", "", text)
+    nowhere = check and before is None and reach.on_page(el, role, ax_tree)
+    front = ax_tree.front_pid()
     mode = typing_mode() if hand is None else "fast" if not hand else "careful" if typing_mode() == "careful" else hand if hand == "quick" else "normal"
     if mode == "fast":
-        ok, said, way = _type_fast(text, stop, clear, el, role, before, tail)
+        ok, said, way = _type_fast(text, stop, clear, el, role, before, tail, front)
     else:
         if clear:
             comp.run("key", {"text": "super+a"}, stop)
         comp.run("type", {"text": text, "hand": mode}, stop)
         ok, said = _arrived(text, before, clear, stop, again=True, tail=tail) if check else (True, "Typed.")
         way = "by hand"
-    _typed_note(text, mode, way, ok and said != BLIND, time.monotonic() - began, "" if ok else "text not there")
+    if nowhere and ok and said == BLIND:
+        said = NOWHERE
+    _typed_note(text, mode, way, ok and said not in (BLIND, NOWHERE), time.monotonic() - began, "wrong window" if said == AWAY else "focus failed" if said == NOWHERE else "" if ok else "text not there")
     return ok, said
 
 
@@ -1436,7 +1461,7 @@ def _typed_note(text: str, mode: str, way: str, seen: bool, s: float, fail: str 
     _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen), **({"fail": fail} if fail else {}))
 
 
-def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None) -> tuple[bool, str, str]:
+def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None, front: int = 0) -> tuple[bool, str, str]:
     """The quickest way that works in this app (insert.py), the next one when the field stayed as it was. -> (ok, what to say, the way)"""
     import insert
     app, path = insert.app_of()
@@ -1445,8 +1470,10 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
     for way in ways:
         if stop.is_set():
             raise HandsOff("stopped")
-        if way == insert.DIRECT:
-            got = insert.direct(el, text, clear)
+        if front and way not in (insert.DIRECT, insert.VALUE) and ax_tree.front_pid() != front:
+            return False, AWAY, way              # keys go to whatever is in front
+        if way in (insert.DIRECT, insert.VALUE):
+            got = (insert.direct if way == insert.DIRECT else insert.value)(el, text, clear)
             if got == "no":
                 continue
             ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop, tail=tail)
@@ -1459,15 +1486,38 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
             if said != BLIND:
                 insert.learned(app, text, way)
             break
-        for _ in range(35 if way != insert.DIRECT else 0):      # a browser may be late to say what its field holds
+        insert.unlearn(app, text, way)
+        for _ in range(35 if way not in (insert.DIRECT, insert.VALUE) else 0):      # a browser may be late to say what its field holds
             if (ax_tree.focused()[2] or "") != (before or "") or stop.wait(0.02):
                 break
         now = ax_tree.focused()[2]
         if now != before:                    # something of it stands there: once more would write it twice
-            if now is not None and _letters(text[:4000]) in _letters(now):
+            if now is not None and _stands(text, now, before, clear):
                 ok, said = True, "Typed."
             break
     return ok, said, way
+
+
+def _stands(text: str, now: str, before: str | None, clear: bool, old: int = 0) -> bool:
+    """Is the text there? Cleared first, the whole field must be it: "lofijazz" holds jazz too. Else it is added to what stands there, once more than before."""
+    import insert
+    if clear and len(text) <= 4000:
+        return insert.replaced(text, now, before or "")
+    want = _letters(text[:4000])
+    return want in _letters(now) and (_letters(now).count(want) > old if want else now != before)
+
+
+def _over(el, role: str, words: str, text: str) -> bool:
+    """Should this take the place of what stands in the field? In a search field yes, unless words are marked or it goes on where the last ones ended."""
+    if el is None or text[:1].isspace() or not reach.is_search(el, role, words, ax_tree):
+        return False
+    return bool(words) or not _marked()
+
+
+def _marked() -> bool:
+    """Are words of the field selected right now?"""
+    import insert
+    return bool((insert._range(ax_tree.focused()[0]) or (0, 0))[1])
 
 
 def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False, tail: str | None = None) -> tuple[bool, str]:
@@ -1483,11 +1533,13 @@ def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool
     if before is None or not text.strip():
         return True, BLIND if text.strip() else "Typed."
     want = _letters(text[:4000])
+    # The same words may have stood there before: then only one more of them counts. Not when they were replaced: marked ones, or the whole field.
+    old = 0 if clear or not want or _marked() else _letters(before).count(want)
     for _ in range(40):
         now = ax_tree.focused()[2]
         if now is None:
             return True, BLIND
-        if want in _letters(now) and (want or now != before) or set(now) <= set("•●*") and now != before:
+        if _stands(text, now, before, clear, old) or set(now) <= set("•●*") and now != before:
             return True, "Typed."                   # dots: a password field
         time.sleep(0.02)
     if now == before:
@@ -1628,7 +1680,7 @@ def _do_window(op: str, app: str = "", title: str = "", box: tuple | None = None
 
 
 # ---- many actions in one call -------------------------------------------------------------------------------
-VERBS = ("open", "press", "click", "type", "key", "scroll", "wait", "window", "read", "move", "choose", "select", "drag", "hover", "quit")
+VERBS = ("open", "press", "click", "type", "key", "scroll", "wait", "window", "read", "move", "choose", "select", "drag", "hover", "quit", "search")
 MAX_STEPS, MAX_SECONDS = 14, 60.0
 
 
@@ -1643,7 +1695,7 @@ def _parse(step) -> tuple[str, object, dict]:
                 if a in rest:
                     return step[k], rest.pop(a), rest
             return step[k], None, rest
-    for v in ("choose", "select", "drag", "hover", "press", "open", "click", "key", "scroll", "wait", "window", "read", "move", "quit", "type"):
+    for v in ("search", "choose", "select", "drag", "hover", "press", "open", "click", "key", "scroll", "wait", "window", "read", "move", "quit", "type"):
         if v in step:
             return v, step[v], {a: b for a, b in step.items() if a != v}
     raise ActionError(f"unknown step {json.dumps(step, ensure_ascii=False)[:120]}; steps are: {', '.join(VERBS)}")
@@ -1765,6 +1817,9 @@ def _do_hover(words: str, timeout: float, stop: Stop) -> tuple[bool, str]:
     return True, f"The pointer is on “{words}”."
 
 
+FAILS = {"A": "not found", "B": "focus failed", "C": "text not there", "open": "app not open", "ready": "app not ready", "results": "no results"}      # as seek.py names them
+
+
 def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
     """Run one step: (did it work, what happened in a few words)."""
     timeout = min(float(o.get("timeout") or (8 if verb in ("open", "wait") else 5)), 30.0)
@@ -1790,15 +1845,25 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
     if verb == "type":
         note = ""
         if o.get("into"):
-            ok, said = _press_text(str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout)
+            where = str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout
+            ok, said = _press_text(*where) if _desk() else reach.into(sys.modules[__name__], *where)
             if not ok:
+                if said.startswith(reach.B):
+                    _note("type", n=len(str(v or "")), ms=0, seen=0, mode="", way="none", fail="focus failed")
                 return ok, said
             note = BAR_INSTEAD + " " if said.startswith(BAR_INSTEAD) else ""
-        ok, said = _do_type(str(v or ""), stop, bool(o.get("clear")), hand=bool(o["hand"]) if o.get("hand") is not None else None)
-        if ok and o.get("enter"):
+        clear = bool(o["clear"]) if o.get("clear") is not None else not _desk() and _over(*ax_tree.focused()[:2], str(o.get("into") or ""), str(v or ""))
+        ok, said = _do_type(str(v or ""), stop, clear, hand=bool(o["hand"]) if o.get("hand") is not None else None)
+        if not ok and o.get("into") and "did not arrive" in said:
+            said = reach.C + said
+        if ok and o.get("enter") and said != NOWHERE:
             _key("Return", 1, stop)
             said = "Typed and pressed Return."
         return ok, note + said
+    if verb == "search":
+        f = reach.search(sys.modules[__name__], str(v or ""), str(o.get("in") or o.get("app") or ""), stop)
+        _note("search", ok=int(f.ok), **({"fail": FAILS.get(f.stage, f.stage)} if not f.ok else {}), way=f.way.split(" “")[0], tried=len(f.tried), **{f"{k}_ms": n for k, n in f.ms.items()})
+        return f.ok, f.said
     if verb == "quit":
         import actions
         r = actions._quit({"app": str(v or "")}, False) if v else None
@@ -1875,7 +1940,7 @@ def _doing(verb: str, v, o: dict) -> str:
     word = {"open": "Opening", "press": "Pressing", "choose": "Choosing"}.get(verb)
     if word:
         return f"{word} {named}".strip()
-    return {"type": "Typing", "scroll": "Scrolling", "drag": "Dragging", "click": "Clicking", "read": "Reading", "wait": "Waiting",
+    return {"type": "Typing", "scroll": "Scrolling", "drag": "Dragging", "click": "Clicking", "search": "Searching", "read": "Reading", "wait": "Waiting",
             "select": "Selecting", "window": "Arranging windows"}.get(verb, "")
 
 
@@ -1905,7 +1970,7 @@ def _cant(plan: list) -> str:
     if _desk():
         return ""
     for n, (verb, v, o) in enumerate(plan, 1):
-        app = str(v or "").strip() if verb == "quit" or verb == "open" and not _address(str(v or "").strip()) else str(o.get("app") or "").strip() if verb == "window" else ""
+        app = str(v or "").strip() if verb == "quit" or verb == "open" and not _address(str(v or "").strip()) else str(o.get("app") or "").strip() if verb == "window" else str(o.get("in") or o.get("app") or "").strip() if verb == "search" else ""
         try:
             why = "" if o.get("optional") else f"“{app[:60]}” is not on this Mac" if app and not _has_app(app) else \
                 "macOS does not let Orbit see the screen (Screen Recording); a card that fixes it is opening by itself" if verb == "read" and os.environ.get("OVERLAY_SOCK") and not _now().may("screen") else ""
@@ -2056,7 +2121,9 @@ async def do_steps(steps: list[dict], screenshot_after: bool = False) -> list:
       {"open": "Safari"}   an app, a website ("youtube.com/...") or a file path; waits for its window
       {"press": "Save"}    a button, link, tab, menu item, checkbox or row by its words, English or Arabic;
                            also in the menus. Optional: "role": "button", "nth": 2 when several fit
-      {"type": "text", "into": "Search", "enter": true}   into, clear and enter are optional
+      {"type": "text", "into": "Search", "enter": true}   into, clear and enter are optional; a search field is replaced by itself, "clear": false adds
+      {"search": "dune", "in": "Stremio"}   the whole search in an app or on the page in front: opens it, finds the field, writes, reads
+                           back, sends, and answers with what came up. Take this for any search box, before looking for one yourself
       {"key": "super+l"}   super is Cmd; optional "repeat"
       {"quit": "Calculator"}   closes that app by its name and sees that it is gone; never with super+q
       {"wait": "Results"}  until these words are on screen; "gone": true until they are not; "timeout": 15
@@ -2699,7 +2766,7 @@ def type_text(text: str, screenshot_after: bool = False, hand: bool | None = Non
     letter. Several paragraphs: only where Return makes a new line, never in a chat. To send it off, key('Return') comes after it."""
     ov.status("acting", "Typing")
     with _hands() as stop:
-        ok, said = _do_type(text, stop, hand=hand)
+        ok, said = _do_type(text, stop, None, hand=hand)
     return _done(screenshot_after, "OK" if ok and said != BLIND else said, check=True)
 
 

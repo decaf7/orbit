@@ -1,0 +1,327 @@
+"""From "search for this in that app" to words that surely stand in the field and results that surely came, without a thought of Claude in between.
+
+Three things can go wrong, and they are never mixed up:
+  A  the field was not found          B  it was found but did not get the keyboard          C  it had the keyboard but the words did not arrive
+
+A search box is often none: Stremio's start page draws its words on a plain area, and the real field only exists once that was pressed. A film's page and the
+player have none at all. So this looks for a field, then for what opens one, then takes the app's own link or key, then goes back. No way is tried twice."""
+from __future__ import annotations
+
+import re
+import time
+import urllib.parse
+from pathlib import Path
+
+import ax_tree
+import findkind
+
+A, B, C = "Search field not found: ", "Found the field, but it did not get the keyboard: ", "The field has the keyboard, but the text did not arrive: "
+# bundle id -> (its own search link, the key that opens its search from anywhere). A link counts only once the words can be read in the field.
+APPS = {"com.westbridge.stremio5-mac": ("stremio:///search?search={}", "0")}
+BACK = re.compile(r"(?:go )?back|previous page|رجوع|السابق|العوده|zuruck|retour|atras|volver|voltar|indietro|geri", re.I)
+NEW = {"Link", "Button", "Cell", "Row", "Image", "RadioButton"}
+_failed: set[tuple[str, str]] = set()           # (app, way) that did not work while Orbit runs
+
+
+class Found:
+    """What came of it. stage: "" when all went well, else open, ready, A, B, C, results."""
+
+    def __init__(self) -> None:
+        self.ok, self.said, self.stage, self.way, self.tried, self.ms, self.names = False, "", "", "", [], {}, []
+        self._t = time.monotonic()
+
+    def lap(self, name: str) -> None:
+        now = time.monotonic()
+        self.ms[name], self._t = self.ms.get(name, 0) + round((now - self._t) * 1000), now
+
+    def end(self, stage: str, said: str, ok: bool = False) -> "Found":
+        self.stage, self.said, self.ok = stage, said, ok
+        return self
+
+
+def takes_text(el, role: str, T=ax_tree) -> bool:
+    """Does this take letters as text? The page itself doesn't: there "f" is full screen."""
+    if role in ax_tree.FIELDS:
+        return True
+    return el is not None and any(T._attr(el, n) is not None for n in ("AXHighestEditableAncestor", "AXEditableAncestor"))
+
+
+def on_page(el, role: str, T=ax_tree) -> bool:
+    """The keyboard is on a web page, and there on nothing that takes text."""
+    return (role == "AXWebArea" or role == "AXGroup" and T._attr(el, "AXDOMIdentifier") is not None) and not takes_text(el, role, T)
+
+
+def _searches(words: str) -> bool:
+    """These words mean a search field and nothing more."""
+    return (findkind.kind(words) or ("",))[0] == "search"
+
+
+def _named(label: str) -> bool:
+    return bool(findkind._NAMED_SEARCH.search(ax_tree.norm(label)))
+
+
+def is_search(el, role: str, words: str = "", T=ax_tree) -> bool:
+    """A field to search in: what stands there is the last search, and a new one replaces it. Never a message or a document. words: how she called it."""
+    if el is None or role not in ax_tree.FIELDS:
+        return False
+    if T._attr(el, "AXSubrole") == "AXSearchField":
+        return True
+    label = T._label(el) or ""
+    if _searches(label):
+        return True
+    return role != "AXTextArea" and _named(label) and _searches(words)
+
+
+def _is_field(it) -> bool:
+    return "AX" + it.role in ax_tree.FIELDS
+
+
+def has_keyboard(h, words: str, it, was, wait: float, stop) -> bool:
+    """Until a text field has the keyboard. The field that had it before doesn't count, unless it is the one that is meant."""
+    end = time.monotonic() + wait
+    while True:
+        el, role, _ = h.ax_tree.focused(h._pid())
+        if takes_text(el, role, h.ax_tree) and (el == it.el or el != was or ax_tree.match(words, h.ax_tree._label(el)) >= ax_tree.PRESS_MIN):
+            return True
+        if time.monotonic() > end or stop.wait(0.03):
+            return False
+
+
+def _focus(h, words: str, it, was, find, stop, timeout: float) -> bool:
+    """`it` was pressed: see that a field has the keyboard now. If not, look again (find) and press in another way, three presses at most."""
+    if has_keyboard(h, words, it, was, 0.8, stop):
+        return True
+    # What was pressed is still the picture of a field, or the page wasn't ready to hear it.
+    end, direct, presses = time.monotonic() + timeout, False, 1
+    while presses < 3 and not stop.is_set():
+        now = find()
+        if now is not None and (now.el != it.el or not direct):
+            presses += 1
+            if now.el != it.el:
+                h._press_item(now, stop)        # built anew: that is another state, not the same try
+            else:
+                direct = True                   # a web page takes this from plain areas too, though they don't list it
+                h.ax_tree.AX.AXUIElementPerformAction(now.el, "AXPress")
+            it = now
+            if has_keyboard(h, words, it, was, 0.8, stop):
+                return True
+        if time.monotonic() > end or stop.wait(0.15):
+            break
+    return False
+
+
+def _where(h) -> str:
+    return {"": "nothing", "AXWebArea": "the page itself"}.get(role := h.ax_tree.focused(h._pid())[1], f"a {role.removeprefix('AX')}")
+
+
+def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float = 5.0) -> tuple[bool, str]:
+    """Put the cursor in the field with these words, and see that it is there. h: the hands (mac_mcp)."""
+    was, began, pid = h.ax_tree.focused(h._pid())[0], time.monotonic(), h._pid() or h.ax_tree.front_pid()
+    asked = role == "field" and nth <= 0 and _searches(words)
+    find = named = lambda: h.ax_tree.choose(h.ax_tree.scan(words, h._pid(), menus=False, want=role)[1], role, nth)[0]
+    door = None
+    if asked and not findkind.browser(pid):     # an app that is a page inside may only draw its search field. In a browser findkind knows the ways
+        find = lambda: it if (it := named()) is not None and _is_field(it) else door_of(look(h)) or it
+        door = _until(find, lambda i: i, 0.6 * timeout, stop)[0]
+    left = max(0.5, timeout - (time.monotonic() - began))
+    ok, said = h._press_item(door, stop) if door is not None else h._press_text(words, stop, role, nth, left)
+    it = door if door is not None else h._last_pressed()
+    if not ok:
+        more = " A step {\"search\": \"the words\"} also opens the search of an app or goes back to it." if asked else ""
+        return False, A + said + more if said.startswith("No control called") else B + said if "no text field took the keyboard" in said else said
+    if it is None:                              # drawn words, no controls at all: a game, a canvas. Nothing there can be proven
+        return True, said
+    if said.removeprefix(h.BAR_INSTEAD).lstrip().startswith("Focused") or _focus(h, words, it, was, find, stop, max(1.5, timeout - (time.monotonic() - began))):      # "Focused": the field itself said so
+        return True, said
+    return False, B + f"“{it.label}” ({it.role}) was pressed in more than one way and the keyboard is still on {_where(h)}. Nothing was typed."
+
+
+# ---- the whole search ------------------------------------------------------------------------------------------------
+def bundle(path_or_pid) -> str:
+    try:
+        if isinstance(path_or_pid, int):
+            from AppKit import NSRunningApplication
+            return str(NSRunningApplication.runningApplicationWithProcessIdentifier_(path_or_pid).bundleIdentifier() or "").lower()
+        import plistlib
+        return str(plistlib.loads((Path(path_or_pid) / "Contents/Info.plist").read_bytes()).get("CFBundleIdentifier") or "").lower()
+    except Exception:  # noqa: BLE001 - an app without an id is searched like any other
+        return ""
+
+
+def running(ident: str) -> bool:
+    try:
+        from AppKit import NSRunningApplication
+        return bool(NSRunningApplication.runningApplicationsWithBundleIdentifier_(ident))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def look(h) -> list:
+    return h.ax_tree.scan("", h._pid(), menus=False)[1]
+
+
+def field_of(h, browser: bool = False):
+    """The field to search in, as findkind knows it. Never the address bar when a page is searched."""
+    it = h.ax_tree.choose(h.ax_tree.scan("search field", h._pid(), menus=False, want="field")[1], "field")[0]
+    return it if it is not None and _is_field(it) and it.visible and it.enabled and (it.page or not browser) else None
+
+
+def door_of(items: list, browser: bool = False):
+    """What opens the search: a button or link called that, or the words drawn where a field will be."""
+    can = [i for i in items if not _is_field(i) and i.visible and i.enabled and _named(i.label) and len(i.label) <= 40 and (i.page or not browser)]
+    return min(can, key=lambda i: (i.role not in ("Button", "Link", "MenuButton", "Tab", "RadioButton"), i.frame[1]), default=None)
+
+
+def back_of(items: list):
+    return next((i for i in items if i.role in ("Button", "Link") and i.visible and i.enabled and BACK.fullmatch(ax_tree.norm(i.label))), None)
+
+
+def _back_area(h):
+    """A back button that a web page made of a plain area: it has a name, but no list of controls shows it."""
+    T = h.ax_tree
+    root = T._root(h._pid() or T.front_pid())
+    win = T._attr(root, "AXFocusedWindow")
+    todo, seen = [win] if win is not None else list(T._attr(root, "AXWindows") or [])[:1], 0
+    while todo and seen < 1500:
+        el = todo.pop(0)
+        seen += 1
+        role, title, desc, kids = T._many(el, ["AXRole", "AXTitle", "AXDescription", "AXChildren"])
+        if role == "AXGroup" and any(BACK.fullmatch(ax_tree.norm(n)) for n in (title, desc) if isinstance(n, str) and n):
+            return el
+        todo += list(kids or [])
+    return None
+
+
+def says(items: list, text: str) -> bool:
+    """Is there a field that holds exactly these words?"""
+    want = ax_tree.norm(text)[:70]
+    return bool(want) and any(_is_field(i) and ax_tree.norm(i.value or i.label)[:70] == want for i in items)
+
+
+def _until(look_, good, wait: float, stop):
+    end = time.monotonic() + wait
+    while True:
+        items = look_()
+        if (got := good(items)) or time.monotonic() > end or stop.wait(0.1):
+            return got, items
+
+
+_was: list = [0, 0.0]
+
+
+def _calm(items: list) -> bool:
+    """Something with a name is there and nothing has been added for a moment: this page has loaded, field or not."""
+    if len(items) != _was[0]:
+        _was[:] = len(items), time.monotonic()
+    return bool(items) and time.monotonic() - _was[1] > 0.4
+
+
+def results(h, before: set, text: str, stop, wait: float = 8.0) -> tuple[bool, list[str]]:
+    """What came up after the search: names that were not there before, once they stopped coming."""
+    fresh = lambda items: [i.label for i in items if i.role in NEW and i.label and i.label not in before and not _named(i.label) and ax_tree.norm(i.label) != ax_tree.norm(text)]
+    names, items = _until(lambda: look(h), fresh, wait, stop)
+    if not names:
+        words = [i.label for i in items if i.role in ("StaticText", "Heading") and i.label and i.label not in before]
+        return False, list(dict.fromkeys(words))[:4]
+    for _ in range(8):
+        if stop.wait(0.2):
+            break
+        more = fresh(look(h))
+        if more == names:
+            break
+        names = more or names
+    return True, list(dict.fromkeys(names))[:8]
+
+
+def _tell(f: Found, text: str, came: bool, names: list[str]) -> Found:
+    f.lap("results")
+    f.names = names
+    shown = ", ".join(f"“{ax_tree.quoted(n)}”" for n in names)
+    if came:
+        return f.end("", f"Searched for “{text}” ({f.way}); the field says it, and these came up: {shown}.", True)
+    return f.end("results", f"“{text}” stands in the field and the search was sent ({f.way}), but no results appeared" + (f"; there is only: {shown}." if shown else "."))
+
+
+def search(h, text: str, app: str, stop) -> Found:
+    """Open the app if need be, find its field, focus it, write, read back, search, see that results came."""
+    f, text = Found(), " ".join(text.split())
+    if not text:
+        return f.end("C", "Say what to search for.")
+    home, desk = h._app_path(app) if app else "", h._desk()
+    ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
+    browser, (link, key) = ident.startswith(ax_tree.BROWSERS), APPS.get(ident, ("", ""))
+    cold = bool(ident) and not running(ident)
+    here = lambda: not ident or desk or bundle(h.ax_tree.front_pid()) == ident
+    before = {i.label for i in look(h)} if not cold and here() else set()
+    had = not cold and here() and says(look(h), text)
+    if link and not desk and (ident, "link") not in _failed:
+        ok, said = h._do_open(link.format(urllib.parse.quote(text, safe="")), stop)
+        f.tried.append("its search link")
+        f.lap("open")
+        if ok and _until(lambda: look(h) if here() else [], lambda items: says(items, text), 20.0 if cold else 4.0, stop)[0]:
+            f.way = "through its search link"
+            f.lap("find")
+            return _tell(f, text, *results(h, set() if had or cold else before, text, stop))
+        _failed.add((ident, "link"))
+        f.lap("link")
+    if app and not here() or cold and not link:
+        ok, said = h._do_open(app, stop)
+        f.lap("open")
+        if not ok:
+            return f.end("open", said)
+    if not _until(lambda: look(h), lambda items: field_of(h, browser) or door_of(items, browser) or _calm(items), 15.0 if cold else 5.0, stop)[0]:
+        return f.end("ready", f"{app or 'The app'} is open, but its window shows nothing yet: it is still loading. Wait for it; nothing was typed.")
+    f.lap("ready")
+    before |= {i.label for i in look(h)}
+    steps, sees = 0, "nothing to press"
+    while not stop.is_set():
+        items = _until(lambda: look(h), bool, 3.0, stop)[1]          # moving to another desktop takes its windows out of the list for a moment
+        if not items:
+            return f.end("ready", f"The window of {app or 'the app'} can't be read: it is on another desktop, minimised, or still loading. Nothing was typed.")
+        if (it := field_of(h, browser)) is not None:
+            break
+        if (door := door_of(items, browser)) is not None and "what opens it" not in f.tried:
+            f.tried.append("what opens it")
+            was = h.ax_tree.focused(h._pid())[0]
+            ok, said = h._press_item(door, stop)
+            if ok:
+                _focus(h, door.label, door, was, lambda: field_of(h, browser) or door_of(look(h), browser), stop, 2.5)
+            sees = f"“{door.label}” ({door.role}) is there but opened no field" if ok else said
+            continue
+        if key and not desk and here() and "its search key" not in f.tried:
+            f.tried.append("its search key")
+            h._key(key, 1, stop)
+            _until(lambda: look(h), lambda i: field_of(h, browser), 1.5, stop)
+            continue
+        back = back_of(items) if not browser and steps < 2 else None
+        area = _back_area(h) if back is None and not browser and steps < 2 else None
+        if back is not None or area is not None:
+            steps += 1
+            "going back" in f.tried or f.tried.append("going back")
+            h._press_item(back, stop) if back is not None else h.ax_tree.AX.AXUIElementPerformAction(area, "AXPress")
+            _until(lambda: look(h), lambda i: field_of(h, browser) or door_of(i, browser), 1.5, stop)
+            steps == 1 and "what opens it" in f.tried and f.tried.remove("what opens it")      # another page, another door
+            continue
+        f.lap("find")
+        shown = ", ".join(f"“{ax_tree.quoted(i.label)}”" for i in items if i.label and i.role != "StaticText")[:200]
+        return f.end("A", A + "looked at the controls" + "".join(f", {t}" for t in f.tried) + f"; {sees}. On screen: {shown or 'no named control'}. Nothing was typed.")
+    if stop.is_set():
+        return f.end("A", "Stopped.")
+    f.lap("find")
+    was = h.ax_tree.focused(h._pid())[0]
+    if was != it.el:
+        ok, said = h._press_item(it, stop)
+        if not ok or not said.startswith("Focused") and not has_keyboard(h, it.label, it, was, 1.5, stop):
+            f.lap("focus")
+            return f.end("B", B + (said if not ok else f"“{it.label}” was pressed, but the keyboard is on {_where(h)}.") + " Nothing was typed.")
+    f.lap("focus")
+    items = look(h)                             # from here on: some apps show what they find while it is being typed
+    before = set() if says(items, text) else before | {i.label for i in items}
+    ok, said = h._do_type(text, stop, clear=True)
+    f.lap("type")
+    if not ok or said != "Typed." and not _until(lambda: look(h), lambda i: says(i, text), 1.0, stop)[0]:      # "Typed.": the whole field was read and is right
+        return f.end("C", (said if said.startswith(C) else C + said) + " The search was not sent.")
+    f.way = f"typed into “{it.label}”"
+    h._key("Return", 1, stop)
+    f.lap("send")
+    return _tell(f, text, *results(h, before, text, stop))
