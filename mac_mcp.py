@@ -283,6 +283,18 @@ PAYS = re.compile(r"(?:(?:(?:confirm|review|book|reserve|agree|accept|subscribe|
                   r"|buy now with .+|(?:submit|send)(?: your)? (?:order|payment)|(?:complete|confirm)(?: your)? (?:booking|reservation|transfer)|book now|send money|withdraw(?: .*\d.*)?|subscribe (?:now|for .*\d.*)|(?:start|begin) (?:your |my )?(?:free )?(?:trial|subscription)"
                   r"|donate(?: now)?|transfer (?:now|money|funds)|erase (?:all .+|this mac)|delete (?:forever|permanently|immediately|account|my account)|empty (?:the )?(?:trash|bin)"
                   r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائي(?:ًا|اً|ا)?|(?:إفراغ|افراغ|أفرغ|افرغ) (?:سلة المهملات|السلة)|حوّ?ل الآن)$", re.I)
+# What gives away rights, belongs to everybody or can't be brought back, beyond money: asked about like PAYS. "Confirm", "Allow" and "Reply" alone are in everyday use and not in here.
+_WHAT = r"(?:repository|repo|organi[sz]ation|workspace|site|website|server|domain|database|project|store|bucket|cluster|instance)"
+RISKS = re.compile(rf"(?:permanently )?delete (?:(?:this|the|your|my|entire) )*{_WHAT}\b.*|(?:permanently delete|delete) .*\b(?:forever|permanently)|permanently delete.*|delete (?:for (?:everyone|everybody|all)|everything|all(?: .+)?)|unsend for everyone|(?:deactivate|close|terminate|delete) (?:my |your |this )?account.*"
+                   r"|i (?:understand|have read).*\b(?:delete|transfer|consequences|effects)\b.*|authori[sz]e(?: .*)?|(?:grant|give|allow)(?: .*)? (?:access|permissions?|control)|make (?:this |it )?(?:.* )?public|(?:transfer|change)(?: .*)? ownership.*|transfer (?:this )?(?:repository|domain|project|site).*|make (?:.* )?owner"
+                   r"|merge pull request|(?:confirm )?(?:squash and merge|rebase and merge)|confirm merge|(?:enable auto-|bypass .*)merge.*|force push|deploy(?: now| to production| anyway)?|promote to production|go live"
+                   r"|(?:sign|log) out (?:of )?(?:all|every).*|factory reset.*|reset (?:all settings|to factory.*|this mac|your keychain.*)|erase (?:all|disk|and .*)|format disk|cancel (?:my |your |the )?(?:subscription|membership|plan|order|booking|reservation)"
+                   # Arabic, in memory.fold's spelling
+                   r"|(?:ال)?حذف (?:للجميع|(?:لدي|عند|من عند) الجميع|الكل|كل شيء|جميع .+|(?:ال)?(?:حساب|مستودع|مشروع|موقع)\w*|بشكل نهائي|نهائي\w*)|احذف (?:للجميع|لدي الجميع|نهائي\w*|الحساب)|(?:تعطيل|اغلاق|الغاء) (?:ال)?حساب\w*|الغاء (?:ال)?(?:اشتراك|عضويه|طلب|حجز)\w*"
+                   r"|نقل (?:ال)?ملكيه.*|(?:منح|اعطاء|السماح ب)\s?(?:حق |صلاحيه )?(?:ال)?(?:وصول|صلاحي\w+|تحكم).*|تفويض(?: .*)?|تسجيل الخروج من (?:جميع|كل) .*|(?:محو|مسح) (?:جميع|كل) (?:ال)?(?:محتوي\w*|بيانات|اعدادات).*|نشر الموقع|جعله عام\w*", re.I)
+REPOSTS = re.compile(r"repost|retweet|quote post|reply now|share now|post (?:now|it)|send (?:invite|invites|invitation|invitations|request|feedback|link|file|files|photo|photos|sms|all)|(?:publish|save and publish) (?:changes|site|page|post|article|video|story)|submit (?:application|form|review|request|feedback|assignment|report)"
+                     r"|اعاده (?:ال)?(?:نشر|تغريد)|(?:غرد|تغريد|نشر|انشر|ارسل|ارسال|مشاركه)(?: (?:الان|التغريده|المنشور|الرساله|الرد|الطلب|للجميع|الي الجميع|الدعوه))|تقديم (?:ال)?(?:طلب|نموذج)\w*", re.I)
+TRIM = re.compile(r"^[^\w“\"]+|[\s.…!?:→»›>·•]+$")                  # "Delete Forever…", "🗑 Delete for everyone", "Pay now →"
 SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
 # "Continue and pay SAR 50", "Confirm order and pay": whatever stands in front, it pays. To read about paying, and to move photos, is something else.
 _MONEY = r"(?:pay|buy|purchase|transfer|donate|withdraw|(?:send|transfer) (?:the )?(?:money|funds|amount|payment)|place (?:the |my |your )?order|complete (?:the |my |your )?(?:order|purchase|payment)|check ?out)"
@@ -337,14 +349,28 @@ def _pays_too(name: str) -> bool:
     return any(AND_PAYS.fullmatch(re.sub(r"^[^\w]+|[\s.…!→»›>]+$", "", x)) for x in (plain, SHORTCUT.sub("", plain)))
 
 
+def _what_kind(name: str, role: str = "") -> str:
+    """"ask" for money, rights and what can't come back, "send" for what leaves this Mac, "" for all the rest."""
+    from memory import fold
+    name = " ".join(name.split())
+    bare = SHORTCUT.sub("", name)
+    trim = TRIM.sub("", bare)
+    if (PAYS.match(name) or PAYS.match(bare) or PAYS.match(trim)) and not (role.removeprefix("AX") == "Link" and LEADS.match(trim)) or _pays_too(name) or RISKS.fullmatch(TRIM.sub("", fold(name))) or RISKS.fullmatch(fold(trim)):
+        return "ask"
+    return "send" if SENDS.match(bare) or SENDS.match(trim) or REPOSTS.fullmatch(fold(trim)) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name) else ""
+
+
+ax_tree.CAREFUL = _what_kind                # a menu may hold "Delete Forever" where she only said "Delete"
+
+
 def _gate(label: str, stop: Stop, role: str = "") -> str:
     """Before a button is pressed: money and what can't come back need his click on Allow, and what is sent can be stopped for two seconds. "" = go on."""
     name = " ".join(label.split())
-    bare = SHORTCUT.sub("", name)
-    if (PAYS.match(name) or PAYS.match(bare)) and not (role.removeprefix("AX") == "Link" and LEADS.match(name)) or _pays_too(name):
+    what = _what_kind(name, role)
+    if what == "ask":
         if not _ask_him(f"Orbit is about to press “{name[:80]}”. Allow it?", stop):
             return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
-    elif SENDS.match(bare) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name):
+    elif what == "send":
         _before_send(f"Sending: {name[:60]}", stop)
     return ""
 
@@ -426,10 +452,29 @@ def _writes(keys: str) -> bool:
     return parts[-1] == "v" and any(m in parts for m in ("super", "command", "cmd")) or len(parts[-1]) == 1 and not {"super", "command", "cmd", "ctrl", "control"} & set(parts)
 
 
+def _at_once(keys: str) -> tuple[str, str]:
+    """Keys that do something for good without a question of macOS: (what, the kind for the list), or ("", "")."""
+    combo = _combo(keys)
+    held, last = set(combo[:-1]), (combo or [""])[-1].lower()
+    if last == "q" and {"command", "shift", "option"} <= held:
+        return "logs him out at once, with everything that is open", "ends programs or the session"
+    if last in ("backspace", "delete") and {"command", "option"} <= held:
+        try:
+            front = ax_tree.who(_pid() or ax_tree.front_pid())
+        except Exception:  # noqa: BLE001 - not known: then it is asked
+            front = ""
+        if not front or re.search(r"finder|الباحث|فايندر", front, re.I):
+            return ("empties the Trash at once" if "shift" in held else "deletes the selected files at once, not into the Trash"), guarded.PAYS
+    return "", ""
+
+
 def _key_gate(keys: str, stop: Stop) -> str:
-    """Return and space press things as well: the button that has the keyboard, or the one a sheet has ready for Return."""
+    """Return and space press things as well: the button that has the keyboard, or the one a sheet has ready for Return. And some keys delete by themselves."""
     if _writes(keys) and _wants_password(None, _pid()):         # a password letter by letter, or pasted
         return NO_PASSWORD
+    does, kind = _at_once(keys)
+    if does:
+        return "" if _ask_him(f"Orbit is about to press {keys}. In this place that {does}. Allow it?", stop, kind) else f"Not pressed: {keys} {does}, and he did not allow it. Leave it to him."
     if _return_sends(keys):
         _before_send("Sending", stop)
         return ""

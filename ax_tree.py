@@ -732,6 +732,9 @@ def choose(items: list[Item], role: str = "", nth: int = 0) -> tuple[Item | None
 
 
 # ---- pop-up menus and text selection ------------------------------------------------------------------------
+CAREFUL = lambda name: ""            # noqa: E731 - mac_mcp.py puts its _what_kind here: is this one to ask about?
+
+
 def choose_from(el, want: str) -> tuple[bool, str]:
     """Pick one option of a pop-up menu: open it, press the option, read back what it says now."""
     same = lambda: isinstance(v := _attr(el, "AXValue"), str) and norm(v) == norm(want)
@@ -757,6 +760,8 @@ def choose_from(el, want: str) -> tuple[bool, str]:
         why = f"No single option “{want}”. There are: " + ", ".join(f"“{n}”" for _, n in options[:25] if n) + "."
     elif ranked and _attr(ranked[0][2], "AXEnabled") is False:
         why = f"“{ranked[0][3]}” is greyed out."
+    elif ranked and CAREFUL(ranked[0][3]) and CAREFUL(ranked[0][3]) != CAREFUL(want):       # he was asked about her words, and this is another thing
+        why = f"The nearest option is “{ranked[0][3]}”, and that is more than “{want}”. If he wants that, choose it by its full name."
     if why:
         if menu is not None:
             AX.AXUIElementPerformAction(menu, "AXCancel")  # never leave a menu hanging open

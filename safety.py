@@ -541,7 +541,13 @@ TYPED = re.compile(r"(?:^|[;&|\n(`]\s*)(?:rm|rmdir|unlink|mv|dd|sudo|mkfs\S*|dis
                    r"|git\s+(?:push|reset)|defaults\s+delete)(?:\s|$)")
 
 
+# Programs whose names hardly begin a sentence; after them the rules for the shell count in Terminal too, one program at a time.
+TYPED_TOO = re.compile(r"(?:cat|cp|tar|zip|unzip|ditto|rsync|base64|xxd|sqlite3|spctl|xattr|tccutil|defaults|networksetup|profiles|fdesetup|sysadminctl|dscl|nvram|pfctl|osascript|shortcuts|gh|npm|npx|pnpm|yarn|bunx|vercel|netlify|firebase|wrangler|twine|cargo|docker|kubectl|terraform|supabase|sendmail|tee|sed|curl|wget)\s+\S*[-~./:\w]")
+
+
 def typed_risk(text: str) -> bool:
+    if any(TYPED_TOO.match(p) and why(p) for p in _parts(text)):
+        return True
     return bool(TYPED.search(text)) or any(re.search(rf"(?:^|[;&|\n(]\s*){d}\s+\S*[-:/.]", text) for d in DOWNLOADERS) and needs_confirm(text)
 
 
