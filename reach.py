@@ -143,7 +143,8 @@ def bundle(path_or_pid) -> str:
             from AppKit import NSRunningApplication
             return str(NSRunningApplication.runningApplicationWithProcessIdentifier_(path_or_pid).bundleIdentifier() or "").lower()
         import plistlib
-        return str(plistlib.loads((Path(path_or_pid) / "Contents/Info.plist").read_bytes()).get("CFBundleIdentifier") or "").lower()
+        inside = next(p for p in (Path(path_or_pid) / "Contents/Info.plist", Path(path_or_pid) / "WrappedBundle/Info.plist") if p.is_file())       # the second: an app made for the iPad
+        return str(plistlib.loads(inside.read_bytes()).get("CFBundleIdentifier") or "").lower()
     except Exception:  # noqa: BLE001 - an app without an id is searched like any other
         return ""
 
@@ -256,8 +257,14 @@ def search(h, text: str, app: str, stop) -> Found:
         return f.end("C", "Say what to search for.")
     home, desk = h._app_path(app) if app else "", h._desk()
     ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
-    browser, (link, key) = ident.startswith(ax_tree.BROWSERS), APPS.get(ident, ("", ""))
     cold = bool(ident) and not running(ident)
+    if app and not ident and not desk:          # it lies where nobody looked (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
+        ok, said = h._do_open(app, stop)
+        f.lap("open")
+        if not ok:
+            return f.end("open", said)
+        ident, cold = bundle(h.ax_tree.front_pid()), False
+    browser, (link, key) = ident.startswith(ax_tree.BROWSERS), APPS.get(ident, ("", ""))
     here = lambda: not ident or desk or bundle(h.ax_tree.front_pid()) == ident
     before = {i.label for i in look(h)} if not cold and here() else set()
     had = not cold and here() and says(look(h), text)
