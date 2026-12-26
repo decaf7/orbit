@@ -22,12 +22,27 @@ def native(plain):
     return Foundation.NSJSONSerialization.JSONObjectWithData_options_error_(Foundation.NSData.dataWithBytes_length_(raw, len(raw)), 0, None)[0]
 
 
-def _cg(img):
-    """PIL image -> CGImage, straight from memory (writing a PNG first took most of the time)."""
-    raw = img.convert("RGB").tobytes()
-    return Quartz.CGImageCreate(img.width, img.height, 8, 24, img.width * 3, Quartz.CGColorSpaceCreateDeviceRGB(),
-                                Quartz.kCGImageAlphaNone,
-                                Quartz.CGDataProviderCreateWithCFData(Foundation.NSData.dataWithBytes_length_(raw, len(raw))), None, False, 0)
+def _pixels(img):
+    """PIL image -> a pixel buffer of our own, straight from memory (writing a PNG first took most of the time). Not a CGImage: from one of those Vision makes
+    a shared copy at every reading that is never taken down again. macOS empties it, but after 450 readings 6 GB of such shells hung on this process."""
+    wide, high = img.size
+    err, buf = Quartz.CVPixelBufferCreate(None, wide, high, Quartz.kCVPixelFormatType_32BGRA, None, None)
+    if err or buf is None:
+        raise RuntimeError(f"no room for the picture ({err})")
+    raw = img.convert("RGBA").tobytes("raw", "BGRA")
+    Quartz.CVPixelBufferLockBaseAddress(buf, 0)
+    try:
+        row, line = Quartz.CVPixelBufferGetBytesPerRow(buf), wide * 4
+        to = memoryview(Quartz.CVPixelBufferGetBaseAddress(buf).as_buffer(row * high)).cast("B")
+        if row == line:
+            to[:len(raw)] = raw
+        else:
+            for y in range(high):
+                to[y * row:y * row + line] = raw[y * line:(y + 1) * line]
+        del to
+    finally:
+        Quartz.CVPixelBufferUnlockBaseAddress(buf, 0)
+    return buf
 
 
 _ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
@@ -48,7 +63,7 @@ def _recognize(img, orders: list, fast: bool) -> list[list[tuple]]:
         req.setUsesLanguageCorrection_(True)
         req.setRecognitionLanguages_(native(langs))
         reqs.addObject_(req)
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(_cg(img), None)
+    handler = Vision.VNImageRequestHandler.alloc().initWithCVPixelBuffer_options_(_pixels(img), None)
     ok, err = handler.performRequests_error_(reqs, None)
     if not ok:
         raise RuntimeError(f"text recognition failed: {err}")
