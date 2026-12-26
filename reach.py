@@ -166,10 +166,17 @@ def field_of(h, browser: bool = False):
     return it if it is not None and _is_field(it) and it.visible and it.enabled and (it.page or not browser) else None
 
 
+# They have "search" in their name and are never pressed to find a field: they empty the history, close what is open or listen.
+_NO_DOOR = re.compile(r"\b(?:clear|delete|remove|reset|erase|cancel|close|hide|stop|exit|end|save|voice|speak|microphone|mic)\b"
+                      r"|(?:^|\s)(?:ال)?(?:مسح|امسح|حذف|احذف|ازاله|الغاء|اغلاق|اخفاء|حفظ|صوتي|صوت|بالصوت)(?:\s|$)")
+_LAST_DOOR = re.compile(r"\b(?:history|recents?|by image|settings|options|filters?|results?|advanced|engine)\b|(?:^|\s)(?:ال)?(?:سجل|بالصوره|اعدادات|خيارات|نتايج|متقدم)(?:\s|$)")
+
+
 def door_of(items: list, browser: bool = False):
-    """What opens the search: a button or link called that, or the words drawn where a field will be."""
-    can = [i for i in items if not _is_field(i) and i.visible and i.enabled and _named(i.label) and len(i.label) <= 40 and (i.page or not browser)]
-    return min(can, key=lambda i: (i.role not in ("Button", "Link", "MenuButton", "Tab", "RadioButton"), i.frame[1]), default=None)
+    """What opens the search: a button or link called that, or the words drawn where a field will be. One that says just "Search" comes first."""
+    can = [i for i in items if not _is_field(i) and i.visible and i.enabled and _named(i.label) and len(i.label) <= 40 and (i.page or not browser)
+           and not _NO_DOOR.search(ax_tree.norm(i.label))]
+    return min(can, key=lambda i: (not _searches(i.label), bool(_LAST_DOOR.search(ax_tree.norm(i.label))), i.role not in ("Button", "Link", "MenuButton", "Tab", "RadioButton"), i.frame[1]), default=None)
 
 
 def back_of(items: list):
