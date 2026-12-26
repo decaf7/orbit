@@ -558,6 +558,11 @@ class _Turn:
     loose: int = 0                            # steps on the screen or in files since she last looked at what came of them
     proved: bool = False                      # she was asked once to look
     tries: int = 0
+    acts: int = 0                             # tool calls so far, and the seconds in which at least one was running: the rest of its time she was thinking
+    hands: float = 0.0
+    since: float = 0.0
+    size: int = 0                             # tokens of its largest request
+    doing: str = ""                           # the tool that runs, "do_steps:wait" when that is what its last step does
     reply: str = ""
     block: Strainer | None = None             # the text block being written
     ready: str = ""                           # a finished block, held until we know if a tool follows
@@ -738,6 +743,15 @@ class Mind:
     def pid(self) -> int:
         return self._proc.pid if self._proc else 0
 
+    def at_work(self) -> dict:
+        """What is really going on in the turn that runs, for the words she says meanwhile. tool: "" = she thinks; secs: how long that has lasted; quiet: seconds
+        without any sign from Claude; steps: tools so far; again: it had to be asked a second time. {} when nothing runs."""
+        with self._lock:
+            if not self._turns:
+                return {}
+            t, now = self._turns[0], time.time()
+            return {"tool": t.doing if t.tools else "", "secs": now - (t.since if t.tools else self._heard), "quiet": now - self._heard, "steps": t.acts, "again": t.tries}
+
     def stats(self) -> dict:
         with self._lock:
             return {"model": self.model, "effort": self.effort, "alive": self._proc is not None, "busy": self.busy(),
@@ -910,7 +924,7 @@ class Mind:
             elif self._turns:
                 content = (ev.get("message") or {}).get("content")
                 for b in content if isinstance(content, list) else []:
-                    self._turns[0].tools.discard(b.get("tool_use_id", ""))
+                    self._let(self._turns[0], b.get("tool_use_id", ""))
         elif kind == "assistant":
             self._assistant(ev)
         elif kind == "result":
@@ -920,6 +934,13 @@ class Mind:
             self.resets = {k: w.get("resetsAt") for k, w in (info.get("unifiedWindows") or {}).items()}
             self.limits = {k: w.get("utilization") for k, w in (info.get("unifiedWindows") or {}).items()} \
                 | {"status": info.get("status")}
+
+    def _let(self, turn: _Turn, one: str = "") -> None:
+        """A tool has answered, or (one = "") none of them will any more."""
+        had = bool(turn.tools)
+        turn.tools.discard(one) if one else turn.tools.clear()
+        if had and not turn.tools:
+            turn.hands += time.time() - turn.since
 
     def _fate(self, u: str, state: str) -> None:
         """The process picked a message up, or dropped it."""
@@ -950,6 +971,7 @@ class Mind:
             was, (new, read, wrote) = self.context_tokens, (u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
                                                                                     "cache_creation_input_tokens"))
             self.context_tokens = new + read + wrote
+            turn.size = max(turn.size, self.context_tokens)
             for i, n in enumerate((1, read, new + wrote)):
                 turn.used[i] += n
             if was > 15_000 and read < was * 0.7 and wrote > was * 0.3:
@@ -989,8 +1011,11 @@ class Mind:
             if b.get("type") == "tool_use":
                 self._release(turn, more=True)
                 turn.acted = True
+                turn.since, turn.acts = turn.since if turn.tools else time.time(), turn.acts + 1
                 turn.tools.add(b.get("id", ""))
                 name, given = b.get("name", "").removeprefix("mcp__mac__"), b.get("input") or {}
+                rows = given.get("steps") if isinstance(given.get("steps"), list) else []
+                turn.doing = name + (":wait" if rows and isinstance(rows[-1], dict) and "wait" in rows[-1] else "")
                 turn.did.append(in_short(name, given))
                 turn.loose = loose(name, given, turn.loose)
                 self._push(turn, ev="tool", name=name, input=given)
@@ -1026,7 +1051,7 @@ class Mind:
         if turn is None or not turn.running:
             return   # the end of something that was never ours
         turn.running = False
-        turn.tools.clear()
+        self._let(turn)
         self._keep_talk()
         failed = ev.get("is_error") or ev.get("subtype", "success") != "success"
         if failed and not turn.stopping:
@@ -1059,7 +1084,7 @@ class Mind:
         turn.tries += 1
         turn.waiting = {str(uuid.uuid4()): "\n".join(turn.picked), **turn.waiting}
         turn.picked, turn.running, turn.block, turn.ready = [], False, None, ""
-        turn.tools.clear()
+        self._let(turn)
 
     # ---- the end of a turn ----
     def _settle(self, turn: _Turn) -> None:
@@ -1079,6 +1104,7 @@ class Mind:
         text = {"error": lambda: plain(kind, turn.arabic, detail), "silent": lambda: "",
                 "interrupted": lambda: turn.ready or (turn.block.text.strip() if turn.block else "") or turn.reply,
                 }.get(status, lambda: turn.reply)()
+        self._let(turn)
         took = time.time() - turn.t0
         self.last = {"first": round(turn.first, 2), "took": round(took, 2)}
         print(f"[{self.LABEL} {turn.id}: {status}, first words {turn.first:.2f}s, all {took:.2f}s, "
@@ -1089,7 +1115,12 @@ class Mind:
             self.talk.append({"he": turn.he, "she": text + (" (he cut you off)" if status == "interrupted" else ""), "did": turn.did})
             self._talked += 1
             self._keep_talk()
-        self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, **({"kind": kind} if kind else {}), **({"unchecked": True} if turn.loose and status == "ok" else {}))))
+        self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, cost=self._cost(turn, took), **({"kind": kind} if kind else {}), **({"unchecked": True} if turn.loose and status == "ok" else {}))))
+
+    def _cost(self, turn: _Turn, took: float) -> dict:
+        """What this turn took, for the numbers of the wish. read: tokens that were in the cache, new: those that were not; size: the largest single request."""
+        n, read, new, wrote = turn.used
+        return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "tools": turn.acts, "tries": turn.tries}
 
     def _push(self, turn: _Turn, **ev) -> None:
         if not turn.stopping:
@@ -1157,14 +1188,22 @@ class Mind:
         if stops and now - min(stops) > self.STOP_GRACE:
             return "did not stop"
         limit = self.TOOL_LIMIT if turn.tools else self.THINK_LIMIT
-        if now - self._heard > limit:
+        if now - max(self._heard, self._hands_wait() if turn.tools and now - self._heard > limit else 0) > limit:
             return "went quiet"
         return ""
+
+    def _hands_wait(self) -> float:
+        """When her hands last said that they only wait for him (options.hands_wait). He may work for three minutes at a time while she stands aside:
+        with the task around it that was longer than TOOL_LIMIT, and an honest task ended with "I got stuck"."""
+        try:
+            return (self.workdir / "hands.alive").stat().st_mtime
+        except OSError:
+            return 0.0
 
     def _rescue(self, why: str) -> None:
         """The process is gone. Decide for every turn: try again, carry on, or say so."""
         for t in list(self._turns):
-            t.tools.clear()
+            self._let(t)
             if t.stopping:
                 self._finish(t, "interrupted")
             elif not t.running and t.waiting:         # it never saw this message: just send it again

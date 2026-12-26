@@ -988,7 +988,7 @@ class App:
         self.share.end()                            # his microphone first
         if getattr(self, "local", None):
             threading.Thread(target=self.local.stop, daemon=True).start()
-        for name in ("ears", "mouth", "mind", "side", "jobs", "crew", "memory"):
+        for name in ("trail", "ears", "mouth", "mind", "side", "jobs", "crew", "memory"):
             part = getattr(self.parts, name, None)
             for how in ("stop",) if name == "ears" else ("close",):      # Ears.close(on) is the switch for listening, not the end
                 if part is not None and hasattr(part, how):

@@ -192,6 +192,16 @@ def halt_now() -> None:
     HALT.touch()
 
 
+def hands_wait(every: float = 2.0, _last=[0.0]) -> None:
+    """Her hands stand still for him (he uses the Mac) and are fine: her mind, in another process, must not take that for a tool that hangs."""
+    if time.time() - _last[0] >= every:
+        _last[0] = time.time()
+        try:
+            (WORKDIR / "hands.alive").touch()
+        except OSError:
+            pass
+
+
 def asked_at() -> float:
     try:
         return os.stat(TURN).st_mtime

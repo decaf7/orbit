@@ -82,6 +82,13 @@ def page(folder: Path, days: float = 2) -> list[str]:
         kinds = collections.Counter(r.get("type", "older") for r in wish)
         out.append("what he wanted: " + ", ".join(f"{name} {kinds[k]}" for k, name in (("order", "a quick order"), ("task", "a task"), ("talk", "an answer")) if kinds[k]))
         out.append(f"  checking that it worked {spread([r['check'] for r in wish if r.get('check')])}")
+        whole, other = [r for r in wish if not r.get("end")], collections.Counter(r["end"] for r in wish if r.get("end"))      # he went on speaking or wanted something else: no duration of hers, and no failure
+        for k, name in (("order", "quick orders"), ("task", "tasks"), ("talk", "answers")):
+            if v := [r["s"] for r in whole if r.get("type") == k and r.get("ok") and "s" in r]:
+                out.append(f"  {name} from his last word to the end: {spread(v)}")
+        bad = collections.Counter(r.get("fail") or "other" for r in whole if not r.get("ok"))
+        out.append(f"  done {sum(bool(r.get('ok')) for r in whole)}, not done {sum(bad.values())}" + (f" ({', '.join(f'{k} {n}' for k, n in bad.most_common())})" if bad else "")
+                   + (f"; taken over by what he said next, or closed: {', '.join(f'{k} {n}' for k, n in other.most_common())}" if other else ""))
         if v := [r["free_was"] - r["free"] for r in wish if "free_was" in r and "free" in r]:
             out.append(f"  memory it took, % of the Mac: {spread(v, '%', 0)}")
     out += ["", "typing"]

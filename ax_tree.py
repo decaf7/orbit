@@ -61,8 +61,13 @@ _awake: set[int] = set()      # apps already asked to show their web content
 AX.AXUIElementSetMessagingTimeout(AX.AXUIElementCreateSystemWide(), TIMEOUT)  # for the whole process
 
 
+asked = [0]                   # questions to other apps so far, for the numbers (seek.py): each one waits for the app's answer
+looked = {"win": True, "seen": 0, "late": False}      # the last scan: was there a window, how many controls did it show, did the time run out
+
+
 # ---- single reads ----------------------------------------------------------------------------------
 def _attr(el, name):
+    asked[0] += 1
     err, val = AX.AXUIElementCopyAttributeValue(el, name, None)
     return val if err == 0 else None
 
@@ -83,6 +88,7 @@ def _frame(el):
 
 def _many(el, names: list[str]) -> list:
     """Several attributes in one trip; a missing one comes back as None."""
+    asked[0] += 1
     err, vals = AX.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     if err or not vals:
         return [None] * len(names)
@@ -462,6 +468,7 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
         if not (hollow and woke and time.monotonic() - woke < 0.8 and time.monotonic() < end - 0.1):
             break
         time.sleep(0.08)  # first look at a web app: its content appears a moment after being asked for
+    looked.update(win=win is not None, seen=len(found), late=time.monotonic() >= end)
     items = _rank(_tidy(found, focus), query)
     sure = lambda: any(r.score >= 0.98 and "AX" + r.role in ACTIONABLE for r in items)
     if query and menus and not sure():

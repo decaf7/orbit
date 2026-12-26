@@ -25,8 +25,10 @@ BY = {"rules": "this Mac", "local": "this Mac", "spare": "this Mac", "claude": "
 MODELS = ("opus", "sonnet", "haiku", "fable")
 _SRC = Path(__file__).with_name("local_mind.py")
 REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
-           "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
-FAULTS = (("lost", r"^lost$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
+           "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
+COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "tools", "tries")       # seconds: local, mind, hands (of these the time in which a tool ran)
+ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # not simply done or failed: he went on speaking, wanted something else, she was closed ...
+FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
           ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
           ("not there", r"isn't open|can't find|couldn't find|not installed|not on this Mac|is missing|nothing is in front|no tabs|no page|no .{1,60} folder|not in front|isn't ready"),
           ("not seen", r"not (?:seen|confirmed)|did(?:n't| not) (?:change|take|move|start)"), ("broke", r"^\w*(?:Error|Exception|Refused|Empty)\b"))
@@ -59,12 +61,12 @@ class Trail:
         t, id_ = self.now(), "k" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5))
         try:
             m = self.look()
-            was = {"free_was": m.free, "swap_was": m.swap}
+            was = {"free_was": m.free, "swap_was": m.swap, "pressure_was": m.pressure}
         except Exception:  # noqa: BLE001
             was = {}
         with self.lock:
             lost = [k for k, r in self.open.items() if t - r["t0"] > OPEN][:KEEP] or ([next(iter(self.open))] if len(self.open) >= KEEP else [])
-            self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0, "check": 0.0, "was": was}
+            self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0, "check": 0.0, "was": was, "cost": {}}
         for k in lost:
             self.end(k, False, "lost")                  # nobody ever said what became of it: that is worth knowing
         return id_
@@ -76,6 +78,14 @@ class Trail:
     def sure(self, id_: str, conf: float) -> None:
         """How sure the ears were of his words, 0 to 1."""
         self._put(id_, conf=round(float(conf), 2))
+
+    def cost(self, id_: str, numbers: dict | None) -> None:
+        """What her mind took for it (Mind._cost), and the local mind ("local": seconds it was asked, whatever came of it). A second turn for the same wish adds up."""
+        with self.lock:
+            if r := self.open.get(id_):
+                for k, v in (numbers or {}).items():
+                    if k in COSTS and isinstance(v, (int, float)):
+                        r["cost"][k] = max(v, r["cost"].get(k, 0)) if k == "size" else v + r["cost"].get(k, 0)
 
     def tie(self, id_: str, kind: str, n: int) -> None:
         """Her mind and her voice count for themselves: their number belongs to this wish. For the mind it is also written down for her tools."""
@@ -95,6 +105,25 @@ class Trail:
 
     def of(self, kind: str, n: int) -> str:
         return self.ties.get((kind, n), "")
+
+    def over(self, id_: str) -> None:
+        """Her mind has finished with it; the line is written once her voice had time to begin."""
+        with self.lock:
+            if r := self.open.get(id_):
+                r.setdefault("over", self.now())
+
+    def also(self, id_: str, own: str = "") -> None:
+        """He added something to the task that runs. own: the number of these words, when they have one: they end with it."""
+        with self.lock:
+            if r := self.open.get(id_):
+                r["also"] = r.get("also", 0) + 1
+        if own and own != id_:
+            self.end(own, True, "joined")
+
+    def close(self) -> None:
+        """She is being closed: what is still open gets its line now. 41 of 252 wishes had none at all, because only a later wish ever looked for lost ones."""
+        for k, r in list(self.open.items()):
+            self.end(k, "over" in r, "closed")
 
     def mark(self, id_: str, what: str) -> None:
         """"wrote": the first word of the answer is there. "voice": it sounds. "tool": her mind did something for it. Only the first time counts."""
@@ -124,6 +153,7 @@ class Trail:
             self.ties = {k: v for k, v in self.ties.items() if v != id_}
         if not r:
             return                                      # ended already: the first end is the true one
+        t = max(r["over"], r.get("voice", 0)) if "over" in r else t      # she waits up to 5 s for her voice before this is called; that is not his waiting
         try:
             m, span = self.look(), {}
             for name, a, b in (("hear", "t0", "read"), ("think", "asked", "wrote"), ("voice", "wrote", "voice")):
@@ -133,7 +163,8 @@ class Trail:
             kind = "order" if r["by"] in ("rules", "local") else "task" if "tool" in r or r["steps"] else "talk"
             check = r["check"] + (self._checked(id_) if "tool" in r else 0.0)
             self._note("wish", id=id_, ok=int(ok), type=kind, by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure", "conf") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
-                       **span, **first, steps=r["steps"], act=r["act"], check=check, s=t - r["t0"], **r["was"], pressure=m.pressure, free=m.free, swap=m.swap, **({} if ok else {"fail": r.get("fail") or fault(detail) or "other"}))
+                       **span, **first, steps=r["steps"], act=r["act"], check=check, s=t - r["t0"], **{k: v for k, v in r["cost"].items() if v}, **r["was"], pressure=m.pressure, free=m.free, swap=m.swap, **({"end": detail} if detail in ENDS else {}), **({"also": r["also"]} if r.get("also") else {}),
+                       **({} if ok or detail in ENDS - {"lost"} else {"fail": f if (f := fault(detail)) not in ("", "other", "broke") else r.get("fail") or f or "other"}))
         except Exception as e:  # noqa: BLE001
             print(f"[trail: {type(e).__name__}: {e}]", flush=True)
 

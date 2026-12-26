@@ -917,6 +917,7 @@ class LocalMind:
         self.asked = self.did = 0
         self.usual = 0.03                                 # seconds this Mac takes for an answer, learned from every one, the late ones too
         self.why = ""                                     # why the last sentence was not its business; orbit.py writes it into her numbers
+        self.miss = "not there"
         self.last: tuple | None = None                    # (his words, command, when) of its last idea; only in memory, gone when she closes
         self.refused: set[str] = set()
         self.strikes: dict[str, int] = {}
@@ -985,9 +986,9 @@ class LocalMind:
             threading.Thread(target=self.start, daemon=True).start()
 
     def ask(self, text: str, ctx: dict) -> tuple[str, float]:
-        """Its raw words and how sure they are; ("", 0) when there is no answer in time."""
+        """Its raw words and how sure they are; ("", 0) when there is no answer in time (self.miss says why)."""
         with self.lock:
-            self.used = time.monotonic()
+            self.used, self.miss = time.monotonic(), "not loaded"
             if not self.p or self.p.poll() is not None:
                 if self.off != "no model here" and (time.monotonic() >= self.rests or ctx.get("offline") or ctx.get("alone")):
                     threading.Thread(target=self.start, daemon=True).start()      # ready for the next sentence
@@ -999,6 +1000,7 @@ class LocalMind:
             while not self.box.empty():                   # answers that came too late still tell how fast this Mac is
                 self._learn(self.box.get_nowait())
             self.n += 1
+            self.miss = "too late"
             n, end = self.n, time.monotonic() + (PATIENT if ctx.get("offline") or ctx.get("alone") else min(WAIT_SLOW, max(WAIT, 3 * self.usual)))
             try:
                 self.p.stdin.write(json.dumps({"id": n, "ask": question(text, ctx)}, ensure_ascii=False) + "\n")
@@ -1062,7 +1064,7 @@ class LocalMind:
                 return got
             out, p = self.ask(text, ctx)
             if not out or p < SURE:
-                self.why = "not sure" if out else "not there"
+                self.why = "not sure" if out else self.miss       # on a small Mac these two are different troubles: no room for it, or too busy to answer
                 self.asked += bool(out)
                 return None
             steps, self.why = judge(out, text, lang, ctx)

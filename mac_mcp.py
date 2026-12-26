@@ -50,8 +50,9 @@ import capabilities  # noqa: E402
 import checking  # noqa: E402
 from computer import TERMINALS, ActionError, Computer, HandsOff, _combo, _in_terminal  # noqa: E402
 from overlay_client import Overlay, shapes_to_logical  # noqa: E402
-from options import asked_at, halt_now, halted, theirs  # noqa: E402
+from options import asked_at, halt_now, halted, hands_wait, theirs  # noqa: E402
 import halfway  # noqa: E402
+import seek  # noqa: E402
 import sighted  # noqa: E402
 from safety import ask_user  # noqa: E402
 import guarded  # noqa: E402  the list of protected actions, for him to read
@@ -194,6 +195,7 @@ def _step_aside(stop: Stop, look=_place) -> None:
     ov.send(op="aside", on=True)
     try:
         while watch.since_user() < REST:
+            hands_wait()
             if stop.wait(0.05):
                 raise HandsOff("called off")
             if time.monotonic() - t0 > ASIDE_MAX:
@@ -221,6 +223,9 @@ def _note(kind: str, **numbers) -> None:
         Facts(WORKDIR, log=lambda *_: None).note(kind, **numbers, **({"id": wish} if (wish := trail.current(WORKDIR)) else {}))
     except Exception:  # noqa: BLE001 - a missing number must never cost him anything
         pass
+
+
+seek.NOTE = _note
 
 
 def _stoppable(fn):
@@ -1167,6 +1172,7 @@ def _press_item(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
 def _press_once(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
     """Press one control: directly if that works, with the pointer if it doesn't."""
     name = f"{it.role} “{it.label}”"
+    seek.found()
     if _his_question():
         return False, HIS
     if it.role not in ("TextField", "TextArea") and (no := _gate(it.label, stop, _holder(it))):
@@ -1197,6 +1203,7 @@ def _see_text(query: str, rows: bool = False):
     """Where these words are on screen, read from the picture: (x, y) in screen points inside the
     window she works in, or None. With rows=True, all the lines as [(text, x, y), ...]."""
     import ocr
+    seek.pics[0] += 1
     if _desk():
         import desk
         found = ocr.read_text(comp, query, image=desk.screenshot(), size=(desk.SHOT_W, desk.SHOT_H))
@@ -1215,6 +1222,7 @@ def _see_text(query: str, rows: bool = False):
     return spot if best >= 0.6 else None
 
 
+@seek.counted("press")
 def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: float = 5.0) -> tuple[bool, str]:
     """Wait for a control with these words, then press it."""
     end, look, near = time.monotonic() + timeout, 0, []
@@ -1325,6 +1333,7 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
             if stop.wait(0.05):
                 raise HandsOff("stopped")
         if role in NOT_TEXT:
+            _note("type", n=len(text), ms=round((time.monotonic() - began) * 1000), seen=0, mode=typing_mode(), way="none", fail="focus failed")
             return False, f"No text field has the keyboard (a {role.removeprefix('AX')} does). Press the field first."
     else:
         el, role, before = ax_tree.focused()
@@ -1338,13 +1347,13 @@ def _do_type(text: str, stop: Stop, clear: bool = False, check: bool = True, han
         comp.run("type", {"text": text, "hand": mode}, stop)
         ok, said = _arrived(text, before, clear, stop, again=True, tail=tail) if check else (True, "Typed.")
         way = "by hand"
-    _typed_note(text, mode, way, ok and said != BLIND, time.monotonic() - began)
+    _typed_note(text, mode, way, ok and said != BLIND, time.monotonic() - began, "" if ok else "text not there")
     return ok, said
 
 
-def _typed_note(text: str, mode: str, way: str, seen: bool, s: float) -> None:
+def _typed_note(text: str, mode: str, way: str, seen: bool, s: float, fail: str = "") -> None:
     """How long it took and which way it went, for the speed report. Never a letter of it."""
-    _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen))
+    _note("type", n=len(text), ms=round(s * 1000), mode=mode, way=way, seen=int(seen), **({"fail": fail} if fail else {}))
 
 
 def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | None, tail: str | None = None) -> tuple[bool, str, str]:
@@ -1568,19 +1577,20 @@ def _spot(v, rest: dict) -> tuple[float, float]:
         raise ActionError("this step needs a position, like {\"click\": [640, 400]}") from None
 
 
+@seek.counted("words")
 def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, str]:
     """Until these words are on screen (or no longer): as controls or labels, else in the picture."""
     begun = still = shot = time.monotonic()
     end, look, last, enough = begun + timeout, 0, None, max(2.5, 0.35 * timeout)     # a screen that has stood still this long will not show it any more
+    read = begun + 0.25                         # when the picture is read next: by the clock. Every fifth look was 1.3 s on a quick Mac, and 8 s with an app that answers slowly
     while True:
         checking.tick()
         mark = _listen()
         _, items = ax_tree.scan(text, _pid(), menus=False, far=False)
         there = any(it.visible and it.score >= 0.6 for it in items)
-        if not there and look % 5 == 4:  # slower, so not every time
+        if not there and (gone or (t := time.monotonic()) >= read):      # words that are only drawn. Slower, so not every time; and "gone" is only true when the picture says so too
             there = _see_text(text) is not None
-        if gone and not there and look % 5 != 4 and _see_text(text) is not None:
-            there = True
+            read = time.monotonic() + (0 if gone else max(1.0, 3 * (time.monotonic() - t)))
         if there != gone:
             return True, f"“{text}” is " + ("gone." if gone else "there.")
         look += 1
@@ -1716,10 +1726,11 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
         return said == "OK", f"Scrolled {v or 'down'}." if said == "OK" else said
     if verb == "wait":
         if isinstance(v, (int, float)) or v is None:
-            _settle(min(float(v or 1), 20.0), stop=stop)       # no longer than the window needs
+            saw: list[str] = []
+            _settle(min(float(v or 1), 20.0), stop=stop, saw=saw)       # no longer than the window needs
             if stop.is_set():
                 raise HandsOff("stopped")
-            return True, "Waited."
+            return True, (saw or ["Waited."])[0]
         return _wait_for(str(v), bool(o.get("gone")), timeout, stop)
     if verb == "window":
         return _do_window(str(v or "focus"), str(o.get("app") or ""), str(o.get("title") or ""),
@@ -1788,7 +1799,15 @@ def _listed(x) -> list:
 
 def _steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
     """The whole batch: one after the other, stopping at the first real failure. How far it got is written down for the case that he stops it."""
-    said = _row(steps, screenshot_after, stop)
+    took: list[tuple[str, float, bool]] = []
+    aside = _aside_time[0]
+    try:
+        said = _row(steps, screenshot_after, stop, took)
+    finally:
+        if took:                                # one line for the row: what it waited for, what took longest, and where it broke
+            slow, bad = max(took, key=lambda x: x[1]), next((v for v, _, ok in took if not ok), "")
+            _note("row", n=len(steps), did=len(took), ms=round(1000 * sum(s for _, s, _ in took)), waits=round(1000 * sum(s for v, s, _ in took if v in ("wait", "open"))),
+                  slow=slow[0], slow_ms=round(1000 * slow[1]), **({"bad": bad} if bad else {}), **({"aside": round(_aside_time[0] - aside, 1)} if _aside_time[0] > aside else {}))
     if not stop.is_set() and not _desk():
         halfway.over()
     return said
@@ -1856,7 +1875,7 @@ def _about_box(says: str, items: list) -> str:
     return (f"“{ax_tree.quoted(says)}”" if says else "one without words") + (f", with the buttons {', '.join(buttons)}" if buttons else "")
 
 
-def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
+def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = None) -> list:
     try:
         plan = [_parse(s) for s in steps]
     except ActionError as e:
@@ -1872,6 +1891,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
     with _hands(stop):
         known = _box()                          # what is open already she has seen
         for n, (verb, v, o) in enumerate(plan, 1):
+            began, ok = time.monotonic(), False
             try:
                 if time.monotonic() - (_aside_time[0] - waited) > end:
                     raise ActionError("this batch ran out of time")
@@ -1910,6 +1930,8 @@ def _row(steps: list, screenshot_after: bool, stop: Stop) -> list:
                 ok, said = False, str(e)
             except (ActionError, ValueError, TypeError, OSError, subprocess.SubprocessError) as e:
                 ok, said = False, str(e)
+            finally:
+                took is None or took.append((verb, time.monotonic() - began, ok))
             guarded.close("not done" if not ok else "no change seen" if "no visible change" in str(said) else "done")
             if ok or o.get("optional"):
                 how.append("skipped" if not ok else "not seen" if "no visible change" in str(said) or BLIND in str(said) or "check that it worked" in str(said) else "seen")
@@ -2743,9 +2765,11 @@ def key(keys: str, repeat: int = 1, screenshot_after: bool = False) -> list | st
     return _done(screenshot_after, said, check=True)
 
 
-def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0) -> bool:
+def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0, saw: list | None = None) -> bool:
     """Wait at most this long, but no longer than needed: something changed and then stood still, so it has loaded. (300 seconds of
-    blind waiting before.) When nothing changes it is still on its way, and when it never stands still it is a film: the full time."""
+    blind waiting before.) When nothing changes it is still on its way, and when it never stands still it is a film: the full time.
+    saw: gets one sentence about which of these it was."""
+    saw = [] if saw is None else saw
     look, stop, begun = look or _picture, stop or Stop(), time.monotonic()
     first = last = look() if most > 1.5 else None
     still, moved = begun, False
@@ -2757,7 +2781,11 @@ def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0)
         if sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
             last, still, moved = now, time.monotonic(), True
         elif moved and time.monotonic() - still >= calm:
+            saw.append(f"The window changed and stands still now, after {time.monotonic() - begun:.1f} s.")
             return True
+    if first:
+        saw.append(f"{most:g} s are over and the window is still moving." if moved else
+                   f"{most:g} s are over and nothing at all changed in the window: waiting longer the same way will hardly help. See what it says, or wait for words you can name.")
     return False
 
 
@@ -2766,11 +2794,12 @@ async def wait(seconds: float = 1.0, screenshot_after: bool = False) -> list | s
     """Give a page or an app time, 30 seconds at most. It comes back by itself as soon as the window changed and stands still, with the controls that are there now, as text. To wait for
     something you can name, do_steps with {"wait": "its words"} is quicker and surer. screenshot_after only
     when you must see how it looks."""
-    await anyio.to_thread.run_sync(_settle, max(0.0, min(seconds, 30.0)), abandon_on_cancel=True)
+    saw: list[str] = []
+    await anyio.to_thread.run_sync(functools.partial(_settle, max(0.0, min(seconds, 30.0)), saw=saw), abandon_on_cancel=True)
     if not screenshot_after:
         seen = await anyio.to_thread.run_sync(_controls, 20)
-        return "OK\n" + (seen or "No named controls here: read_screen, or a screenshot if looks matter.")
-    return await anyio.to_thread.run_sync(functools.partial(_done, True, check=True))
+        return (saw or ["OK"])[0] + "\n" + (seen or "No named controls here: read_screen, or a screenshot if looks matter.")
+    return await anyio.to_thread.run_sync(functools.partial(_done, True, (saw or ["OK"])[0], check=True))
 
 
 @mcp.tool()
