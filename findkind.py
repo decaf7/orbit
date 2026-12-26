@@ -205,6 +205,11 @@ def again(pid: int, query: str) -> bool:
     return time.monotonic() - _failed.get((pid, T.norm(query)), -1e9) < 30.0
 
 
+def moved() -> None:
+    """She did something that worked: another page or window may be there now, so what was not found before is looked for with patience again."""
+    _failed.clear()
+
+
 def _err(el, name: str) -> tuple[int, object]:
     err, v = AX.AXUIElementCopyAttributeValue(el, name, None)
     return err, v

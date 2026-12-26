@@ -1275,6 +1275,11 @@ def _what(verb: str, v, o: dict) -> str:
     return f"{verb} {json.dumps([v, own], ensure_ascii=False, sort_keys=True, default=str)}"
 
 
+def _moved() -> None:
+    import findkind
+    findkind.moved()
+
+
 def _acted(what: str, run, stop: Stop) -> tuple[bool, str]:
     """Run one action and say what it changed. The same thing without any effect twice is not tried again."""
     global _effect, _acted_at
@@ -1297,6 +1302,7 @@ def _acted(what: str, run, stop: Stop) -> tuple[bool, str]:
         _acted_at = time.monotonic()
         if not ok:
             return ok, said
+        _moved()
         with checking.Look():
             changed = before.words(stop, 0.15 if verb in ("hover", "move") else FEEL)
     finally:
@@ -1494,7 +1500,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
     """Wait for a control with these words, then press it."""
     import findkind
     pid = _pid() or ax_tree.front_pid()
-    if findkind.again(pid, text):
+    if timeout <= 5.0 and findkind.again(pid, text):      # she gave it longer herself: then she knows why
         timeout = min(timeout, 1.5)     # not there a moment ago: one more look, not the whole wait again
     end, look, near, seen = time.monotonic() + timeout, 0, [], {}
     most = end + 3.0
@@ -2400,6 +2406,8 @@ def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = No
             finally:
                 took is None or took.append((verb, time.monotonic() - began, ok))
             guarded.close("not done" if not ok else "no change seen" if "no visible change" in str(said) else "done")
+            if ok and verb not in ("wait", "read"):
+                _moved()
             if ok or o.get("optional"):
                 how.append("skipped" if not ok else "not seen" if "no visible change" in str(said) or BLIND in str(said) or "check that it worked" in str(said) else "seen")
                 done.append(f"{n}. {said if ok else f'skipped {_name(verb, v)} ({said})'}")
