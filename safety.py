@@ -230,6 +230,8 @@ def why(command: str) -> str:
         return reason
     if reason := _publishes(command):
         return reason
+    if reason := _installs(command):
+        return reason
     if SHORTCUTS.search(command):                           # nobody can read what is in one
         return "runs one of your Shortcuts"
     if "osascript" in command:
@@ -386,6 +388,35 @@ def _publishes(command: str) -> str:
     return ""
 
 
+# A package from the known collections has a name; one from an address, a file or somebody's own collection is a program that nobody has looked at.
+PACKERS = {"pip", "pip3", "pipx", "uv", "npm", "npx", "pnpm", "yarn", "bun", "bunx", "uvx", "gem", "cargo", "go", "poetry", "conda"}
+FROM_AN_ADDRESS = re.compile(r"(?:git\+|git@|https?://|git://|ssh://|github:|gitlab:|bitbucket:|gist:|[\w.-]+@(?:git\+|https?:|github:))|.*\.(?:whl|tgz|tar\.gz|gem)$", re.I)
+OTHER_SHELF = re.compile(r"--(?:extra-)?index-url|--registry|--find-links|-i$|--git$")
+SHELF_AT = re.compile(r"https://(?:pypi\.org|registry\.npmjs\.org|registry\.yarnpkg\.com)(?:/|$)")
+
+
+def _installs(command: str) -> str:
+    """Does this install a program from an address?"""
+    for part in _parts(command):
+        words = _words(part)
+        if len(words) > 2 and re.fullmatch(r"python[\d.]*", os.path.basename(words[0])) and words[1:3] == ["-m", "pip"]:
+            words = words[2:]
+        if words and words[0] in ("add", "tool") and re.search(r"(?:^|[\s/])uv\s", part):          # _words takes "uv" for something that only starts a program
+            words = ["uv", *words]
+        if len(words) < 2:
+            continue
+        name, rest = os.path.basename(words[0]), words[1:]
+        if name == "installer" and any(w.startswith("-p") for w in rest) or name == "brew" and (rest[0] == "tap" and len(rest) > 1 and not rest[1].startswith("homebrew/") or rest[0] in ("install", "reinstall")
+                and any(w.count("/") == 2 and not w.startswith("homebrew/") or FROM_AN_ADDRESS.match(w) or w.endswith(".rb") for w in rest[1:])) or name in ("code", "cursor") and "--install-extension" in rest and rest[-1].endswith(".vsix"):
+            return f"installs a program from an address ({name})"
+        if name in PACKERS and (name in ("npx", "bunx", "uvx") or next((w for w in rest if not w.startswith("-")), "") in {"install", "i", "add", "exec", "dlx", "x", "get", *(("run", "tool", "pip") if name in ("uv", "pipx") else ())}):
+            for i, w in enumerate(rest):
+                shelf = OTHER_SHELF.match(w)
+                if shelf and not SHELF_AT.match(w.partition("=")[2] or (rest[i + 1] if i + 1 < len(rest) else "")) and (w != "-i" or name.startswith("pip")) or FROM_AN_ADDRESS.match(w) and not SHELF_AT.match(w) and not w.startswith("-"):
+                    return f"installs a program from an address ({name})"
+    return ""
+
+
 def _named_script(command: str, folder: str) -> str:
     """`npm run deploy` publishes when the line of that name in package.json does."""
     where = Path(folder)
@@ -457,7 +488,7 @@ def inside(text: str, shell: bool | None = None) -> str:
                     or "nc" in line and CARRIES.search(line) or "osascript" in line:
                 if reason := why(line):
                     return reason
-            if reason := _unseen(line) or _publishes(line):
+            if reason := _unseen(line) or _publishes(line) or _installs(line):
                 return reason
         return ""
     if WIPES.search(bare):
