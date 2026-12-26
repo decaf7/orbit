@@ -155,6 +155,7 @@ class _State:
         self.site = False
         self.repeated = False
         self.alone = bool(ctx.get("alone"))             # no Claude to ask
+        self.away = self.alone or bool(ctx.get("offline"))
         last = getattr(steps[-1], "op", "") if steps else ""
         self.sound = bool(ctx.get("sound"))
         self.asked_music = last in ("song", "media", "video")
@@ -388,6 +389,52 @@ def _ar_timer(m, st):
 @_rule("ar", rf"(?:ذكرني|ذكريني|نبهني|نبهيني) بعد {_AR_LONG}(?: (?P<w>.+))?")
 def _ar_remind(m, st):
     return _later(st, m, m["w"] or "")
+
+
+# At a time of the clock, and what is in his calendar: Claude does these better, so they are only read here while he can't be asked. Both live on this Mac, and
+# "that one needs the internet" was simply not true.
+_AT = r"(?P<h>\d{1,2}(?:[:.]\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)(?: o'?clock)?(?: ?(?P<p>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)|at night|tonight|this (?:morning|afternoon|evening)))?"
+_DAY = r"(?P<d>today|tomorrow|tonight)"
+_AR_AT = r"(?:(?P<d>اليوم|بكره|بكرا) )?الساعه (?P<h>\d{1,2}(?:[:.]\d{2})?|وحده|واحده|ثنتين|ثلاث|اربع|خمس|ست|سبع|ثمان|تسع|عشر|احدعش|اثنعش)(?:ه|يه)?(?P<q> ونص| و نص| وربع| و ربع| الا ربع)?(?: (?P<p>الصبح|صباحا|الفجر|الظهر|العصر|المغرب|العشا|المسا|مساء|بالليل|الليل))?(?: (?P<d2>اليوم|بكره|بكرا))?"
+
+
+def _at_clock(st, m, wake: bool = False) -> Step | None:
+    g = m.groupdict()
+    about = (g.get("w") or "").strip(" .,")
+    if not st.away or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless|not)\b|كل |واذا| لما |(?:^| )لا ", about):
+        return None
+    at = little.at_clock(g["h"], g.get("p") or "", " ".join(filter(None, (g.get("d"), g.get("d2")))), g.get("q") or "", wake)
+    return st.step("tell", what="at", at=at, **({"about": about} if about else {})) if at else None
+
+
+@_rule("en", rf"remind me (?:{_DAY} )?at {_AT}(?: (?P<d2>today|tomorrow))? (?:to|about|that) (?P<w>.+)", rf"remind me (?:(?P<d2>today|tomorrow) )?(?:to|about|that) (?P<w>.+?) (?:{_DAY} )?at {_AT}", rf"remind me (?:to|about|that) (?P<w>.+?) at {_AT} {_DAY}")
+def _remind_at(m, st):
+    return _at_clock(st, m)
+
+
+@_rule("en", rf"(?:wake me(?: up)?|(?:set|put|make)(?: me)? (?:an?|the|my) alarm) (?:{_DAY} )?(?:at|for) {_AT}(?: (?P<d2>today|tomorrow))?", rf"wake me(?: up)? at {_AT} {_DAY}")
+def _wake_at(m, st):
+    return _at_clock(st, m, wake=True)
+
+
+@_rule("ar", rf"(?:ذكرني|ذكريني|نبهني|نبهيني) {_AR_AT} (?P<w>.+)")
+def _ar_remind_at(m, st):
+    return _at_clock(st, m)
+
+
+@_rule("ar", rf"(?:صحني|صحيني|قومني|قوميني|(?:حط|حطي|سو|سوي)(?: لي)? منبه) (?:على )?{_AR_AT}")
+def _ar_wake_at(m, st):
+    return _at_clock(st, m, wake=True)
+
+
+@_rule("en", r"(?:what's|what is|show me what's|tell me what's) (?:on|in) my (?:calendar|schedule)(?: for)?(?: (?P<d>today|tomorrow))?", r"(?:what do i have|do i have (?:anything|something|any (?:meetings|appointments)))(?: (?:on|planned|scheduled))? (?P<d>today|tomorrow)", r"what(?:'s| is) my (?:calendar|schedule)(?: like)?(?: for)?(?: (?P<d>today|tomorrow))?")
+def _agenda(m, st):
+    return st.step("tell", what="agenda", day=m["d"] or "today") if st.away and not st.opened else None
+
+
+@_rule("ar", r"وش (?:عندي|في تقويمي|في التقويم)(?: (?P<d>اليوم|بكره|بكرا))", r"(?:عندي شي|عندي مواعيد|وش مواعيدي) (?P<d>اليوم|بكره|بكرا)")
+def _ar_agenda(m, st):
+    return st.step("tell", what="agenda", day="today" if m["d"] == "اليوم" else "tomorrow") if st.away and not st.opened else None
 
 
 _NOW = r"(?: (?:right now|now|today|outside|like|out there|please))*"

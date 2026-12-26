@@ -2,6 +2,7 @@
 with or without Claude. What she cannot do surely is refused here, and then her mind takes it."""
 from __future__ import annotations
 
+import datetime as dt
 import random
 import re
 import subprocess
@@ -37,6 +38,42 @@ def length(m: float, ar: bool) -> str:
     return ({"1": "دقيقة", "2": "دقيقتين"}.get(n, f"{n} دقايق" if m < 11 else f"{n} دقيقة")) if ar else "one minute" if n == "1" else f"{n} minutes"
 
 
+_HOURS = {w: i % 12 + 1 for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve وحده ثنتين ثلاث اربع خمس ست سبع ثمان تسع عشر احدعش اثنعش".split())} | {"واحده": 1}
+
+
+def at_clock(said: str, part: str = "", day: str = "", more: str = "", wake: bool = False, now: dt.datetime | None = None) -> str:
+    """"5:30" + "pm" + "tomorrow" -> "2026-12-28 17:30"; "" when it can't be. part: morning or evening, day: today, tomorrow or neither. Without a word for the half of the
+    day: waking up is in the morning, anything else the next time in the day that the clock shows this. She says the time back, so a wrong guess is heard."""
+    now = now or dt.datetime.now()
+    h, _, m = {"noon": "12", "midnight": "0"}.get(said, str(_HOURS.get(said, said))).replace(".", ":").partition(":")
+    h, m = int(h), int(m or 0)
+    m += 30 if "نص" in more else 15 if "ربع" in more and "الا" not in more else -15 if "الا" in more else 0
+    fixed = said in ("noon", "midnight") or h > 12 or h == 0
+    late, early = re.search(r"p\.?m|afternoon|evening|night|ظهر|عصر|مغرب|عشا|مسا|ليل", f"{part} {day}"), re.search(r"\ba\.?m|morning|صبح|صباح|فجر", part)
+    if h > 23 or m > 59:
+        return ""
+    if not fixed and (late or early):
+        h, fixed = (h % 12 + (12 if late and not (h == 12 and re.search(r"night|ليل", f"{part} {day}")) else 0)), True
+    tomorrow, today = re.search(r"tomorrow|بكر", day), re.search(r"today|tonight|اليوم", day) or re.search(r"tonight|this ", part)
+    if not fixed and (wake or tomorrow):
+        h, fixed = (h % 12 if wake or 7 <= h < 12 else h % 12 + 12), True
+    midnight = dt.datetime.combine(now.date(), dt.time())
+    days = [1] if tomorrow else [0] if today else [0, 1]
+    for t in sorted(midnight + dt.timedelta(d, 3600 * x + 60 * m) for d in days for x in ([h] if fixed else [h % 12, h % 12 + 12])):
+        if t > now and (fixed or 7 <= t.hour < 23):
+            return t.strftime("%Y-%m-%d %H:%M")
+    return ""
+
+
+def spoken(t: dt.datetime, ar: bool, now: dt.datetime | None = None) -> str:
+    """"5:30 PM tomorrow"."""
+    far = t.date() != (now or dt.datetime.now()).date()
+    clock = f"{t.hour % 12 or 12}" + (f":{t.minute:02d}" if t.minute else "")
+    if ar:
+        return f"{clock} {'بالليل' if t.hour < 4 or t.hour >= 20 else 'الصبح' if t.hour < 12 else 'الظهر' if t.hour < 15 else 'العصر' if t.hour < 18 else 'المغرب'}" + (" بكرة" if far else "")
+    return f"{clock} {'AM' if t.hour < 12 else 'PM'}" + (" tomorrow" if far else "")
+
+
 def yours(t: str) -> str:
     """His words in her mouth: "call my mom" -> "call your mom"."""
     return re.sub(r"\b(my|i am|i'm|i|me|myself|mine)\b", lambda m: {"my": "your", "i am": "you are", "i'm": "you're", "i": "you", "me": "you", "myself": "yourself", "mine": "yours"}[m[0].lower()], t, flags=re.I)
@@ -46,10 +83,10 @@ def number(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 else f"{x:,.2f}".rstrip("0").rstrip(".")
 
 
-def add(text: str, due: float) -> None:
+def add(text: str, due: float, before: float = 0) -> None:
     import options
     from promises import Promises
-    Promises(options.REMINDERS).add(text, due)
+    Promises(options.REMINDERS).add(text, due, before=before)
 
 
 def wifi(on: bool | None = None) -> bool | None:
@@ -109,6 +146,27 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         if ar:
             return True, f"تمام، بذكرك بعد {long}." if about else f"حطيت مؤقت {long}.", f"set: “{say}” in {m:g} min"
         return True, f"Okay, I'll remind you in {long}." if about else f"Timer's on, {long}.", f"set: “{say}” in {m:g} min"
+    if what == "at":
+        t, about = dt.datetime.strptime(a["at"], "%Y-%m-%d %H:%M"), a.get("about", "")
+        clock, short = spoken(t, ar, dt.datetime.fromtimestamp(now())), spoken(t, ar, t)
+        say = (f"تذكير: {about}." if ar else f"Reminder: {yours(about)}.") if about else f"الساعة {short}، هذا المنبه." if ar else f"It's {short}. That's your alarm."
+        (put or add)(say, t.timestamp(), *(() if about else (-1,)))          # nobody wants "almost time" ten minutes before he has to get up
+        if ar:
+            return True, f"تمام، بذكرك الساعة {clock}." if about else f"حطيت المنبه الساعة {clock}.", f"set: “{say}” at {a['at']}"
+        return True, f"Okay, I'll remind you at {clock}." if about else f"Alarm's set for {clock}.", f"set: “{say}” at {a['at']}"
+    if what == "agenda":
+        late = a.get("day") == "tomorrow"
+        start = dt.datetime.combine(dt.datetime.fromtimestamp(now()).date() + dt.timedelta(late), dt.time())
+        try:
+            rows = maclife.events(start.timestamp(), (start + dt.timedelta(1)).timestamp())
+        except maclife.Refused as e:
+            return False, e.text("ar" if ar else "en"), str(e)
+        day = ("بكرة" if late else "اليوم") if ar else "tomorrow" if late else "today"
+        if not rows:
+            return True, f"ما عندك شي {day}." if ar else f"Nothing on your calendar {day}.", "the calendar is empty"
+        each = [e["title"] if e["allday"] or e["start"] < start.timestamp() else f"{e['title']} {'الساعة' if ar else 'at'} {spoken(t := dt.datetime.fromtimestamp(e['start']), ar, t)}" for e in rows]
+        rest = len(each) - 4
+        return True, f"{day if ar else day.capitalize()}: " + ("، " if ar else ", ").join(each[:4]) + ((f"، و{rest} غيرها" if ar else f", and {rest} more") if rest > 0 else "") + ".", f"{len(rows)} in the calendar"
     if what in ("timer_off", "timer_left"):
         from promises import Promises
         import options
