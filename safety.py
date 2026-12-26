@@ -132,9 +132,10 @@ def ask_user(question: str) -> bool:
     """True only when Allow was pressed. The question travels as an argument, so nothing in it can become script."""
     if os.environ.get("ORBIT_AUTODENY"):       # tests: no window, and the answer is no
         return False
+    question = question[:600].encode("utf-8", "replace").decode().replace("\0", "�")       # half a letter or a zero byte can't be handed over: the question would never appear
     try:
-        done = subprocess.run(["/usr/bin/osascript", "-e", ASK, question[:600], str(WAIT)],
+        done = subprocess.run(["/usr/bin/osascript", "-e", ASK, question, str(WAIT)],
                               capture_output=True, text=True, timeout=WAIT + 15)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return False
     return done.returncode == 0 and done.stdout.strip() == "Allow"

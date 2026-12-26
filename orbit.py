@@ -2223,7 +2223,7 @@ class Orbit:
         """Her answer is ready and her voice isn't (it is still loading, or this Mac is short of memory): he reads it instead of waiting in silence."""
         self.note("late", e["text"], "info")
         if e["text"] and self.reply and e["id"] == self.reply.voice and (wish := self.p.trail.of("mind", self.reply.mind) if self.p.trail else ""):
-            self.p.trail.mark(wish, "read")
+            self.p.trail.mark(wish, "shown")
 
     def on_voice_time(self, e) -> None:
         """How long the piece that sounds now really lasts: her words keep in step with her voice."""

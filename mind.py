@@ -56,6 +56,19 @@ TOOLS = "Bash,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,ToolSearch"      # fo
 HERS = "Bash,Read,Edit,Write,WebSearch,WebFetch,ToolSearch"                  # in talk every tool is read again with every sentence; the shell searches as well
 
 
+def cli_version() -> tuple[int, ...]:
+    """Which Claude Code this is, read from where it lies (starting it would cost half a second); () when that doesn't say."""
+    here = Path(os.path.realpath(find_cli()))
+    if m := re.search(r"/versions/(\d+)\.(\d+)\.(\d+)", str(here)):
+        return tuple(map(int, m.groups()))
+    for up in list(here.parents)[:3]:
+        try:
+            return tuple(int(x) for x in json.loads((up / "package.json").read_text())["version"].split(".")[:3])
+        except (OSError, ValueError, KeyError, AttributeError):
+            continue
+    return ()
+
+
 def guards() -> str:
     """What looks at a command before it runs: no home-made typing scripts, and a click on Allow for the risky ones (safety.py).
     Who has watched her long enough can put "ask_before_risky": false in settings.json."""
@@ -63,7 +76,10 @@ def guards() -> str:
         return {"type": "command", "timeout": seconds, "command": f"{shlex.quote(sys.executable)} -I {shlex.quote(str(HERE / script))}"}
     before = [{"matcher": "Bash|Write|Edit", "hooks": [look("typing_guard.py", 5)]}]
     if load_settings().get("ask_before_risky") is not False:
-        before.append({"matcher": "Bash", "hooks": [look("confirm_hook.py", 90)]})
+        ask = look("confirm_hook.py", 90)
+        if cli_version() >= (2, 1, 295):            # Claude Code runs the command when its check can't start or takes too long, unless it is told not to; older ones don't know the word
+            ask["onFailure"] = "block"
+        before.append({"matcher": "Bash", "hooks": [ask]})
     return json.dumps({"hooks": {"PreToolUse": before}})
 
 
