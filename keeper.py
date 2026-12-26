@@ -22,7 +22,10 @@ EVERY = 5.0             # seconds between two looks
 GROWS = 0.3             # GB more on the disk within a minute: the Mac is writing memory out while he works
 REST = {1: 60.0, 2: 6.0}            # tight / critical: how long a part must have been unused
 WANT = {1: 900.0, 2: 2500.0}        # MB to give back in one go
+LASTS = 15.0            # tight must hold this long before anybody goes: on 25 Dec 2026 it came and went within half a minute, and a model went at each blip. Critical acts at once
 AGAIN = {1: 45.0, 2: 10.0}          # seconds until the next go: macOS needs a moment to notice
+REGRET = 1200.0         # a part that is back within this time was given away for nothing: it cost him the wait and the disk 0.6 to 2.5 GB
+MOST = 16               # so each time it must have been unused for twice as long before it goes again, up to this many times (tight: a quarter of an hour)
 
 
 @dataclass
@@ -34,6 +37,8 @@ class Part:
     back: float                             # seconds until it is there again, measured
     felt: float = 1.0                       # how much he would notice: her voice more than a command that takes a second longer
     busy: Callable[[], bool] = lambda: False
+    often: float = 1.0                      # learned: it came back too soon, so it must have been unused for this many times as long
+    gone: float | None = None               # when it was given back
 
     def cost(self, now: float) -> float:
         idle = now - self.used()
@@ -53,7 +58,7 @@ def choose(parts: list[Part], how: int, now: float) -> list[Part]:
     able = []
     for p in parts:
         mb = p.mb()
-        if mb >= 50 and not p.busy() and now - p.used() >= REST[how]:
+        if mb >= 50 and not p.busy() and now - p.used() >= REST[how] * p.often:
             able.append((mb / max(0.01, p.cost(now)), mb, p))
     out, got = [], 0.0
     for _, mb, p in sorted(able, key=lambda a: -a[0]):
@@ -64,11 +69,23 @@ def choose(parts: list[Part], how: int, now: float) -> list[Part]:
     return out
 
 
+def learn(parts: list[Part], now: float) -> None:
+    """While it stays tight, everything went a minute after his last word and came back with his next one: simulated for a full 16 GB Mac, 15 times an
+    hour for her voice and 28 for the local mind. What comes back soon stays longer; what is really not needed any more goes as quickly as before."""
+    for p in parts:
+        if p.gone is None:
+            continue
+        if now - p.gone > REGRET:
+            p.often, p.gone = 1.0, None
+        elif p.mb() >= 50:
+            p.often, p.gone = min(MOST, p.often * 2), None
+
+
 class Keeper:
     def __init__(self, parts: list[Part], log=print, note=None, look=hardware.memory, now=time.monotonic, talking=lambda: False) -> None:
         self.parts, self.log, self.note, self.look, self.now, self.talking = parts, log, note, look, now, talking
         self.swaps: deque[tuple[float, float]] = deque()
-        self.level, self.last, self.stop = 0, -1e9, threading.Event()
+        self.level, self.last, self.since, self.stop = 0, -1e9, None, threading.Event()
 
     def turn(self) -> list[str]:
         """One look, and what had to go."""
@@ -77,6 +94,10 @@ class Keeper:
         while now - self.swaps[0][0] > 60:
             self.swaps.popleft()
         self.level = level(m, m.swap - min(s for _, s in self.swaps))
+        learn(self.parts, now)
+        self.since = None if not self.level else now if self.since is None else self.since
+        if self.level == 1 and now - self.since < LASTS:
+            return []
         if not self.level or now - self.last < AGAIN[self.level] or self.talking() and self.level < 2:
             return []
         gone = []
@@ -88,7 +109,7 @@ class Keeper:
                 self.log(f"✗ [memory: {p.name} did not go: {type(e).__name__}: {e}]")
                 continue
             gone.append(p.name)
-            self.last = now
+            self.last = p.gone = now
             self.log(f"[memory: {'critical' if self.level == 2 else 'tight'} ({m.free}% free, {m.swap:.1f} GB on the disk): {p.name} gives back {mb:.0f} MB, "
                      f"unused for {min(idle, 86400):.0f} s; it is back in about {p.back:.0f} s]")
             if self.note:
