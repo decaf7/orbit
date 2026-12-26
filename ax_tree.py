@@ -459,6 +459,8 @@ def _walk(start, end: float, everything: bool = False, menu: bool = False, note:
         role, title, desc, pos, size, enabled, kids, subrole = _many(el, _NODE)
         if role == "AXWebArea" and kids and note is not None:
             note["web"] = True
+        if note is not None and (page or role == "AXWebArea"):
+            note["pages"], note["inside"] = True, note.get("inside", 0) + page
         if role is None and note is not None:
             note["silent"] = note.get("silent", 0) + 1
             note["late"] = note.get("late", False) or late[0]

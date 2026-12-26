@@ -256,7 +256,7 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
     if seen.get("cut") or seen.get("late") or seen.get("silent", 0) > 2:
         return "timeout", (f"Didn't finish looking for “{query}” in {app}: it stopped after {n} controls (slow or not answering), so it "
                            "may well be there. Don't say it is missing: take a screenshot, or wait and try once.")
-    if seen.get("hollow") or n < 20 and time.monotonic() - T._woke_at.get(pid, -1e9) < 3.0:
+    if loading(seen) or n < 20 and time.monotonic() - T._woke_at.get(pid, -1e9) < 3.0:
         return "not_ready", (cant + "part of its window is still empty (content loading). Wait for it ({\"wait\": 2}), then try once; "
                              "if it stays empty, take a screenshot.")
     k = kind(query)
@@ -292,6 +292,11 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
     return "not_found", text
 
 
+def loading(seen: dict) -> bool:
+    """Is what the window is for still empty? A big empty area next to everything else is a video, a map or an advertisement, and stays empty for ever."""
+    return bool(seen.get("hollow")) and (seen.get("inside", 0) < 20 if seen.get("pages") else seen.get("n", 0) < 30)
+
+
 def patient(seen: dict, before: int) -> bool:
     """Is the content still coming in? Then waiting a little longer is worth it."""
-    return bool(seen.get("hollow")) or seen.get("n", 0) > before + max(3, before // 10)
+    return loading(seen) or seen.get("n", 0) > before + max(3, before // 10)
