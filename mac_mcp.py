@@ -1222,6 +1222,20 @@ def _press_once(it: ax_tree.Item, stop: Stop) -> tuple[bool, str]:
     return True, f"Clicked {name}."
 
 
+def _window_part(query: str):
+    """(picture, (x, y, w, h)) of the window she works in, for looking for words in it. None: then the whole screen is read as before."""
+    try:
+        win = ax_tree.window_frame(_pid()) if query.strip() else None
+        if win is None or win[2] < 40 or win[3] < 40:
+            return None
+        x, y = int(win[0]), int(win[1])
+        part = x, y, int(win[0] + win[2]) - x, int(win[1] + win[3]) - y
+        return comp._capture(True, part), part
+    except Exception as e:  # noqa: BLE001 - a window that is just closing
+        print(f"[hands] can't take only the window: {type(e).__name__}", file=sys.stderr, flush=True)
+        return None
+
+
 _seen_line = [""]                                 # the whole line in which _see_text found the words
 
 
@@ -1246,6 +1260,8 @@ def _see_text(query: str, rows: bool = False):
         import desk
         found = ocr.read_text(comp, query, image=desk.screenshot(), size=(desk.SHOT_W, desk.SHOT_H))
         back = desk.to_global
+    elif not rows and (part := _window_part(query)):       # only her window: half the time and a fifth of the picture, and right on a second display too
+        found, back = ocr.read_text(comp, query, image=part[0], size=part[1][2:]), lambda x, y: (part[1][0] + x, part[1][1] + y)
     else:
         found, back = ocr.read_text(comp, query), lambda x, y: comp.to_logical([x, y])
     if rows:
@@ -1294,7 +1310,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
                 return False, no
             if over := _covered(*spot):
                 return False, f"Not clicked: a window of {over} lies on “{text}”. Move it away or bring the right app to the front first."
-            _pointer_click(*spot, stop)  # drawn, not a real control: games, canvases, remote screens
+            _pointer_click(*spot, stop, lambda: spot)  # drawn, not a real control: games, canvases, remote screens
             return True, f"Clicked the words “{text}”."
         if time.monotonic() > end:
             if time.monotonic() > most or look < 2 or not findkind.patient(seen, before):

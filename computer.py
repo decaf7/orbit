@@ -336,8 +336,8 @@ class Computer:
         return round(x / self.logical_w * self.shot_w), round(y / self.logical_h * self.shot_h)
 
     # ---- looking ----
-    def _capture(self, sharp: bool = False) -> Image.Image:
-        """The main screen. sharp = every Retina pixel, for reading small text."""
+    def _capture(self, sharp: bool = False, part: tuple[int, int, int, int] | None = None) -> Image.Image:
+        """The main screen. sharp = every Retina pixel, for reading small text. part: only this piece (x, y, w, h in screen points), on whichever display."""
         with self._cam:  # tools run in several threads; the capture option is a global of mss
             self._measure()
             if len(self._grabber.monitors) < 2:
@@ -346,7 +346,7 @@ class Computer:
             try:
                 if sharp:
                     mss.darwin.IMAGE_OPTIONS = normal & ~mss.darwin.kCGWindowImageNominalResolution
-                shot = self._grabber.grab(self._grabber.monitors[1])      # 0 is all displays together, 1 the main one
+                shot = self._grabber.grab(dict(zip(("left", "top", "width", "height"), part)) if part else self._grabber.monitors[1])      # 0 is all displays together, 1 the main one
             finally:
                 mss.darwin.IMAGE_OPTIONS = normal
         return Image.frombytes("RGB", shot.size, shot.rgb)
