@@ -88,6 +88,10 @@ claude_cli() {
   return 1
 }
 has_claude() { claude_cli >/dev/null }
+old_claude() {      # before 2.1.295 it runs a command when Orbit's question about it can't come up (mind.guards)
+  local v; v=$("$(claude_cli)" --version 2>/dev/null </dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+') || return 1
+  autoload -Uz is-at-least; ! is-at-least 2.1.295 "$v"
+}
 signed_in() {       # that Claude Code is there says nothing about an account, so it is asked; after 12 seconds without an answer: no
   local c; c=$(claude_cli) || return 1
   env -u ANTHROPIC_API_KEY -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT perl -e 'alarm 12; exec @ARGV' "$c" auth status 2>/dev/null </dev/null | grep -qE '"loggedIn": *true'
@@ -153,6 +157,13 @@ if ! has_claude && yes_to "Claude Code is missing. Orbit thinks with it. Install
   without="Claude Code could not be installed now. Orbit works without it for simple things, and offers it again."
   step "Claude Code" zsh -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'
   without=
+fi
+if has_claude && old_claude; then
+  if (( person )) && yes_to "Your Claude Code is an older one. With a newer one Orbit's safety questions can't be skipped. Update it now?"; then
+    without="Claude Code could not be updated now. Orbit works with it; run claude update another time."
+    step "Claude Code" "$(claude_cli)" update
+    without=
+  else print -- "  ${c}!${n} Your Claude Code is an older one. Run claude update when you can: with a newer one Orbit's safety questions can't be skipped."; fi
 fi
 if signed_in; then good "Claude Code, signed in"; elif has_claude; then good "Claude Code. No account yet: Orbit asks you to sign in when it opens"; else print -- "  ${c}!${n} Claude Code is missing. Until it is there, Orbit only does simple things: https://claude.com/claude-code"; fi
 voices=$data/voices
