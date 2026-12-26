@@ -536,6 +536,9 @@ def in_short(name: str, given: dict) -> str:
 MODE = {True: "[Nothing is spoken now: your words appear as text next to your orb.]", False: "[Your voice is back: your words are spoken aloud.]"}
 
 
+NOT_HIM = re.compile(r"\[(?:This comes from Claude Code|Not (?:from )?the user)")       # orbit.MATE, orbit.TEAM and the app's own reminders
+
+
 def recap(rows: list[dict]) -> str:
     """Past exchanges as one note in front of his next words."""
     keep = [400] * (len(rows) - 4) + [1500] * 4            # the last four nearly in full: "the second one" must still mean something
@@ -548,6 +551,7 @@ def recap(rows: list[dict]) -> str:
 class _Turn:
     id: int
     he: str = ""                              # what he said, without the notes in front
+    strange: bool = False                     # these words came from Claude Code or from the app, not from him
     did: list[str] = field(default_factory=list)            # what she did, in short
     used: list[int] = field(default_factory=lambda: [0, 0, 0, 0])     # requests, tokens read at the low price, new ones, written by her
     arabic: bool = False
@@ -649,6 +653,7 @@ class Mind:
         if not text or self._closed:
             return 0
         he = text.splitlines()[-1] if text.startswith("[") else text   # notes come first, his words last
+        strange = bool(NOT_HIM.search(text.removesuffix(he)))
         head = [] if text.startswith("[") and re.search(r"front app:|local time:", text) else [self._context()]
         if self.twin:
             rows, self._twin_seen = self.twin.talk_since(self._twin_seen)
@@ -663,11 +668,12 @@ class Mind:
                 if "[He " not in text and WHILE_WORKING not in text:
                     head.append(WHILE_WORKING)
                 turn.he += " / " + he
+                turn.strange = turn.strange or strange
             else:
                 if self._restart and not self._turns:
                     self._hold = True   # answer with the new settings: the keeper swaps the process first
                 self._ids += 1
-                turn = _Turn(self._ids, he=he)
+                turn = _Turn(self._ids, he=he, strange=strange)
                 self._turns.append(turn)
             turn.arabic = is_arabic(he)
             self._send(turn, "\n".join([h for h in head if h] + [text]))
@@ -686,6 +692,11 @@ class Mind:
     def busy(self) -> bool:
         with self._lock:
             return bool(self._turns)
+
+    def lately(self) -> list[dict]:
+        """The last exchanges and the one going on, for his_words.fits."""
+        with self._lock:
+            return [*self.talk, *({"he": t.he, "she": t.reply, "strange": t.strange} for t in self._turns)]
 
     def talk_since(self, n: int) -> tuple[list[dict], int]:
         """The exchanges after the first n there have been, and how many there are now."""
@@ -1117,7 +1128,7 @@ class Mind:
         if turn.used[0]:
             tokens.note(self.workdir, self.LABEL, turn.used, self.context_tokens)
         if status in ("ok", "interrupted") and turn.he:
-            self.talk.append({"he": turn.he, "she": text + (" (he cut you off)" if status == "interrupted" else ""), "did": turn.did})
+            self.talk.append({"he": turn.he, "she": text + (" (he cut you off)" if status == "interrupted" else ""), "did": turn.did, **({"strange": True} if turn.strange else {})})
             self._talked += 1
             self._keep_talk()
         self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, cost=self._cost(turn, took), **({"kind": kind} if kind else {}), **({"unchecked": True} if turn.loose and status == "ok" else {}))))

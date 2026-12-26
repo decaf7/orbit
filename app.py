@@ -223,6 +223,12 @@ class App:
             self.awake.wait()
             self.awake = None
 
+    def asked_himself(self, about: str, cue: str) -> bool | None:
+        """Did he say anything like it, to her or while her hands were busy? (his_words.py)"""
+        import his_words
+        said = [his_words.fits(about, m.lately(), cue) for m in (self.parts.mind, self.parts.side) if m is not None and hasattr(m, "lately")]
+        return True if True in said else False if False in said else None
+
     # ---- parts -----------------------------------------------------------------------------------
     def build(self) -> None:
         from orbit import Orbit, Parts
@@ -304,6 +310,8 @@ class App:
 
         from jobs import Jobs
         self.parts.jobs = optional("jobs", lambda: Jobs(self.on_job, vault=self.vault, model=self.model(), most=3 if hardware.this().memory > 18 else 1))
+        if self.parts.jobs:
+            self.parts.jobs.his = self.asked_himself
 
         from crew import Crew
         self.parts.crew = optional("crew", lambda: Crew(post))

@@ -123,6 +123,7 @@ class Jobs:
         self._timers: dict[str, threading.Timer] = {}
         self._shown: dict[str, float] = {}    # when a progress line was last passed on
         self._closed = False
+        self.his: Callable[[str, str], bool | None] = lambda about, cue: None      # his_words.fits over what he said last; the app puts it in
         self._out: queue.Queue = queue.Queue()
         self._load()
         self._speaker = threading.Thread(target=self._speak, daemon=True, name="jobs-events")
@@ -396,6 +397,8 @@ class Jobs:
             if op == "cancel":
                 text = self.cancel(ref)
                 return {"ok": text.startswith("Stopped"), "text": text}
+            if op == "his":              # did he ask for this himself? One word back, never his sentences
+                return {"ok": True, "text": {True: "yes", False: "no"}.get(self.his(str(q.get("text") or ""), str(q.get("cue") or "")), "unknown")}
             if op == "ask":
                 text = self.ask(ref, str(q.get("text") or ""))
                 return {"ok": not text.startswith("No"), "text": text}
