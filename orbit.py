@@ -1171,6 +1171,7 @@ class Orbit:
         """His first. Her hands let go at once; the work for Claude Code waits, whole, and goes on when his is done."""
         self.offer, self.todo = None, [x for x in self.todo if x != d.text]
         job, self.mate = self.mate_job, (0, "")
+        self.drops += 1                                 # a row of quick steps that is under way ends here too: "close window" came after his new wish
         self.dropped = self.dropped or bool(self.busy_id and self.acting)
         if self.p.halt:
             self.p.halt()
@@ -2210,6 +2211,12 @@ class Orbit:
             parts = f" (hearing {asked - (self.now() - t):.1f}, thinking {wrote - asked:.1f}, voice {self.now() - wrote:.1f})" if asked and wrote else ""
             self.log(f"🔊 first word {t:.2f}s after he stopped talking{parts}")
             self.p.facts and self.p.facts.note("word", s=t, lang=self.lang, **({"hear": asked - (self.now() - t), "think": wrote - asked, "voice": self.now() - wrote} if parts else {}))
+
+    def on_voice_late(self, e) -> None:
+        """Her answer is ready and her voice isn't (it is still loading, or this Mac is short of memory): he reads it instead of waiting in silence."""
+        self.note("late", e["text"], "info")
+        if e["text"] and self.reply and e["id"] == self.reply.voice and (wish := self.p.trail.of("mind", self.reply.mind) if self.p.trail else ""):
+            self.p.trail.mark(wish, "read")
 
     def on_voice_time(self, e) -> None:
         """How long the piece that sounds now really lasts: her words keep in step with her voice."""

@@ -10,6 +10,7 @@ import json
 import re
 
 import Foundation
+import objc
 import Quartz
 import Vision
 
@@ -35,6 +36,11 @@ AR, EN = ["ar-SA", "en-US"], ["en-US", "ar-SA"]
 
 def _read(img, orders: list, fast: bool = False) -> list[list[tuple]]:
     """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left."""
+    with objc.autorelease_pool():       # a tool's thread has no run loop: without a pool every reading left some 50 MB behind until the thread
+        return _recognize(img, orders, fast)            # ended, and a long row of steps that waits for words grew to 7 GB (25 Dec)
+
+
+def _recognize(img, orders: list, fast: bool) -> list[list[tuple]]:
     reqs = Foundation.NSMutableArray.array()
     for langs in orders:
         req = Vision.VNRecognizeTextRequest.alloc().init()

@@ -99,7 +99,7 @@ class Trail:
     def mark(self, id_: str, what: str) -> None:
         """"wrote": the first word of the answer is there. "voice": it sounds. "tool": her mind did something for it. Only the first time counts."""
         with self.lock:
-            if what in ("wrote", "voice", "tool") and (r := self.open.get(id_)):
+            if what in ("wrote", "voice", "tool", "read") and (r := self.open.get(id_)):
                 r.setdefault(what, self.now())
 
     @contextmanager

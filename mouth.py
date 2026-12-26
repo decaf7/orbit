@@ -1550,6 +1550,8 @@ class Mouth:
     DUCK_MAX = 5.0          # nothing may keep her quiet for good
     REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # nobody has talked for this long: her voice (2 GB) leaves the memory; on a full Mac; with her voice off
     LOST = 60.0
+    late: tuple[int, str] = (0, "")     # the answer that stands there in writing because no voice is ready for it
+    LATE = 2.5              # her answer is there and her voice is not: from here on he can read it, and hears it when the voice comes
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
     others_load = staticmethod(lambda: False)       # app.py: the careful listener is loading. Both at once took 6.3 GB for a moment, one after the other 5.6
     AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
@@ -2237,7 +2239,18 @@ class Mouth:
             self.ready_langs.clear()
         child.kill()
 
+    def _written(self, now: float) -> None:
+        """An answer that waits for her voice is shown; the writing goes away as soon as it sounds, or is called off."""
+        head = next((r for r in self.line if not r.ack), None)
+        if head and (not head.pieces or any(p.on for p in head.pieces) or now - max(self.last_sound, head.first_text) <= self.LATE):
+            head = None
+        new = (head.id, " ".join(p.text for p in head.pieces)) if head else (0, "")
+        if new != self.late:
+            self.late = new
+            self._news.put({"ev": "voice_late", "id": new[0], "text": new[1]})
+
     def _look(self, now: float) -> bool:
+        self._written(now)
         if now - self._watched > 4:
             self._nap(now)
         if self.asleep and not self.line:

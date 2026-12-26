@@ -212,7 +212,7 @@ class Overlay:
 class Face:
     """Her face for the conversation core. Facts may flip as fast as they like: the overlay eases."""
 
-    STATES = ("hearing", "thinking", "working", "speaking", "paused", "film", "in_call", "problem", "night")
+    STATES = ("hearing", "thinking", "working", "speaking", "paused", "film", "in_call", "problem", "night", "checking")
 
     def __init__(self, overlay: Overlay) -> None:
         self.overlay = overlay

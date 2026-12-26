@@ -30,6 +30,12 @@ def picture(number: int):
 
 def words(image, size, arabic: bool = False) -> list[tuple[str, float, float, float]]:
     """[(text, left, middle, height)] in points of the window."""
+    import objc
+    with objc.autorelease_pool():                       # see ocr._read
+        return _words(image, size, arabic)
+
+
+def _words(image, size, arabic: bool) -> list[tuple[str, float, float, float]]:
     import Foundation
     import Vision
     from ocr import native
