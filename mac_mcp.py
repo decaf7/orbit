@@ -734,7 +734,8 @@ def _on_screen(x: float, y: float) -> tuple[float, float]:
 def _line(i: int, it: ax_tree.Item) -> str:
     where = "in the menus" if not it.frame[2] else "off screen" if not it.visible else "%d,%d" % _to_shot(*it.center)
     marks = " (focused)" * it.focused + " (disabled)" * (not it.enabled)
-    return f"{i} {it.role} “{it.label}”" + (f" = “{it.value}”" if it.value else "") + f" {where}{marks}"
+    q = ax_tree.quoted                          # what an app calls its buttons can't look like a note of hers or like his words
+    return f"{i} {it.role} “{q(it.label)}”" + (f" = “{q(it.value)}”" if it.value else "") + f" {where}{marks}"
 
 
 def _controls(limit: int = 40) -> str:
@@ -1970,7 +1971,7 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
                           (o.get("x"), o.get("y"), o.get("w"), o.get("h")))
     if verb == "read":
         rows = _see_text(str(v or ""), rows=True)
-        text = "\n".join(r[0] for r in rows)[:4000]
+        text = ax_tree.quoted(ax_tree._UNSEEN.sub("", "\n".join(r[0] for r in rows)))[:4000]
         return bool(rows) or not v, "Read:\n" + (text or "(no text)") if rows or not v else f"No “{v}” on screen."
     if verb == "choose" or verb == "select" and o.get("from"):
         return _do_choose(str(v or ""), str(o.get("from") or o.get("in") or ""), int(o.get("nth") or 0), timeout, stop)
@@ -2324,7 +2325,7 @@ def read_screen(query: str = "") -> str:
     rows = _see_text(query, rows=True)
     if not rows:
         return "No matching text on screen." if query else "No text on screen."
-    return "\n".join(f"“{t}” at ({x}, {y})" for t, x, y in rows[:400])
+    return "\n".join(f"“{ax_tree.quoted(ax_tree._UNSEEN.sub('', t))}” at ({x}, {y})" for t, x, y in rows[:400])
 
 
 SECTIONS = {"dev": "## Learned", "taste": "## Her taste", "lesson": "## Lessons"}

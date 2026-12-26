@@ -90,17 +90,21 @@ def _frame(el):
     return _rect(_attr(el, "AXPosition"), _attr(el, "AXSize"))
 
 
+late = [False]              # did the last question run into its time limit (kAXErrorCannotComplete)? Then nothing is known about what it asked
+
+
 def _many(el, names: list[str]) -> list:
     """Several attributes in one trip; a missing one comes back as None."""
     asked[0] += 1
     err, vals = AX.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
+    late[0] = err == -25204
     if err or not vals:
         return [None] * len(names)
     return [None if isinstance(v, AX.AXValueRef) and n not in ("AXPosition", "AXSize", "AXVisibleCharacterRange") else v
             for n, v in zip(names, vals)]
 
 
-_UNSEEN = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_UNSEEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")       # the last ones are letters nobody sees
 
 
 def _clean(v) -> str:
@@ -457,6 +461,7 @@ def _walk(start, end: float, everything: bool = False, menu: bool = False, note:
             note["web"] = True
         if role is None and note is not None:
             note["silent"] = note.get("silent", 0) + 1
+            note["late"] = note.get("late", False) or late[0]
         fr = _rect(pos, size)
         shown = fr is not None and (clip is None or _inside(fr, clip))
         if fr and clip and not shown and not everything:
@@ -568,6 +573,7 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
         if seen is not None:
             seen["cut"] = seen.get("cut", False) or deeper.get("cut", False)
             seen["silent"] = seen.get("silent", 0) + deeper.get("silent", 0)
+            seen["late"] = seen.get("late", False) or deeper.get("late", False)
         tidy = findkind.page_only(_tidy(more, focus), pid, query) if page else _tidy(more, focus)
         items = (findkind.weigh(*kinded, _rank(tidy, query), tidy, page) if kinded else _rank(tidy, query)) or items
     return _app_name(pid), items

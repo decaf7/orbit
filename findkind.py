@@ -248,7 +248,7 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
     if windows and all(T._attr(w, "AXMinimized") for w in windows):
         return "no_window", cant + f"its window is minimised. Bring it up ({{\"open\": \"{app}\"}}), then try again."
     n = seen.get("n", 0)
-    if seen.get("cut") or seen.get("silent", 0) > 2:
+    if seen.get("cut") or seen.get("late") or seen.get("silent", 0) > 2:
         return "timeout", (f"Didn't finish looking for “{query}” in {app}: it stopped after {n} controls (slow or not answering), so it "
                            "may well be there. Don't say it is missing: take a screenshot, or wait and try once.")
     if seen.get("hollow") or n < 20 and time.monotonic() - T._woke_at.get(pid, -1e9) < 3.0:
