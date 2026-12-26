@@ -284,6 +284,13 @@ PAYS = re.compile(r"(?:(?:(?:confirm|review|book|reserve|agree|accept|subscribe|
                   r"|donate(?: now)?|transfer (?:now|money|funds)|erase (?:all .+|this mac)|delete (?:forever|permanently|immediately|account|my account)|empty (?:the )?(?:trash|bin)"
                   r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائي(?:ًا|اً|ا)?|(?:إفراغ|افراغ|أفرغ|افرغ) (?:سلة المهملات|السلة)|حوّ?ل الآن)$", re.I)
 SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
+# "Continue and pay SAR 50", "Confirm order and pay": whatever stands in front, it pays. To read about paying, and to move photos, is something else.
+_MONEY = r"(?:pay|buy|purchase|transfer|donate|withdraw|(?:send|transfer) (?:the )?(?:money|funds|amount|payment)|place (?:the |my |your )?order|complete (?:the |my |your )?(?:order|purchase|payment)|check ?out)"
+_THEN = r"(?: (?:now|it now|here|today|in full|securely|online|with .+|by (?:card|credit card|debit card|bank transfer|apple pay)|(?:the |my |your )?(?:bill|bills|invoice|rent|balance|total|deposit|fees?|fine|order)|.*\d.*))?"
+AND_PAYS = re.compile(rf"(?!(?:how|learn|about|why|what|where|when|who|read|see|help|watch|terms|ways|easy|cancel|don't|never|without)\b).+ (?:and|&|\+|then) {_MONEY}{_THEN}|(?:pay|buy) (?:and|&|\+) .+|pay (?:securely|here|today|online|by card|(?:the |my |your )?(?:bill|bills|invoice|rent|balance|total|deposit|fees?|fine))|(?:slide|swipe|hold|click|press|tap) to (?:pay|buy|transfer)"
+                      # Arabic, in memory.fold's spelling; "الشحن والدفع" (delivery and payment) is a page to read
+                      r"|(?:تاكيد|اكد|اكدي|متابعه|المتابعه|تابع|استمرار|الاستمرار|استمر|اكمل|اكمال|اتمام|موافق|موافقه|اوافق|قبول|اقبل|حجز|احجز|اطلب|مراجعه|راجع|اشترك|تسجيل|التالي)(?: .+)? و ?(?:ال)?(?:دفع|ادفع|سداد|سدد|شراء|اشتري?|تحويل|حول|تبرع)(?: (?:الان|كامل\w*|(?:ال)?(?:مبلغ|فاتوره|قيمه|حواله).*|ب.+|.*\d.*))?"
+                      r"|(?:سداد|سدد|دفع|تحويل|حول)(?: (?:الان|(?:ال)?(?:مبلغ|فاتوره|حواله|اموال).*|.*\d.*))|(?:ال)?دفع و ?.+", re.I)
 LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
 RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
 
@@ -324,11 +331,17 @@ def _may_run(question: str, stop: Stop, what: str = guarded.RUNS) -> bool:
     return _ask_him(question, stop, what)
 
 
+def _pays_too(name: str) -> bool:
+    from memory import fold
+    plain = fold(" ".join(name.split()))
+    return any(AND_PAYS.fullmatch(re.sub(r"^[^\w]+|[\s.…!→»›>]+$", "", x)) for x in (plain, SHORTCUT.sub("", plain)))
+
+
 def _gate(label: str, stop: Stop, role: str = "") -> str:
     """Before a button is pressed: money and what can't come back need his click on Allow, and what is sent can be stopped for two seconds. "" = go on."""
     name = " ".join(label.split())
     bare = SHORTCUT.sub("", name)
-    if (PAYS.match(name) or PAYS.match(bare)) and not (role.removeprefix("AX") == "Link" and LEADS.match(name)):
+    if (PAYS.match(name) or PAYS.match(bare)) and not (role.removeprefix("AX") == "Link" and LEADS.match(name)) or _pays_too(name):
         if not _ask_him(f"Orbit is about to press “{name[:80]}”. Allow it?", stop):
             return f"Not pressed: he did not allow “{name[:60]}”. Leave it to him."
     elif SENDS.match(bare) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name):
