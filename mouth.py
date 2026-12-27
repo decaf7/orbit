@@ -1583,6 +1583,7 @@ class Mouth:
         self.asleep = False                     # her voice rests: out of the memory until somebody talks
         self.falls, self.restart_at, self.excused = 0, 0.0, False
         self._looked = time.monotonic()
+        self._player_falls = 0
         self.last_sound, self.ducked = 0.0, 0.0
         self.latency, self._opening = 0.02, False
         self._tempo = {"en": 1.0, "ar": 1.0}    # her real length of a sentence / expected_seconds(): learned as she talks
@@ -2001,7 +2002,9 @@ class Mouth:
         try:
             self.player = _Child(self.player_cmd, self._from_player, self._player_gone, self._err)
         except OSError as e:
+            self.player = None
             self._log(f"the player cannot start: {e}")
+            self._revive_later(0.0)
             return
         self._opening = True
         self.player.send(op="manner", volume=self.volume)
@@ -2044,10 +2047,17 @@ class Mouth:
                 for p in r.pieces:
                     p.sent, p.ended = 0, False
             self.player = None
-            if time.monotonic() - child.born < 2:   # it dies at once: do not spin
-                threading.Timer(2.0, self._revive_player).start()
-            else:
-                self._revive_player()
+            self._revive_later(time.monotonic() - child.born)
+
+    def _revive_later(self, lived: float) -> None:
+        """At once after the first two falls (2 s when it died at once), then after 2, 4, 8, 16, 30 s, until one lasts."""
+        n = self._player_falls = self._player_falls + 1 if lived < 25 else 1
+        wait = max(2.0 if lived < 2 else 0.0, 0.0 if n < 3 else min(2.0 ** (n - 2), 30.0))
+        if not wait:
+            return self._revive_player()
+        t = threading.Timer(wait, self._revive_player)
+        t.daemon = True                             # nobody waits for it when she is closed
+        t.start()
 
     def _revive_player(self) -> None:
         with self.lock:
