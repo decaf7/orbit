@@ -16,6 +16,7 @@ import ax_tree
 import findkind
 
 A, B, C = "Search field not found: ", "Found the field, but it did not get the keyboard: ", "The field has the keyboard, but the text did not arrive: "
+OTHER = "Another app came to the front while the search field of {} was looked for. Nothing was typed. Bring the right one back, then search again."
 # bundle id -> (its own search link, the key that opens its search from anywhere). A link counts only once the words can be read in the field.
 APPS = {"com.westbridge.stremio5-mac": ("stremio:///search?search={}", "0")}
 BACK = re.compile(r"(?:go )?back|previous page|رجوع|السابق|العوده|zuruck|retour|atras|volver|voltar|indietro|geri", re.I)
@@ -286,6 +287,8 @@ def search(h, text: str, app: str, stop) -> Found:
         f.lap("open")
         if not ok:
             return f.end("open", said)
+        ident = "" if desk else bundle(h.ax_tree.front_pid()) or ident           # some apps show their window through a helper with another id
+    away = lambda: bool(ident) and not here()
     if not _until(lambda: look(h), lambda items: field_of(h, browser) or door_of(items, browser) or _calm(items), 15.0 if cold else 5.0, stop)[0]:
         return f.end("ready", f"{app or 'The app'} is open, but its window shows nothing yet: it is still loading. Wait for it; nothing was typed.")
     f.lap("ready")
@@ -293,6 +296,8 @@ def search(h, text: str, app: str, stop) -> Found:
     steps, sees = 0, "nothing to press"
     while not stop.is_set():
         items = _until(lambda: look(h), bool, 3.0, stop)[1]          # moving to another desktop takes its windows out of the list for a moment
+        if away():
+            return f.end("open", OTHER.format(app or "the app"))
         if not items:
             return f.end("ready", f"The window of {app or 'the app'} can't be read: it is on another desktop, minimised, or still loading. Nothing was typed.")
         if (it := field_of(h, browser)) is not None:
@@ -326,6 +331,8 @@ def search(h, text: str, app: str, stop) -> Found:
         return f.end("A", "Stopped.")
     f.lap("find")
     was, home = h.ax_tree.focused(h._pid())[0], 0 if desk else h.ax_tree.front_pid()
+    if away():                                  # what was found is the other app's then
+        return f.end("open", OTHER.format(app or "the app"))
     if was != it.el:
         ok, said = h._press_item(it, stop)
         if not ok or not said.startswith("Focused") and not has_keyboard(h, it.label, it, was, 1.5, stop):
