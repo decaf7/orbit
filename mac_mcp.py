@@ -2201,7 +2201,14 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
         return f.ok, f.said
     if verb == "quit":
         import actions
-        r = actions._quit({"app": str(v or "")}, False) if v else None
+        import starting
+        was, starting.off = starting.off, stop.is_set              # this process has its own stop; without it nobody hears one while an app is quitting
+        try:
+            r = actions._quit({"app": str(v or "")}, False) if v else None
+        finally:
+            starting.off = was
+        if r is not None and not r.ok and stop.is_set():
+            raise HandsOff("stopped")
         return (False, "Say which app.") if r is None else (r.ok, r.say)
     if verb == "key":
         said = _key(str(v), int(o.get("repeat") or 1), stop)
