@@ -1025,8 +1025,8 @@ class Orbit:
         if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()):
             now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
             if done and now[:len(done)] == done:        # she began with it while he was still speaking
-                now, whole = now[len(done):], not rest
-                if whole:
+                now = now[len(done):]                       # `whole` is a text: it stays the empty one it is here
+                if not rest:
                     d = Decision("instant", d.text, steps=now, why="several at once")
             elif done:
                 now = []
