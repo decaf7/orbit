@@ -509,6 +509,15 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         page = .ready
     }
 
+    /// Everything is installed, so this window goes to the Trash however he leaves it: with the button, the red dot or cmd-Q. Signing in can wait, Orbit offers it itself.
+    @discardableResult func leave() -> URL? {
+        guard page == .ready || page == .account else { return nil }
+        let skipped = !story.skipped.isEmpty, done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var there: URL?
+        DispatchQueue.global(qos: .userInitiated).async { there = Leaving.toTrash(Bundle.main.bundleURL, skipped: skipped); done.signal() }
+        return done.wait(timeout: .now() + 60) == .success ? there : nil        // macOS may ask about the folder: nobody has to answer
+    }
+
     func openOrbit() {
         guard !busy else { return }
         busy = true; closed = false
@@ -516,10 +525,8 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 self.busy = false
                 guard wrong == nil else { self.closed = true; return }
-                let skipped = !self.story.skipped.isEmpty
                 NSApp.windows.forEach { $0.orderOut(nil) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 60) { NSApp.terminate(nil) }        // macOS may ask about the folder: nobody has to answer
-                DispatchQueue.global().async { Leaving.toTrash(Bundle.main.bundleURL, skipped: skipped); DispatchQueue.main.async { NSApp.terminate(nil) } }
+                NSApp.terminate(nil)
             } }
         }
     }
@@ -879,7 +886,7 @@ struct Pages: View {
             VStack(spacing: 8) {
                 if s.closed { Text("Orbit didn't open. Try again, or open it from \(s.story.app.hasPrefix("/Applications/") ? "your Applications folder" : "the Applications folder in your home folder").").font(.system(size: 12)).foregroundStyle(.orange).multilineTextAlignment(.center) }
                 main("Open Orbit", "Opening…") { s.openOrbit() }
-                if s.story.skipped.isEmpty { Text("This window then goes to the Trash. You don't need it any more.").font(.caption).foregroundStyle(.secondary) }
+                Text(s.story.skipped.isEmpty ? "This window then goes to the Trash. You don't need it any more." : "This window stays, so you can open it again for what was left out.").font(.caption).foregroundStyle(.secondary)
             }
         case .trouble:
             VStack(spacing: 8) {
@@ -933,6 +940,7 @@ struct Pages: View {
 
 final class Keeper: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    @MainActor func applicationWillTerminate(_ note: Notification) { Setup.shared.leave() }
     @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         if Setup.shared.mayQuit() { return .terminateNow }
         app.activate()
