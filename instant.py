@@ -536,7 +536,7 @@ def _dice(m, st):
 
 
 _PANE = {"wi-fi": "wifi", "wi fi": "wifi", "wifi": "wifi", "network": "wifi", "bluetooth": "bluetooth", "sound": "sound", "audio": "sound", "display": "display", "screen": "display", "battery": "battery",
-         "notification": "notification", "notifications": "notification", "keyboard": "keyboard", "wallpaper": "wallpaper"}
+         "notification": "notification", "notifications": "notification", "keyboard": "keyboard", "wallpaper": "wallpaper", "privacy": "privacy", "focus": "focus", "accessibility": "accessibility"}
 
 
 @_rule("en", rf"(?:open|show|go to)(?: me)? (?:the |my )?(?P<p>{'|'.join(_PANE)}) (?:settings|preferences)")
@@ -544,9 +544,9 @@ def _open_pane(m, st):
     return st.step("pane", name=_PANE[m["p"]])
 
 
-@_rule("ar", r"(?:افتح|افتحي)(?: لي)? (?:اعدادات|ضبط) (?:ال)?(?P<p>واي ?فاي|بلوتوث|صوت|شاشه|بطاريه|كيبورد|خلفيه)")
+@_rule("ar", r"(?:افتح|افتحي)(?: لي)? (?:اعدادات|ضبط) (?:ال)?(?P<p>واي ?فاي|بلوتوث|صوت|شاشه|بطاريه|كيبورد|خلفيه|خصوصيه|تركيز)")
 def _ar_open_pane(m, st):
-    return st.step("pane", name={"بلوتوث": "bluetooth", "صوت": "sound", "شاشه": "display", "بطاريه": "battery", "كيبورد": "keyboard", "خلفيه": "wallpaper"}.get(m["p"], "wifi"))
+    return st.step("pane", name={"بلوتوث": "bluetooth", "صوت": "sound", "شاشه": "display", "بطاريه": "battery", "كيبورد": "keyboard", "خلفيه": "wallpaper", "خصوصيه": "privacy", "تركيز": "focus"}.get(m["p"], "wifi"))
 
 
 # windows
@@ -1881,6 +1881,177 @@ def _keep_playing(m, st):
 def _ar_hide(m, st):
     ok, app = _ar_app(st, m["n"])
     return st.step("hide", **({"app": app or st.app} if app or st.app else {})) if ok else None
+
+
+# ---- what she could do already, in the words people use for it ----------------------------------------------------------------
+_PLAYS = r"(?:the |this |that |my )?(?:video|movie|song|film|episode|show|track|clip|podcast)"
+_AR_PLAYS = r"(?:(?:ال|هال|هذا ال|هذي ال)(?:فيديو|مقطع|فلم|فيلم|اغنيه|حلقه|مسلسل|بودكاست))"
+
+
+def _it_plays(st) -> bool:
+    """"It" is what plays: something sounds, or she has just started it."""
+    return st.sound or st.front in actions.PLAYERS - actions.BROWSERS or _last_op(st, "video", "song", "player", "media")
+
+
+def _seconds_at(m) -> int | None:
+    """"minute 12", "12:30", "1:02:03" -> where that is, in seconds."""
+    g = m.groupdict()
+    if c := g.get("c") or (g["n"] if ":" in (g.get("n") or "") else ""):
+        out = 0
+        for x in c.split(":"):
+            out = out * 60 + int(x)
+        return out
+    n = _number(g.get("n") or "") if g.get("n") not in _LEVEL else None
+    return n * 60 if n is not None and n <= 300 else None
+
+
+@_rule("en", rf"(?:go|jump|skip|seek|move|fast forward|take me)(?: (?:it|{_PLAYS}))?(?: back| ahead| forward)? to (?:the )?(?:minute (?P<n>\d{{1,3}}:\d\d|[\w-]+(?: \w+)?)|(?P<c>\d{{1,2}}:\d\d(?::\d\d)?)(?P<t>{_THING}))(?:{_THING})", r"(?P<j>jump|skip|seek) (?:back |ahead |forward )?to (?P<c>\d{1,2}:\d\d(?::\d\d)?)")
+@_rule("ar", r"(?:روحي?|قدمي?|قدميه|قدميها|حطيه|حطيها|ارجعي?|رجعي?|رجعيه|رجعيها|انتقلي?|نطي?)(?: ال(?:فيديو|مقطع|فلم|فيلم|حلقه))? (?:لل|علي ال|الي ال|عند ال)دقيقه (?P<n>\d{1,3}:\d\d|\w+(?: \w+)?)")
+def _to_minute(m, st):
+    g, at = m.groupdict(), _seconds_at(m)
+    if at is None or st.opened or g.get("c") and not (g.get("t") or g.get("j")):
+        return None                                      # "go to 12:30" may be a time in his calendar
+    return st.step("player", act="seek_to", value=at)
+
+
+@_rule("en", rf"(?P<v>start|play|watch|run|begin|restart|put|take|go)(?: (?:(?P<it>it)|{_PLAYS}))(?: back)?(?: again| over)? (?:from|at|to) the (?:very )?(?:beginning|start)", rf"(?P<v>go|jump|skip|rewind)(?: back)? to the (?:very )?(?:beginning|start) of {_PLAYS}", rf"(?P<v>restart|rewind) {_PLAYS}(?: to the (?:beginning|start))?",
+       rf"(?P<v>start) {_PLAYS} over")
+@_rule("ar", rf"(?P<v>شغلي?|ابدي?|عيدي?|اعيدي?|رجعي?|ارجعي?)(?:(?P<it>ه|ها)| {_AR_PLAYS}) (?:من |لل?)(?:ال)?(?:بدايه|اول|بدايته|بدايتها|اوله|اولها)")
+def _from_the_start(m, st):
+    g = m.groupdict()
+    if st.opened or g.get("it") and not _it_plays(st) or m[0] in ("restart the show", "restart show"):
+        return None
+    back = st.step("player", act="seek_to", value=0)
+    return [back, st.step("player", act="play")] if re.match(r"start|play|watch|run|begin|restart|شغل|ابد|عيد|اعيد", g["v"]) else back
+
+
+_BIT = r"(?: (?:just )?(?P<a>a (?:little bit|tiny bit|little|bit|lot)|slightly|much))?"
+
+
+@_rule("en", rf"(?:make|play|run|put) (?:(?P<it>it)|{_PLAYS}){_BIT} (?P<d>faster|slower|quicker)", rf"(?P<d>speed|slow) (?:up|down) {_PLAYS}{_BIT}", rf"(?P<d>speed|slow) {_PLAYS} (?:up|down){_BIT}")
+@_rule("ar", rf"(?:خلي?) {_AR_PLAYS} (?P<d>اسرع|ابطا|ابطي)(?: (?P<a>شوي|كثير|بكثير))?", rf"(?P<d>سرعي?|بطيي?|بطي) {_AR_PLAYS}(?: (?P<a>شوي|كثير))?")
+def _faster(m, st):
+    g = m.groupdict()
+    if st.opened or g.get("it") and not _it_plays(st):
+        return None                                      # "make it faster" is about her work
+    by = 0.5 if (g["a"] or "") in ("a lot", "much", "كثير", "بكثير") else 0.25
+    return st.step("player", act="speed_by", value=by if g["d"] in ("faster", "quicker", "speed", "اسرع", "سرع", "سرعي") else -by)
+
+
+@_rule("en", r"(?:what are|show me|tell me|list|read(?: me)?|read out) (?:all )?(?:of )?my (?:reminders|(?P<k>alarms))", r"(?:what|which) (?:reminders|(?P<k>alarms)) (?:do i have|have i (?:got|set)|are (?:set|on))(?: set)?", r"do i have any (?:reminders|(?P<k>alarms))(?: set)?")
+@_rule("ar", r"(?:(?:وش|ايش)(?: هي)?|وريني|ورني|قولي? لي|اقري?(?: لي)?|عطيني) (?:تذكيراتي|(?P<k>منبهاتي)|(?:ال)?تذكيرات(?: اللي)? عندي)", r"(?:وش )?عندي (?:تذكيرات|(?P<k>منبهات))")
+def _my_reminders(m, st):
+    return st.step("tell", what="reminders", **({"kind": "alarm"} if m["k"] else {})) if not st.opened else None
+
+
+@_rule("en", r"(?:cancel|delete|remove|drop|forget|turn off) (?:my |the |that |this )(?:reminder|(?P<k>alarm))(?: (?:to|about|for|at) (?P<w>.+))?")
+@_rule("ar", r"(?:الغي?|شيلي?|كنسلي?|احذفي?|طفي?) (?:ال)?(?:تذكير|(?P<k>منبه))ي?(?: (?:حق|عن|اللي عن|ان|حق الساعه|الساعه) (?P<w>.+))?")
+def _reminder_gone(m, st):
+    w = m["w"] or ""
+    if st.opened or re.search(r"\b(?:all|every|both|app|app's|and|or|if|when|until|sound)\b|(?:^|\s)كل", w):
+        return None
+    return st.step("tell", what="reminder_off", **({"kind": "alarm"} if m["k"] else {}), **({"about": w} if w else {}))
+
+
+@_rule("en", r"(?:when(?:'s| is)|what time is|what(?:'s| is)) my next (?:meeting|appointment|event)", r"what(?:'s| is) next (?:on|in) my (?:calendar|schedule)")
+@_rule("ar", r"(?:متي|الساعه كم) (?:اجتماعي|موعدي)(?: (?:الجاي|القادم))?|وش (?:اجتماعي|موعدي) (?:الجاي|القادم)")
+def _next_meeting(m, st):
+    return st.step("tell", what="next_event") if not st.opened else None
+
+
+@_rule("en", r"what(?:'s| is) (?:being )?download(?:ing|ed)(?: right now)?", r"is (?:anything|something) (?:still )?downloading(?: right now)?", r"is my download (?:finished|done|ready|complete)(?: yet)?", r"how(?:'s| is| far is) my download(?: (?:going|doing))?")
+@_rule("ar", r"وش (?:قاعد |جالس )?(?:يتحمل|يتنزل|ينزل)", r"(?:هل )?(?:خلص|انتهي|اكتمل) (?:التحميل|التنزيل)|(?:التحميل|التنزيل) خلص|كم باقي (?:علي |في )?(?:التحميل|التنزيل)")
+def _downloading(m, st):
+    return st.step("tell", what="downloads") if not st.opened else None
+
+
+@_rule("en", r"(?:cancel|stop|abort) (?:my |the |this |that )?download")
+@_rule("ar", r"(?:الغي?|وقفي?|كنسلي?) (?:ال|هال)?(?:تحميل|تنزيل)")
+def _download_gone(m, st):
+    return st.step("tell", what="download_off") if not st.opened else None
+
+
+@_rule("en", r"open (?:my |the )(?:last|latest|newest|most recent) download(?:ed file)?", r"open (?:the (?:file|thing) i|what i) just downloaded")
+@_rule("ar", r"افتحي?(?: لي)? اخر (?:تحميل|تنزيل|ملف (?:حملته|نزلته))")
+def _newest_download(m, st):
+    return st.step("tell", what="last_download") if not st.opened else None
+
+
+@_rule("en", rf"(?:what|which) (?:wifi|wi-fi|wi fi)(?: network)? (?:am i|are we|is (?:this|my|the) (?:mac|computer|laptop)) (?:on|connected to|using)", rf"what(?:'s| is) the name of {_WIFI}(?: network)?", rf"what(?:'s| is) {_WIFI}(?: network)? (?:name|called)")
+@_rule("ar", r"(?:وش|ايش) اسم (?:ال)?(?:واي ?فاي|شبكه)(?: (?:حقي|حقتي|اللي (?:انا )?(?:عليها?|شابك عليها?)))?", r"(?:علي )?(?:اي|وش) (?:واي ?فاي|شبكه) (?:انا )?(?:شابك|شابك عليها?|عليها|متصل)")
+def _which_wifi(m, st):
+    return st.step("tell", what="network") if not st.opened else None
+
+
+@_rule("en", r"how long has (?:the|my|this) (?:mac|macbook|computer|laptop) been (?:on|running|up|awake)")
+@_rule("ar", r"(?:من متي|كم صار له|كم له) (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر) شغال")
+def _how_long_on(m, st):
+    return st.step("tell", what="uptime") if not st.opened else None
+
+
+_ALSO_A_WORD = NEEDS_APP_WORD | ASKS_FOR_CONTENT | {"Music", "Podcasts", "Books", "Chess", "Passwords", "Shortcuts", "Pages", "Numbers", "Signal", "Sketch", "Cursor", "Zoom", "Arc", "Microsoft Edge", "Microsoft Word", "Microsoft Teams",
+                                                    "Notion", "Unity", "Warp", "Steam", "Opera", "Slack", "Blender", "Docker", "Microsoft Outlook"}
+
+
+def _this_app(name: str) -> tuple[str, bool]:
+    """(the app that is called exactly so, he said that he means an app). "" when it is none: nothing is guessed for a question."""
+    bare = re.sub(r"^(?:the |my |ال)?(?:app |application |تطبيق |برنامج )|^(?:the|my) | (?:app|application|program)$", "", name.strip())
+    t = actions._apps().get(actions._squash(bare))
+    return (t.name if t and t.kind == "app" else ""), bare != re.sub(r"^(?:the|my) ", "", name.strip())
+
+
+@_rule("en", r"is (?P<n>.+?) (?:still )?(?:open|running)(?: right now)?")
+@_rule("ar", r"(?:هل )?(?P<n>\S+(?: \S+)?) (?:للحين )?(?:مفتوحه?|شغال)")
+def _is_it_open(m, st):
+    app, sure = _this_app(m["n"])
+    return st.step("tell", what="open_now", name=app) if app and not st.opened and (sure or app not in _ALSO_A_WORD - {"Calculator", "Notes", "Activity Monitor", "Microsoft Word", "Blender"}) else None
+
+
+@_rule("en", r"(?:what|which) (?:apps|programs|(?P<w>windows)) (?:are|do i have) (?:still )?(?:open|running)(?: right now)?", r"how many (?P<w>windows) (?:are|do i have) open")
+@_rule("ar", r"(?:وش|ايش|اي) (?:التطبيقات|البرامج|(?P<w>النوافذ|الشبابيك)) (?:المفتوحه|الشغاله|اللي مفتوحه|اللي شغاله|مفتوحه)")
+def _what_is_open(m, st):
+    return st.step("tell", what="open_now", **({"windows": True} if m["w"] else {})) if not st.opened else None
+
+
+@_rule("en", r"(?:do i have|have i got) (?P<n>.+?)(?P<i> installed)?(?P<i2> on (?:my|this|the) (?:mac|macbook|computer|laptop))?", r"is (?P<n>.+?) (?P<i>installed)(?P<i2> on (?:my|this|the) (?:mac|macbook|computer|laptop))?")
+@_rule("ar", r"(?:هل )?عندي (?P<n>(?:تطبيق |برنامج )?\S+(?: \S+)?)(?P<i> (?:مثبت|علي الماك|بالماك|علي الجهاز))?(?P<i2>)", r"(?:هل )?(?P<n>\S+(?: \S+)?) (?P<i>مثبت|منزل)(?P<i2> عندي)?")
+def _do_i_have(m, st):
+    if st.ar and not m[0].startswith("هل ") and not m["i"]:
+        return None                                      # "عندي واتساب" tells something
+    app, sure = _this_app(m["n"])
+    app = app or actions.KNOWN.get(actions._squash(re.sub(r"^(?:the |my )|^(?:تطبيق|برنامج) | (?:app|application)$", "", m["n"])), "")
+    return st.step("tell", what="have", name=app) if app and not st.opened and (sure or m["i"] or m["i2"] or app not in _ALSO_A_WORD) else None
+
+
+_THIS_PAGE = r"(?:this|the) (?:page|site|website|web page|tab|video|article)"
+
+
+@_rule("en", rf"copy (?:me )?(?:the |this )?(?:link|url|address) (?:of|to|for) {_THIS_PAGE}", r"copy (?:the |this )?(?:page|video|site|tab)(?:'s)? (?:link|url|address)", r"copy the url", rf"(?P<say>what(?:'s| is)) the (?:link|url|address|web address) (?:of|for) {_THIS_PAGE}", r"(?P<say>what(?:'s| is)) the url")
+@_rule("ar", r"انسخي?(?: لي)? (?:رابط|لينك|عنوان) (?:هال|هذي ال|هذا ال|ال)(?:صفحه|موقع|فيديو|مقطع|مقال)", r"(?P<say>وش|ايش) (?:رابط|عنوان) (?:هال|هذي ال|هذا ال|ال)(?:صفحه|موقع)")
+def _page_link(m, st):
+    return st.step("tell", what="page_link", **({} if m.groupdict().get("say") else {"copy": True})) if st.front in actions.CHROMIUM | {"Safari"} and not st.opened else None
+
+
+@_rule("en", r"(?:run|start|use|launch) (?:my |the )?shortcut (?:called |named )?(?P<n>.+)", r"run (?:my |the )(?P<n>.+?) shortcut")
+@_rule("ar", r"(?:شغلي?|سوي?) (?:ال)?اختصار (?P<n>.+)")
+def _his_shortcut(m, st):
+    n = m["n"]
+    return st.step("tell", what="shortcut", name=n) if not st.opened and len(n.split()) <= 5 and not re.search(r"\b(?:keyboard|for|with|to|on|if|when|and)\b", n) else None
+
+
+_NOBODY = r"(?:it|he|she|that|this|there|here|who|what|today|tomorrow|god|let)"
+
+
+@_rule("en", rf"what(?:'s| is) (?P<n>(?!{_NOBODY}\b)[a-z]+(?: [a-z]+)?)'s? (?:phone |mobile |cell )?number", rf"what(?:'s| is) the (?:phone|mobile|cell) number (?:of|for) (?P<n>(?!{_NOBODY}\b|my\b|the\b|a\b|this\b)[a-z]+(?: [a-z]+)?)")
+@_rule("ar", r"(?:وش|ايش|كم|عطيني|قولي? لي) رقم (?:جوال|تلفون|هاتف) (?P<n>(?!ال)\S+(?: \S+)?)")
+def _whose_number(m, st):
+    return st.step("tell", what="number_of", who=m["n"]) if not st.opened else None
+
+
+@_rule("en", r"(?:what|which) routines (?:do i have|have i taught you|do you know)|(?:show me|list|what are) my routines|(?P<w>what are you (?:watching|looking out) for(?: for me)?)")
+@_rule("ar", r"(?:وش|ايش|وريني)(?: هي)? روتيناتي|وش الروتينات اللي عندي|(?P<w>وش (?:تراقبين|قاعده تراقبين)(?: لي)?)")
+def _her_lists(m, st):
+    return st.step("tell", what="list_of", of="watches" if m["w"] else "routines") if not st.opened else None
 
 
 # ---- the whole sentence -----------------------------------------------------------------------------------------------------

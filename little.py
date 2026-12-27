@@ -14,6 +14,7 @@ UNITS = {"second": 1 / 60, "sec": 1 / 60, "minute": 1, "min": 1, "hour": 60, "ث
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty five": 45, "half an": .5,
          "": 1, "نص": .5, "ربع": .25, "خمس": 5, "عشر": 10}
 PANES = {"wifi": "com.apple.wifi-settings-extension", "bluetooth": "com.apple.BluetoothSettings", "sound": "com.apple.Sound-Settings.extension", "display": "com.apple.Displays-Settings.extension",
+         "privacy": "com.apple.settings.PrivacySecurity.extension", "focus": "com.apple.Focus-Settings.extension", "accessibility": "com.apple.Accessibility-Settings.extension",
          "battery": "com.apple.Battery-Settings.extension", "notification": "com.apple.Notifications-Settings.extension", "keyboard": "com.apple.Keyboard-Settings.extension", "wallpaper": "com.apple.Wallpaper-Settings.extension"}
 
 
@@ -149,6 +150,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
     if what in ("note", "notes", "files", "file", "leave"):
         import without
         return without.do(a, ar)
+    if what in HIS:
+        return HIS[what](a, ar, now, box)
     if what == "at":
         t, about = dt.datetime.strptime(a["at"], "%Y-%m-%d %H:%M"), a.get("about", "")
         clock, short = spoken(t, ar, dt.datetime.fromtimestamp(now())), spoken(t, ar, t)
@@ -196,6 +199,251 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         n = dice.randint(a["low"], a["high"])
         return True, f"{n}.", "a number"
     return False, "", f"no such thing to tell: {what}"
+
+
+# ---- his own things: what he asked her to remember, what comes next, what is loading, what is open. Whatever is not surely one thing comes back as not done, and her mind takes it ----
+AN_ALARM = re.compile(r"(?i)that's your alarm|هذا المنبه")
+_REMINDER = re.compile(r"^(?:Reminder|تذكير)(?:، قلت لي)?: ")
+_NO_WORD = {"the", "a", "my", "your", "to", "at", "for", "about", "of", "that", "in", "on", "الساعه", "ان", "عن", "حق", "الي", "اللي"}
+
+
+def day_of(t: dt.datetime, ar: bool, now: dt.datetime) -> str:
+    """" tomorrow", " on Thursday": behind a time of the clock; "" for today."""
+    n = (t.date() - now.date()).days
+    if n < 2:
+        return ("" if n < 1 else " بكرة" if ar else " tomorrow")
+    if ar:
+        return " يوم " + (("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[t.weekday()] if n < 7 else f"{t.day}/{t.month}")
+    return t.strftime(" on %A") if n < 7 else t.strftime(" on %B ") + str(t.day)
+
+
+def _at(due: float, ar: bool, now: float) -> str:
+    t = dt.datetime.fromtimestamp(due)
+    return f"{'الساعة' if ar else 'at'} {spoken(t, ar, t)}{day_of(t, ar, dt.datetime.fromtimestamp(now))}"
+
+
+def _row(r: dict, ar: bool, now: float) -> str:
+    every = {"hour": ("every hour", "كل ساعة"), "day": ("every day", "كل يوم"), "week": ("every week", "كل أسبوع")}.get(r.get("every") or "")
+    words = ("منبه" if ar else "an alarm") if AN_ALARM.search(r["text"]) else _REMINDER.sub("", r["text"]).rstrip(". ")
+    return f"{words} {_at(r['due'], ar, now)}" + (f"، {every[1]}" if every and ar else f", {every[0]}" if every else "")
+
+
+def _box(box, now, alarm: bool | None = None):
+    """(her list, what waits in it). alarm: only those. Timers are no reminders."""
+    import options
+    from promises import Promises
+    box = box or Promises(options.REMINDERS)
+    return box, [r for r in box.list() if r["due"] > now() and not A_TIMER.search(r["text"]) and (not alarm or AN_ALARM.search(r["text"]))]
+
+
+def _reminders(a, ar, now, box):
+    import maclife
+    alarm = a.get("kind") == "alarm"
+    _, waits = _box(box, now, alarm)
+    if alarm and not waits:
+        return True, "ما عندي لك منبه. اللي في تطبيق الساعة ما أشوفه." if ar else "I have no alarm for you. What's in the Clock app I can't see.", "no alarm with her"
+    app = None
+    try:
+        app = maclife.reminders() if not alarm and maclife.allowed("reminders") == "yes" else None      # never asks for the permission here
+    except maclife.Refused:
+        pass
+    if not waits and app is None:
+        return False, "", "nothing waits with her; the Reminders app was not read"
+    if not waits and not app:
+        return True, "ما عندك تذكيرات." if ar else "You have no reminders.", "none, with her or in the Reminders app"
+    says = []
+    if waits:
+        rest = len(waits) - 5
+        says.append(("عندي لك: " if ar else "With me: ") + ("، " if ar else ", ").join(_row(r, ar, now()) for r in waits[:5]) + ((f"، و{rest} غيرها" if ar else f", and {rest} more") if rest > 0 else "") + ".")
+    if app:
+        rest = len(app) - 4
+        says.append(("في تطبيق التذكيرات: " if ar else "In the Reminders app: ") + ("، " if ar else ", ").join(r["title"] for r in app[:4]) + ((f"، و{rest} غيرها" if ar else f", and {rest} more") if rest > 0 else "") + ".")
+    return True, " ".join(says), f"{len(waits)} with her, {'not read' if app is None else len(app)} in the app"
+
+
+def _reminder_off(a, ar, now, box):
+    """Exactly one that fits, else nothing is touched."""
+    import actions
+    alarm = a.get("kind") == "alarm"
+    box, waits = _box(box, now, alarm)
+    words = [w for w in actions.norm(yours(a.get("about", ""))).split() if w not in _NO_WORD]
+    has = lambda r: set(re.findall(r"[\w:]+", actions.norm(f"{r['text']} {_row(r, False, now())} {_row(r, True, now())}")))      # noqa: E731
+    fits = [r for r in waits if set(words) <= has(r)]
+    if len(fits) != 1 or fits[0].get("every"):
+        return False, "", f"nothing cancelled: {len(fits)} of the {len(waits)} that wait with her fit" + (", and it comes again and again" if len(fits) == 1 else "")
+    if not box.drop(box.key(fits[0])):
+        return False, "", "it could not be removed"
+    return True, f"{'لغيت المنبه' if alarm else 'لغيت التذكير'}: {_row(fits[0], ar, now())}." if ar else f"Cancelled: {_row(fits[0], ar, now())}.", "one is gone"
+
+
+def _next_event(a, ar, now, box):
+    import maclife
+    t = now()
+    try:
+        rows = [e for e in maclife.events(t, t + 14 * 86400) if e["start"] > t and not e["allday"]]
+    except maclife.Refused as e:
+        return False, e.text("ar" if ar else "en"), f"not possible now: {e}"
+    if not rows:
+        return True, "ما عندك شي في التقويم لأسبوعين قدام." if ar else "Nothing on your calendar for the next two weeks.", "the calendar is empty"
+    e = min(rows, key=lambda e: e["start"])
+    return True, (f"الجاي: {e['title']}، {_at(e['start'], ar, t)}." if ar else f"Next is {e['title']}, {_at(e['start'], ar, t)}."), "the next one in the calendar"
+
+
+def _downloads(a, ar, now, box):
+    import fetch
+    mine = [s for s in fetch.states() if s["state"] in ("running", "installing")]
+    parts, done = fetch.folder_now()
+    own = {s["part"].rsplit("/", 1)[-1].rsplit(".", 1)[0] for s in mine if s["part"]}
+    rows = [(s["name"] or s["url"].rsplit("/", 1)[-1], s["got"], s["total"]) for s in mine] + [p for p in parts if p[0] not in own]
+    if rows:
+        return True, ("ينزل الحين: " if ar else "Downloading: ") + ("، " if ar else ", ").join(n + ((f" {g * 100 // t} بالمية" if ar else f", {g * 100 // t} percent") if t else "") for n, g, t in rows[:4]) + ".", f"{len(rows)} downloads"
+    if not done:
+        return True, "ما فيه شي ينزل." if ar else "Nothing's downloading.", "none"
+    return True, f"ما فيه شي ينزل الحين. آخر واحد {done[0].name}." if ar else f"Nothing's downloading now. The newest one there is {done[0].name}.", "none runs"
+
+
+def _download_off(a, ar, now, box):
+    import fetch
+    mine = [s for s in fetch.states() if s["state"] in ("running", "installing")]
+    if len(mine) != 1 or fetch.folder_now()[0] and not mine[0]["part"]:
+        return False, "", f"nothing cancelled: {len(mine)} of her own downloads run; the browser's own she can't stop from here"
+    name = mine[0]["name"] or ("التحميل" if ar else "the download")
+    return (True, f"وقفت {name}." if ar else f"Stopped {name}.", "one download stopped") if fetch.cancel(mine[0]["id"]) else (False, "", "it did not stop")
+
+
+def _last_download(a, ar, now, box):
+    import fetch
+    import without
+    done = fetch.folder_now()[1]
+    return without._open({"path": str(done[0])}, ar) if done else (True, "مجلد التنزيلات فاضي." if ar else "There's nothing in Downloads.", "empty")
+
+
+def network() -> tuple[bool, bool, str]:
+    """(switched on, connected, its name or ""): macOS gives the name only to an app that may know where he is."""
+    import objc
+    objc.loadBundle("CoreWLAN", {}, bundle_path="/System/Library/Frameworks/CoreWLAN.framework", scan_classes=False)
+    w = objc.lookUpClass("CWWiFiClient").sharedWiFiClient().interface()
+    return (False, False, "") if w is None else (bool(w.powerOn()), bool(w.transmitRate() > 0), str(w.ssid() or ""))
+
+
+def _network(a, ar, now, box):
+    on, there, name = network()
+    if name:
+        return True, f"شابك على {name}." if ar else f"You're on {name}.", "the network's name"
+    if there:
+        return True, "الواي فاي شابك، بس الماك ما يقول لي اسم الشبكة." if ar else "Wi-Fi is connected, but macOS doesn't tell me the network's name.", "connected; the name needs the location permission"
+    return True, ("الواي فاي شغال بس مو شابك." if on else "الواي فاي طافي.") if ar else "Wi-Fi is on, but not connected." if on else "Wi-Fi's off.", "not connected"
+
+
+def _uptime(a, ar, now, box):
+    import maclife
+    d = maclife.facts().get("days_up")
+    if d is None:
+        return False, "", "macOS does not say since when it runs"
+    n = round(d) if d >= 1.5 else round(d * 24)
+    if ar:
+        return True, "صار له " + ((f"{n} أيام" if 3 <= n <= 10 else "يومين" if n == 2 else f"{n} يوم") if d >= 1.5 else "أقل من ساعة" if n < 1 else length(n * 60, True)) + " شغال.", f"{d} days"
+    return True, f"It's been on for {f'{n} days' if d >= 1.5 else 'less than an hour' if n < 1 else length(n * 60, False)}.", f"{d} days"
+
+
+def open_apps() -> list[str]:
+    from AppKit import NSWorkspace
+    return sorted({str(x.localizedName() or "").strip("\u200e\u200f") for x in NSWorkspace.sharedWorkspace().runningApplications() if x.activationPolicy() == 0} - {"", "Orbit"})
+
+
+def _open_now(a, ar, now, box):
+    import actions
+    if a.get("name"):
+        n, yes = a["name"], actions.running(a["name"])
+        return True, (f"إيه، {n} مفتوح." if yes else f"لا، {n} مو مفتوح.") if ar else f"Yes, {n} is open." if yes else f"No, {n} isn't open.", f"{n} {'runs' if yes else 'does not run'}"
+    if a.get("windows"):
+        count: dict = {}
+        for w in actions.windows():
+            count[w["app"]] = count.get(w["app"], 0) + 1
+        rows, n = [f"{k} {v}" for k, v in count.items()], sum(count.values())
+    else:
+        rows = open_apps()
+        n = len(rows)
+    if not rows:
+        return False, "", "no list of what is open"
+    more = len(rows) - 8
+    said = ("، " if ar else ", ").join(rows[:8]) + ((f"، و{more} غيرها" if ar else f", and {more} more") if more > 0 else "")
+    if a.get("windows"):
+        return True, f"{'نافذة وحدة' if n == 1 else f'النوافذ {n}'}: {said}." if ar else f"{n} window{'s' * (n > 1)}: {said}.", f"{n} windows"
+    return True, f"المفتوح: {said}." if ar else f"Open now: {said}.", f"{n} apps"
+
+
+def _have(a, ar, now, box):
+    import actions
+    n = a["name"]
+    yes = bool(actions.resolve(n, ("app",)) or actions.elsewhere(n))
+    return True, (f"إيه، {n} موجود عندك." if yes else f"لا، {n} مو موجود على الماك.") if ar else f"Yes, {n} is on this Mac." if yes else f"No, {n} isn't on this Mac.", f"{n}: {yes}"
+
+
+def clip(text: str) -> bool:
+    """Onto the clipboard, and looked at again."""
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+    board = NSPasteboard.generalPasteboard()
+    board.clearContents()
+    return bool(board.setString_forType_(text, NSPasteboardTypeString)) and board.stringForType_(NSPasteboardTypeString) == text
+
+
+def _page_link(a, ar, now, box):
+    import urllib.parse
+    import maclife
+    if not (url := maclife.front_page()):
+        return False, "", "the browser in front does not give the address of its page"
+    if a.get("copy"):
+        return (True, "نسخت الرابط." if ar else "Link's copied.", "the address of the page is on the clipboard") if clip(url) else (False, "", "the clipboard did not take it")
+    u = urllib.parse.urlsplit(url)
+    host, path = (u.hostname or "").removeprefix("www."), u.path.rstrip("/")
+    return True, host + (path if len(path) <= 25 else "") + ".", "the address of the page in front"
+
+
+def _number_of(a, ar, now, box):
+    import actions
+    import maclife
+    if maclife.allowed("contacts") != "yes":             # a rule never makes macOS ask him
+        return False, "", "his contacts are not open to her yet"
+    want = actions.norm(a["who"]).split()
+    people = [p for p in maclife.contacts(a["who"]) if p["phones"] and all(w in actions.norm(f"{p['name']} {p['nick']} {p['org']}").split() for w in want)]
+    if len(people) != 1:
+        return False, "", f"{len(people)} people with exactly that name and a number"
+    p = people[0]
+    return True, f"{p['name']}: " + ("، " if ar else ", ").join(p["phones"][:3]) + ".", "one contact"
+
+
+def _shortcut(a, ar, now, box):
+    """One of his own Shortcuts: only with exactly the name he said, and never one that sounds like sending, paying or deleting."""
+    import actions
+    import by_name
+    import maclife
+    same = [n for n in maclife.shortcuts() if actions.norm(n) == actions.norm(a["name"])]
+    if len(same) != 1 or by_name.careful(same[0]):
+        return False, "", f"{len(same)} Shortcuts are called exactly “{a['name']}”" if len(same) != 1 else f"“{same[0]}” needs a careful look first"
+    try:
+        out = maclife.run_shortcut(same[0])
+    except maclife.Refused as e:
+        return False, "", f"the Shortcut “{same[0]}” was started and did not finish: {e}"
+    return True, f"شغلت {same[0]}." if ar else f"{same[0]} is running." if out.endswith("is still running.") else f"{same[0]} ran.", out[:200]
+
+
+def _list_of(a, ar, now, box):
+    if a["of"] == "routines":
+        from routines import Routines
+        names = [r.name for r in Routines().list()]
+        none = "ما علمتني أي روتين للحين." if ar else "You haven't taught me any routines yet."
+        head = "روتيناتك: " if ar else "Your routines: "
+    else:
+        import watch
+        names = [watch.title(w, "ar" if ar else "en") for w in watch.Watches().list()]
+        none = "ما أراقب لك شي الحين." if ar else "I'm not watching for anything right now."
+        head = "أراقب لك: " if ar else "I'm watching for: "
+    return True, head + ("، " if ar else ", ").join(names[:8]) + "." if names else none, f"{len(names)} {a['of']}"
+
+
+HIS = {"reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
+       "uptime": _uptime, "open_now": _open_now, "have": _have, "page_link": _page_link, "number_of": _number_of, "list_of": _list_of, "shortcut": _shortcut}
 
 
 def pane(name: str) -> bool:

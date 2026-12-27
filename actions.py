@@ -1897,8 +1897,14 @@ def _pane(a: dict, ar: bool) -> Result:
 def _player(a: dict, ar: bool) -> Result:
     """The video or the song that is on: a jump, the speed, subtitles, past the intro. player.py knows how sure it is."""
     import player
+    act, value = a["act"], a.get("value", "")
     try:
-        out = player.control(a["act"], a.get("value", ""))
+        if act == "speed_by":                            # "a bit faster": from how fast it runs now, which only a page's own player says
+            now = player.page(player.where(), "status")
+            if not now or now.get("live") or not now.get("rate"):
+                return Result(False, "", "the player doesn't say how fast it runs now")
+            act, value = "speed", min(4.0, max(0.25, float(now["rate"]) + float(value)))
+        out = player.control(act, value)
     except player.Refused as e:
         return Result(False, "", str(e))
     return Result("NOT confirmed" not in out, "", out, not re.search(r"(?i)\b(?:check|look) |: done\.$|by its keys|pressed “|no answer yet", out))

@@ -21,7 +21,7 @@ ORDERS = {
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
     "brightness": ("brightness", True), "appearance": ("dark or light mode", True), "media": ("play, pause, next, previous", False), "song": ("play a song by name, one she likes, or another one", True),
     "player": ("skip ahead or back in a video, its speed, subtitles, skip the intro", True), "sleep": ("put the Mac to sleep", False),
-    "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
+    "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space, reminders, the next meeting, downloads, what is open, the link of the page, a phone number, his Shortcuts", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
 
 LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs him
 
