@@ -26,11 +26,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-if __name__ == "__main__":  # the child runs with -I, which leaves this folder out
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from actions import Result, Step, norm  # noqa: E402
-from routines import Refused  # noqa: E402
+if __name__ != "__main__":      # the child at the end of this file needs neither, and loading them is most of its time
+    from actions import Result, Step, norm
+    from routines import Refused
 
 LIMIT = 3.5     # nobody waits longer than this for an answer
 APPS = {"calendar": ("Calendar", "com.apple.iCal", "NSCalendarsFullAccessUsageDescription", "التقويم", "Calendars"),
