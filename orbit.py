@@ -12,7 +12,6 @@ while a task runs.
 from __future__ import annotations
 
 import queue
-import random
 import re
 import threading
 import time
@@ -32,6 +31,7 @@ from memory import is_secret
 from actions import Step
 from dialogue import NOD, PRONOUN, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
+from spare_mind import fresh
 
 REACT = 0.9              # seconds after the last word; a request she hasn't said anything to by then gets a short "on it"
 LATE, LONG = 1.5, 5.0       # seconds after the last word: "hmm" for a short question, then one sentence that she is at it
@@ -55,12 +55,12 @@ TELL_ME = re.compile(r"(?i)\bremind me\b|\bwake me\b|\b(?:tell|warn|alert|ping|l
 KEEPS = {"remind_me", "tell_me_when", "add_to_calendar", "reminders_app", "start_background_job", "teach_routine", "from_now_on"}
 OTHERS = 45.0            # this long after the last exchange an early command (_begin) needs no name
 LISTEN_FROM, LISTEN_EVERY = 8.0, 9.0      # in a long story: a quiet "mm-hm" at a gap, not more often than this
-WAIT = {"en": ["One sec, let me think.", "Give me a second.", "Let me check that."], "ar": ["لحظة، خليني أفكر.", "ثانية بس.", "خليني أشوف."]}
-STILL = {"en": ["Still on it.", "Still working on it."], "ar": ["لسا أشتغل عليها.", "معك، لسا فيها."]}       # for when nothing more is known; "almost there" would be a claim
+WAIT = {"en": ["One sec, let me think.", "Give me a second.", "Let me check that.", "Hmm, hold on.", "Let me look."], "ar": ["لحظة، خليني أفكر.", "ثانية بس.", "خليني أشوف.", "امم، لحظة.", "دقيقة أشوفها."]}
+STILL = {"en": ["Still on it.", "Still working on it.", "Not done yet, still at it.", "I haven't forgotten you, still on it."], "ar": ["لسا أشتغل عليها.", "معك، لسا فيها.", "ما نسيتك، لسا فيها.", "للحين أشتغل عليها."]}       # for when nothing more is known; "almost there" would be a claim
 STILL_EVERY = 120.0       # after the last of STILL_AFTER: every so often, with how long it has been and how to end it
 # What Mind.at_work reports, in words. {n}: the steps so far, {m}: minutes since the request.
 BUSY_WITH = {"again": ("No answer came, so I asked again.", "ما جاني رد، فسألت مرة ثانية."), "quiet": ("Claude is slow to answer right now, I'm still waiting.", "كلود بطيء الحين، لسا أنتظر رده."),
-             "wait": ("I'm waiting for something to show up on the screen.", "أنتظر شي يطلع على الشاشة."), "command": ("A command is still running.", "فيه أمر لسا يشتغل."),
+             "wait": ("I'm waiting for something to show up on the screen.", "أنتظر شي يطلع على الشاشة."), "command": ("The Mac is still chewing on a command.", "الماك لسا يشتغل على أمر."),
              "web": ("I'm still looking it up.", "لسا أبحث عنها."), "hands": ("My hands are still at it.", "لسا أشتغل عليها بيدي."), "think": ("I'm still thinking it through.", "لسا أفكر فيها."),
              "next": ("{n} steps done, I'm working out the next one.", "سويت {n} خطوات، وأفكر في اللي بعدها."),
              "long": ("It's been {m} minutes and {n} steps, and it's still going. Say stop if you want to end it.", "صار لي {m} دقايق و{n} خطوات، ولسا شغالة. قل وقف إذا تبي أوقف.")}
@@ -153,9 +153,9 @@ def closing(text: str, opened, match=None, lang: str = "en") -> tuple[str, bool]
 CALLING = re.compile(r"(?i)\b(?:answer me|speak(?: to me)?|say something|are you (?:there|deaf|listening)|can you hear me|hello)\b|ما ترد|ليش ساكت|ردي|جاوبيني|تسمعيني|وينك|كلميني")
 SAY_AGAIN = {"en": ["I'm here, I just didn't catch that. Once more?", "Missed that one, sorry. Say it again?", "I heard you, but not the words. Again?"],
              "ar": ["معك، بس ما التقطتها زين. عيدها لي؟", "فاتتني هذي، وش قلت؟", "سمعت صوتك بس الكلام ما وضح. مرة ثانية؟"]}
-LOST = {"en": "Sorry, I lost that one. Say it again?", "ar": "معليش، ضاعت مني. عيدها لي؟"}
-HELLO_AGAIN = {"en": "I'm here.", "ar": "معك."}
-GOODNIGHT = {"en": "Quiet mode. Say Orbit when you need me.", "ar": "وضع الهدوء. نادني إذا احتجتني."}
+LOST = {"en": ["Sorry, I lost that one. Say it again?", "Ah, that one slipped away from me. Once more?", "My fault, that got lost. What was it?"], "ar": ["معليش، ضاعت مني. عيدها لي؟", "راحت علي هذي، غلطتي. وش كانت؟"]}
+HELLO_AGAIN = {"en": ["I'm here.", "Back with you.", "Yeah, I'm here."], "ar": ["معك.", "هلا، رجعت.", "إيه، هنا."]}
+GOODNIGHT = {"en": ["I'll be quiet. Say Orbit when you need me.", "Okay, not a word. Just say Orbit.", "Going quiet. Call my name and I'm back."], "ar": ["بسكت. نادني إذا احتجتني.", "طيب، ولا كلمة. قل أوربت وأرجع لك.", "أسكت الحين، ونادني باسمي متى ما بغيت."]}
 # Without internet she says once what still works; after that a small note is enough. Most other problems are only written.
 NET_DOWN = {"en": "No internet. The quick things still work: apps, windows, sound, typing, timers.", "ar": "النت مقطوع. الأشياء السريعة شغالة: التطبيقات، النوافذ، الصوت، الكتابة، والمؤقت."}
 NET_ONLY = {"en": "We're offline, so for now I can only do quick things, like apps, windows, sound and typing.",
@@ -169,9 +169,9 @@ NET_KIND = {"claude": {"en": ("Claude doesn't answer right now. The internet wor
                        "ar": ("هالواي فاي يبيك تسجل دخول في صفحته أول.", "هالواي فاي يبيك تسجل دخول في صفحته أول. لين تخلص أقدر على الأشياء السريعة، مثل {}.", "هذا يحتاج نت، والواي فاي يبي تسجيل دخول أول.")},
             "dns": {"en": ("The internet is there, but this Mac can't look up website addresses (DNS).", "The internet is there, but this Mac can't look up addresses right now. Until then I can only do quick things, like {}.", "That one needs the internet, and this Mac can't look up addresses right now."),
                     "ar": ("النت موجود، بس الماك ما يقدر يلقى عناوين المواقع (DNS).", "النت موجود، بس الماك ما يقدر يلقى عناوين المواقع الحين. لين يرجع أقدر على الأشياء السريعة بس، مثل {}.", "هذا يحتاج نت، والماك ما يقدر يلقى عناوين المواقع الحين.")}}
-NEEDS_NET = {"en": "That one needs the internet.", "ar": "هذا يحتاج نت."}
+NEEDS_NET = {"en": ["That one needs the internet.", "Can't, not without the internet.", "That has to wait for the internet."], "ar": ["هذا يحتاج نت.", "ما أقدر عليها بدون نت.", "هذي تنتظر لين يرجع النت."]}
 ABOUT_NET = re.compile(r"(?i)\b(?:offline|without (?:the )?(?:wi-?fi|internet)|no (?:wi-?fi|internet)|(?:wi-?fi|internet) (?:is )?(?:down|off|gone|back|working))\b|بدون (?:ال)?(?:نت|واي)|(?:ال)?نت (?:مقطوع|شغال|رجع|طافي)|فيه نت|اوف ?لاين")
-SPEAKS = {"en": "Sure, English it is.", "ar": "أبشر، من الحين عربي."}
+SPEAKS = {"en": ["English it is.", "Okay, back to English."], "ar": ["أبشر، من الحين عربي.", "يلا، عربي."]}
 # What the ears make of a fast "close" or "open". Only tried when the sentence is no order as it stands and is one with the right word.
 MISHEARD = ((re.compile(r"(?i)^(?:clothes|cloths|clause|claus|klaus|clos|cloth|plus|closed|closer)\s+(?=\w)"), "close "), (re.compile(r"(?i)^(?:opened|hoping|oben|upon)\s+(?=\w)"), "open "))
 # These also begin sentences of their own ("Plus Chrome ..."): only asked about when the app is open, or a browser is in front for a tab.
@@ -194,15 +194,15 @@ HEARD_WELL = 0.7        # the second listener was this sure of its reading
 SURE_YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|correct|right|exactly|absolutely|of course|that'?s right|i did|do it|go ahead|please|close it|"
                       r"نعم|[اإأ]يه|[اإأ]ي|[اأ]يوه?|[اأ]يوا|تمام|طيب|[اأ]وكي|صح|[اأ]كيد|بالضبط|سكريه|سكريها|سكرها|سكره|قفليه|قفليها|سويها|لو سمحتي?)(?:\s+|$))+")
 SURE_SAID = re.compile(r"(?i)\bi (?:said|meant)\b|قلت|[اأ]قصد")
-NET_BACK = {"en": "The internet is back.", "ar": "رجع النت."}
-CLAUDE_BACK = {"en": "Claude answers again.", "ar": "كلود رجع يرد."}
-CLAUDE_AGAIN = {"en": "Claude answers again. Say that again?", "ar": "كلود رجع يرد. عيد لي طلبك؟"}
-NET_AGAIN = {"en": "The internet is back. Say that again?", "ar": "رجع النت. عيد لي طلبك؟"}
+NET_BACK = {"en": ["The internet is back.", "And the internet is back.", "Internet's back, finally."], "ar": ["رجع النت.", "وأخيرا رجع النت."]}
+CLAUDE_BACK = {"en": ["Claude answers again.", "Claude is back."], "ar": ["كلود رجع يرد.", "رجع كلود."]}
+CLAUDE_AGAIN = {"en": ["Claude answers again. What was it you wanted?", "Claude is back. Say that again?"], "ar": ["كلود رجع يرد. عيد لي طلبك؟", "رجع كلود. وش كنت تبي؟"]}
+NET_AGAIN = {"en": ["The internet is back. What was it you wanted?", "Internet's back. Say that again?"], "ar": ["رجع النت. عيد لي طلبك؟", "وأخيرا رجع النت. وش كنت تبي؟"]}
 MIC_DOWN = {"en": "I've lost the microphone. Trying to get it back. You can still type to me.", "ar": "ضاع مني المايك وأحاول أرجعه. تقدر تكتب لي."}
-MIC_BACK = {"en": "The microphone is back.", "ar": "رجع المايك."}
+MIC_BACK = {"en": ["The microphone is back.", "Okay, I can hear again."], "ar": ["رجع المايك.", "رجعت أسمعك."]}
 HAND = {"en": "You took the mouse, so I stopped. Say “go on” and I'll continue.", "ar": "مسكت الماوس فوقفت. قل «كملي» وأكمل."}
 JOBS_ENDED = {"en": "Stopped, and so did the work in the background: {}.", "ar": "وقفت، ووقف معه الشغل اللي في الخلفية: {}."}
-MIND_BACK = {"en": "I can think again.", "ar": "رجعت أفكر عادي."}
+MIND_BACK = {"en": ["I can think again.", "Okay, my head is clear again."], "ar": ["رجعت أفكر عادي.", "صفا راسي، رجعت."]}
 NOT_HEARD = {"en": "The others can see me, but my voice did not get into the call. Unhide me once more to try again.", "ar": "الباقين يشوفوني بس صوتي ما دخل المكالمة. اضغط إظهار مرة ثانية ونجرب."}
 CONNECT_AGAIN = {"en": ("That one needs Claude too. Opening apps, music, windows and a bit of talk work without it.", "I can't do that one without Claude. The card is still there when you want it."),
                  "ar": ("هذي بعد تحتاج كلود. التطبيقات والأغاني والنوافذ تشتغل بدونه.", "هذي ما أقدر عليها بدون كلود. البطاقة موجودة متى ما بغيت.")}
@@ -1471,7 +1471,7 @@ class Orbit:
         if self.busy_id:                                # her work is finished in silence
             self.shut = self.busy_id
             self.muted.add(self.busy_id)
-        self.say(GOODNIGHT[self.lang])
+        self.say(fresh(GOODNIGHT[self.lang]))
 
     def do_body(self, d, t) -> None:
         """She has no mouth to show, so a smile is a happy hop."""
@@ -1533,7 +1533,7 @@ class Orbit:
         if d.text:
             self.turn(d.text, self.lang, t, named=True)
         else:
-            self.say(HELLO_AGAIN[self.lang])
+            self.say(fresh(HELLO_AGAIN[self.lang]))
 
     def on_work_on(self, e) -> None:
         self.do_work(Decision("work", e.get("text") or ""), self.now())
@@ -1802,7 +1802,7 @@ class Orbit:
         return NET_WORKS[self.lang].format(works) if works else NET_ONLY[self.lang]
 
     def _net_note(self, which: int = 0) -> str:
-        return NET_KIND[self.net_kind][self.lang][which] if self.net_kind else (NEEDS_NET if which else NET_DOWN)[self.lang]
+        return NET_KIND[self.net_kind][self.lang][which] if self.net_kind else fresh((NEEDS_NET if which else NET_DOWN)[self.lang])
 
     def _no_net(self) -> bool:
         """Without internet nothing goes to the mind, it would only hang. The first time she says what still works, after that a small note is enough."""
@@ -1836,7 +1836,7 @@ class Orbit:
     def on_mic_lost(self, e) -> None:
         self.no_mic = bool(e["on"])
         self.p.changed and self.p.changed()
-        self.note("mic", *((MIC_DOWN[self.lang],) if e["on"] else (MIC_BACK[self.lang], "good", 6.0)))
+        self.note("mic", *((MIC_DOWN[self.lang],) if e["on"] else (fresh(MIC_BACK[self.lang]), "good", 6.0)))
 
     def on_net(self, e) -> None:
         kind = "" if e["up"] else e.get("why") if e.get("why") in NET_KIND else ""
@@ -1863,12 +1863,12 @@ class Orbit:
                 self.note("net", self._net_note(), secs=8.0)
         else:
             self._mind_ok(say=False)
-            self.note("net", ((CLAUDE_AGAIN if self.net_lost else CLAUDE_BACK) if was == "claude" else NET_AGAIN if self.net_lost else NET_BACK)[self.lang], "good", 10.0 if self.net_lost else 6.0)
+            self.note("net", fresh(((CLAUDE_AGAIN if self.net_lost else CLAUDE_BACK) if was == "claude" else NET_AGAIN if self.net_lost else NET_BACK)[self.lang]), "good", 10.0 if self.net_lost else 6.0)
 
     def _mind_ok(self, say: bool = True) -> None:
         if self.trouble:
             back, self.trouble = self.trouble in LASTING and say, ""
-            self.note("mind", MIND_BACK[self.lang] if back else "", "good", 5.0)
+            self.note("mind", fresh(MIND_BACK[self.lang]) if back else "", "good", 5.0)
 
     def on_connected(self, e) -> None:
         """Something was just connected: what the user had asked for goes on by itself."""
@@ -1902,13 +1902,13 @@ class Orbit:
         if text and self.lang == "en" and re.search(r"[\u0621-\u064a]", text) or text and self.lang == "ar" and not re.search(r"[\u0621-\u064a]", text):
             import mind
             text = mind.plain(kind or "other", self.lang == "ar", text)      # her language, not that of the last word she heard
-        self.note("mind", text or LOST[self.lang], "problem", 0.0 if kind in LASTING else 15.0)
+        self.note("mind", text or fresh(LOST[self.lang]), "problem", 0.0 if kind in LASTING else 15.0)
 
     def _connect(self) -> None:
         """This one needs Claude: the card and one sentence. The whole explanation at most every ten minutes."""
         self.p.need("claude", self.ask_text, True)
         first, self.connect_t = self.now() - self.connect_t > 600, self.now()
-        self.say(CONNECT[self.lang] if first else random.choice(CONNECT_AGAIN[self.lang]))
+        self.say(CONNECT[self.lang] if first else fresh(CONNECT_AGAIN[self.lang]))
 
     def on_claude(self, e) -> None:                     # from the app: is there an account to think with?
         self.alone = not e["on"]
@@ -1930,7 +1930,7 @@ class Orbit:
         if len(text.split()) <= 6 and (to := asked_for(text)):
             self.answered = True
             over()
-            self.say(SPEAKS[to])
+            self.say(fresh(SPEAKS[to]))
             return True
         if ask := offline.missing(text):                # "open", "remind me at five": one short question, the next sentence completes it
             self.answered = True
@@ -2153,7 +2153,7 @@ class Orbit:
         """Seconds of nothing after her "hmm": one short sentence, once, so that it doesn't seem frozen. Not while her hands are at work."""
         if self.busy_id == mid and self.p.mind.busy() and mid not in self.spoken and not self.answered and not self.acting and not self.talker and not self.in_call \
                 and not self.paused and not self._talking() and self.now() > self.quiet_until and self.now() - self.last_voice_t > 2.0:
-            self.say(random.choice(WAIT[self.lang]), mind=mid)
+            self.say(fresh(WAIT[self.lang]), mind=mid)
             self.waiting = self.reply.voice if self.reply else 0
 
     def _still(self, mid: int) -> None:
@@ -2172,7 +2172,7 @@ class Orbit:
             "quiet" if w.get("quiet", 0) > 12 else "next" if n > 1 else "think"
         if what and what != "long" and any(k == what and (what != "next" or n == was) for k, was in self.told_busy.values()):
             return ""                                   # nothing new: the small line beside her shows the step
-        words = BUSY_WITH[what][self.lang == "ar"].format(n=n, m=round(since / 60)) if what else random.choice(STILL[self.lang])
+        words = BUSY_WITH[what][self.lang == "ar"].format(n=n, m=round(since / 60)) if what else fresh(STILL[self.lang])
         if what == "long" and n < 2:
             words = re.sub(r" and \d+ steps| و\d+ خطوات", "", words)
         self.told_busy[words] = (what, n)
@@ -2391,7 +2391,7 @@ class Orbit:
         if (again or order or CALLING.search(self.ask_text)) and mid not in self.muted and not self.in_call and not self.paused:
             self.passed = []
             self.notes.append("You asked him to say it again, because you had not understood.")
-            self.say(random.choice(SAY_AGAIN[self.lang]))
+            self.say(fresh(SAY_AGAIN[self.lang]))
             self.asked = True
         elif mid not in self.spoken and (empty or (tasky(self.ask_text) or RARER.match(self.ask_text)) and not AT_HOME.search(self.ask_text) and (core(self.ask_text)[1] or not self.film and not self.in_call)):
             # Something was to be done and nothing was: she shows it without words. After the nod of her "on it", or her body drops it (face_body.GESTURE_GAP).
@@ -2690,11 +2690,11 @@ class Orbit:
             self.aside_said = self.now() - self.aside_t > ASIDE_AGAIN
             self.aside_t = self.now()
             if self.aside_said and not self.talker and not self._talking() and not self.paused:
-                self.say(random.choice(YOURS[self.lang]), mind=self.busy_id)
+                self.say(fresh(YOURS[self.lang]), mind=self.busy_id)
         else:
             self.aside_t = self.now()
             if self.aside_said and e.get("secs", 0) > 1.5 and self.busy_id and not self.talker and not self._talking():
-                self.say(random.choice(MINE[self.lang]), mind=self.busy_id)
+                self.say(fresh(MINE[self.lang]), mind=self.busy_id)
 
     def on_stop(self, e) -> None:                        # the stop button, Esc Esc
         self.stop_t, self.todo = self.now(), []

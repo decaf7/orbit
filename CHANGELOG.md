@@ -8,6 +8,11 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 
 ### Added
 
+**How she talks**
+
+- She sounds more like a person. The short things she says by herself, a greeting, thanks, "the internet is back", come in several ways, and none twice in a row while there is another. She no longer greets you with "What can I do for you?".
+- What Claude is told about her got a part on being real: particular, with a mood that lasts through a talk, free to change her mind, and honest about what she only half remembers.
+
 **Windows, pages and tabs, without Claude**
 
 - "Put Safari and Notes side by side."
