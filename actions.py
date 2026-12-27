@@ -754,7 +754,8 @@ def _find_window(app: str, title: str, wait: float, minimized: bool = False):
         wins.sort(key=lambda w: bool(_attr(w, "AXMinimized")) != minimized)
         return (wins[0], pid, _name(pid)) if wins else None
 
-    while not (got := look()) and time.monotonic() < end:
+    # One that is still coming up on a slow Mac has its window later: then it is waited for, as every next step does (SLOW_STEP), not given up after these few seconds.
+    while not (got := look()) and (time.monotonic() < end or wait and target and starting.going(target.name) and time.monotonic() < end + SLOW_STEP and not starting.off()):
         time.sleep(0.08)
     return got
 
@@ -918,6 +919,8 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
         wait = max(wait, 4.0)
     got = _find_window(app, title, wait, minimized=op == "restore")
     if not got:
+        if starting.off():
+            return Result(False, "", "cancelled")
         return _no(ar, *NO_WINDOW, detail=f"no window for {op} {app} {title}".strip())
     win, pid, name = got
     where = f"{op}: {name}"
@@ -1114,6 +1117,9 @@ def _open(a: dict, ar: bool) -> Result:
             at.setdefault("there", round(time.monotonic() - t0, 2))
         return pid is not None and front_pid() == pid
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
+        if t.kind == "app" and not running and (is_ := starting.look(_pid_of(app))) is not None and not is_[1]:
+            follow(at={**at, "t0": t0})      # in front, and its first window is still to come: he hears "open" now, and what he asks next waits for the window (_ready)
+            return Result(True, _line("open", ar, t.name), f"opened {t.name}, its first window is still to come")
         starting.done(t.name, "ready")
         if FACTS and t.kind == "app" and not running:
             FACTS.note("started", how="ready", s=round(time.monotonic() - t0, 2), **at)

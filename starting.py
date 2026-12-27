@@ -21,7 +21,7 @@ LONGEST = 60.0          # seconds until an app of which nothing was seen counts 
 SHOWS = 20.0            # it has launched, but he looks at something else: then it is fine where it is
 LATEST = 180.0          # its process is there and it never says that it has launched (a few never do): from here on it counts as there
 CLOSED = "started, but closed again right away"         # what Claude reads then, and what a search looks for in it (reach.py)
-BARE = 5.0              # in front, and still no window: some have none
+BARE, LOADS = 5.0, 30.0         # in front, and still no window: some have none. So long it is waited for all the same: when it has launched, and while it is still loading
 GONE = 3.0              # this long without its process: gone. One that restarts itself (an update, a helper handing over) is back sooner
 EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five seconds, and after them
 
@@ -226,7 +226,7 @@ def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | No
                     window = is_ is None or is_[1] > 0
                     is_ and window and "t0" in at and at.setdefault("window", round(t - at["t0"], 2))
                 front_t = (front_t or t) if there else 0.0
-                if there and (window or t - front_t > BARE) or up and t - up > SHOWS or t - t0 > LATEST:
+                if there and (window or t - max(front_t, up) > (BARE if up else LOADS)) or up and t - up > SHOWS or t - t0 > LATEST:
                     return done(name, "ready", ar)
             elif seen:
                 lost = lost or t

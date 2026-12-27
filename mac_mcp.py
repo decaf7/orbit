@@ -2004,6 +2004,15 @@ def _how_far(pid: int | None) -> str:
     return " Its process is running" + ("." if now is None else ", but it is still loading." if not now[0] else ", but it shows no window yet." if not now[1] else " and its window is there, but behind another one.")
 
 
+def _still_starting() -> str:
+    """What there is to say about the app she asked macOS to open last, while it is still on its way; else ""."""
+    import starting
+    name = _just_asked[0]
+    if not name or time.monotonic() - _just_asked[1] > starting.LATEST or not starting.asked(name):
+        return ""
+    return f" {name} is still starting; wait for it, don't open it again."
+
+
 def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
     """Open an app, a website or a file, and wait until its window is really in front."""
     t = target.strip()
@@ -2079,7 +2088,15 @@ def _do_window(op: str, app: str = "", title: str = "", box: tuple | None = None
         (x, y), k = comp.to_logical(box[:2]), comp.logical_w / comp.shot_w
         kw = {"x": x, "y": y, "w": box[2] * k, "h": box[3] * k}
     actions.CARRY = lambda m: ov.send(op="grip", **m)
-    r = actions.window(op.strip().lower().replace(" ", "_"), app, title, **kw)
+    import starting
+    stop = Stop(_called_off.get())
+    was, starting.off = starting.off, stop.is_set                  # as for a quit: it may wait for an app that is still starting, and a stop ends that
+    try:
+        r = actions.window(op.strip().lower().replace(" ", "_"), app, title, **kw)
+    finally:
+        starting.off = was
+    if not r.ok and stop.is_set():
+        raise HandsOff("stopped")
     return bool(r.ok), (r.say or ("Done." if r.ok else r.detail or "That didn't work."))
 
 
@@ -2134,10 +2151,12 @@ def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, 
             now, shot = _picture(), time.monotonic() + 0.4
             if now is None or last is None or sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
                 last, still = now, time.monotonic()
+            elif time.monotonic() - still > enough and _still_starting():      # nothing changes while an app is loading: that is no sign that nothing comes
+                still = time.monotonic()
             elif time.monotonic() - still > enough and _see_text(text) is None:
                 return False, f"“{text}” isn't there and the screen stopped changing {enough:.0f} s ago: these words are not coming. Read what is there instead."
         if time.monotonic() > end:
-            return False, f"“{text}” " + ("is still there" if gone else "didn't appear") + f" after {timeout:g} s."
+            return False, f"“{text}” " + ("is still there" if gone else "didn't appear") + f" after {timeout:g} s." + ("" if gone else _still_starting())
         _next(stop, mark)
 
 
