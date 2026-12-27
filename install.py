@@ -4,7 +4,8 @@ because what is already there and whole is left alone. What is damaged, half fin
 .venv/bin/python install.py            everything
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
 .venv/bin/python install.py --arabic   with it, also when it was left out before
-.venv/bin/python install.py --check    only says what is missing
+.venv/bin/python install.py --check    changes nothing: names each voice, model and engine that is missing, damaged or in another version than this Orbit wants.
+                                       Not looked at: the Python packages, ffmpeg, the helpers, Orbit.app and the picture maker
 .venv/bin/python install.py --back     the quick brain before the newest one, while it is still kept
 .venv/bin/python install.py --pictures     also makes pictures from a description: 16 GB more to download, 9 GB kept
 .venv/bin/python install.py --obsidian     keeps her memory and brain in Obsidian; gets Obsidian and makes a vault if they are missing
@@ -111,6 +112,14 @@ def plainly(name: str) -> str:
     """For the setup window: what a part is for. Its real name says nothing to somebody who only wants to talk to his Mac."""
     return {"tts-venv": "the voice engine", "ears-venv": "the listening engine", made_of.EARS.place: "the part that listens", made_of.EARS_SMALL.place: "the light part that listens",
             made_of.CLIP.place: "the part that shapes the voice", made_of.MEANING.place: "the part that searches the memory"}.get(name, "a small helper") if WINDOW else name
+
+
+def in_words(name: str) -> str:
+    """For --check: the name of a part, and in brackets what it is. The name comes first, because it says where to look."""
+    what = {"tts-venv": "the voice engine", "ears-venv": "the listening engine", "voices/english/model.safetensors": made_of.ENGLISH.what, "voices/saudi/model/t3.safetensors": made_of.ARABIC.what,
+            "voices/saudi/ref-ar.wav": "the clip the Arabic voice follows"}
+    what |= {f"{p.folder}/{Path(p.file).name}": p.what for p in (made_of.TURN, made_of.VAD)} | {p.place: p.what for p in MODELS} | {"localmind/" + BRAIN[2]: _brain.what}
+    return f"{name} ({what[name]})" if name in what else name
 
 
 def weigh(*tops: Path) -> float:
@@ -606,8 +615,8 @@ def main() -> None:
         made = brain.start()
         say("checking what is already here" if WINDOW else "her memory is ready" if made else "her memory is already here")
     if "--check" in sys.argv:
-        print("\n".join(gone) or "Everything is here.")
-        raise SystemExit(bool(gone))
+        print("\n".join(map(in_words, gone)) or "Everything is here: every voice, model and engine, whole and in the right version.")
+        raise SystemExit("Missing, damaged or in another version than this Orbit wants. ./setup.sh gets what is named here and leaves the rest alone." if gone else 0)
     if has_arabic():
         arabic_sample()
     for name, folder, version, _ in made_here():
