@@ -281,11 +281,11 @@ def _breath(stop: Stop) -> None:
 # ---- the moment before something leaves this Mac ------------------------------------------------------
 SEND_WAIT = 2.0
 SENDS = re.compile(r"(?:send|reply all|post|publish|tweet|submit)(?: (?:now|message|voice message|voice note|recording|email|mail|reply|all|comment|post|anyway|tweet))?$"
-                   r"|(?:إرسال|ارسال|أرسل|ارسل|نشر|انشر|إرسال الآن)$", re.I)
+                   r"|(?:إرسال|ارسال|أرسل|ارسل|نشر|انشر|إرسال الآن|(?:إرسال|ارسال) (?:ال)?رسالة|(?:ال)?رد على الكل)$", re.I)
 PAYS = re.compile(r"(?:(?:(?:confirm|review|book|reserve|agree|accept|subscribe|order|place (?:your )?order) (?:and|&) )?pay(?: in full| now| with .+| .*\d.*)?|buy(?: now| it now| with .+)?|(?:buy|donate)\b.*(?:[$€£¥﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED|riyals?|dollars?|euros?)\b|\d[.,]\d\d\b).*|purchase(?: now)?|place (?:your )?order|order now|(?:complete|confirm)(?: your)? (?:purchase|order|payment)"
                   r"|buy now with .+|(?:submit|send)(?: your)? (?:order|payment)|(?:complete|confirm)(?: your)? (?:booking|reservation|transfer)|book now|send money|withdraw(?: .*\d.*)?|subscribe (?:now|for .*\d.*)|(?:start|begin) (?:your |my )?(?:free )?(?:trial|subscription)"
                   r"|donate(?: now)?|transfer (?:now|money|funds)|erase (?:all .+|this mac)|delete (?:forever|permanently|immediately|account|my account)|empty (?:the )?(?:trash|bin)"
-                  r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|(?:إتمام|اتمام|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائي(?:ًا|اً|ا)?|(?:إفراغ|افراغ|أفرغ|افرغ) (?:سلة المهملات|السلة)|حوّ?ل الآن)$", re.I)
+                  r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|دفع|تبرع(?: ال[آا]ن)?|احجز ال[آا]ن|(?:ابدأ|ابدا|بدء) (?:ال)?(?:تجربة|تجربه|فترة|فتره) (?:التجريبية )?المجاني[ةه]|(?:إتمام|اتمام|إكمال|اكمال|تنفيذ|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائي(?:ًا|اً|ا)?|(?:إفراغ|افراغ|أفرغ|افرغ) (?:سلة المهملات|السلة)|حوّ?ل الآن)$", re.I)
 # What gives away rights, belongs to everybody or can't be brought back, beyond money: asked about like PAYS. "Confirm", "Allow" and "Reply" alone are in everyday use and not in here.
 _WHAT = r"(?:repository|repo|organi[sz]ation|workspace|site|website|server|domain|database|project|store|bucket|cluster|instance)"
 RISKS = re.compile(rf"(?:permanently )?delete (?:(?:this|the|your|my|entire) )*{_WHAT}\b.*|(?:permanently delete|delete) .*\b(?:forever|permanently)|permanently delete.*|delete (?:for (?:everyone|everybody|all)|everything|all(?: .+)?)|unsend for everyone|(?:deactivate|close|terminate|delete) (?:my |your |this )?account(?! (?:settings|menu|details|page|panel|info|tab|window)).*"
@@ -306,7 +306,7 @@ AND_PAYS = re.compile(rf"(?!(?:how|learn|about|why|what|where|when|who|read|see|
                       # Arabic, in memory.fold's spelling; "الشحن والدفع" (delivery and payment) is a page to read
                       r"|(?:تاكيد|اكد|اكدي|متابعه|المتابعه|تابع|استمرار|الاستمرار|استمر|اكمل|اكمال|اتمام|موافق|موافقه|اوافق|قبول|اقبل|حجز|احجز|اطلب|مراجعه|راجع|اشترك|تسجيل|التالي)(?: .+)? و ?(?:ال)?(?:دفع|ادفع|سداد|سدد|شراء|اشتري?|تحويل|حول|تبرع)(?: (?:الان|كامل\w*|(?:ال)?(?:مبلغ|فاتوره|قيمه|حواله).*|ب.+|.*\d.*))?"
                       r"|(?:سداد|سدد|دفع|تحويل|حول)(?: (?:الان|(?:ال)?(?:مبلغ|فاتوره|حواله|اموال).*|.*\d.*))|(?:ال)?دفع و ?.+", re.I)
-LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
+LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء|تبرع)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
 RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
 
 
