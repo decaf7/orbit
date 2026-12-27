@@ -28,6 +28,11 @@ import re
 
 import objc
 import Quartz
+
+# Claude Code starts this file under the name "__main__". Whoever then says "from mac_mcp import …" would load it a second time, with a second lock and a
+# second word for "stop": the first song did that, and from then on the games and the player no longer heard him say stop.
+if __name__ == "__main__":
+    sys.modules.setdefault("mac_mcp", sys.modules["__main__"])
 import time
 from collections import deque
 from contextlib import contextmanager
