@@ -94,17 +94,15 @@ def clock(t: float) -> str:
 
 # ---- listening --------------------------------------------------------------------------------------------
 def sound(path: str, stop) -> np.ndarray:
-    raw = Path(tempfile.mkdtemp(prefix="orbit-sound-")) / "a.raw"
-    code, _, err = _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", path, "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", str(raw)], stop, 600)
-    if code or not raw.exists():
-        raise Trouble("There is no sound in that file I can read." if "does not contain" in err or "matches no streams" in err
-                      else f"I couldn't open that file: {(err.strip().splitlines() or ['unknown'])[-1][:160]}")
-    x = np.fromfile(raw, np.float32)
-    raw.unlink()
-    raw.parent.rmdir()
-    if len(x) > LONGEST * SR:
-        raise Trouble("That's longer than four hours. Give me a part of it.")
-    return x
+    with tempfile.TemporaryDirectory(prefix="orbit-sound-") as box:           # up to a gigabyte: it goes away also when he says stop
+        raw = Path(box) / "a.raw"
+        code, _, err = _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", path, "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", str(raw)], stop, 600)
+        if code or not raw.exists():
+            raise Trouble("There is no sound in that file I can read." if "does not contain" in err or "matches no streams" in err
+                          else f"I couldn't open that file: {(err.strip().splitlines() or ['unknown'])[-1][:160]}")
+        if raw.stat().st_size > LONGEST * SR * 4:                             # before it is all in memory
+            raise Trouble("That's longer than four hours. Give me a part of it.")
+        return np.fromfile(raw, np.float32)
 
 
 def pieces(x: np.ndarray) -> list[tuple[int, int]]:

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import hardware
@@ -1002,6 +1003,11 @@ class App:
                     except Exception as e:
                         log(f"[closing {name}: {type(e).__name__}: {e}]")
                     break
+        try:                                        # ended in the middle of a voice message: the one that would have put his microphone back is gone now
+            import voice_message
+            voice_message.back() and log("[his own microphone is back]")
+        except Exception as e:
+            log(f"✗ [his microphone could not be put back: {type(e).__name__}: {e}]")
         self.overlay.close()
         log("Bye.")
         self.keep_log()
@@ -1049,10 +1055,20 @@ class App:
         for job in (self.hello, self.keep_room, self.reminders, self.learning, self.watch_film, self.watch_taste, self.follow_settings, self.guard, self.mac_health, self.first_look):
             threading.Thread(target=job, daemon=True, name=job.__name__).start()
         log(f"[Orbit is up in {time.time() - t:.1f}s]")
+        code = 1
         try:
             self.core.run()
+            code = 0
+        except BaseException:
+            traceback.print_exc()                   # before the end below, or nobody would see why
         finally:
-            self.close()
+            try:
+                self.close()
+            except Exception:
+                traceback.print_exc()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(code)                          # everything is closed: waiting for the timer of close() kept a new start out for four seconds
 
 
 if __name__ == "__main__":

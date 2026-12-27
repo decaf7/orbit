@@ -192,8 +192,8 @@ LIFE: set[str] = set()
 for _part in ("life_tools", "ability_tools", "more_tools"):      # without one of them she works, just without what it adds
     try:
         LIFE |= set(__import__(_part).NAMES)
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"✗ [{_part} is not there, so she works without its abilities: {type(e).__name__}: {e}]")
 
 
 PARKED = {"open_on_my_screen", "use_my_own_screen", "show_dev"}   # her own screen: wanted later; the code stays

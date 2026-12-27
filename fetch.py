@@ -277,6 +277,9 @@ def _tell(s: dict, en: str, ar: str) -> None:
 
 def work(file: Path, pause=time.sleep) -> None:
     s = _load(file)
+    if s is None:
+        print(f"[fetch] {file.name} can't be read; nothing is loaded for it", flush=True)
+        return
     stop, opener, bad = file.with_suffix(".stop"), _opener(), 0
     try:
         while not stop.exists():

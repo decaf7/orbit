@@ -51,9 +51,12 @@ def write_hooks(on: bool) -> None:
         if not have[event]:
             del have[event]
     HOOKS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    part = HOOKS.with_suffix(".part")
+    file = HOOKS.resolve()                               # it may be a link into his own settings folder
+    part = file.with_suffix(".part")
     part.write_text(json.dumps(d, indent=2, ensure_ascii=False))
-    part.replace(HOOKS)
+    if file.exists():
+        part.chmod(file.stat().st_mode & 0o777)
+    part.replace(file)
 
 
 def main() -> None:
