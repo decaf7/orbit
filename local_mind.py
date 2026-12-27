@@ -340,6 +340,17 @@ def stands(name: str, text: str, ctx: dict) -> bool:
     return False
 
 
+def _missing(name: str, text: str) -> str:
+    """The real app he wants opened, by the name he said himself, when it is not on this Mac."""
+    known, words = actions.missing(name), re.findall(r"[\w'.]+", text)
+    if not known or re.search(f"(?i){_CLOSING}|{_HIDING}", text) or instant.A_THING.search(text) or _IN_THE_APP.search(text):
+        return ""
+    said = next((x for n in (1, 2, 3) for i in range(len(words) - n + 1) if actions.missing(x := " ".join(words[i:i + n])) == known), "")
+    if said and actions.a_word(said.lower()) and not (re.search(r"(?i)\b(?:open|launch|start)\b|فتح", text) or re.search(rf"\S \W*{said.capitalize()}\b", text) or re.search(rf"(?i)\b(?:get|bring|pull|put) {said} (?:up|on|running|going)\b", text)):
+        return ""                                        # "get a better signal", "go to warp speed": a word like any other
+    return known if said else ""
+
+
 def proved(p: str, text: str, ctx: dict) -> bool:
     """He said something of this himself, or he goes on with what was done a moment ago ("more", "the other side")."""
     word = p.split()[0].rstrip(":")
@@ -774,7 +785,7 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "not on the Mac"
     for m in _MADE_TO.finditer(text):
         w = m["n"] or m["a"]
-        if m["v"] and m["v"].lower() in ("tell", "ask", "remind") or not re.fullmatch(rf"(?i)you|me|us|to|things?|everything|all|{_AT_REST}|{_SMALL}", w) and not _MAC_WORD.fullmatch(w) and not actions.resolve(w):
+        if m["v"] and m["v"].lower() in ("tell", "ask", "remind") or not re.fullmatch(rf"(?i)you|me|us|to|things?|everything|all|{_AT_REST}|{_SMALL}", w) and not _MAC_WORD.fullmatch(w) and not actions.resolve(w) and not actions.missing(w):
             return "somebody else"
     if any((m[1] or m[2]).lower() not in ("i", "just", "already", "انا", "أنا") for m in _SAYS.finditer(text)):
         return "somebody else"
@@ -993,6 +1004,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
             if not stands(m[1], proof or text, ctx) or not (t := actions.resolve(m[1])):
                 return None, "not his app"
             said.append(f"restart {t.name}")
+        elif len(parts) == 1 and (m := re.fullmatch(r"open (.+)", p)) and (known := _missing(m[1], text)):
+            said.append(f"open {known}")                 # "get Telegram up here", and it isn't on this Mac: she says so at once, as after "open Telegram"
         elif m := NAMED.fullmatch(p):
             if not stands(m[2], proof or text, ctx) or not (t := actions.resolve(m[2])):
                 return None, "not his app"
