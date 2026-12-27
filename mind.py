@@ -628,6 +628,7 @@ class Mind:
         self._turns: list[_Turn] = []
         self._ids = 0 if tools else 1_000_000
         self._proc: subprocess.Popen | None = None
+        self._line: queue.SimpleQueue = queue.SimpleQueue()       # to the process, see _pass_on
         self._gen = 0                 # goes up with every process, so a dead one can't speak
         self._eof = self._hold = self._restart = self._closed = self._met = False
         self._born = 0.0
@@ -750,6 +751,7 @@ class Mind:
             proc, self._proc = self._proc, None
             self._gen += 1
         self._tick.set()
+        self._line.put(None)
         if proc:
             kill_tree(proc)
         self._out.put(None)
@@ -849,6 +851,9 @@ class Mind:
             for t in list(self._turns):
                 self._finish(t, "error", "missing")
             return
+        self._line.put(None)             # the one before has nobody to write to any more
+        self._line = queue.SimpleQueue()
+        threading.Thread(target=self._pass_on, args=(self._proc, self._gen, self._line), daemon=True, name="mind-writer").start()
         threading.Thread(target=self._read, args=(self._proc, self._gen), daemon=True, name="mind-reader").start()
         for t in self._turns:
             for u, text in t.waiting.items():
@@ -890,14 +895,22 @@ class Mind:
                      "message": {"role": "user", "content": [*(self.eyes.blocks() if self.eyes else []), {"type": "text", "text": text}]}})
 
     def _write(self, msg: dict) -> None:
-        if not self._proc:
-            return
-        try:
-            self._proc.stdin.write(json.dumps(msg) + "\n")
-            self._proc.stdin.flush()
-        except (OSError, ValueError):
-            self._eof = True   # the keeper replaces the process and sends it again
-            self._tick.set()
+        if self._proc:
+            self._line.put(json.dumps(msg) + "\n")
+
+    def _pass_on(self, proc: subprocess.Popen, gen: int, line: queue.SimpleQueue) -> None:
+        """What she is told, in its order, into the process. In a thread of its own and without the lock: a pipe takes 64 KB, a picture of his screen has
+        more, and a process that had stopped reading held up "stop" as well."""
+        while (text := line.get()) is not None:
+            try:
+                proc.stdin.write(text)
+                proc.stdin.flush()
+            except (OSError, ValueError):
+                with self._lock:
+                    if gen == self._gen:
+                        self._eof = True         # the keeper replaces the process and sends it again
+                        self._tick.set()
+                return
 
     def _send(self, turn: _Turn, text: str) -> None:
         u = str(uuid.uuid4())
