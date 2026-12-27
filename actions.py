@@ -1503,6 +1503,97 @@ def _press_keys(a: dict, ar: bool) -> Result:
     return Result(True, "", f"pressed {a['keys']} in {pid[1]}", sure=False)
 
 
+# ---- one shortcut --------------------------------------------------------------------------------------------------
+# what: {browser: its chord, "": everybody else's}. Only in an app where that chord surely means this: cmd+P is a print window in Preview and something else in an editor.
+# Whatever does not surely fit the app in front is not tried: it goes to her mind. Nothing here deletes, sends, or answers a dialog.
+_PAPER = {"Preview", "TextEdit", "Pages", "Numbers", "Keynote", "Notes", "Mail", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
+_WRITES = {"TextEdit", "Notes", "Pages", "Mail", "Microsoft Word", "WhatsApp", "Discord", "Slack"}         # shift+return is a new line here, and never "send"
+SHORT = {"private": ({"Firefox": "cmd+shift+p", "": "cmd+shift+n"}, BROWSERS), "bookmark": ({"": "cmd+d"}, BROWSERS), "history": ({"Firefox": "cmd+shift+h", "": "cmd+y"}, BROWSERS),
+         "bookmarks": ({"Firefox": "cmd+shift+o", "": "cmd+alt+b"}, BROWSERS), "print": ({"": "cmd+p"}, BROWSERS | _PAPER), "new_folder": ({"": "cmd+shift+n"}, {"Finder"})}
+_FIELDS = {"AXTextField", "AXComboBox", "AXSecureTextField"}
+
+
+def _focused_role(pid: int) -> str:
+    el = _attr(_ax(pid), "AXFocusedUIElement")
+    return str(_attr(el, "AXRole") or "") if el is not None else ""
+
+
+def _app_before(front: int | None) -> int | None:
+    """The app he had in front before this one: the first other one from the front to the back."""
+    for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
+        pid = int(w["kCGWindowOwnerPID"])
+        if w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0 and pid != front and (a := _app(pid)) is not None and a.activationPolicy() == 0:
+            return pid
+    return None
+
+
+def _spotlight_on() -> bool:
+    """Cmd+Space is Spotlight's, unless he switched that off."""
+    import CoreFoundation
+    keys = CoreFoundation.CFPreferencesCopyAppValue("AppleSymbolicHotKeys", "com.apple.symbolichotkeys") or {}
+    row = keys.get("64") or {}
+    held = (row.get("value") or {}).get("parameters")
+    return bool(row.get("enabled", 1)) and (held is None or [int(x) for x in held[1:]] == [49, 1048576])
+
+
+def _short(a: dict, ar: bool) -> Result:
+    what, pid = a["what"], front_pid()
+    name = _name(pid)
+    mind = lambda why: Result(False, "", why)            # noqa: E731 - not surely this: her mind takes it
+    if what == "all_windows":
+        ok, err = _cmd(["open", "-a", "Mission Control"], 3.0)
+        return Result(True, "", "Mission Control", sure=False) if ok else mind(err[:200])
+    if what == "spotlight":
+        return Result(True, "", "Spotlight", sure=False) if _spotlight_on() and _post_key("cmd+space") else mind("Cmd+Space is not Spotlight's here")
+    if pid is None:
+        return mind("no app is in front")
+    if what == "previous_app":
+        other = _app_before(pid)
+        return Result(True, "", f"from {name} back to {_name(other)}") if other and _bring(other) else mind("no other app has a window here")
+    if what == "next_window":
+        if len(_app_windows(pid)) < 2:
+            return _no(ar, f"{name} has only this one window.", f"{name} ما له إلا هالنافذة.")
+        return Result(True, "", f"the next window of {name}", sure=False) if shortcut(pid, "cmd+`") else mind("the key did not go out")
+    if what == "shot_window":
+        win = next(iter(_app_windows(pid)), None)
+        path = Path.home() / "Desktop" / time.strftime("Screenshot %Y-%m-%d at %H.%M.%S.png")
+        if win is None or not (n := _window_id(win)):
+            return mind(f"{name} has no window that can be photographed")
+        _cmd(["screencapture", "-x", "-o", f"-l{n}", str(path)], 4.0)
+        return Result(True, _line("shot", ar), str(path)) if path.exists() and path.stat().st_size > 0 else _no(ar, "The screenshot didn't work.", "ما ضبطت الصورة.")
+    if what == "shot_part":
+        return Result(True, "اسحب على الجزء اللي تبيه." if ar else "Drag over the part you want.", "the cross to choose a part", sure=False) if _post_key("cmd+shift+4") else mind("the key did not go out")
+    if what == "emoji":
+        return Result(True, "", "the emoji window", sure=False) if _post_key("ctrl+cmd+space") else mind("the key did not go out")
+    if what == "cut":
+        had = _copied()
+        if not shortcut(pid, "cmd+x"):
+            return mind("the key did not go out")
+        return Result(True, "", f"cut in {name}") if _wait(lambda: _copied() != had, 0.8, 0.03) else _no(ar, "Nothing was cut. Is something selected?", "ما انقص شي، فيه شي محدد؟", detail="the clipboard did not change")
+    if what == "paste_plain":                            # only where the app has a menu for it: as a key it may mean anything
+        for chord in ("cmd+alt+shift+v", "cmd+shift+v"):
+            item = _menu_item(pid, chord)
+            if item and item[1] and _press(item[0]):
+                return Result(True, "", f"pasted without its looks in {name}", sure=False)
+        return mind(f"{name} has no menu for pasting without the looks")
+    role = _focused_role(pid)
+    if what in ("next_field", "previous_field"):
+        if role not in _FIELDS:
+            return mind(f"no field has the keys in {name} ({role or 'nothing'})")
+        return Result(True, "", f"{what} in {name}", sure=False) if _post_key("tab" if what == "next_field" else "shift+tab") else mind("the key did not go out")
+    if what == "new_line":
+        if role != "AXTextArea" or name not in _WRITES:
+            return mind(f"no text of several lines has the keys in {name} ({role or 'nothing'})")
+        return Result(True, "", f"a new line in {name}", sure=False) if _post_key("shift+return") else mind("the key did not go out")
+    chords, where = SHORT[what]
+    if name not in where:
+        return mind(f"{name} is in front, that is not where this belongs")
+    if not (how := shortcut(pid, chords.get(name, chords[""]))):
+        return _no(ar, "That didn't go through.", "ما ضبطت.")
+    say = ("The print window is open." if not ar else "فتحت لك نافذة الطباعة.") if what == "print" else ""
+    return Result(True, say, f"{what} in {name} ({how})", sure=False)
+
+
 # ---- sound ------------------------------------------------------------------------------------------------------
 # ---- taking it back ------------------------------------------------------------------------------------------
 _mine = threading.local()                                     # did this very step say how to take it back? Steps may run side by side
@@ -1919,7 +2010,7 @@ OPS: dict[str, Handler] = {
     "player": _player, "sleep": _sleep,
     "pane": _pane,
     "tell": _tell,
-    "numbers": _numbers, "pick": _pick, "type": _type,
+    "numbers": _numbers, "pick": _pick, "type": _type, "short": _short,
     "touch": _touch, "point": _point, "setup": _setup,
     "reopen": _reopen, "desktop": _desktop,
     "video": _video,

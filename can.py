@@ -33,7 +33,7 @@ ROWS: dict[str, tuple[str, str, str, float]] = {
     "pick": ("hands", "never", STAYS, 3), "numbers": ("hands", "never", LOOKS, 3), "point": ("hands", "never", LOOKS, 3), "setup": ("", "never", LOOKS, 2), "volume": ("", "never", BACK, 2),
     "brightness": ("", "never", BACK, 1), "appearance": ("", "never", BACK, 3), "media": ("", "never", BACK, 4), "song": ("", "depends", BACK, 25), "video": ("", "always", BACK, 15),
     "player": ("", "never", BACK, 8), "sleep": ("", "never", BACK, 3), "screenshot": ("screen", "never", LOOKS, 5), "lock": ("", "never", BACK, 4), "tell": ("", "depends", LOOKS, 6),
-    "pane": ("", "never", LOOKS, 6), "undo_last": ("", "never", BACK, 3)}
+    "pane": ("", "never", LOOKS, 6), "short": ("hands", "never", BACK, 5), "undo_last": ("", "never", BACK, 3)}
 SAY = {     # what is in the way: (English, Arabic)
     "net": ("That one needs the internet.", "هذا يحتاج نت."), "claude": ("For that I need a Claude account.", "هذا يحتاج حساب كلود."),
     "hands": ("I'm not allowed to use my hands on this Mac yet.", "ما عندي إذن أستخدم يديني على الماك."), "screen": ("I'm not allowed to see the screen yet.", "ما عندي إذن أشوف الشاشة."),

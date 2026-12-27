@@ -989,6 +989,51 @@ def _ar_press(m, st):
     return st.step("press", keys=_AR_KEYS[m["k"]]) if m["k"] in _AR_KEYS and not st.opened else None
 
 
+# ---- one shortcut (actions.SHORT) ----
+def _shorts(lang: str, what: str, *patterns: str, only=None):
+    def go(m, st):
+        return st.step("short", what=what) if not st.opened and (only is None or st.front in only) else None
+    _rule(lang, *patterns)(go)
+
+
+_PAGE = r"(?:page|site|website|web page|tab|article)"
+_AR_THIS = r"(?:هذا|هذي|هذه|هال|ال)"
+for _what, _en, _ar, _only in (
+        ("previous_app", r"(?:(?:go|switch|take me|get me|bring me)(?: back)? to )?(?:the |my )?(?:previous|last) app(?:lication)?|(?:go|switch) back to the (?:other|last|previous) app(?:lication)?", r"(?:(?:ارجع|رجع|روح)(?:ي|يني|ني)? (?:لل|علي ال|الي ال|ل))?(?:ال)?(?:تطبيق|برنامج) (?:السابق|اللي قبل|الي قبل|الاخير)", None),
+        ("next_window", r"(?:(?:go|switch|move on) to |show(?: me)? )?(?:the )?(?:next|other) window(?: of this app)?|switch windows?", r"(?:(?:روح|انتقل|بدل|ور|حول)(?:ي|يني|ني)? (?:لل|علي ال|الي ال))?(?:ال)?(?:نافذه|شباك) (?:التاليه|الثانيه|اللي بعدها|اللي بعد|الجايه)", None),
+        ("all_windows", r"(?:show(?: me)?|open) (?:all (?:of )?(?:the |my )?(?:open )?windows|mission control)|mission control", r"(?:ور|اعرض|طلع)(?:ي|يني|ني)?(?: لي)? كل (?:النوافذ|الشبابيك)(?: المفتوحه)?", None),
+        ("private", r"(?:open|start|make|give me|launch)(?: me)? (?:a |an )?(?:new )?(?:private|incognito)(?: browsing| browser)? (?:window|tab)|new (?:private|incognito) (?:window|tab)|go incognito", r"افتحي?(?: لي)? (?:نافذه|صفحه|تبويب|متصفح) (?:خاصه?|خفيه?|متخفيه?|انكوقنيتو|برايفت)(?: جديده?)?", None),
+        ("bookmark", rf"(?:bookmark|favorite) (?:this|the)(?: current)? {_PAGE}|bookmark this|(?:add|save) (?:this|the)(?: current)? {_PAGE} (?:to|in) (?:my |the )?(?:bookmarks|favou?rites)", rf"(?:احفظ|اضف|ضيف|حط)(?:ي)? {_AR_THIS} ?(?:ال)?(?:صفحه|موقع) (?:في |ب|علي )(?:ال)?(?:مفضله|مفضلات|مفضلتي)", None),
+        ("print", r"print (?:this|the)(?: current)?(?: (?:page|document|file|email|note|pdf|sheet|web page|article))?(?: out)?|print (?:this|it) out", rf"اطبعي?(?: لي)? {_AR_THIS} ?(?:ال)?(?:صفحه|ملف|مستند|ورقه|ملاحظه)", None),
+        ("history", r"(?:show|open)(?: me)? (?:my |the )?(?:browser |browsing |web |search )?history", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:سجل|هستوري)(?: (?:ال)?(?:تصفح|متصفح|المواقع))?", actions.BROWSERS),
+        ("bookmarks", r"(?:show|open)(?: me)? (?:my |the )?(?:bookmarks|favou?rites)", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:مفضله|مفضلات|مفضلتي)", actions.BROWSERS),
+        ("new_line", r"(?:(?:start|insert|add|make|begin|go to) (?:a |the )?)?(?:new|next) line", r"(?:(?:انزل|ابد|حط|روح)(?:ي)? (?:ل|علي |ب)?)?سطر (?:جديد|ثاني)", None),
+        ("cut", r"cut (?:this|the)(?: (?:selected |highlighted )?(?:text|part|sentence|paragraph|line)| selection)?", r"قصي? (?:هال|هذا ال|ال)(?:نص|كلام|جمله|سطر|محدد)", None),
+        ("paste_plain", r"paste (?:it |this |that )?(?:without|with no) (?:the |any )?(?:formatting|format|style|styles)|paste (?:it |this |that )?as (?:plain|normal) text", r"(?:الصق|لصق)(?:ي|يه|ه|يها)? (?:بدون|من غير|بلا) (?:ال)?(?:تنسيق|فورمات)|(?:الصق|لصق)(?:ي|يه|ه)? كنص عادي", None),
+        ("next_field", r"(?:(?:go|jump|move|skip) to )?(?:the )?next (?:field|text field|text box|input)", r"(?:(?:روح|انتقل|نط)(?:ي)? (?:لل|علي ال|الي ال))?(?:خانه|حقل|خانة) (?:التاليه?|اللي بعدها?|الجايه?)|الخانه (?:التاليه|اللي بعدها|الجايه)", None),
+        ("previous_field", r"(?:(?:go|jump|move)(?: back)? to )?(?:the )?previous (?:field|text field|text box|input)", r"(?:(?:ارجع|روح)(?:ي)? لل|ال)(?:خانه|حقل) (?:السابقه?|اللي قبلها?)", None),
+        ("new_folder", r"(?:(?:create|make|add)(?: me)? (?:a )?)?new folder(?: here)?|(?:create|make|add)(?: me)? a folder(?: here)?", r"(?:(?:سو|انشئ|انشي|حط|افتح|اضف)(?:ي)?(?: لي)? )?(?:مجلد|فولدر) جديد(?: هنا)?", {"Finder"}),
+        ("spotlight", r"(?:open|show|launch)(?: me)? (?:the )?spotlight(?: search)?", r"(?:افتح|شغل)(?:ي)?(?: لي)? (?:ال)?(?:سبوتلايت|سبوت لايت)", None),
+        ("emoji", r"(?:open|show)(?: me)? (?:the )?(?:emojis?|emoji (?:picker|keyboard|panel|menu|window|list))", r"(?:افتح|طلع|ور)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:ايموجي|ايموجيات|سمايلات|فيسات)", None),
+        ("shot_window", r"(?:take|grab|get|make|do)(?: me)? (?:a )?(?:screenshot|screen shot|picture|photo) of (?:this|the|the current|the front)(?: app)? window|screenshot (?:this|the)(?: current)? window", r"(?:صور|خذ|سو)(?:ي)?(?: لي)?(?: (?:لقطه|صوره|سكرين ?شوت) ل)? ?(?:هال|هذي ال|لل|ال|ل)?(?:نافذه|شباك)(?: هذي| بس)?", None),
+        ("shot_part", r"(?:take|grab|get|make|do)(?: me)? (?:a )?(?:screenshot|screen shot) of (?:a |an )?(?:part|area|piece|section|region|selection)(?: of (?:the|my) screen)?|screenshot (?:a )?part of (?:the|my) screen", r"(?:صور|خذ)(?:ي)?(?: لي)?(?: (?:لقطه|صوره) ل)? ?جزء من (?:ال)?شاشه", None)):
+    _shorts("en", _what, _en, only=_only)
+    _shorts("ar", _what, _ar, only=_only)
+
+
+# "كوماند سي": the letters as they are said, only those that can't be two ("بي" is B and P).
+_AR_MODS = {"كوماند": "cmd", "كومند": "cmd", "كنترول": "ctrl", "كونترول": "ctrl", "شفت": "shift", "اوبشن": "alt", "خيار": "alt"}
+_AR_LETTERS = {"اي": "a", "ايه": "a", "سي": "c", "في": "v", "اكس": "x", "زد": "z", "زي": "z", "اس": "s", "تي": "t", "ان": "n", "دبليو": "w", "ار": "r", "اف": "f", "ال": "l", "او": "o", "التبويب": "tab", "زائد": "=", "ناقص": "-"}
+
+
+@_rule("ar", rf"(?:(?:اضغط|دوس|كبس|سو|انقر)ي?(?: علي| ع)?(?: زر)? )?(?P<k>(?:{'|'.join(_AR_MODS)})(?: (?:و|مع |و ?ال)?\S+){{1,3}})")
+def _ar_chord(m, st):
+    words = [w for w in m["k"].replace("+", " ").split() if w not in ("و", "مع")]
+    mods, key = [_AR_MODS.get(w.removeprefix("و")) for w in words[:-1]], words[-1]
+    chord = "+".join([x for x in ("cmd", "ctrl", "alt", "shift") if x in mods] + [_AR_LETTERS.get(key, key)])
+    return st.step("press", keys=chord) if all(mods) and mods and chord in _CHORDS and not st.opened else None
+
+
 # sound, light, media
 _TURN = r"(?:turn|put|bring|crank|take|pull|get)"
 _SOUND = r"(?:the |my |its |mac |system )*(?:volume|sound|audio)"
