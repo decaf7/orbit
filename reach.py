@@ -91,6 +91,9 @@ def _focus(h, words: str, it, was, find, stop, timeout: float) -> bool:
     """`it` was pressed: see that a field has the keyboard now. If not, look again (find) and press in another way, three presses at most."""
     if has_keyboard(h, words, it, was, 0.8, stop):
         return True
+    el, role, now = h.ax_tree.focused(h._pid())
+    if it.role in ("Button", "Link", "MenuButton") and role == "AXTextArea" and el == was and now is not None and not now.strip() and not _searches(words):
+        return True                             # "Reply" was pressed before, and its empty writing field has the keyboard already: pressing again would close it
     # What was pressed is still the picture of a field, or the page wasn't ready to hear it.
     end, direct, presses = time.monotonic() + timeout, False, 1
     while presses < 3 and not stop.is_set():
