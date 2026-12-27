@@ -1,4 +1,5 @@
-"""What she does with the things on this Mac while Claude can't be asked (no internet, or nobody signed in): notes, and finding a file by its name. Only then: orbit.py asks here in the
+"""What she does with the things on this Mac while Claude can't be asked (no internet, or nobody signed in): notes, finding a file by its name, and asking back when
+a word is missing ("open", "remind me at five"). Only then: orbit.py asks here in the
 place where the sentence would go to Claude, so nothing in here can change what happens while he is there.
 
 Notes are written with the one way she has for them (direct.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
@@ -125,11 +126,77 @@ def find(text: str) -> Step | None:
 _ORDER = {w: i for i, ws in enumerate(("first one 1 1st الاول الاولى اول", "second two 2 2nd الثاني الثانيه ثاني", "third three 3 3rd الثالث الثالثه ثالث")) for w in ws.split()}
 _PICK = re.compile(r"(?:(?:open|i want|i mean|show me|take|it s|its|no|yes|yeah|افتحي?|ابي|ابغي|ابغا) )*(?:the |number |رقم )?(?P<w>\S+)(?: one| file| واحد)?")
 _YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|do|go ahead|open|it|that one|that|this one|ايه|اي|نعم|ايوه|اوكي|تمام|يلا|افتحيه|افتحيها|افتحه|افتحها|افتحي)(?: (?:yes|sure|please|do it|do|open|it|that one|go ahead|افتحيه|افتحيها))*")
-_NO = re.compile(r"(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ها)?|no|nope|nah|none|none of them|neither|never ?mind|forget it|no thanks|no thank you|not now|leave it|لا|لا شكرا|ولا واحد|ولا شي|خلاص|انسي|بلاش|مو الحين)")
+_NO = re.compile(r"(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ها)?|no|nothing|nope|nah|none|none of them|neither|never ?mind|forget it|no thanks|no thank you|not now|leave it|لا|لا شكرا|ولا واحد|ولا شي|خلاص|انسي|بلاش|مو الحين)")
 
 
-def answer(text: str) -> list[Step] | None:
-    """His answer to the question she just asked. Without one, or when he says something else: None, and the sentence goes its usual way."""
+# ---- a word is missing ------------------------------------------------------------------------------------------------------
+# (what he said, what she asks, the whole order with his answer in it: the first that is an order counts). None: his answer is the text of a note.
+_CLOCK = r"(?:(?:today |tomorrow |tonight )?at .+|(?:today|tomorrow|tonight))"
+_NOT_WHEN = r"(?!.*\b(?:at|in|on|every|when|if|after|before|until|tomorrow|today|tonight|next|again|how|why|who|what|where|that i|which)\b)"
+_AR_NOT_WHEN = r"(?!(?:.*\s)?(?:الساع[ةه]|بعد|قبل|كل|[اإ]ذا|لما|لو|يوم|بكر[ةه]|اليوم|الليل[ةه]|وش|ليش|كيف|متى|مين|مره|مرة|بعدين|[اإ]ن[هي]?)(?=\s|$))"
+MISSING = [(re.compile(rx, re.I), ask, to) for rx, ask, to in (
+    (r"(?:open|launch)(?: up)?", "Open what?", ("open {}",)), (r"(?:close|quit)", "Close what?", ("close {}",)), (r"play", "Play what?", ("play {}",)),
+    (r"remind me", "Remind you of what, and when?", ("remind me {}", "remind me to {}")),
+    (rf"remind me (?P<w>{_CLOCK})", "Remind you of what?", ("remind me {w} to {}",)),
+    (rf"remind me (?P<w>(?:to|about) {_NOT_WHEN}.+)", "When?", ("remind me {w} {}", "remind me {} {w}", "remind me {w} at {}", "remind me {w} in {}")),
+    (r"(?:set|start|put on)(?: a| the| my)? timer", "For how long?", ("set a timer for {}",)),
+    (r"(?:set|put)(?: an| the| my)? alarm|wake me(?: up)?", "For what time?", ("wake me up {}", "wake me up at {}")),
+    (rf"(?:set|put)(?: an| the| my)? alarm (?:for )?(?P<w>tomorrow)|wake me(?: up)? (?P<v>tomorrow)", "At what time?", ("wake me up tomorrow {}", "wake me up tomorrow at {}")),
+    (r"(?:make|take|write|create|add)(?: me)?(?: down)? (?:a |another )" + _NOTE + "|note(?: this)? down|write (?:this|something) down", "What should I write?", None),
+    (r"(?:find|look for|search for)(?: me)? (?:a|the|my) file", "What is it called?", ("find the file called {}",)),
+    (r"[اأ]?فتحي?(?: لي)?", "وش أفتح؟", ("افتحي {}",)), (r"(?:سكري?|قفلي?)", "وش أسكر؟", ("سكري {}",)), (r"شغلي?(?: لي)?", "وش أشغل؟", ("شغلي {}",)),
+    (r"ذكريني|ذكرني", "أذكرك بإيش، ومتى؟", ("ذكريني {}",)),
+    (r"(?:ذكريني|ذكرني) (?P<w>(?:(?:اليوم|بكر[ةه]) )?الساع[ةه] \S+(?: (?:و ?نص|و ?ربع|[اإ]لا ربع))?(?: (?:الصبح|الفجر|الظهر|العصر|المغرب|العشا|المسا|بالليل))?)", "أذكرك بإيش؟", ("ذكريني {w} {}",)),
+    (rf"(?:ذكريني|ذكرني) {_AR_NOT_WHEN}(?P<w>.+)", "متى؟", ("ذكريني {} {w}", "ذكريني الساعة {} {w}", "ذكريني بعد {} {w}")),
+    (r"(?:حطي?|سوي?|شغلي?)(?: لي)? (?:مؤقت|تايمر)", "كم المدة؟", ("حطي مؤقت {}",)),
+    (r"(?:حطي?|سوي?)(?: لي)? منبه|صحيني|صحني|قوميني|قومني", "الساعة كم؟", ("صحيني {}", "صحيني الساعة {}")),
+    (r"(?:[اأ]كتبي?|سجلي?|سوي?)(?: لي)? " + _AR_NOTE, "وش أكتب؟", None),
+    (r"(?:دوري?|[اأ]بحثي?)(?: لي)?(?: على| عن)? ملف", "وش اسمه؟", ("دوري ملف {}",)))]
+_FROM = re.compile(r"(?i)^(?:(?:to|about|for|that|it's|it is|called|named) |(?:اسمه|[اإ]ن[هي]?) )")
+_TALK = re.compile(r"(?i)^(?:what|who|where|why|how|is|are|do|does|did|can|could|would|will|i don'?t|i'm|wait|hold on|hey|hi|hello|thanks|وش|ايش|مين|وين|ليش|كيف|هل|لحظ[ةه]|هلا|شكرا)\b")
+wanted: dict = {"t": -1e9, "to": (), "w": ""}
+
+
+def missing(text: str) -> str:
+    """The one short question for an order that lacks a word, or "". His next sentence is then the answer (answer)."""
+    said = plain(text).rstrip("?؟!… .")
+    for rx, ask, to in MISSING:
+        if m := rx.fullmatch(said):
+            g = m.groupdict()
+            wanted.update(t=now(), to=to, w=g.get("w") or "")
+            return ask
+    return ""
+
+
+def _complete(text: str, match) -> list[Step] | None:
+    """The order he began, with what he says now."""
+    said = plain(text).rstrip("?؟! .")
+    if not said or match(text) or orders(text) or missing_only(said):      # that is an order of its own
+        return None
+    if _NO.fullmatch(" ".join(ears.norm(said))):
+        return [_step(text, "leave")]
+    if _TALK.match(said):
+        return None
+    if wanted["to"] is None:
+        if re.match(r"(?i)(?:make|take|write|note|jot)\b|(?:[اأ]كتب|سجل|دون)ي?(?=\s|$)", said):
+            return None                                 # still about the note, not what stands in it
+        return orders(("اكتبي ملاحظة: " if re.search(r"[\u0621-\u064a]", said) else "make a note: ") + said)
+    for rest in dict.fromkeys((said, _FROM.sub("", said))):
+        for whole in wanted["to"]:
+            whole = whole.replace("{w}", wanted["w"]).replace("{}", rest)
+            if steps := match(whole) or orders(whole):
+                return steps
+    return None
+
+
+def missing_only(said: str) -> bool:
+    return any(rx.fullmatch(said) for rx, *_ in MISSING)
+
+
+def answer(text: str, match=lambda t: None) -> list[Step] | None:
+    """His answer to the question she just asked. Without one, or when he says something else: None, and the sentence goes its usual way. match: what her rules make of a sentence."""
+    if now() - wanted["t"] < ANSWER_FOR:
+        return _complete(text, match)
     paths = offered["paths"] if now() - offered["t"] < ANSWER_FOR else []
     said = " ".join(ears.norm(plain(text)))
     if not paths or not said:
@@ -149,6 +216,7 @@ def answer(text: str) -> list[Step] | None:
 
 def over() -> None:
     offered.update(t=-1e9, paths=[])
+    wanted.update(t=-1e9)
 
 
 def orders(text: str) -> list[Step] | None:

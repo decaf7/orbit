@@ -912,8 +912,9 @@ class Orbit:
         if done:
             s.ctx = then                                # read the sentence as it was when she began with it
         d = decide(text, lang, s, named, over_her, conf, self._match)
-        if (self.offline or self.alone) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := without.answer(text)):
+        if (self.offline or self.alone) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := without.answer(text, lambda t: self._match(t, "ar" if re.search(r"[\u0621-\u064a]", t) else "en", s.ctx))):
             d = Decision("instant", text, steps=steps, why="his answer to her question")
+            without.over()
         elif d.kind not in ("ignore", "hush"):          # "hold on" is not something else
             without.over()                              # he went on with something else: a "yes" later belongs to that
         if d.kind != "ignore":
@@ -1821,6 +1822,11 @@ class Orbit:
             self.answered = True
             over()
             self.say(SPEAKS[to])
+            return True
+        if ask := without.missing(text):                # "open", "remind me at five": one short question, and what he says next completes it
+            self.answered = True
+            over()
+            self.say(ask)
             return True
         if words := self.p.spare.small(text, self.lang, self.meeting):
             self.meeting = self.meeting and not options.owner()

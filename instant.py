@@ -356,7 +356,7 @@ def _later(st, m, about: str = ""):
     about = (about or "").strip(" .,")
     if not long or not 0.15 <= long <= 24 * 60 or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless)\b|كل |واذا| لما ", about):
         return None
-    if about and st.ar and not st.alone:
+    if about and st.ar and not st.away:
         return None                                     # said back to him it needs other words: "أكلم أمي" -> "تكلم أمك"
     return st.step("tell", what="timer", minutes=round(long, 3), **({"about": about} if about else {}))
 
