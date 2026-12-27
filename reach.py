@@ -143,14 +143,24 @@ def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float 
 
 
 # ---- the whole search ------------------------------------------------------------------------------------------------
+_spelled: dict[str, str] = {}     # "com.google.chrome" -> "com.google.Chrome": compared in small letters, but macOS finds an app only by its own spelling
+
+
+def _small(ident) -> str:
+    low = str(ident or "").lower()
+    if low:
+        _spelled[low] = str(ident)
+    return low
+
+
 def bundle(path_or_pid) -> str:
     try:
         if isinstance(path_or_pid, int):
             from AppKit import NSRunningApplication
-            return str(NSRunningApplication.runningApplicationWithProcessIdentifier_(path_or_pid).bundleIdentifier() or "").lower()
+            return _small(NSRunningApplication.runningApplicationWithProcessIdentifier_(path_or_pid).bundleIdentifier())
         import plistlib
         inside = next(p for p in (Path(path_or_pid) / "Contents/Info.plist", Path(path_or_pid) / "WrappedBundle/Info.plist") if p.is_file())       # the second: an app made for the iPad
-        return str(plistlib.loads(inside.read_bytes()).get("CFBundleIdentifier") or "").lower()
+        return _small(plistlib.loads(inside.read_bytes()).get("CFBundleIdentifier"))
     except Exception:  # noqa: BLE001 - an app without an id is searched like any other
         return ""
 
@@ -158,7 +168,7 @@ def bundle(path_or_pid) -> str:
 def running(ident: str) -> bool:
     try:
         from AppKit import NSRunningApplication
-        return bool(NSRunningApplication.runningApplicationsWithBundleIdentifier_(ident))
+        return bool(NSRunningApplication.runningApplicationsWithBundleIdentifier_(_spelled.get(ident, ident)))
     except Exception:  # noqa: BLE001
         return False
 
@@ -166,7 +176,7 @@ def running(ident: str) -> bool:
 def _pid(ident: str) -> int | None:
     try:
         from AppKit import NSRunningApplication
-        return next((int(a.processIdentifier()) for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(ident) or [] if not a.isTerminated()), None)
+        return next((int(a.processIdentifier()) for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(_spelled.get(ident, ident)) or [] if not a.isTerminated()), None)
     except Exception:  # noqa: BLE001
         return None
 
@@ -307,7 +317,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
     home, desk = h._app_path(app) if app else "", h._desk()
     ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
     name = Path(home).stem if home else ""
-    cold = bool(ident) and (not running(ident) or bool(name) and starting.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up
+    cold = bool(name and ident) and (not running(ident) or starting.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up. Without a name it is the app in front
     if app and not ident and not desk:          # it lies where nobody looked (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
         ok, said = h._do_open(app, stop)
         f.lap("open")
