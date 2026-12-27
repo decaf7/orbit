@@ -153,7 +153,7 @@ def closing(text: str, opened, match=None, lang: str = "en") -> tuple[str, bool]
 CALLING = re.compile(r"(?i)\b(?:answer me|speak(?: to me)?|say something|are you (?:there|deaf|listening)|can you hear me|hello)\b|ما ترد|ليش ساكت|ردي|جاوبيني|تسمعيني|وينك|كلميني")
 SAY_AGAIN = {"en": ["I'm here, I just didn't catch that. Once more?", "Missed that one, sorry. Say it again?", "I heard you, but not the words. Again?"],
              "ar": ["معك، بس ما التقطتها زين. عيدها لي؟", "فاتتني هذي، وش قلت؟", "سمعت صوتك بس الكلام ما وضح. مرة ثانية؟"]}
-LOST = {"en": ["Sorry, I lost that one. Say it again?", "Ah, that one slipped away from me. Once more?", "My fault, that got lost. What was it?"], "ar": ["معليش، ضاعت مني. عيدها لي؟", "راحت علي هذي، غلطتي. وش كانت؟"]}
+LOST = {"en": ["Sorry, I lost that one. Say it again?", "Ah, I lost that one. What was it?", "My fault, I lost that. Once more?"], "ar": ["معليش، ضاعت مني. عيدها لي؟", "ضاعت مني هذي، غلطتي. عيدها؟"]}
 HELLO_AGAIN = {"en": ["I'm here.", "Back with you.", "Yeah, I'm here."], "ar": ["معك.", "هلا، رجعت.", "إيه، هنا."]}
 GOODNIGHT = {"en": ["I'll be quiet. Say Orbit when you need me.", "Okay, not a word. Just say Orbit.", "Going quiet. Call my name and I'm back."], "ar": ["بسكت. نادني إذا احتجتني.", "طيب، ولا كلمة. قل أوربت وأرجع لك.", "أسكت الحين، ونادني باسمي متى ما بغيت."]}
 # Without internet she says once what still works; after that a small note is enough. Most other problems are only written.
