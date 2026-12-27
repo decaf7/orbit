@@ -34,13 +34,13 @@ Orbit.app
 | `main.py` * | What Orbit.app starts. |
 | `app.py` * | Starts Orbit and connects her parts. |
 | `install.py` * | Fetches what Orbit needs besides her own code: voices, listeners and memory search. |
-| `update.py` * | A new Orbit over an old one: closes the old one, copies his data, exchanges the app safely, checks everything at the end. Called by setup.sh, uninstall.sh and the setup window; `update.py look`, `check` and `restore` also work alone. |
+| `update.py` * | A new Orbit over an old one: closes the old one, copies your data, exchanges the app safely, checks everything at the end. Called by setup.sh, uninstall.sh and the setup window; `update.py look`, `check` and `restore` also work alone. |
 | `model_versions.py` | The models she is made of, each in exactly the version she was tested with. |
 | `cable.py` * | Puts BlackHole on the Mac, the free sound cable that voice messages and her voice in calls need. |
-| `connect.py` * | Lets Claude Code and Orbit work together: Claude Code gets the tools in crew_mcp.py (ask Orbit, talk to it, share a job list), and what is asked in Orbit's own folder shows up in their shared chat (crew_hook.py). |
+| `connect.py` * | Lets Claude Code and Orbit work together: Claude Code gets the tools in crew_mcp.py (ask Orbit, talk to her, share a job list), and what is asked in Orbit's own folder shows up in their shared chat (crew_hook.py). |
 | `first_run.py` | The first time Orbit starts: a window where a person chooses the Claude account she thinks with. |
 | `connections.py` | What she needs, whether it is really there, and the shortest way to connect it. |
-| `app_installer.py` | Puts an app the owner asked for into Applications, but only one that macOS itself would trust. |
+| `app_installer.py` | Puts an app you asked for into Applications, but only one that macOS itself would trust. |
 | `capabilities.py` | Everything she can do, in one list that is read from the code itself, so it can never be out of date. |
 | `can_do.py` | Can she do this now? One answer for every kind of order, from the code itself and from the Mac as it is this moment. |
 | `options.py` | Your choices, and where everything of Orbit's lies. The lowest file: it imports nothing else of Orbit. |
@@ -55,22 +55,22 @@ Orbit.app
 | File | What it is for |
 |---|---|
 | `orbit.py` | Orbit herself: joins ears, mind, mouth, hands, memory and face into one conversation. |
-| `dialogue.py` | What should happen with what he just said? Pure logic: a turn and the state of things in, one decision out. |
+| `dialogue.py` | What should happen with what was just said? Pure logic: a turn and the state of things in, one decision out. |
 | `instant.py` | Simple commands in English and Saudi Arabic, understood without any AI call. |
 | `local_mind.py` | The quick brain: a small language model on this Mac that knows one thing well, what is wanted from the Mac. Every answer is checked here. |
 | `local_server.py` * | The quick brain's own process. |
 | `wish_split.py` | Several wishes in one breath: "open Discord, play a song and write my teacher". |
 | `open_app_early.py` | An app she is going to open starts opening while she is still writing the rest of her plan (each step runs as it is written). |
-| `button_names.py` | Buttons he names: "click Settings", "where is the save button". |
+| `button_names.py` | Buttons you name: "click Settings", "where is the save button". |
 | `next_step.py` | One step ahead: what usually comes next. |
-| `stopped_steps.py` | A row of steps he stopped in the middle: what was done, what was under way, what never began. |
-| `instant_moves.py` | Two things nobody should wait for, not even while her hands are busy: a move of her own hands, and taking her drawing off his screen. |
-| `promises.py` | What she promised to tell him at a time: kept in a file until she has really said it. |
+| `stopped_steps.py` | A row of steps you stopped in the middle: what was done, what was under way, what never began. |
+| `instant_moves.py` | Two things nobody should wait for, not even while her hands are busy: a move of her own hands, and taking her drawing off your screen. |
+| `promises.py` | What she promised to tell you at a time: kept in a file until she has really said it. |
 | `unfinished.py` | The task she is in the middle of, on disk: after a crash, a restart or a lost connection she knows what it was and how far she got. |
 | `offline.py` | What still works while Claude can't be asked: notes, finding a file by its name, asking back when a word is missing. |
 | `quick_answers.py` | Little answers and jobs that need no thinking: weather, timers, reminders, sums, what is playing, Wi-Fi, free space. |
 | `night.py` | Late in the evening she is softer: the orb dimmer, the voice lower and calmer. |
-| `turn_end.py` | Has he finished, or is he only pausing to think?. |
+| `turn_end.py` | Have you finished, or are you only pausing to think? |
 | `wish_log.py` | One number for each wish, so that a single one can be followed from the last word to the end. |
 
 ## Claude: her mind, jobs and guards
@@ -82,11 +82,11 @@ Orbit.app
 | `brain_notes.py` | Where the notes lie: what Orbit remembers, how you like things, and who Orbit is. |
 | `spare_mind.py` | Her spare mind: what she can still say when Claude isn't there, because nobody signed in, or because the internet is gone. |
 | `tokens.py` * | What each answer of hers costs, one line per answer, so that a leak shows the same day and not after a week. |
-| `safety.py` | Which shell commands wait for the user's yes, and the window that asks for it. |
+| `safety.py` | Which shell commands wait for your yes, and the window that asks for it. |
 | `confirm_hook.py` * | Claude Code runs this before each shell command and each page it fetches (PreToolUse). |
 | `typing_guard.py` * | PreToolUse hook: no home-made typing scripts. |
-| `guarded.py` * | What was protected, for him to read: when, what kind of thing, whether she asked, what he said, what came of it. |
-| `owner_asked.py` | Did he ask for this himself, or did a text on a page? The big model reads both alike; here only what he said or typed counts. |
+| `guarded.py` * | What was protected, for you to read: when, what kind of thing, whether she asked, what you said, what came of it. |
+| `owner_asked.py` | Did you ask for this yourself, or did a text on a page? The big model reads both alike; here only what you said or typed counts. |
 | `crew.py` | Orbit and Claude Code working together: they ask each other for things and answer, like two people on one job. |
 | `crew_mcp.py` * | What Claude Code gets to work with Orbit: ask her, wait for her, hear her, stop her. |
 | `crew_hook.py` * | Claude Code hooks: what Orbit asks in a Terminal window, and the answer, also stand in their shared chat. |
@@ -121,12 +121,12 @@ Orbit.app
 |---|---|
 | `memory.py` | What she remembers: people, plans, past talk, and which of it helps right now. |
 | `model_keeper.py` | Who may stay in the memory: the voices, the careful listener, the quick brain. |
-| `tastes.py` | What he plays and watches, so that she knows his taste after a while. |
-| `mistakes.py` | Learns from mistakes: notes them during the day, and once in the evening makes at most three short lessons of them. |
-| `routines.py` | Things the owner taught her once and she repeats without any AI call. |
-| `routine_recorder.py` | Watch me once: the owner does a job, she notes what he pressed, opened and wrote, and it becomes a routine she repeats without any AI call. |
+| `tastes.py` | What you play and watch, so that she knows your taste after a while. |
+| `mistakes.py` | Notes what went wrong. Only with `"memory": "all"`, Claude makes at most three short lessons of it once in the evening. |
+| `routines.py` | Things you taught her once and she repeats without any AI call. |
+| `routine_recorder.py` | Watch me once: you do a job, she notes what you pressed, opened and wrote, and it becomes a routine she repeats without any AI call. |
 | `watch.py` | "Tell me when...": waits for something on this Mac and says so, once. |
-| `followers.py` | Who came and who went on his own Instagram: two lists compared. |
+| `followers.py` | Who came and who went on your own Instagram: two lists compared. |
 
 ## Hands and eyes: the lowest level
 
@@ -139,12 +139,12 @@ Orbit.app
 | `search_field.py` | A search field or an address bar asked for as a KIND of control, and why something was not found. |
 | `insert_text.py` | Text into the field that has the keyboard, by the quickest way that really works there, and read back every time. |
 | `keyboards.py` | The keyboards of this Mac: which key makes which letter, and switching between Arabic and English like a person does. |
-| `takeover.py` | Notices when the owner himself uses the mouse or keyboard, so her hands let go at once. |
-| `input_clashes.py` | Counts, and only counts: do two of her programs ever use the mouse or keyboard at the same moment?. |
+| `takeover.py` | Notices when you use the mouse or keyboard, so her hands let go at once. |
+| `input_clashes.py` | Counts, and only counts: do two of her programs ever use the mouse or keyboard at the same moment? |
 | `window_moves.py` | How she carries a window: the same few sums for the window (actions.py moves it) and for her hands (face_reach.py), so they stay together. |
 | `open_app_wait.py` | Follows an app that needs its time, until it is really there. |
 | `open_app_failed.py` | Why an app did not start. Only looked at after it really failed. |
-| `virtual_display.py` | Her own screen: a private virtual display where she works while the owner keeps using his Mac. |
+| `virtual_display.py` | Her own screen: a private virtual display where she works while you keep using your Mac. |
 | `ocr.py` | Read every piece of text on screen with macOS's own text recognition (Vision), Arabic included. |
 | `window_picture.py` | A picture of the window in front for sentences that are about what is on the screen. |
 
@@ -154,7 +154,7 @@ Orbit.app
 |---|---|
 | `search_in_app.py` | From "search for this in that app" to words that surely stand in the field and results that surely came, without a thought of Claude in between. |
 | `search_stats.py` | One search on the screen, in numbers. |
-| `window_text.py` | What he is looking at, read before she is asked to look: the words of the window in front, about 0.2 s, nothing leaves the Mac unless his sentence is about the screen. |
+| `window_text.py` | What is on the screen, in words, read before she has to look. It goes to Claude along with the sentence: more of it when the sentence is about the screen, a short excerpt with the others. |
 | `aim.py` | What she aims with. |
 | `checking.py` | While she looks whether something worked: her face says so, once it takes long enough to be seen, and the time counts (facts.jsonl: check). |
 | `check_done.py` | Proof that something is really done: cheap looks at the Mac itself, no AI and no picture. |
@@ -165,20 +165,20 @@ Orbit.app
 | `player.py` | One remote control for whatever is playing: a video in the browser, or a player app. |
 | `music.py` | Music without thinking: a song she chooses, another one than this, one by name. |
 | `spotify.py` | Plays what was asked for in Spotify, in one step. |
-| `spotify_screen.py` | Spotify by eye: when its window is open but gives her nothing to read, she looks at the search page as the owner does, finds the right row and clicks play there. |
+| `spotify_screen.py` | Spotify by eye: when its window is open but gives her nothing to read, she looks at the search page as you do, finds the right row and clicks play there. |
 | `direct_actions.py` | Whole jobs in one step, without looking and clicking: a YouTube video, the right web page, a note. |
-| `maclife.py` | His day and his Mac: calendar, reminders, contacts, music, Shortcuts, files, weather, and "this". |
+| `maclife.py` | Your day and your Mac: calendar, reminders, contacts, music, Shortcuts, files, weather, and "this". |
 
 ## Tools offered to Claude (MCP)
 
 | File | What it is for |
 |---|---|
 | `mac_mcp.py` * | Her tools: what the mind can see and do on this Mac, offered to Claude Code as an MCP server. |
-| `life_tools.py` | The tools for his day and his Mac: routines, "tell me when", calendar, contacts, music, files, "this". |
+| `life_tools.py` | The tools for your day and your Mac: routines, "tell me when", calendar, contacts, music, files, "this". |
 | `ability_tools.py` | What she can do beyond pointing and typing: know-how when she needs it, downloads, installs, players, games. |
-| `media_tools.py` | Tools for keeping things in sight, turning video into text, his taste, and who follows him. |
+| `media_tools.py` | Tools for keeping things in sight, turning video into text, your taste, and who follows you. |
 | `app_choice.py` | Which app or site is best for a job on this Mac: what is installed, what is free, how she drives it, and what comes next if it fails. |
-| `app_catalog.py` | An app the owner named that is not on his Mac: which one it is, and where its maker gives it out. |
+| `app_catalog.py` | An app you named that is not on your Mac: which one it is, and where its maker gives it out. |
 | `downloader.py` | Downloads that go on by themselves: started by a tool, done by a small process of their own. |
 | `media_text.py` | Turns a video or a recording into text on this Mac: the subtitles its maker wrote when there are some, else by listening. |
 | `self_tools.py` | The tools for herself: memory, rules, reminders, voice and look, background jobs. |
@@ -192,7 +192,7 @@ Orbit.app
 | `sketch.py` | Lines for the pencil: smooth curves, SVG paths and hatching, as plain points in screenshot pixels. |
 | `handwriting.py` | Her handwriting: words set in a pen font, each letter split along its own middle line into the strokes a hand would make, in the order it would make them (Arabic from the right, dots after the word). |
 | `live_brush.py` | Her brush touches the screen while she is still thinking of the next stroke. |
-| `krita_painting.py` | Painting in Krita with its own brushes: her strokes go to the small add-on (krita_addon) that paints them while he watches. |
+| `krita_painting.py` | Painting in Krita with its own brushes: her strokes go to the small add-on (krita_addon) that paints them while you watch. |
 | `pictures.py` | Pictures made on this Mac from a description (FLUX.2 klein), in a program of their own: nothing is loaded until one is asked for. |
 | `picture_run.py` * | Runs the picture maker (with its own Python) in small steps. |
 | `film.py` | Small films on this Mac: scenes with pictures or clips, her voice, moving shots, captions and music, put together into one file. |
@@ -207,7 +207,7 @@ Orbit.app
 | `face.py` | Her face as one thing: body, words and marks, told what happens and stepped by a clock. |
 | `face_body.py` | Her body on screen: the orb, its light, where it is, and the small satellites that stand for jobs. |
 | `face_bones.py` | The bones of her arms and hands: from a few numbers (where, which way, how far each finger is out) to round cones in space. |
-| `face_brush.py` | A real brush on the see-through layer over his screen: strokes with changing width, bristles, grain and soft edges. |
+| `face_brush.py` | A real brush on the see-through layer over your screen: strokes with changing width, bristles, grain and soft edges. |
 | `face_cards.py` | Small cards near the orb: notes about problems and background jobs. |
 | `face_controls.py` | What can be pressed: the typing bar and the settings menu. |
 | `face_flesh.py` | The substance of her arms and hands: one soft solid body, drawn by the graphics chip. |
@@ -217,21 +217,21 @@ Orbit.app
 | `face_motion.py` | Motion for her face: springs that can be redirected at any moment, and small easing helpers. |
 | `face_connections.py` | The card with which she connects something (connections.py says what): one thing with one clear button, or the list of everything with its real state. |
 | `face_notes.py` | A short word in writing that comes out of the orb. |
-| `face_pins.py` | What he wants to keep in sight: a note or a picture that stays on the screen, on every Space, until he closes it. |
+| `face_pins.py` | What you want to keep in sight: a note or a picture that stays on the screen, on every Space, until you close it. |
 | `face_reach.py` | Where her hands go when they really do something on the screen: writing and painting with a brush, holding a window, carrying it. |
 | `face_stage.py` | The see-through windows her face is drawn in: one per display, layers only, every click passes through. |
-| `face_crew.py` | The talk between Orbit and Claude Code while they work together, so the owner can follow it: a small chat beside her orb. |
+| `face_crew.py` | The talk between Orbit and Claude Code while they work together, so you can follow it: a small chat beside her orb. |
 | `face_text.py` | Words on screen: they arrive in step with a voice, and a word that is shown never moves again. |
-| `face_words.py` | The words beside her: his while he talks (quiet), then hers in step with her voice. |
+| `face_words.py` | The words beside her: yours while you talk (quiet), then hers in step with her voice. |
 
 ## Numbers and reports
 
 | File | What it is for |
 |---|---|
-| `facts.py` | What really happens while he uses her, in numbers: first word, tasks, mistakes, GPU and memory of her own parts. |
-| `timeline.py` * | The last things he asked for, one after the other, with what each of them did and how long every part took. |
-| `report.py` * | One page about how fast she is on this Mac and what takes the time: numbers only, never a word he said, and nothing is sent anywhere. |
-| `aftercare.py` * | When she closes she reads her own log and writes down what went wrong while he really used her: slow answers and where the time went, cutting herself off, things that broke, wishes he had to repeat. |
+| `facts.py` | What really happens while you use her, in numbers: first word, tasks, mistakes, GPU and memory of her own parts. |
+| `timeline.py` * | The last things you asked for, one after the other, with what each of them did and how long every part took. |
+| `report.py` * | One page about how fast she is on this Mac and what takes the time: numbers only, never a word you said, and nothing is sent anywhere. |
+| `aftercare.py` * | When she closes she reads her own log and writes down what went wrong while you really used her: slow answers and where the time went, cutting herself off, things that broke, wishes you had to repeat. |
 
 ## Folders
 
@@ -240,7 +240,7 @@ Orbit.app
 | `abilities/` | Know-how per kind of app, read when a job needs it |
 | `app/` | Builds Orbit.app and the setup window |
 | `bin/` | Small helpers for the command line |
-| `docs/` | This page, the setup guide, pictures |
+| `docs/` | This page, the setup guide, the privacy page, pictures |
 | `krita_addon/` | The add-on that paints in Krita |
 | `licenses/` | Licences of what comes with Orbit |
 | `native/` | The Swift helpers: microphone, live words, screen, chat |

@@ -1,0 +1,145 @@
+# Changelog
+
+What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
+
+## 0.3.1
+
+Everything since version 0.3.0. Every time and every amount of memory here was measured on one Mac, an M4 Pro with 24 GB, each change by itself. Don't add them up. How the whole version compares is in the [README](README.md#speed-and-memory). This version has not run on a real Mac with 8, 12, 16 or 18 GB.
+
+### Added
+
+**Windows, pages and tabs, without Claude**
+
+- "Put Safari and Notes side by side."
+- "Duplicate this tab", "open a private window", "find the word price on this page", "scroll right", and a right-click or double-click where the pointer is.
+- More shortcuts by name: history, bookmarks, Spotlight, emoji, a new folder in Finder, a screenshot of one window or a part.
+
+**Your Mac, without Claude**
+
+- "What is eating my memory?", "which apps are open?", "what's on my clipboard?", "what is left of this video?"
+- "Keep my Mac awake for an hour", "sleep in 20 minutes", "turn the screen off", and a stopwatch.
+- The time in another city, the days until a date, sums and conversions.
+
+**Searches that go straight there**
+
+- "Search for a good movie in Stremio" is done with the app's own link.
+- Searches on Wikipedia, GitHub, Pinterest, Maps, Netflix, LinkedIn, Twitch and Amazon open on the site itself. Amazon is the shop of the country your Mac is set to. A search on Amazon has not been tried for real yet.
+
+**Without internet**
+
+- Notes can be written, added to and read back.
+- Files are found and opened by name.
+- Reminders at a clock time and your calendar work too. The real Notes app has not been tried yet.
+
+**In a conversation**
+
+- "No, the other way", "this one too" and "undo that" go on with the last thing that happened, also when Claude did it.
+- "Chrome, open it": the name can come first.
+- If a word is missing, Orbit asks for it.
+
+**Setup and updates**
+
+- An update from the setup window is made beside the Orbit that works. If the new one doesn't start, the old one comes back.
+- Setup closes an open Orbit properly after asking, copies your data first, and looks at everything at the end.
+- `update.py` shows what of Orbit is on the Mac, brings back your data, or brings back the version before.
+- `docs/MAP.md` says what every file is for.
+
+### Faster
+
+- The quick brain answers in 21 ms instead of 29 and is ready about 0.3 s after its start.
+- Of 317 everyday examples, 111 are left to Claude. Before the last two steps it was 145.
+- A search field in Chrome is found in 7 ms instead of 164, in Finder in 7 instead of 63.
+- Typing over old words in Stremio takes under 0.2 s instead of a full second.
+- Looking for a word reads only the window, not the whole screen: 0.40 s instead of 0.52 with a large window.
+- Waiting ends when the thing is there. If it was there from the start, that is about 2 s instead of 8.
+- Quitting Orbit takes 0.2 s instead of 4.
+- A short pause no longer starts the conversation with Claude anew.
+
+**Less memory**
+
+- Reading the screen no longer fills the memory: 205 MB after 500 readings. In 0.3.0 it was 1,065 MB after 30.
+- Looking at the buttons and fields of an app leaves nothing behind.
+- The voice needs 2.4 GB at its highest moment instead of 3.0, with the same sound.
+- The quick brain and the careful listener need less too, with the same answers and the same words.
+- When memory is tight, parts are no longer thrown out and fetched again all the time.
+
+### Fixed
+
+**Apps**
+
+- An app that starts slowly is waited for and asked to open only once. If it doesn't start, you hear why.
+- The next order waits for the window of the app. Spotify gets up to 60 seconds before YouTube plays instead.
+- An app that asks about unsaved work isn't told to quit again and again.
+- More names for apps are understood, short ones too. If you don't have an app, Orbit says so at once.
+- An app that is open without a window shows one when you ask for it again.
+
+**Searching, clicking and typing**
+
+- A search field is found by what it is, not only by its name. Nothing is typed before it has the keyboard.
+- "Not there", "hidden", "the app didn't answer" and "the text didn't arrive" are different answers now.
+- A word inside a line is clicked where it stands: 30 of 30 in my drawn test pictures, before 13.
+- After a search you hear what was found, not the names of buttons.
+- An amount that arrives wrong, 1050 instead of 10.50, no longer counts as typed.
+- "Reply" is pressed once.
+
+**Understanding**
+
+- A new quick brain: of 330 harder sentences 248 end right, before 236, and 3 wrong, before 4.
+- "Play me ummm" plays nothing, "close the contract" closes no app, and a statement is not taken for an order.
+- If you chose only English at setup and then speak Arabic, Orbit understands that. Single English words come out right more often.
+- Offline, an unclear sentence is no longer answered with made-up talk.
+
+**Listening, speaking and stopping**
+
+- "Stop" is heard in games, by the music player, while an app quits, and when Claude hangs.
+- An odd event or a helper that stands still no longer ends her hearing.
+- A voice or a quick brain that hangs while loading is started again after 90 seconds.
+- No order ends in silence. A question you didn't answer is not taken as a no.
+- Films use Orbit's own voice on every Mac. No real film has been made with it yet.
+
+**Files and setup**
+
+- Settings aren't lost when two parts of Orbit save at the same moment.
+- The log up to a crash is kept. Old logs go to the Trash.
+- Setup installs every Python package in the version Orbit was tested with. This has not been tried on an empty Mac yet.
+
+### Safer
+
+- Orbit asks before every button that ends in paying, deleting for good, giving rights away or publishing, in English and Arabic.
+- She asks before emptying a database, throwing away unsaved code, switching off protection, running a script with something risky in it, and installing from an unknown address. On my own lists, 41 of 60 risky commands and 35 of 55 risky buttons passed without a question before. Now none do.
+- If the safety check itself breaks, the answer is no. This needs Claude Code 2.1.295 or newer, and setup tells you.
+- She leaves password fields to you.
+- Text goes to the app you meant or nowhere, also when another app jumps to the front.
+- A text on a page can't change her rules or her memory, or start a Shortcut without a question. In my tests, none of 81 planted orders got through. They were pretended, not read by the real Claude.
+- Sign-ins, messages and notes are not read quietly and not put into web addresses.
+- The window title of a password app no longer goes to Claude. Nothing of a private browser window goes along by itself anymore, neither its title, address and text nor a picture.
+- A place without a name is read before it is clicked. A pay button that is only a picture can still slip through.
+- Other programs can no longer read the key that protects the sound of your Mac on its way to Orbit.
+
+### Changed
+
+**What got slower, or asks more often**
+
+- More questions: of 944 everyday commands and buttons, [NUMBER: count again on the final code; 178 at the last count] are asked about or refused, before 93. Some are harmless, like the word "delete" in a commit message, deleting a `node_modules` folder, or freeing a port.
+- Some unclear orders go to Claude instead of being guessed, for example "close Spotify, keep Safari". They come out right, but take seconds.
+- A click on a place without a name takes 75 ms, because the words there are read first.
+- If Spotify never comes, YouTube starts after up to 60 seconds, before 14.
+- Routines stop at a button that needs your yes.
+- Live words can come back up to a minute later, if their helper failed about 20 times.
+- One of 150 sentences that are no order gets a short reading of the Mac as an answer.
+
+**Memory and smaller Macs**
+
+- From 12 GB on, every Mac has the big listener. The small one steps in only when macOS has called memory critical for a minute, and Orbit says so.
+- With 12 GB, setup gets 2.6 GB more. With other programs open, Orbit is slower there than 0.3.0. This is calculated.
+- On a very full Mac with 16 GB, short waits come more often and long ones get shorter. This is calculated too.
+- The part that decides what stays in memory holds 60 to 180 MB more. The careful listener takes 4 ms longer for a sentence.
+
+**For developers**
+
+- Many files have new names that say what they do.
+- Lists that stood in two files stand in one, and code that nothing used is gone.
+
+## 0.3.0
+
+25 December 2026. See the [release](https://github.com/decaf7/orbit/releases/tag/v0.3.0).
