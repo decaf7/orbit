@@ -65,6 +65,7 @@ def choose(parts: list[Part], how: int, now: float) -> list[Part]:
     # on a full Mac the quick brain stayed and her voice went in its place, and his first word after a pause waited 2 s for it.
     most = 2 * min((p.back * p.felt for _, _, p in held if not p.last()), default=float("inf"))
     able = [a for a in able if a[2].back * a[2].felt <= most and (how == 2 or not a[2].last())]
+    able = [a for a in able if not a[2].last()] or able            # who goes last waits for the next look, 10 s later: by then it may be over
     out, got = [], 0.0
     for _, mb, p in sorted(able, key=lambda a: (a[2].last(), -a[0])):
         if got >= WANT[how]:
@@ -102,7 +103,8 @@ class Keeper:
         self.level = level(m, m.swap - min(s for _, s in self.swaps))
         learn(self.parts, now)
         self.since = None if not self.level else now if self.since is None else self.since
-        self.bare = self.level == 2 and all(p.last() for p in choose(self.parts, 2, now))
+        # One that only waits because it came back too soon, or because its way back is long, still has something to give: no reason for the small listener.
+        self.bare = self.level == 2 and all(p.last() for p in self.parts if p.mb() >= 50 and not p.busy() and now - p.used() >= REST[2])
         if self.level == 1 and now - self.since < LASTS:
             return []
         if not self.level or now - self.last < AGAIN[self.level] or self.talking() and self.level < 2:
