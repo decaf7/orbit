@@ -16,7 +16,7 @@ if str(HERE) not in sys.path:
 ORDERS = {
     "open": ("open an app, a site or a folder", True), "quit": ("quit an app", True), "reopen": ("quit an app and open it again", True), "hide": ("hide an app", True),
     "short": ("one shortcut: duplicate a tab or give it its own window, find a word on the page, leave a dialog, the previous app, the next window, all windows, a private window, bookmark or print a page, history, bookmarks, cut, paste without its looks, a new line, the next field, a new folder in the Finder, a new note or document, Spotlight, emoji, a screenshot of one window or a part", False),
-    "desktop": ("clear the desktop", False), "window": ("move, resize, two next to each other or swapped, minimize, full screen, close a window", True), "tab": ("new, close, next, last or closed tab", True),
+    "desktop": ("clear the desktop", True), "window": ("move, resize, two next to each other or swapped, minimize, full screen, close a window", True), "tab": ("new, close, next, last or closed tab", True),
     "site_tab": ("close or show the tab of one site", True), "page": ("back, forward, reload", True), "scroll": ("scroll", False), "zoom": ("zoom, text size", False),
     "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False), "click": ("click, right click or double click where the pointer stands", False),
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
