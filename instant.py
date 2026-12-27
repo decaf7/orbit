@@ -2046,8 +2046,8 @@ def not_hers(text: str) -> str:
 
 # Things with a sound or a light of their own that are not this Mac.
 _NOT_THE_MAC = re.compile(r"(?i)\b(?:tv|telly|television|radio|alarm clock|lamps?|kitchen|bedroom|living room|bathroom|upstairs|downstairs)\b|(?:^|\s)(?:و|ب|ل)?(?:ال|لل)?(?:تلفزيون|تلفاز|راديو|مطبخ|صال[ةه]|لمب[ةه])(?=\s|$|[،,.؟!])")
-_LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
-_SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
+_ABOUT_LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
+_ABOUT_SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
 _IT_UP = re.compile(r"(?i)\b(?:turn|bring|crank|put|take) it (?:up|down)\b|\b(?:turn|bring|crank) (?:up|down) it\b")
 _FLIP = {"up": 1, "higher": 1, "louder": 1, "brighter": 1, "down": -1, "lower": -1, "quieter": -1, "darker": -1}
 
@@ -2068,9 +2068,9 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
         return None                                      # "the radio in the kitchen is too loud, turn it down"
     if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and (said := [n for x in re.split(r"[,،.;!]", text) for n in _said_in(norm(x))]) and len(set(said)) > 1 and got[0].args["to"] != said[-1]:
         return None                                      # "الصوت ستين، كثير، خليه خمسين": which one he means in the end is not the first one
-    if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _SOUND.search(text):
+    if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _ABOUT_SOUND.search(text):
         rest = text[:m.start()] + text[m.end():]
-        if _LIGHT.search(rest) and "phone" not in rest.lower():
+        if _ABOUT_LIGHT.search(rest) and "phone" not in rest.lower():
             return [Step("brightness", dict(got[0].args))]
         if re.search(r"(?i)\bwhere\b|\b(?:app|window|page|tab|file|folder)\b", rest):
             return None

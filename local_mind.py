@@ -621,7 +621,7 @@ def _contrary(parts: list[str], text: str, ctx: dict) -> str:
 
 
 # Asked for something her small list has no word for, though one of its words stands in the sentence: off, erased or reset is not "sleep", "that one" is no song.
-_OFF = re.compile(r"(?i)\bshut\w*(?: \w+){0,3} down\b|\bshut ?down|\b(?:turn|switch|power)\w* (?:\w+ ){0,3}off\b|\bpower off\b|\bformat\b|\bfactory\b|\berase\b|\bwipe\b|"
+_POWER_OFF = re.compile(r"(?i)\bshut\w*(?: \w+){0,3} down\b|\bshut ?down|\b(?:turn|switch|power)\w* (?:\w+ ){0,3}off\b|\bpower off\b|\bformat\b|\bfactory\b|\berase\b|\bwipe\b|"
                   r"طف[يّ]\w*|[اإ]طف\w*|فورمات|مصنع|شت ?داون|امسح\w*")
 _THAT = re.compile(r"(?i)\b(?:that thing|the other one|wallpaper|voice|language|theme|font)\b|هذاك|الخلفي[ةه]|صوتك|حقك")
 _ALL = re.compile(r"(?i)\b(?:everything|every (?:\w+)|both|all (?:of|my|the|these|those|open|windows|tabs|apps|programs))\b(?! way)|(?<!\w)(?:كل|كلها|كلهم|جميع|الثنتين)(?!\w)")
@@ -630,7 +630,7 @@ _CLOCK = re.compile(r"(?i)الساع[ةه]\s+\S+")
 
 def _other_thing(kind: str, text: str) -> bool:
     if kind in ("sleep mac", "lock"):
-        return bool(_OFF.search(text) or _CLOCK.search(text))
+        return bool(_POWER_OFF.search(text) or _CLOCK.search(text))
     if kind.startswith("scroll"):
         return bool(re.search(r"(?i)\bshut\w*\b", text))
     if re.match(r"(?:close|quit|hide|minimize|closetab|reopentab)\b", kind) and _ALL.search(text):
