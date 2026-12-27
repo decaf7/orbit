@@ -285,9 +285,17 @@ def open_here(target: str) -> str:
                   f' return id of w\n'
                   f'end tell')
         if _pid("Google Chrome") is None:
-            subprocess.run(["open", "-g", "-a", "Google Chrome"], timeout=10)
-            time.sleep(1.5)
-        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+            try:
+                subprocess.run(["open", "-g", "-a", "Google Chrome"], timeout=10)
+            except subprocess.TimeoutExpired:           # the order went out: this Mac only needs long to say so
+                pass
+            began = time.time()
+            while _loads("Google Chrome", window=time.time() - began < 1.5) and time.time() - began < SLOW and not _halted(began):
+                time.sleep(0.1)
+        try:
+            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:
+            return "Couldn't see the page come up: Google Chrome was asked for it and does not answer yet. Look before you ask it again, or the page comes twice."
         if r.returncode != 0 or not r.stdout.strip().isdigit():
             return f"Couldn't open it: {r.stderr.strip()[:120]}"
         pid = _pid("Google Chrome")
@@ -329,11 +337,31 @@ def _app_for(path: Path) -> str | None:
     return Path(str(url.path())).stem if url is not None else None
 
 
+SLOW = 30.0             # so long an app that is still starting is waited for, on her own screen
+
+
+def _halted(since: float) -> bool:
+    import options
+    return options.halted(since)
+
+
+def _loads(app: str, window: bool = False) -> bool:
+    """It is still on its way: no process yet, or it has not launched yet. window: nor shown its first window."""
+    import starting
+    if not (pid := _pid(app)):
+        return True
+    now = starting.look(pid)
+    return now is not None and (not now[0] or window and not now[1])
+
+
 def _take_new(app: str, before: list, timeout: float = 6.0, ask: bool = True) -> str:
     """Move only windows that weren't there before, so Dev's own windows of that app never move.
     If the app made no new window (it was already open), ask it for one (Cmd+N, sent only to it)."""
-    t0, asked = time.time(), False
-    while time.time() - t0 < timeout:
+    t0, asked, cold = time.time(), False, not before
+    end = t0 + timeout
+    while (now := time.time()) < min(end, t0 + SLOW) and not (now > t0 + timeout and _halted(t0)):
+        if cold and _loads(app):
+            end = max(end, now + 3)                     # its window comes a moment after it has launched
         pid = _pid(app)
         if pid:
             _unhide(pid)
@@ -349,6 +377,8 @@ def _take_new(app: str, before: list, timeout: float = 6.0, ask: bool = True) ->
                 key("super+n")
                 asked = True
         time.sleep(0.2)
+    if cold and _loads(app):
+        return f"{app} was asked to start and is still starting. Don't open it again: wait, then look. Its window may come up on the other screen; move it over then."
     return f"{app} is open, but it made no new window for me, so I left your windows where they are."
 
 
