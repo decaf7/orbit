@@ -1586,6 +1586,7 @@ class Mouth:
         self.ready_langs: set[str] = set()
         self._en_ready, self._woken = 0.0, time.monotonic()        # just opened: he is about to talk
         self.coming: set[str] = set()           # voices the engine is loading
+        self._load_at, self._load_most = time.monotonic(), {}      # when the loading last got on, and how long each voice may stand still in it (LOADING, doubled each time it was not enough)
         self._ar_used = 0.0
         self._speaks_ar = (self.home / "voices" / "arabic-spoken").exists()      # then her Arabic is kept ready
         self.asleep = False                     # her voice rests: out of the memory until somebody talks
@@ -1674,6 +1675,7 @@ class Mouth:
                 pass
         if self.engine and "en" in self.ready_langs and lang not in self.ready_langs | self.coming:
             self.coming.add(lang)
+            self._load_at = time.monotonic()
             self.engine.send(op="load", lang=lang, hurry=hurry)
 
     def feed(self, id: int, delta: str) -> None:
@@ -1998,6 +2000,7 @@ class Mouth:
         self.ready_langs.clear()
         self.coming.clear()
         self.making.clear()
+        self._load_at = time.monotonic()
         try:
             self.engine = _Child(self.engine_cmd, self._from_engine, self._engine_gone, self._err)
         except OSError as e:
@@ -2093,11 +2096,14 @@ class Mouth:
                 if m["lang"] == "en":
                     self._en_ready = time.monotonic()
                 self.coming.discard(m["lang"])
+                self._load_most.pop(m["lang"], None)
+                self._load_at = time.monotonic()
                 if m["lang"] == "en" and self.first != "en":
                     self._need(self.first)
                 self._log(f"{'English' if m['lang'] == 'en' else 'Arabic'} voice ready" + (f" after {time.monotonic() - child.born:.1f} s" if m["lang"] == "en" else ""))
             elif ev == "beat":
                 if m.get("moving"):                 # tokens are coming, just no sound yet
+                    self._load_at = time.monotonic()
                     for k in self.making:
                         self.making[k] = time.monotonic()
                 return
@@ -2306,6 +2312,10 @@ class Mouth:
             self._engine_gone(e, f"no sign of life for {now - e.beat:.0f} s")
         elif self.making and now - min(self.making.values()) > (self.STUCK if loaded else self.LOADING / 3):
             self._engine_gone(e, "stuck on a sentence")
+        elif not loaded and now - self._load_at > max(self._load_most.get(k, self.LOADING) for k in self.coming or {"en"}):
+            for k in self.coming or {"en"}:         # it beats, but its voice never gets ready: a new one is better than silence. A Mac that is only slow gets twice the time next
+                self._load_most[k] = 2 * self._load_most.get(k, self.LOADING)
+            self._engine_gone(e, f"it lives, but no voice got ready in {now - self._load_at:.0f} s")
         if self.player and now - self.player.beat > (20.0 if self._opening else self.PLAYER_BEAT):
             self._player_gone(self.player, "no sign of life")
         sounding = any(p.on and not p.off for r in self.line for p in r.pieces)
