@@ -98,10 +98,29 @@ def another() -> str:
     return ""
 
 
+def being_set_up(patience: float = 8.0) -> bool:
+    """Setup holds this lock while it changes her parts. It opens her itself as its very last act, so she waits a moment before she believes it."""
+    end = time.time() + patience
+    while True:
+        try:
+            with open(WORKDIR / "setup.lock", "r+") as f:
+                fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)           # the kind zsh uses; it goes again with the file
+            return False
+        except FileNotFoundError:
+            return False
+        except OSError:
+            if time.time() > end:
+                return True
+            time.sleep(0.3)
+
+
 def one_copy():
     """Two copies would both listen, both talk and fight over the mouse."""
     WORKDIR.mkdir(mode=0o700, exist_ok=True)
     WORKDIR.chmod(0o700)                 # what is said here is for this account only, also on a Mac that others share
+    if being_set_up():
+        subprocess.run(["osascript", "-e", 'display alert "Orbit is being set up" message "Its parts are changing right now. Open it again when setup is finished."'], capture_output=True, timeout=120)
+        sys.exit(0)
     if other := another():
         subprocess.run(["osascript", "-e", 'on run a', "-e", 'display alert (item 1 of a) message (item 2 of a)', "-e", "end run", f"{other} is open", f"Quit it first, then open {Path(APP).stem} again. Two of them would both listen and talk."],
                        capture_output=True, timeout=120)

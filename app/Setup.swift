@@ -165,7 +165,7 @@ struct Trouble: Error, Equatable {
         case .space:
             let n = said.matches(of: #/(\d+) GB/#).compactMap { Int($0.1) }
             return (n.count > 1 ? "I need \(n[0]) GB of free space, and \(n[n.count - 1]) GB are free." : "There is no free space left.") + " Delete what you don't need, then try again. \(kept)"
-        case .open: return "I can't change my own parts while I'm running. Right-click the orb, choose Quit Orbit, then try again."
+        case .open: return "I can't change my own parts while I'm running. Right-click the orb and choose Quit Orbit, then try again. Or let me do it: what Orbit is working on stops then."
         case .busy: return "Another setup is still at work on this Mac. Wait until it is finished, then try again."
         case .damaged: return "Something in it is missing. Download Install Orbit again and open the new one."
         case .taken: return "\(said) has files in it that aren't mine, so I left them alone. Move that folder somewhere else, then try again."
@@ -265,12 +265,20 @@ func runs(_ pattern: String) throws -> Bool {
     return p.terminationStatus == 0
 }
 
+/// The new code, still in its box, ends what an Orbit that fell left running. closing: the open Orbit too, the way its own menu does it; he pressed the button for that.
+func makeRoom(_ new: URL, closing: Bool) {
+    let p = Process()
+    p.executableURL = data.appendingPathComponent("python/bin/python3")            // not there: then no Orbit was ever set up here
+    p.arguments = ["-I", new.appendingPathComponent("update.py").path, "close", "--folder", folder.path] + (closing ? ["--yes"] : [])
+    p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+    if (try? p.run()) != nil { p.waitUntilExit() }
+}
+
 /// Orbit's code goes into its own folder. What an earlier setup made there (.venv) stays, and the old code goes only when the new one is out of its box.
 /// Takes a second or two, so never on the main thread.
-func unpack() throws {
+func unpack(closing: Bool = false) throws {
     let fm = FileManager.default
-    if try runs("/(overlay|mouth_server)\\.py") { throw Trouble(kind: .open) }            // an open Orbit would lose the files it has not read yet, and go on with the old ones
-    if try runs("/setup\\.sh --(arabic|english)") { throw Trouble(kind: .busy) }          // so would a setup that lost its window
+    if try runs("/setup\\.sh --(arabic|english)") { throw Trouble(kind: .busy) }          // it would lose the files it has not read yet
     if fm.fileExists(atPath: folder.path) {
         guard try fm.contentsOfDirectory(atPath: folder.path).isEmpty || fm.fileExists(atPath: folder.appendingPathComponent(mark).path) else {
             throw Trouble(kind: .taken, said: (folder.path as NSString).abbreviatingWithTildeInPath)
@@ -289,6 +297,8 @@ func unpack() throws {
     let why = String(decoding: said.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     p.waitUntilExit()
     guard p.terminationStatus == 0 else { throw why.contains("No space left") ? Trouble(kind: .space, said: why) : Trouble(kind: .damaged, said: why) }
+    makeRoom(new, closing: closing)
+    if try runs("/(overlay|mouth_server)\\.py") { throw Trouble(kind: .open) }            // an open Orbit would lose the files it has not read yet, and go on with the old ones
     for f in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where ![".venv", mark, new.lastPathComponent, log.lastPathComponent].contains(f.lastPathComponent) { try fm.removeItem(at: f) }
     for f in try fm.contentsOfDirectory(at: new, includingPropertiesForKeys: nil) {
         let to = folder.appendingPathComponent(f.lastPathComponent)
@@ -317,7 +327,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     @Published var online = true
     @Published var costly = false           // a phone's hotspot
     private(set) var before = Before.nothing
-    private var job: Process?, looking = false, again: (() -> Void)?, quits = false, toQuit = false
+    private var job: Process?, looking = false, again: (() -> Void)?, quits = false, toQuit = false, closeOrbit = false
     private let net = NWPathMonitor()
 
     var working: Bool { job != nil }
@@ -346,9 +356,11 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     private func prepare(then: @escaping @MainActor () -> Void) {
         guard !busy, job == nil else { return }
         busy = true
+        let closing = closeOrbit
+        closeOrbit = false
         Task {
             let wrong: Trouble? = await Task.detached(priority: .userInitiated) {
-                do { try unpack(); return nil }
+                do { try unpack(closing: closing); return nil }
                 catch let t as Trouble { return t }
                 catch let e as CocoaError where e.code == .fileWriteOutOfSpace { return Trouble(kind: .space, said: e.localizedDescription) }
                 catch { return Trouble(kind: .other, said: error.localizedDescription) }
@@ -452,6 +464,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         trouble = why; copied = false; stopping = false; page = .trouble
         if why.kind != .paused { NSApp.requestUserAttention(.informationalRequest) }
     }
+    func closeAndRetry() { closeOrbit = true; retry() }
     func retry() { if let again { again() } else { begin() } }
 
     /// What went wrong, for whoever helps: the steps, the reason and the end of the log, without the name of the home folder.
@@ -911,7 +924,8 @@ struct Pages: View {
                 Button(s.copied ? "Copied" : "Copy the report") { s.copyReport() }
                 if s.hasLog { Button("Show the details") { NSWorkspace.shared.open(log) } }
                 Button("Ask for help") { Way.issues.open() }
-            case .open, .busy: EmptyView()
+            case .open: Button("Quit Orbit for me") { s.closeAndRetry() }
+            case .busy: EmptyView()
             }
         }.buttonStyle(Quiet())
     }

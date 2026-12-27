@@ -31,6 +31,11 @@ def connected() -> list[str]:
     return [s.get("command", "?"), *s.get("args", [])] if s else []
 
 
+def gone(server: list[str]) -> bool:
+    """That Orbit was moved or deleted: nobody can use this connection any more. A disk that is only not plugged in doesn't count."""
+    return server[-1].endswith("/crew_mcp.py") and not server[-1].startswith("/Volumes/") and not Path(server[-1]).exists()
+
+
 def hooks() -> dict:
     run = f"'{PYTHON}' -I '{HERE / 'crew_hook.py'}'"
     say = lambda secs: {"hooks": [{"type": "command", "command": run, "timeout": secs}]}
@@ -61,13 +66,14 @@ def write_hooks(on: bool) -> None:
 
 def main() -> None:
     off, now = "--remove" in sys.argv, connected()
-    if now and now != SERVER:
+    if now and now != SERVER and not gone(now):
         raise SystemExit("Claude Code already works with another Orbit. That was left as it is.")
     if not (cli := find_cli()):
         raise SystemExit("Claude Code is not here yet. Install it, then run ./setup.sh --claude")
-    if off and now:
+    if now and (off or now != SERVER):
         subprocess.run([cli, "mcp", "remove", "--scope", "user", "orbit"], check=True, stdout=subprocess.DEVNULL)
-    elif not off and not now:
+        now = []
+    if not off and not now:
         subprocess.run([cli, "mcp", "add", "--scope", "user", "orbit", "--", *SERVER], check=True, stdout=subprocess.DEVNULL)
     write_hooks(not off)
     print("Claude Code and Orbit are no longer connected." if off else "Claude Code and Orbit can work together.")

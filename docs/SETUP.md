@@ -6,6 +6,19 @@
 
 **After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 2.1 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
 
+**An Orbit from before** is no reason to clean up by hand. Setup asks before it closes an open Orbit, and closes it the way its own menu does. Helpers that an Orbit left running when it crashed are ended, but only those that are proven to be Orbit's by their exact path. Then it copies what is yours (settings, memory, notes, routines, reminders) into `~/.orbit/backups`; the newest three copies stay. At the end it looks at everything once more and says of each thing whether it is ok, not ok, or can't be told from outside.
+
+```
+cd ~/.orbit-app                                  or the folder you installed from
+~/.orbit/python/bin/python3 update.py look       what of Orbit is on this Mac; changes nothing
+.venv/bin/python update.py check                 the look at the end of setup, at any time
+~/.orbit/python/bin/python3 update.py restore    puts the newest copy of your data back (Orbit must be closed)
+```
+
+**Permissions:** when `Orbit.app` itself did not have to change, setup leaves it exactly as it is. When it did, macOS treats it as a new app and asks for the microphone, the screen and the keys again. Setup says so in Terminal. It can't take permissions along.
+
+**Back to the version before:** open *Install Orbit* of that version from the [releases](https://github.com/decaf7/orbit/releases), or in a git copy run `git checkout v0.3.0` (or whichever you had) and `./setup.sh`. It takes the place of the newer one; voices, models and your data stay. If your data needs to go back too, run `update.py restore` before that.
+
 - **The app** is `Orbit.app` in Applications. It is made on your Mac for the folder you installed from, so keep that folder where it is, or run `./setup.sh` again after moving it. An Orbit.app from another folder is never replaced.
 - **From Terminal:** `./run.sh` starts Orbit too, and shows what it is doing.
 

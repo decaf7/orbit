@@ -33,6 +33,7 @@ Orbit.app
 | `main.py` * | What Orbit.app starts. |
 | `app.py` * | Starts Orbit and connects her parts. |
 | `install.py` * | Fetches what Orbit needs besides her own code: voices, listeners and memory search. |
+| `update.py` * | A new Orbit over an old one: closes the old one, copies his data, exchanges the app safely, checks everything at the end. Called by setup.sh, uninstall.sh and the setup window; `update.py look`, `check` and `restore` also work alone. |
 | `made_of.py` | The models she is made of, each in exactly the version she was tested with. |
 | `cable.py` * | Puts BlackHole on the Mac, the free sound cable that voice messages and her voice in calls need. |
 | `connect.py` * | Lets Claude Code and Orbit work together: Claude Code gets the tools in crew_mcp.py (ask Orbit, talk to it, share a job list), and what is asked in Orbit's own folder shows up in their shared chat (crew_hook.py). |

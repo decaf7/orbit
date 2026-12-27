@@ -133,10 +133,6 @@ trap 'trap - INT TERM HUP; kill $(below $$) 2>/dev/null; exit 130' INT TERM HUP
 : > "$log"
 print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
 
-# An open Orbit would go on with the old code, and lose files it has not read yet.
-running=$(ps -Axo command=)
-if [[ $running == *"$here/overlay.py"* || $running == *"$here/mouth_server.py"* ]]; then fail "Orbit is open. Quit it from its menu, then run setup again."; fi
-
 # ---- what this Mac needs first ----
 [[ $(uname -s) == Darwin && $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]] || fail "Orbit needs a Mac with Apple silicon (M1 or newer)."
 (( ${$(sw_vers -productVersion)%%.*} >= 26 )) || fail "Orbit needs macOS 26 or later. You can update in System Settings > General > Software Update."
@@ -153,6 +149,10 @@ if (( ! window )) || ! ready_made; then
   }
 fi
 if ! runs "$python"; then step "Python" own_python; fi
+# An open Orbit would go on with the old code, and lose files it has not read yet: it is closed, if he agrees. Then his data is copied, before anything changes.
+# What it can't do it says in its last line, "Orbit is open" for instance; the setup window knows these words.
+"$python" -I "$here/update.py" look >> "$log" 2>&1 || true          # what there was before, what stays and what goes
+{ why=$( { "$python" -I "$here/update.py" before } 2>&1 >&3 ) } 3>&1 || { print -r -- "$why" >> "$log"; fail "${why##*$'\n'}" }
 if ! has_claude && yes_to "Claude Code is missing. Orbit thinks with it. Install it now?"; then
   without="Claude Code could not be installed now. Orbit works without it for simple things, and offers it again."
   step "Claude Code" zsh -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'
@@ -215,10 +215,12 @@ if (( window )); then          # a long download on a shaky line: two more tries
     fail "The voices are not complete yet. $(reason)"
 else models || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."; fi
 good "Voices and speech models"
-step "Orbit app" "$here/.venv/bin/python" "$here/app/make_app.py"
+step "Orbit app" "$here/.venv/bin/python" -I "$here/update.py" app
 app=$(tail -1 "$log")
+if (( ! window )) && [[ $(tail -2 "$log" | head -1) == changed ]]; then print -- "  ${c}!${n} This is a new Orbit.app, and macOS gives a new app no permissions. It asks again for the microphone, the screen and the keys."; fi
 (( art )) && now "Picture maker"
 if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || later "The picture maker is not complete." "Continue later with ./setup.sh --pictures"; fi
+if (( ! team )) && "$python" -I "$here/update.py" stray; then team=1; fi         # Claude Code still calls an Orbit whose folder is gone: it gets this one
 has_claude || team=0
 (( team )) && now "Connection to Claude Code"
 if (( team )); then
@@ -228,6 +230,14 @@ if (( team )); then
 fi
 (( brain )) && now "Memory and brain in Obsidian"
 if (( brain )); then "$here/.venv/bin/python" "$here/install.py" --obsidian || later "Obsidian could not be set up, so the memory is in Orbit's own folder." "Try again later with ./setup.sh --obsidian"; fi
+
+# ---- is everything right? ----
+print -- "\n  Looking at everything once more. This takes up to a minute."
+said=$("$here/.venv/bin/python" -I "$here/update.py" check 2>> "$log") && bad=0 || bad=1
+print -r -- "$said" >> "$log"
+"$python" -I "$here/update.py" done ${bad:#0} || true
+if (( ! window )); then print -r -- "$said"
+elif (( bad )); then print -r -- "  ${said##*$'\n'}"; fi         # the window shows one line, the log has them all
 
 # ---- hello ----
 (( window )) && print -- "@app $app"

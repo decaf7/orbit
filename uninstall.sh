@@ -11,6 +11,8 @@ size() { du -shc -- "$@" 2>/dev/null | tail -1 | cut -f1 | tr -d ' ' }
 main() {
   local app name other= apps=() gone=()
   [[ -f $here/main.py && -f $here/setup.sh && $here != $HOME ]] || { print -u2 -- "  This is not Orbit's folder, so nothing was touched."; exit 1 }
+  local py=$data/python/bin/python3
+  if [[ -x $py && -f $here/update.py ]]; then "$py" -I "$here/update.py" close || exit 1; fi      # asks, closes an open Orbit, and ends what one that fell left running
   local running="$(ps -Axo command=)"
   if [[ $running == *"$here/overlay.py"* || $running == *"$here/mouth_server.py"* ]]; then print -u2 -- "  Orbit is open. Quit it from its menu first, then run this again."; exit 1; fi
   for app in /Applications/Orbit.app ~/Applications/Orbit.app; do
