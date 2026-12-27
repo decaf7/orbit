@@ -148,8 +148,10 @@ class Second:
             return
         self._told = what
         try:
-            for_good and mark.touch()
-            self.tell and self.tell(what)
+            self.tell and self.tell(what)           # first of all: a folder that can't be written must not make it silent
+            if for_good:
+                mark.parent.mkdir(parents=True, exist_ok=True)
+                mark.touch()
         except Exception as e:                      # a note must never cost him her ears
             self.log(f"[second opinion: {type(e).__name__}: {e}]")
 
