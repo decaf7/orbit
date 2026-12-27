@@ -6,8 +6,7 @@ How it stays out of Dev's way:
 - Apps are opened in the background (`open -g`) and their windows are moved onto her screen.
 - Clicks go through Accessibility first (the control is pressed directly, no pointer at all),
   then as mouse events sent only to that app; keys and typing go only to her app's process.
-  His pointer, keyboard focus and front app are never touched. Only if an app ignores all of that
-  does she "borrow" the pointer for one click and put it, and his front app, right back.
+  His pointer, keyboard focus and front app are never touched.
 
 The display lives in the process that created it (main.py); the tools (mac_mcp.py) find it by its
 vendor id.
@@ -413,22 +412,6 @@ def click(px: float, py: float, clicks: int = 1, right: bool = False) -> str:
                 time.sleep(0.01)
         return "Clicked."
     return "No app on my screen to click in; open one with open_on_my_screen."
-
-
-def borrow_click(px: float, py: float) -> str:
-    """Last resort: real click with the pointer, then the pointer and Dev's front app go right back."""
-    from AppKit import NSWorkspace
-    gx, gy = to_global(px, py)
-    front = NSWorkspace.sharedWorkspace().frontmostApplication()
-    here = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
-    for kind in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, kind, (gx, gy), 0))
-        time.sleep(0.02)
-    Quartz.CGWarpMouseCursorPosition(here)
-    Quartz.CGAssociateMouseAndMouseCursorPosition(True)
-    if front is not None:
-        front.activateWithOptions_(0)
-    return "Clicked (borrowed the pointer for a moment)."
 
 
 def _attr(el, name):

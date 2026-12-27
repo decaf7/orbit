@@ -14,12 +14,6 @@ from spotify import _words, like
 AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
 
-def _get(url: str, timeout: float = 6.0) -> str:
-    r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en,ar;q=0.8", "Cookie": "SOCS=CAI"})
-    with urllib.request.urlopen(r, timeout=timeout) as f:
-        return f.read(4_000_000).decode("utf-8", "replace")
-
-
 def _results(url: str, timeout: float = 6.0, enough: int = 9) -> str:
     """The beginning of a YouTube results page, packed and only as far as it is needed: the whole page took 5 s, this less than 2."""
     r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en,ar;q=0.8", "Cookie": "SOCS=CAI", "Accept-Encoding": "gzip"})

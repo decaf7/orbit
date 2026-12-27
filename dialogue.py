@@ -162,7 +162,6 @@ VOICE_ON = re.compile(r"(?:(?:please|okay|ok|now|you can|can you) )*(?:unmute (?
 # One quiet mode for a film, a pause, or just to be left alone: she says nothing until he calls her. He asked where it was.
 _QUIET = r"(?:movie|film|cinema|quiet|pause) mode"
 _WHO = r"(?:them|everyone|everybody|people|others|the others|my friends?|the guys|the boys|the call|discord|(?:the |my )?(?:screen ?share|stream))"
-_WHOA = r"(?:هم|الناس|الشباب|الكل|ربعي|اللي معي|الجميع|لهم|معهم)"
 SHARES = [(re.compile(r"^(?:(?:please|okay|ok|now|can you|could you|you can|orbit|and|hey|so|then|يلا|ممكن|الحين|طيب) )*(?:" + en + "|" + ar + r")(?: (?:please|now|again|too|on discord|in discord|on the call|on the screen ?share|in the screen ?share|on my screen ?share|الحين|لو سمحتي|في ديسكورد|بالديسكورد))*$", re.I), what) for what, en, ar in (
     ("both", rf"join (?:us|{_WHO}|the discord|the discord call)|(?:show yourself|be visible|let them see you) and (?:talk|speak)(?: (?:to|with) {_WHO})?|let {_WHO} see and hear you", r"ادخلي معنا|انضمي لنا|خليهم يشوفونك ويسمعونك"),
     ("hide both", rf"leave (?:us|the call|discord|the discord call)|(?:do not|don't|dont) let {_WHO} (?:see or hear|see and hear|hear or see) you", r"اطلعي من المكالمه|لا يشوفونك ولا يسمعونك"),

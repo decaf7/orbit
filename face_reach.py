@@ -30,7 +30,7 @@ def bounds(wid: int) -> tuple | None:
 class Reach:
     def __init__(self, limbs):
         self.limbs = limbs
-        self.side, self.tip_t = -1, -1e9
+        self.side = -1
         self.grip: dict | None = None
         self.started, self.work, self.rtl = 0.0, None, None
 

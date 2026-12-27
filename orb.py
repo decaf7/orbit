@@ -201,9 +201,6 @@ class Orb:
             out.append(c + (rgb[i] - c) * mix)
         return out
 
-    def colour(self, i: int, tint: tuple, mix: float) -> list[float]:
-        return self.tone(i / max(1, self.lines - 1), tint, mix)
-
     # ---- drawing -----------------------------------------------------------------------------
     def paint(self, ctx, cx: float, cy: float, r: float, weight: float = 1.5,
               rgb: tuple = (1.0, 0.66, 0.12), mix: float = 0.0) -> None:

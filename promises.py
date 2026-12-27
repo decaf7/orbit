@@ -39,7 +39,7 @@ def when(at: str, now: dt.datetime) -> dt.datetime | None:
 
 class Promises:
     def __init__(self, path: Path, now=time.time):
-        self.file, self.now, self.telling, self.missed = JsonFile(path, []), now, set(), []
+        self.file, self.now, self.telling = JsonFile(path, []), now, set()
 
     @staticmethod
     def good(r) -> bool:

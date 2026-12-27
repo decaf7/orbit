@@ -30,11 +30,6 @@ class NotNow(Exception):
     """He closed the password question. That is an answer, not a fault."""
 
 
-def here() -> bool:
-    from voice_message import cable
-    return cable() is not None
-
-
 def _trust() -> ssl.SSLContext:
     """Whom to believe on the net: macOS keeps the list in this file, and Orbit's own Python doesn't look there by itself."""
     return ssl.create_default_context(cafile="/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)

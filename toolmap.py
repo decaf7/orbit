@@ -12,7 +12,7 @@ from options import WORKDIR
 
 CHOICES = WORKDIR / "tools.json"
 DIRS = [Path(p).expanduser() for p in ("/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "~/Applications")]
-FREE, PAID, HIS = "free", "costs money", "free with his account"
+FREE, HIS = "free", "free with his account"
 
 # job: (words, [(name, how to know it is here, price, how she drives it, why)]), best first.
 # app:Name, cmd:name, tool:name (one of hers), file:path, web:address

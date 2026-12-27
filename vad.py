@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 
 MODEL = Path.home() / ".orbit" / "vad" / "silero_vad.onnx"
-WINDOW = 512  # samples at 16 kHz (32 ms); the model's fixed input size
 
 
 class SpeechDetector:
@@ -27,12 +26,8 @@ class SpeechDetector:
         self.ctx = np.zeros(64, dtype=np.float32)  # the model expects 64 samples of context before each window
 
     def __call__(self, block: np.ndarray) -> float:
-        """Probability (0..1) that this 512-sample block is speech."""
+        """Probability (0..1) that this block is speech: 512 samples at 16 kHz (32 ms), the only size the model takes."""
         x = np.concatenate([self.ctx, block.astype(np.float32)])[None, :]
         out, self.state = self.sess.run(None, {"input": x, "state": self.state, "sr": np.array(16000, dtype=np.int64)})
         self.ctx = block[-64:].astype(np.float32)
         return float(out[0][0])
-
-
-def available() -> bool:
-    return MODEL.exists()

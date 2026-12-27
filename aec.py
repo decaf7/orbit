@@ -14,8 +14,6 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-FRAME = 160            # 10 ms
-TAIL = SR * 3 // 10    # the filter covers 300 ms of room echo; 500 learnt slower, 200 left more
 SUPPRESS, SUPPRESS_ACTIVE, DENOISE = -30, -6, 0  # gentle: keeps the user's voice at its real loudness
 
 _lib = None
@@ -45,7 +43,7 @@ class EchoCanceller:
     def __init__(self, sr: int = SR) -> None:
         lib = _load()
         self.frame = sr // 100
-        self.st = lib.speex_echo_state_init(self.frame, sr * 3 // 10)
+        self.st = lib.speex_echo_state_init(self.frame, sr * 3 // 10)            # it covers 300 ms of room echo; 500 learnt slower, 200 left more
         rate = ctypes.c_int(sr)
         lib.speex_echo_ctl(self.st, 24, ctypes.byref(rate))            # SPEEX_ECHO_SET_SAMPLING_RATE
         self.pp = lib.speex_preprocess_state_init(self.frame, sr)

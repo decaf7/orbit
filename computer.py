@@ -30,7 +30,6 @@ import takeover
 from options import pace
 
 SHOT_LONG_EDGE = 1280  # wide enough to read, small enough to be quick
-JPEG_QUALITY = 70
 FRAME = 1 / 120        # one pointer or scroll step per screen refresh
 WHEEL = 120            # pixels per "wheel click", about three lines
 BY_HAND = 600          # up to here she types letter by letter when it is writing, not a search

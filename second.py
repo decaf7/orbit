@@ -176,7 +176,7 @@ class Second:
         self.command = command or [str(VENV), "-u", str(HERE / "second_server.py")]
         self.last: dict = {}                        # the latest answer with its numbers, for the log
         self._make_old = fallback or self._whisper
-        self._old, self._old_lock, self._old_loading = None, threading.Lock(), False
+        self._old, self._old_lock = None, threading.Lock()
         self._p: subprocess.Popen | None = None
         self._up, self._closing = False, threading.Event()
         self.rest, self._need, self._came, self._asleep = rest, threading.Event(), threading.Event(), False

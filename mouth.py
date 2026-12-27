@@ -631,10 +631,6 @@ def speakable(text: str, lang: str = "en") -> str:
 
 
 # ------------------------------------------------------------------------------------------- sound
-def _db(x: float) -> float:
-    return 20 * float(np.log10(max(float(x), 1e-9)))
-
-
 def frames_db(a: np.ndarray, sr: int = SR, hop: float = 0.01) -> np.ndarray:
     """Loudness (dBFS) of every 10 ms."""
     h = max(1, int(sr * hop))

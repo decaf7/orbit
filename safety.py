@@ -23,7 +23,6 @@ GROUPS = {
     "runs by itself later": "crontab",
     "reaches somebody else": "send ssh scp sftp",
 }
-ALONE = frozenset(w for words in GROUPS.values() for w in words.split())
 TOGETHER = {"git": {"push", "reset"}, "defaults": {"delete"}}        # harmless programs with a few verbs that are not
 DOWNLOADERS, SHELLS = {"curl", "wget"}, {"sh", "bash", "zsh"}
 SCRIPTS = {"python", "python3", "perl", "ruby", "node"}

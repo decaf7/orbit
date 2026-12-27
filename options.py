@@ -246,7 +246,6 @@ def asked_at() -> float:
 
 SETTINGS = WORKDIR / "settings.json"
 OBSIDIAN_CONFIG = Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
-OBSIDIAN_CLI = "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli"
 BIN = Path(__file__).resolve().parent / "bin"   # holds the guarded `obsidian` wrapper
 
 
