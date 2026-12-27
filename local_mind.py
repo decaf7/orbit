@@ -1305,6 +1305,7 @@ class LocalMind:
         self.gate = threading.Lock()
         self.ready, self.n, self.used, self.slow, self.began = False, 0, time.monotonic(), 0, -1e9
         self.tired, self.rests = 0, -1e9                  # how often it was too slow soon after loading, and until when it is left alone
+        self.weighed = False                              # app.py: the keeper weighs it against her other parts when memory is short, and learns what comes back
         self.idle = IDLE if hardware.this().memory > 18 else 300           # it is loaded again while he speaks, so on a smaller Mac it needn't wait in the memory
         self.box: queue.Queue = queue.Queue()
         self.lock, self.off = threading.Lock(), ""
@@ -1365,7 +1366,7 @@ class LocalMind:
 
     def look_after(self) -> None:
         """Every half minute or so: give the memory back when the Mac has none left or nobody asks. His next word brings it back."""
-        if self.p and (hardware.pressure() >= 4 or time.monotonic() - self.used > self.idle):
+        if self.p and (not self.weighed and hardware.pressure() >= 4 or time.monotonic() - self.used > self.idle):
             self.log("[local mind] resting: " + ("the Mac needs the memory" if time.monotonic() - self.used <= self.idle else "not needed for a while"))
             self.stop()
         if self.did >= TRUSTED and not self.strikes:

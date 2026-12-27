@@ -830,6 +830,7 @@ class App:
         if ear and hasattr(ear, "give_back"):
             parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait)))
         if local:
+            local.weighed = True                        # it used to leave by itself at every critical moment, also a second after an order: 27 times an hour
             parts.append(keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
         self.keeper = keeper.Keeper(parts, log, self.parts.facts and self.parts.facts.note, talking=talking)
         self.keeper.start()
