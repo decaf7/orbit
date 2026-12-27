@@ -155,7 +155,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
     if what == "at":
         t, about = dt.datetime.strptime(a["at"], "%Y-%m-%d %H:%M"), a.get("about", "")
         clock, short = spoken(t, ar, dt.datetime.fromtimestamp(now())), spoken(t, ar, t)
-        say = (f"تذكير: {about}." if ar else f"Reminder: {yours(about)}.") if about else f"الساعة {short}، هذا المنبه." if ar else f"It's {short}. That's your alarm."
+        say = (f"تذكير، قلت لي: {about}." if ar and a.get("quote") else f"تذكير: {about}." if ar else f"Reminder: {yours(about)}.") if about else f"الساعة {short}، هذا المنبه." if ar else f"It's {short}. That's your alarm."
         (put or add)(say, t.timestamp(), *(() if about else (-1,)))          # nobody wants "almost time" ten minutes before he has to get up
         if ar:
             return True, f"تمام، بذكرك الساعة {clock}." if about else f"حطيت المنبه الساعة {clock}.", f"set: “{say}” at {a['at']}"

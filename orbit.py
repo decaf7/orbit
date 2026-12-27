@@ -912,7 +912,7 @@ class Orbit:
         if done:
             s.ctx = then                                # read the sentence as it was when she began with it
         d = decide(text, lang, s, named, over_her, conf, self._match)
-        if (self.offline or self.alone) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := without.answer(text, lambda t: self._match(t, "ar" if re.search(r"[\u0621-\u064a]", t) else "en", s.ctx))):
+        if (self.offline or self.alone or without.asked_which(self.last_said)) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := without.answer(text, lambda t: self._match(t, "ar" if re.search(r"[\u0621-\u064a]", t) else "en", s.ctx))):
             d = Decision("instant", text, steps=steps, why="his answer to her question")
             without.over()
         elif d.kind not in ("ignore", "hush"):          # "hold on" is not something else
@@ -1005,6 +1005,9 @@ class Orbit:
                 self.p.facts.note("who", by="local wrong")
         if d.kind == "ask" and (self.offline or self.alone) and not (alt or between or whole) and (steps := without.orders(d.text)):
             d = Decision("instant", d.text, steps=steps, why="done on this Mac, without Claude")
+        elif d.kind == "ask" and not d.steps and self.p.act and conf >= ROUGH and not (self.offline or self.alone or d.note or done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()) \
+                and (steps := without.orders(d.text, clear=True)):      # a note, a line on a list, a file by its name: complete as he said it, so nobody has to think about it
+            d = Decision("instant", d.text, steps=steps, why="done on this Mac")
         self.local_s = 0.0
         here = ""                                       # why the quick brain left it to Claude: her log and her numbers must be able to say it
         away = "after her question" if s.asked and not self.offline else "paused" if s.paused else "something plays" if self.film else \

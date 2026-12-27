@@ -1,6 +1,6 @@
-"""What she does with the things on this Mac while Claude can't be asked (no internet, or nobody signed in): notes, finding a file by its name, and asking back when
-a word is missing ("open", "remind me at five"). Only then: orbit.py asks here in the
-place where the sentence would go to Claude, so nothing in here can change what happens while he is there.
+"""What she does with the things on this Mac without Claude: notes, finding a file by its name, and (only while he can't be asked) asking back when
+a word is missing ("open", "remind me at five"). orbit.py asks here in the place where the sentence would go to him. While he can be asked, only a sentence that leaves
+nothing open is done here (clear), and whatever does not work out goes to him as before.
 
 Notes are written with the one way she has for them (direct.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
 A sentence that leaves anything open (what "this" is, a text she would have to make up) is nobody's here: it gets the usual words about Claude."""
@@ -219,11 +219,58 @@ def over() -> None:
     wanted.update(t=-1e9)
 
 
-def orders(text: str) -> list[Step] | None:
-    """The step for a sentence that would now go to Claude, or None."""
+# ---- while Claude can be asked ---------------------------------------------------------------------------------------------
+# Something he points at, a text she would have to make up, a wish with a second half.
+_POINTS = re.compile(r"(?i)\b(?:it|this|these|those|them|him|her|the (?:screen|page|same|above|whole|email|mail|chat|call|conversation|video|article|link|address)|you|your|yours|we|us|summary|summar\w+|about|above|below|remind|reminder|tomorrow's|everything|anything|something|"
+                     r"ingredients|stuff|things?|items?|ones?|what|whatever|which|who|how|why|when|if|actually|never ?mind|wait|sorry|instead|again|also|translate\w*|list of|don'?t|not)\b|https?:|(?:^|\s)(?:هذا|هذي|هذه|ذي|ذا|ذاك|اللي|الي|انت[يه]?|لك|قلتي\S*|الشاش[ةه]|الصفح[ةه]|"
+                     r"الرابط|ملخص|لخصي\S*|عن|عنه|عنها|كل شي|شي|اشياء|أشياء|وش|كيف|ليش|لما|لو|[اإ]ذا|بدال|انتظري?|لا|مو|ذكريني|نفس\S*)(?=\s|$)")
+_DANGLES = re.compile(r"(?i)(?:^|.*\s)(?:to|the|a|an|and|with|of|for|my|in|on|at|from|is|are|و|في|على|مع|من|[اإأ]ن|الى|إلى)$")
+_SAYS_IT = re.compile(r"(?i)note(?:s)?(?: down)?(?::| that says| saying| that| to myself,?|,| to(?= [a-z]))|^note down\b|^(?:write|jot)(?: this)? down\b|^(?:write|add|put|save) .+ my notes$|(?:called|named) |(?:ملاحظ|نوت)\S*(?: جديد[ةه])?(?:[:،]| [اإأ]ن)|^(?:سجلي?|دوني?|[اأ]كتبي?) عندك|(?:ملاحظاتي|الملاحظات)$")
+_TO_ONE = re.compile(r"notes? to (?:[A-Z]|(?:my|the|a|an|mom|dad|everyone|someone)\b)")
+_DOES = re.compile(r"(?i)(?:make|take|write|create|add)(?: me)? (?:a|another) (?:quick |new |short )?note (?:buy|call|pay|send|book|ask|check|pick up|bring|fix|order|renew|cancel|finish|clean|wash|return|water|charge|print|visit) \S")
+_LISTS = re.compile(r"(?i)(?:shopping|grocery|groceries|to-?do|to do|packing|gift|wish) list|قا[ئي]م[ةه] (?:المشتريات|التسوق|المقاضي|مقاضي|الأغراض|الاغراض|أغراض|اغراض|المهام|مهامي|السفر)")
+_NO_FILE = re.compile(r"(?i)\b(?:last|latest|newest|recent|old|older|big|biggest|large|largest|right|wrong|correct|main|sent|sends|made|wrote|saved|opened|downloaded|got|shared|attached|created|worked|we|my|his|her|your|their|our|settings?|system|download|downloads|editor|viewer|app)\b|"
+                      r"'s?\b|(?:^|\s)(?:[اآ]خر|القديم\S*|الكبير\S*|الصحيح|حق\S*|التنزيلات|الإعدادات|الاعدادات|ارسل\S*|أرسل\S*|حفظت\S*|نزلت\S*)(?=\s|$)")
+
+
+def _clear(text: str, step: Step) -> bool:
+    """Nothing left over in his sentence, and nothing in it that could mean something else."""
+    a, said = step.args, plain(text)
+    if a["what"] == "note":
+        t = a["text"]
+        if _POINTS.search(t) or _DANGLES.match(t) or len(t.split()) > 30 or not re.match(r"[\w\"“«]", t):
+            return False
+        if a.get("add"):
+            return bool(_LISTS.fullmatch(a["title"]))
+        return (len(t.split()) >= 2 or ":" in said) and bool(_SAYS_IT.search(said) or _DOES.match(said)) and not _TO_ONE.search(said) and not re.match(r"(?i)note that\b", said)
+    if a["what"] == "notes":
+        return bool(_LISTS.fullmatch(a["title"])) if a.get("title") else not re.search(r"(?i)\bdid i\b", said)
+    if a["what"] == "files":
+        name = a["name"]
+        named = re.search(r"(?i) (?:called|named) | [اإ]سم[هاة]+ | باسم |\.\w{2,4}\b", said) or a["kind"] in ("", "pdf", "document", "presentation", "spreadsheet", "folder") and re.search(rf"(?i)\b{_KIND}\b|(?:^|\s)(?:ال)?{_AR_KIND.replace('?P<k>', '?:')}(?=\s|$)", said)
+        return bool(name and named) and len(name.split()) <= 4 and not _NO_FILE.search(name)
+    return False
+
+
+# Nothing is written and nothing is found: he may know another way. What macOS forbids and what may be half written is said as it is.
+_AS_IT_IS = re.compile(r"locked|doesn't let me|can't tell|doesn't look right")
+_EMPTY = ("no file", "no such note", "no notes")
+
+
+def asked_which(said: str) -> bool:
+    """Her last words were the question about the files she found: "the second one" answers that."""
+    return bool(offered["paths"]) and now() - offered["t"] < ANSWER_FOR and os.path.basename(offered["paths"][0]) in said
+
+
+def orders(text: str, clear: bool = False) -> list[Step] | None:
+    """The step for a sentence that would now go to Claude, or None. clear: he can be asked, so only what leaves nothing open."""
     if not text or "\n" in text.strip() or instant.TAKES_BACK.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text):
         return None
     step = note(text) or find(text)
+    if clear and step:
+        if not _clear(text, step):
+            return None
+        step.args["or_mind"] = True
     return [step] if step else None
 
 
@@ -302,7 +349,10 @@ def _files(a: dict, ar: bool) -> tuple[bool, str, str]:
         got.sort(key=lambda p: ears.norm(os.path.splitext(os.path.basename(p))[0]) != ears.norm(name))
     if not got:
         return True, "ما لقيت ملف بهالاسم على الماك." if ar else "I found nothing by that name on this Mac.", "no file"
-    if a.get("open") and (len(got) == 1 or not name):
+    same = [p for p in got if name and ears.norm(os.path.splitext(os.path.basename(p))[0]) == ears.norm(name) or os.path.basename(p).lower() == name.lower()]
+    if a.get("open") and (a.get("or_mind") and len(same) == 1):
+        return _open({"path": same[0]}, ar)             # while Claude is there only what is called exactly so is opened unasked
+    if a.get("open") and not a.get("or_mind") and (len(got) == 1 or not name):
         return _open({"path": got[0]}, ar)
     offered.update(t=now(), paths=got[:SHOWN])
     each = [os.path.basename(p) + _where(p, ar) for p in got[:SHOWN]]
@@ -341,7 +391,10 @@ def do(a: dict, ar: bool) -> tuple[bool, str, str]:
     import actions
     if actions.screen_locked():
         return _refuse("The screen is locked.", "الشاشة مقفلة.", ar)
-    return DO[a["what"]](a, ar)
+    ok, says, detail = DO[a["what"]](a, ar)
+    if a.get("or_mind") and (detail in _EMPTY or not ok and not _AS_IT_IS.search(detail)):
+        return False, "", detail.removeprefix(NOT_NOW)   # to Claude, who may know another way
+    return ok, says, detail
 
 
 DO = {"note": _write, "notes": _read, "files": _files, "file": _open, "leave": _leave}

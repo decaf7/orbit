@@ -397,8 +397,42 @@ def _ar_remind(m, st):
     return _later(st, m, m["w"] or "")
 
 
-# At a time of the clock, and what is in his calendar: Claude does these better, so they are only read here while he can't be asked. Both live on this Mac, and
-# "that one needs the internet" was simply not true.
+# At a time of the clock, and what is in his calendar. Both live on this Mac. While Claude can be asked, only a sentence that leaves nothing open is done here:
+# whatever has a second reading ("the meeting at 5", "call her at 5", a five that may be morning) he does better.
+_LEFT_OPEN = re.compile(r"\b(?:it|its|this|that|these|those|them|they|him|his|her|he|she|there|here|someone|something|anything|everything|stuff|things?|ones?|today|tomorrow|tonight|yesterday|before|after|until|till|or|but|about|again|instead|next|last|"
+                        r"week|weeks|weekend|month|morning|afternoon|evening|night|at|by|from|every\w*|because|so|please|also|am|pm|hours?|minutes?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|remind|remember|actually|wait|sorry|no|not|don't|never|which|what|who|how|why|where)\b"
+                        r"|(?:^| )(?:هذا|هذي|هذه|ذاك|ذيك|هناك|هنا|شي|شيء|اشياء|اليوم|بكره|بكرا|امس|قبل|بعد|بعدين|لين|او|بس|لكن|عن|مره|الاسبوع|الشهر|الصبح|الظهر|العصر|المغرب|العشا|الليل|بالليل|الساعه|لو|وش|كيف|ليش|لا|مو|كل|اله|لها|له|معه|معها|عليه|عليها|فيه|فيها|منه|منها|ذكريني|والله|اقصد|انتظري?|يوم)(?= |$)")
+# "to watch the match at 9": at nine, or before it?
+_HAPPENS = re.compile(r"\b(?:meeting|flight|show|game|match|appointment|dentist|doctor|class|interview|lesson|party|dinner|lunch|breakfast|movie|film|train|bus|concert|exam|test|reservation|event|session|webinar|zoom|pick|be|leave|go|catch|join|attend|watch|meet|see|prayer|wedding|call with|deadline)\b")
+_NEEDS_MORE = re.compile(r"(?:.* )?(?:to|the|a|an|and|with|of|for|my|your|in|on|و|في|على|علي|مع|ال|من|الي|ان)|(?:call|buy|send|check|ask|pay|get|take|bring|text|email|book|order|tell|give|pick|finish|open|close|write|read|see|fix|make|do|put|اتصل|اشتري|ارسل|اسال|ادفع|اجيب|اخذ|اكلم|اقول|احجز|اطلب|افتح|اكتب|اسوي)")
+
+
+def _clear_time(at: str, g: dict, about: str, said: str) -> bool:
+    """With Claude there: is this one time and one thing, whatever way it is read?"""
+    if about and (_LEFT_OPEN.search(about) or _NEEDS_MORE.fullmatch(about) or len(about.split()) > 12) or "about" in g.get("by", ""):
+        return False
+    if about and g.get("late") and _HAPPENS.search(about):
+        return False
+    if g.get("p") or g["h"] in ("noon", "midnight") or re.match(r"(?:0|1[3-9]|2\d)", g["h"]):
+        return True                                      # he said which half of the day
+    hour = int(at[11:13])
+    if not about:
+        return bool(re.match(r"wake|صح|قوم", said)) and 4 <= hour <= 11     # "set an alarm for 7" may be tonight
+    return 8 <= hour <= 17 and hour != 12 if g.get("d") or g.get("d2") else at[:10] == little.dt.datetime.now().strftime("%Y-%m-%d")
+
+
+def _his_words(step: Step, text: str) -> Step:
+    """The words of a reminder as he said them: the rules read them small, and without the letters Arabic is written with."""
+    about, words = step.args.get("about"), text.split()
+    if step.op != "tell" or not about:
+        return step
+    n = len(about.split())
+    for i in range(len(words) - n, -1, -1):
+        if norm(own := " ".join(words[i:i + n]).strip(" .,،!?؟")) == about:
+            return Step(step.op, {**step.args, "about": own})
+    return step
+
+
 _AT = r"(?P<h>\d{1,2}(?:[:.]\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)(?: o'?clock)?(?: ?(?P<p>a\.?m\.?|p\.?m\.?|in the (?:morning|afternoon|evening)|at night|tonight|this (?:morning|afternoon|evening)))?"
 _DAY = r"(?P<d>today|tomorrow|tonight)"
 _AR_AT = r"(?:(?P<d>اليوم|بكره|بكرا) )?الساعه (?P<h>\d{1,2}(?:[:.]\d{2})?|وحده|واحده|ثنتين|ثلاث|اربع|خمس|ست|سبع|ثمان|تسع|عشر|احدعش|اثنعش)(?:ه|يه)?(?P<q> ونص| و نص| وربع| و ربع| الا ربع)?(?: (?P<p>الصبح|صباحا|الفجر|الظهر|العصر|المغرب|العشا|المسا|مساء|بالليل|الليل))?(?: (?P<d2>اليوم|بكره|بكرا))?"
@@ -407,9 +441,15 @@ _AR_AT = r"(?:(?P<d>اليوم|بكره|بكرا) )?الساعه (?P<h>\d{1,2}(?
 def _at_clock(st, m, wake: bool = False) -> Step | None:
     g = m.groupdict()
     about = (g.get("w") or "").strip(" .,")
-    if not st.away or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless|not)\b|كل |واذا| لما |(?:^| )لا ", about):
+    if st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless|not)\b|كل |واذا| لما |(?:^| )لا ", about):
         return None
     at = little.at_clock(g["h"], g.get("p") or "", " ".join(filter(None, (g.get("d"), g.get("d2")))), g.get("q") or "", wake)
+    if at and not st.away:
+        late = bool(about) and m.end("w") < m.end("h")   # the time stands behind the thing
+        if not _clear_time(at, {**g, "late": late, "by": m[0][:m.start("w")].split()[-1] if about and not st.ar else ""}, about, m[0]):
+            return None
+        if about and st.ar:
+            return st.step("tell", what="at", at=at, about=about, quote=True)
     return st.step("tell", what="at", at=at, **({"about": about} if about else {})) if at else None
 
 
@@ -435,12 +475,12 @@ def _ar_wake_at(m, st):
 
 @_rule("en", r"(?:what's|what is|show me what's|tell me what's) (?:on|in) my (?:calendar|schedule)(?: for)?(?: (?P<d>today|tomorrow))?", r"(?:what do i have|do i have (?:anything|something|any (?:meetings|appointments)))(?: (?:on|planned|scheduled))? (?P<d>today|tomorrow)", r"what(?:'s| is) my (?:calendar|schedule)(?: like)?(?: for)?(?: (?P<d>today|tomorrow))?")
 def _agenda(m, st):
-    return st.step("tell", what="agenda", day=m["d"] or "today") if st.away and not st.opened else None
+    return st.step("tell", what="agenda", day=m["d"] or "today") if not st.opened else None
 
 
 @_rule("ar", r"وش (?:عندي|في تقويمي|في التقويم)(?: (?P<d>اليوم|بكره|بكرا))", r"(?:عندي شي|عندي مواعيد|وش مواعيدي) (?P<d>اليوم|بكره|بكرا)")
 def _ar_agenda(m, st):
-    return st.step("tell", what="agenda", day="today" if m["d"] == "اليوم" else "tomorrow") if st.away and not st.opened else None
+    return st.step("tell", what="agenda", day="today" if m["d"] == "اليوم" else "tomorrow") if not st.opened else None
 
 
 _NOW = r"(?: (?:right now|now|today|outside|like|out there|please))*"
@@ -2351,7 +2391,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
             return None  # one part needs the mind, so the mind gets everything and keeps the order
         if i + 1 < len(clauses) and any(s.op == "tell" and s.args.get("about") for s in got):
             return None  # "remind me in an hour to call mom and close Discord": the rest is for in an hour too
-        steps += got
+        steps += [_his_words(x, text) for x in got]
         st.last = got[-1]
     return steps
 
