@@ -64,6 +64,19 @@ def _was_there(name: str, note: bool = False) -> bool:
         return False
 
 
+def _launched(name: str, note: bool = False) -> float:
+    """Seconds since it said that it has launched; 0 when that isn't known. note: it says so now."""
+    try:
+        m = _mark(name)
+        s = m.stat()
+        if note and s.st_size < 2:
+            m.write_text(f"1 {time.time()}")
+            os.utime(m, ns=(s.st_atime_ns, s.st_mtime_ns))
+        return max(0.0, time.time() - float(m.read_text().split()[1]))
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
 def look(pid: int) -> tuple[bool, int] | None:
     """(it says that it has launched, how many windows it shows); None when macOS doesn't know this process as an app."""
     try:
@@ -93,7 +106,12 @@ def coming(name: str, pid: int | None = None) -> bool:
         if name in _old:
             return False
     now = look(pid)
-    return secs < LONGEST if now is None else not (now[0] and now[1])       # launched and no window yet: who follows it takes the mark away after SHOWS
+    if now is None:
+        return secs < LONGEST
+    # Launched and no window yet: a moment later there is one, on a slow Mac after a longer one. If not, it may stand there closed or minimized, and his word is a
+    # new order that brings it up.
+    since = _launched(name)
+    return not now[0] or not now[1] and since <= max(BARE, (secs - since) / 2)
 
 
 def claim(name: str, pid: int | None = None) -> bool:
@@ -221,6 +239,7 @@ def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | No
                 if not (up and window):
                     is_ = look(p)
                     if is_ is None or is_[0]:
+                        up or _launched(name, note=True)
                         up = up or t
                         is_ and "t0" in at and at.setdefault("launched", round(t - at["t0"], 2))
                     window = is_ is None or is_[1] > 0
