@@ -14,8 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import safety  # noqa: E402
 
 YES = "The user pressed Allow."
-NO = "The user did not allow this command. Don't try it again or work around it; ask what they would like instead."
-UNREADABLE = "This command could not be checked, so it was not run."
+STOP = "Don't try it again, and don't reach the same thing another way, with another tool or a script either. Leave this step out, do what is left, and say in one sentence "
+NO = f"The user did not allow this command. {STOP}what was not done."
+NO_ANSWER = f"Nobody answered the question on the screen, so this command was not run; the user may be away from the Mac. {STOP}which step waits for their Allow."
+UNREADABLE = f"This command could not be checked, so it was not run. {STOP}what was not done."
+NEVER = {"sudo", "dd", "mkfs", "diskutil", "shutdown", "reboot", "halt", "csrutil"}         # mind.NEVER: Claude Code refuses these also after an Allow, so a question would be for nothing
+HIS_STEP = f"You may never run {{}}, and an Allow would not change that. {STOP}that this step is for the user, and how they do it."
 JUDGING = 4.0       # seconds for the rules themselves; nearly every command needs a thousandth of one. After that he is asked
 LAST = 80.0         # Claude Code waits 90: before it gives up on this program, the answer is no
 
@@ -58,13 +62,16 @@ def verdict(raw: str) -> tuple[str, str] | None:
         return "deny", UNREADABLE
     if not risky:
         return None
+    if not page and risky != LONG and (never := next((w[0] for p in safety._parts(command) if (w := safety._words(p)) and w[0] in NEVER), "")):
+        _note(risky, False, False)
+        return "deny", HIS_STEP.format(never)
     short = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
     question = f"Orbit wants to run this. It is {LONG}:\n\n{short}" if risky == LONG else safety.ask_address(command) if page else safety.question(command, risky)
     signal.setitimer(signal.ITIMER_REAL, LAST - 2 * JUDGING)
     yes = safety.ask_user(question)
     signal.setitimer(signal.ITIMER_REAL, 0)
     _note(risky, True, yes)
-    return ("allow", YES) if yes else ("deny", NO)
+    return ("allow", YES) if yes else ("deny", NO_ANSWER if safety.late[0] else NO)
 
 
 def _note(why: str, asked: bool, yes: bool) -> None:

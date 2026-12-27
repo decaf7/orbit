@@ -581,10 +581,22 @@ def needs_confirm(command: str) -> bool:
     return bool(why(command))
 
 
+# The same reasons for somebody who has never seen a shell; what stands in brackets stays.
+PLAIN = {"git push": "sends your code to its place on the internet (git push)", "git reset": "can throw away changes in your code (git reset)", "defaults delete": "removes a setting of this Mac (defaults delete)",
+         "changes who may do what": "changes who may open, change or run something", "writes to a disk directly": "works on a whole disk", "reaches somebody else": "connects to another computer, or sends something to somebody",
+         "ends programs or the session": "ends programs that are running; what isn't saved in them is lost", "runs by itself later": "starts something later, by itself", "touches keys or sign-ins": "opens a place where passwords, sign-ins or private messages are kept",
+         "writes to a file outside this folder": "writes to a file outside Orbit's own folder", "tells the Mac to: do shell script": "tells the Mac to run a hidden command", "sends data to a website": "sends something from this Mac to a website"}
+
+
+def plainly(reason: str) -> str:
+    bare, bracket, rest = reason.partition(" (")
+    return PLAIN.get(bare, bare) + bracket + rest
+
+
 def question(command: str, reason: str = "") -> str:
     """The end of a long command counts as much as its beginning, so both are on the card, and the reason first."""
     shown = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
-    return f"Orbit wants to run this. It {r if (r := reason or why(command)) else 'may change something'}:\n\n{shown}"
+    return f"Orbit wants to run this. It {plainly(r) if (r := reason or why(command)) else 'may change something'}:\n\n{shown}"
 
 
 # Typed into Terminal the same words can be a message to somebody ("send the old file"): there a command is one that begins like one.
@@ -602,8 +614,12 @@ def typed_risk(text: str) -> bool:
     return bool(TYPED.search(text)) or any(re.search(rf"(?:^|[;&|\n(]\s*){d}\s+\S*[-:/.]", text) for d in DOWNLOADERS) and needs_confirm(text)
 
 
+late = [False]              # was the last no only a question that nobody answered?
+
+
 def ask_user(question: str) -> bool:
     """True only when Allow was pressed. The question travels as an argument, so nothing in it can become script."""
+    late[0] = False
     if os.environ.get("ORBIT_AUTODENY"):       # tests: no window, and the answer is no
         return False
     question = question[:600].encode("utf-8", "replace").decode().replace("\0", "�")       # half a letter or a zero byte can't be handed over: the question would never appear
@@ -612,4 +628,5 @@ def ask_user(question: str) -> bool:
                               capture_output=True, text=True, timeout=WAIT + 15)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
+    late[0] = done.stdout.strip() == "late"
     return done.returncode == 0 and done.stdout.strip() == "Allow"

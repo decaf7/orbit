@@ -106,7 +106,7 @@ def download(url: str, name: str = "", open_after: bool = False, lang: str = "en
     installs anything; for an app, install_app comes after, if Dev asked for that app."""
     import safety
     if safety.tells(url) and not safety.ask_user(safety.ask_address(url)):
-        return "Not downloaded: that address carries something of his, and he did not allow it."
+        return "Not downloaded: that address carries something of his, and he did not allow it. Don't fetch it another way."
     s = fetch.start(url, name, open_after, lang, sha256)
     if s["state"] == "failed":
         return f"It didn't work: {s['note']}"
