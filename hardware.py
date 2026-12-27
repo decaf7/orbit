@@ -24,7 +24,7 @@ def _own(name: str) -> str | None:
         return None
     if name == "vm.swapusage":                              # struct xsw_usage: total, available, used
         return "used = %.2fM" % (struct.unpack_from("QQQ", raw.raw)[2] / 1024 ** 2)
-    if name.endswith("brand_string"):
+    if name.endswith(("brand_string", "productversion")):       # text, also when it is as long as a number
         return raw.value.decode()
     return str(int.from_bytes(raw.raw[:size.value], "little")) if size.value in (4, 8) else None
 

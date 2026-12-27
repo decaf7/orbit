@@ -133,7 +133,13 @@ zmodload zsh/system 2>/dev/null && { zsystem flock -t 0 "$data/setup.lock" 2>/de
 # Stopped from the window or with ctrl-C: what it started stops too, or it would go on downloading with nobody watching.
 setopt traps_async
 below() { local p; for p in $(pgrep -P $1); do below $p; print -- $p; done; return 0 }
-trap 'trap - INT TERM HUP; kill $(below $$) 2>/dev/null; exit 130' INT TERM HUP
+stopped() {
+  trap - INT TERM HUP; kill $(below $$) 2>/dev/null || true       # nothing left to stop is no reason to end here
+  # $here is gone when the stop came right after the two folders changed places
+  if (( taken )) || [[ ! -d $here ]]; then "$python" -I "${here%.new}/update.py" back --quiet >> "${here%.new}/setup.log" 2>&1; fi
+  exit 130
+}
+trap stopped INT TERM HUP
 : > "$log"
 print -- "\n  ${b}Orbit${n}\n  ${d}Talk to your Mac. Orbit gets it done.${n}\n"
 

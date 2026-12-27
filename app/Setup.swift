@@ -344,7 +344,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     var elsewhere: Bool { !story.app.hasPrefix("/Applications/") && FileManager.default.fileExists(atPath: "/Applications/Orbit.app") }
     var short: Bool { need.free < pick.space(here: need.here) }
     /// Until setup.sh lets the two change places, the Orbit that was there is untouched; a step that fails after that puts it back.
-    var still: String { [.offline, .line, .space, .paused, .other].contains(trouble.kind) && FileManager.default.fileExists(atPath: folder.appendingPathComponent("main.py").path) ? " The Orbit you had is still in its place." : "" }
+    var still: String { !story.steps.contains { $0.name == "Orbit app" && $0.state != .next } && [.offline, .line, .space, .paused, .other].contains(trouble.kind) && FileManager.default.fileExists(atPath: folder.appendingPathComponent("main.py").path) ? " The Orbit you had is still in its place." : "" }
     var hasLog: Bool { !story.steps.isEmpty && FileManager.default.fileExists(atPath: log.path) }
 
     init() {
