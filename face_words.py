@@ -153,7 +153,7 @@ class Words:
         """A piece of her reply, as its sound starts. A piece without a reply around it opens one.
         secs = how long it sounds; None = her usual pace."""
         text = clean(text)
-        if self.hidden:
+        if self.hidden and not self.reading:             # with her voice off, what she answers can only be read
             return
         if text:
             self.later = None

@@ -141,7 +141,7 @@ class Jobs:
         if not prompt:
             raise ValueError("A job needs to be told what to do.")
         if HERSELF.search(f"{title}\n{prompt}"):
-            raise ValueError("A job never changes Orbit herself: it makes the whole Mac slow and can break her. Tell him in one sentence that this comes with an update.")
+            raise ValueError("A job never changes Orbit herself: it makes the whole Mac slow and can break her. Tell him in one sentence that this comes with an update, unless his own rules say otherwise.")
         with self._lock:
             if self._closed:
                 raise ValueError("I'm switching off, so no new jobs now.")

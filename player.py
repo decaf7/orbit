@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import actions as A
 import keyboards
+from clips import BUTTONS as CLIPS
 from routines import Refused
 
 
@@ -21,7 +22,7 @@ class Late(Exception):
     """It was asked and did not answer in time."""
 
 
-ACTIONS = ("status", "play", "pause", "seek_by", "seek_to", "subtitles", "fullscreen", "next", "previous", "speed", "skip")
+ACTIONS = ("status", "play", "pause", "seek_by", "seek_to", "subtitles", "fullscreen", "next", "previous", "speed", "skip", "auto_next")
 SCRIPTED = ("Spotify", "Music", "TV", "QuickTime Player")
 JS_OFF_FOR = 300.0
 _js_off: dict[str, float] = {}   # browser -> when it last said that scripts from outside are switched off
@@ -165,7 +166,7 @@ BUTTONS = {
     "play": r"play|resume|play video|تشغيل|استئناف", "pause": r"pause|pause video|إيقاف مؤقت|ايقاف مؤقت|إيقاف",
     "full": r"full ?screen|enter full ?screen|theat(er|re) full ?screen|ملء الشاشة|وضع ملء الشاشة|شاشة كاملة",
     "unfull": r"exit full ?screen|exit full ?screen mode|الخروج من (وضع )?ملء الشاشة",
-    "next": r"next|next video|next episode|play next episode|التالي|الحلقة التالية", "previous": r"previous|replay|السابق",
+    "next": rf"{CLIPS['next']}|next|next video|next episode|play next episode|التالي|الحلقة التالية", "previous": rf"{CLIPS['previous']}|previous|replay|السابق",
     "skip": r"skip intro|skip recap|skip credits|skip|skip ads?|تخطي المقدمة|تخطي|تخطي الإعلانات?",
     "subs": r"subtitles/closed captions|subtitles|closed captions|captions|cc|الترجمة|الترجمة والشرح|الترجمة/الشرح",
 }
@@ -283,6 +284,13 @@ def _control(action: str, value="", app: str = "") -> str:
            "stop": "pause", "back": "seek_by"}.get(action, action)
     if act not in ACTIONS:
         raise Refused(f"I know: {', '.join(ACTIONS)}.", "ما أعرف هالأمر.")
+    if act == "auto_next" or act in CLIPS and not app:
+        import clips
+        if act == "auto_next":
+            return ("From now on the next clip comes by itself when one has ended, until he says stop. Your part is done: don't watch or scroll." if clips.follow()
+                    else "No short clip with a progress bar is open: nothing follows by itself.")
+        if (pid := clips.place(sure=True)) and clips.step(pid, act):
+            return f"{act}: pressed the page's own button."
     v = None
     if act in ("seek_by", "seek_to"):
         v = seconds(value if str(value).strip() else 10)

@@ -43,6 +43,7 @@ OWED_AFTER = 14.0        # nothing at all happened after the user spoke: say so
 ROUGH = 0.5               # below this the mind is told that the words were heard badly, and asks about the part that matters
 UNHEARD = 30.0           # unsure words twice within this time are for her after all
 FILM_ANSWER = 15.0       # while something plays, an answer to her own question needs no name for this long
+CALLED = 20.0            # seconds after "Orbit": the next sentence is for her
 ALOUD = re.compile(r"\b(?:talk|speak|answer|say it)\b.{0,12}\b(?:to me|out loud|aloud|with your voice)\b|\buse your voice\b|\bstart talking\b"
                    r"|تكلمي|كلميني|بصوتك|بصوت عالي", re.I)
 # A promise with a time or an event in it, hers (PROMISE) or asked for (TELL_ME), and the tools that make it true.
@@ -56,6 +57,7 @@ KEEPS = {"remind_me", "tell_me_when", "add_to_calendar", "reminders_app", "start
 OTHERS = 45.0            # this long after the last exchange an early command (_begin) needs no name
 LISTEN_FROM, LISTEN_EVERY = 8.0, 9.0      # in a long story: a quiet "mm-hm" at a gap, not more often than this
 WAIT = {"en": ["One sec, let me think.", "Give me a second.", "Let me check that.", "Hmm, hold on.", "Let me look."], "ar": ["لحظة، خليني أفكر.", "ثانية بس.", "خليني أشوف.", "امم، لحظة.", "دقيقة أشوفها."]}
+AT_IT = {"en": ["On it, give me a few seconds.", "Doing it now.", "Working on it.", "I'm on it."], "ar": ["أشتغل عليها، ثواني.", "أسويها الحين.", "ثواني وتكون جاهزة.", "عليها الحين."]}
 STILL = {"en": ["Still on it.", "Still working on it.", "Not done yet, still at it.", "I haven't forgotten you, still on it."], "ar": ["لسا أشتغل عليها.", "معك، لسا فيها.", "ما نسيتك، لسا فيها.", "للحين أشتغل عليها."]}       # for when nothing more is known; "almost there" would be a claim
 STILL_EVERY = 120.0       # after the last of STILL_AFTER: every so often, with how long it has been and how to end it
 # What Mind.at_work reports, in words. {n}: the steps so far, {m}: minutes since the request.
@@ -200,7 +202,7 @@ CLAUDE_AGAIN = {"en": ["Claude answers again. What was it you wanted?", "Claude 
 NET_AGAIN = {"en": ["The internet is back. What was it you wanted?", "Internet's back. Say that again?"], "ar": ["رجع النت. عيد لي طلبك؟", "وأخيرا رجع النت. وش كنت تبي؟"]}
 MIC_DOWN = {"en": "I've lost the microphone. Trying to get it back. You can still type to me.", "ar": "ضاع مني المايك وأحاول أرجعه. تقدر تكتب لي."}
 MIC_BACK = {"en": ["The microphone is back.", "Okay, I can hear again."], "ar": ["رجع المايك.", "رجعت أسمعك."]}
-HAND = {"en": "You took the mouse, so I stopped. Say “go on” and I'll continue.", "ar": "مسكت الماوس فوقفت. قل «كملي» وأكمل."}
+HAND = {"en": "You clicked, so I stopped. Say “go on” and I'll continue.", "ar": "ضغطت بالماوس فوقفت. قل «كملي» وأكمل."}
 JOBS_ENDED = {"en": "Stopped, and so did the work in the background: {}.", "ar": "وقفت، ووقف معه الشغل اللي في الخلفية: {}."}
 MIND_BACK = {"en": ["I can think again.", "Okay, my head is clear again."], "ar": ["رجعت أفكر عادي.", "صفا راسي، رجعت."]}
 NOT_HEARD = {"en": "The others can see me, but my voice did not get into the call. Unhide me once more to try again.", "ar": "الباقين يشوفوني بس صوتي ما دخل المكالمة. اضغط إظهار مرة ثانية ونجرب."}
@@ -324,6 +326,7 @@ class Parts:
     warm: object = None              # open_app_early.Warm: an app that is named starts loading, unseen
     routine: object = None           # routines.match
     halt: object = None              # () -> None: stop a running routine
+    unwritten: object = None         # () -> bool: the words on the screen are off, so only her voice tells that she is at it
     halfway: object = None           # () -> str: how far a stopped row of steps got, told once
     tidy: object = None              # () -> None: a lighter chat that keeps the last exchanges
     before: object = None            # before(text) -> str: a word for the mind when a big job may outlast the user's plan
@@ -406,6 +409,7 @@ class Orbit:
         self.talked_t = -1e9
         self.paused = self.in_call = False
         self.why_quiet = False                          # in this quiet mode the user has seen why no answer comes
+        self.called_t = -1e9                            # when only her name was said: what comes next is for her
         self.unsounded = ("", 0.0)                      # a short "yes" kept back because the user spoke again: (which, when)
         self.stop_t = -1e9                              # when everything was last stopped
         self.drops, self.half, self.given = 0, None, (-1e9, [])      # rows called off; a part that failed during the sentence; what her hands took of the last sentence
@@ -969,6 +973,10 @@ class Orbit:
                 d = Decision("asks", d.text, note=ask, why="a word is missing")
             else:
                 offline.over()
+        if d.kind == "ask" and self.now() - self.called_t < CALLED:
+            d.note = (d.note + "\n" if d.note else "") + "[He called you by your name right before this, so it is for you. Never only <silent/>: do it, or ask in a few words what he means.]"
+        if d.kind not in ("yes", "ignore"):
+            self.called_t = -1e9                        # the first sentence after her name, not the ones after it
         self._count_wish(d, here, conf, t_end, typed)
         self.took, self.let = d.kind, LET_GO.get(d.kind, "stopped")
         if d.kind != "ignore":
@@ -1371,6 +1379,7 @@ class Orbit:
 
     # ---- doing ------------------------------------------------------------------------------
     def do_yes(self, d, t) -> None:
+        self.called_t = t
         self._ack("yes")
 
     def do_hush(self, d, t) -> None:
@@ -2150,10 +2159,12 @@ class Orbit:
             self._ack(kind)
 
     def _long_wait(self, mid: int) -> None:
-        """Seconds of nothing after her "hmm": one short sentence, once, so that it doesn't seem frozen. Not while her hands are at work."""
-        if self.busy_id == mid and self.p.mind.busy() and mid not in self.spoken and not self.answered and not self.acting and not self.talker and not self.in_call \
+        """Seconds of nothing after her "hmm": one short sentence, once, so that it doesn't seem frozen. While her hands are at work the
+        line beside her shows the steps; only without it she says so."""
+        works = self.acting
+        if self.busy_id == mid and self.p.mind.busy() and mid not in self.spoken and not self.answered and not (works and not (self.p.unwritten and self.p.unwritten())) and not self.talker and not self.in_call \
                 and not self.paused and not self._talking() and self.now() > self.quiet_until and self.now() - self.last_voice_t > 2.0:
-            self.say(fresh(WAIT[self.lang]), mind=mid)
+            self.say(fresh((AT_IT if works else WAIT)[self.lang]), mind=mid)
             self.waiting = self.reply.voice if self.reply else 0
 
     def _still(self, mid: int) -> None:
@@ -2677,8 +2688,8 @@ class Orbit:
                 self.note("result", e["note"], "info", 0.0) if self.paused else self.announce(e["note"])
 
     def on_aside(self, e) -> None:
-        """A hand on the mouse in the middle of her work ends all of it, her voice too (stopped). On the keyboard, or before
-        she began, she lets the user go first, says so once, and says when she goes on."""
+        """A click in the middle of her work ends all of it, her voice too (stopped). On the keyboard, or before she began, she lets
+        the user go first, says so once, and says when she goes on. For a mouse that only moves she waits without a word."""
         if e.get("stopped"):
             if self._talking():
                 self._cut(0)
@@ -2689,7 +2700,7 @@ class Orbit:
                 self.todo = []
             return self.note("hand", HAND[self.lang], "info", 10.0)
         if e["on"]:
-            self.aside_said = self.now() - self.aside_t > ASIDE_AGAIN
+            self.aside_said = self.now() - self.aside_t > ASIDE_AGAIN and e.get("by") != "mouse"
             self.aside_t = self.now()
             if self.aside_said and not self.talker and not self._talking() and not self.paused:
                 self.say(fresh(YOURS[self.lang]), mind=self.busy_id)

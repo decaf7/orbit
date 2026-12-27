@@ -173,7 +173,7 @@ Only the last version that worked is kept, until the next update. For an older o
 | No voice | Say or type "use your voice", and check the volume. After opening, or after a long rest, the first sentence can take a few seconds. |
 | Friends in a call see Orbit but don't hear her | That needs the sound cable: `./setup.sh --voice-notes`. |
 | The Arabic voice says a word strangely | Ask her to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
-| Orbit clicks the wrong thing | Say "stop", or just take the mouse: she lets go. Then say it with the exact name on the button. |
+| Orbit clicks the wrong thing | Say "stop", or click somewhere yourself: she stops. Then say it with the exact name on the button. |
 | Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. `.venv/bin/python -I timeline.py` in the Orbit folder shows where the time of your last wishes went, and `report.py` how fast she is in general. Both put a small text file on your Desktop, with numbers and without your words. |
 | "This Mac can't look up website addresses" | The internet is there, but DNS isn't. Turn Wi-Fi off and on, or look at the DNS servers in System Settings, Wi-Fi, Details. |
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |

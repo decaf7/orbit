@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import functools
 import fcntl
+import json
 import os
 import random
 import signal
@@ -167,6 +168,14 @@ class Film:
         return self.on
 
 
+def words_off() -> bool:
+    """Did the user switch the words on the screen off?"""
+    try:
+        return json.loads((WORKDIR / "style.json").read_text()).get("text_hidden") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 class App:
     def __init__(self) -> None:
         self.set = Settings()
@@ -279,6 +288,7 @@ class App:
         import window_text
         self.parts.changed = self.push_config
         self.parts.halfway = __import__("stopped_steps").told
+        self.parts.unwritten = words_off
         self.parts.see = lambda text: window_text.see(self.comp) if window_text.about(text) and getattr(self, "comp", None) else ""
         glance = window_text.Glance()
         self.parts.glance = glance.start

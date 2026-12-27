@@ -364,7 +364,8 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
 MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "chromes", "groom", "crumb", "krome", "khrome"), "Safari": ("so far e", "sef ari", "suffer e"),
             "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
             "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander"),
-            "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer",), "Logic Pro": ("logic",), "Snapchat": ("snap",)}
+            "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer",), "Logic Pro": ("logic",), "Snapchat": ("snap",),
+            "TikTok": ("touch", "tick tock", "tic toc", "tick talk", "tic tac", "tech talk", "tick tuck", "tic tock")}
 _SOUNDS = ((r"ph", "f"), (r"ght", "t"), (r"ch(?=[rl])|ck|q|kh|c(?![eihy])|ch$", "k"), (r"c(?=[eiy])|z", "s"), (r"x", "ks"), (r"wh", "w"), (r"y$", "i"), (r"e$", ""), (r"(.)\1", r"\1"))
 
 
@@ -1582,7 +1583,28 @@ def _scrolled(bars: list, was: list, web: bool, a: dict, name: str, ar: bool) ->
     return Result(True, says[ar], f"nothing to scroll: {name} is at the end already")
 
 
+def _clip(a: dict, ar: bool) -> Result | None:
+    """On a page of short clips "scroll down" is the next clip, and "keep scrolling" the next one whenever one ends. None: no such page is meant."""
+    import clips
+    if (pid := clips.place(sure=bool(a.get("ended")))) is None:
+        return _no(ar, "I don't see a clip that I could follow.", "ما أشوف مقطع أتابعه.") if a.get("ended") else None
+    if not a.get("ended") and not clips.step(pid, "next" if a["dir"] == "down" else "previous"):
+        return None
+    if a.get("ended") or a.get("glide") and a["dir"] == "down":
+        if clips.follow():
+            return Result(True, "أبشر، كل ما خلص واحد أجيب اللي بعده." if ar else "Okay, the next one comes when it ends.", f"following the clips in {_name(pid)}")
+        if a.get("ended"):
+            return _no(ar, "I can't see when this one ends.", "ما أقدر أشوف متى يخلص.")
+    return Result(True, "", f"{'next' if a['dir'] == 'down' else 'previous'} clip in {_name(pid)}")
+
+
 def _scroll(a: dict, ar: bool) -> Result:
+    if a.get("stop"):
+        import clips
+        clips.stop()
+        return Result(True, "", "no more scrolling by itself")
+    if a["dir"] in ("down", "up") and not a.get("to_end") and (done := _clip(a, ar)):
+        return done
     pid = front_pid()
     win = _attr(_ax(pid), "AXFocusedWindow") if pid else None
     fr = _frame(win) if win is not None else None
@@ -1990,6 +2012,10 @@ def _media(a: dict, ar: bool) -> Result:
             return Result(True, "", f"{act} in {app}: {out}", sure=ok and (act not in ("play", "pause") or out.strip().startswith("play" if act == "play" else "paus")))
     if act == "play" and now is None:
         return _no(ar, "I can't tell what's playing.", "ما أقدر أعرف وش شغال.")
+    if act in ("next", "previous") and not app:
+        import clips
+        if (pid := clips.place(sure=True)) and clips.step(pid, act):
+            return Result(True, "", f"{act} clip in {_name(pid)}")
     web = next((n for n in now or [] if n in BROWSERS), "") or (_paused_app if act == "play" and _paused_app in BROWSERS else "")
     if web and (takes := _player_app()) is not None and takes != web:   # the key would go to another app, or open Apple Music
         done = _on_page(act, web)
@@ -2102,6 +2128,8 @@ def _song(a: dict, ar: bool) -> Result:
     was = mark()
     stop = lambda: mark() != was                        # noqa: E731
     lang = "ar" if ar else "en"
+    if a.get("swap") and (now := playing()) and all(n in BROWSERS for n in now) and not music.SONG.exists():
+        return _media({"act": "next"}, ar)              # a video plays, no song of hers: "another one" is another video
     if a.get("swap"):
         ok, said = music.swap(stop, lang)
     elif a.get("mine"):

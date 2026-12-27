@@ -259,7 +259,7 @@ def close(mine: Path = PLACE, may=asked) -> None:
 # ---- what nobody owns any more --------------------------------------------------------------------------------------------
 # Marks an open Orbit leaves for its own other programs. They hold nothing. Lock files stay: the lock itself goes with its program, and an empty file locks nobody
 # out. "mic_was" stays too: with it the next Orbit gives the user's own microphone back.
-MARKS = ("crew.sock", "halt", "asked", "talking", "hurry", "interpret", "may_install", "request.now", "hands.alive", "hands.at", "hands.off", "hung", "song.on", "voice_note", "ear_kept")
+MARKS = ("crew.sock", "halt", "asked", "talking", "hurry", "interpret", "may_install", "request.now", "hands.alive", "hands.at", "hands.off", "hung", "song.on", "clips.on", "voice_note", "ear_kept")
 
 
 def stale() -> list[Path]:

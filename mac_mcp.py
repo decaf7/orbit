@@ -59,7 +59,7 @@ import search_stats  # noqa: E402
 import aim  # noqa: E402
 from safety import OPENS as RUNS, ask_user  # noqa: E402
 import guarded  # noqa: E402  the list of protected actions the user can read
-from takeover import Takeover, mouse_idle  # noqa: E402
+from takeover import Takeover, click_idle, mouse_idle  # noqa: E402
 
 comp = Computer()
 ov = Overlay.connect(os.environ.get("OVERLAY_SOCK"))
@@ -85,12 +85,12 @@ def _mid() -> bool:
 def _hand() -> None:
     """Runs in the watcher's thread the moment the user touches the Mac."""
     touched.set()
-    if watch.by == "mouse" and _mid() and not _desk():
+    if watch.clicked and _mid() and not _desk():
         _he_took_it()
 
 
 def _he_took_it() -> None:
-    """The user's hand on the mouse leaves the same mark as the word "stop": every tool sees it before its next movement, and the
+    """A click of the user's leaves the same mark as the word "stop": every tool sees it before its next movement, and the
     app stops her mind, her voice and what is still waiting."""
     if not halted(_acted_wall[0]):
         halt_now()
@@ -121,7 +121,7 @@ watch = Takeover(_hand)
 
 class Stop:
     """What computer.py checks between two movements. The user's "stop" drops the request and touches a file; the file works even
-    while her mind is busy. A hand on the mouse leaves the same mark; the keyboard doesn't."""
+    while her mind is busy. A click leaves the same mark; a moving mouse and the keyboard only make her wait."""
 
     def __init__(self, cancel: threading.Event | None = None) -> None:
         self.cancel, self.since = cancel or threading.Event(), time.time()
@@ -154,10 +154,14 @@ def _dragging() -> bool:
 
 
 def _until_still(stop: Stop) -> None:
-    """Before every step: the user's keys go first, so that hers don't mix with them. A hand on the mouse in the middle of her
-    work ends it."""
-    if _mid() and mouse_idle() < min(GAP, time.time() - _acted_wall[0] - 0.1) and _moved():
+    """Before every step: the user's keys go first, so that hers don't mix with them. While the mouse moves she waits; a click in
+    the middle of her work ends it."""
+    since = min(GAP, time.time() - _acted_wall[0] - 0.1)
+    if _mid() and click_idle() < since:
         _he_took_it()
+    elif _mid() and mouse_idle() < since and _moved():
+        watch.by = "mouse"
+        touched.set()
     if stop.is_set():
         raise HandsOff("called off")
     if touched.is_set():
@@ -194,7 +198,7 @@ def _step_aside(stop: Stop, look=_place) -> None:
     """The user goes first: she waits until the Mac is still, then goes on. If another window is in front by then she doesn't
     click blindly, but says so."""
     before, t0 = look(), time.monotonic()
-    ov.send(op="aside", on=True)
+    ov.send(op="aside", on=True, by=watch.by)
     try:
         while watch.since_user() < REST:
             hands_wait()
@@ -205,8 +209,9 @@ def _step_aside(stop: Stop, look=_place) -> None:
     finally:
         touched.clear()
         watch.rearm()
-        ov.send(op="aside", on=False, secs=round(time.monotonic() - t0, 1))
+        ov.send(op="aside", on=False, secs=round(time.monotonic() - t0, 1), by=watch.by)
         _aside_time[0] += time.monotonic() - t0
+        _left[0] = _pointer()                       # it may rest somewhere else now
     after = look()
     if before and after and before != after:
         raise ActionError(f"The user used the Mac in between and {after[1]} is in front now, not where it was. Look at the screen, then go on")
@@ -757,7 +762,7 @@ def _tool(fn):
             with objc.autorelease_pool():       # see ax_tree._let_go
                 return fn(*a, **kw)
         except HandsOff:
-            return "This was called off before it was finished: the user said stop or took the mouse. Do nothing more until he asks."
+            return "This was called off before it was finished: the user said stop or clicked. Do nothing more until he asks."
         except ActionError as e:
             return f"Error: {e}"
         except Exception as e:                  # else the answer is only "Error executing tool", and the cause is lost
@@ -2727,6 +2732,44 @@ def _here() -> int:
     return _pid() or ax_tree.front_pid()
 
 
+PLUS_MENU = re.compile(r"discord", re.I)         # these keep "Record Voice Message" in the menu of the plus beside the message box
+
+
+def _plus(items: list):
+    """The plus of such an app: the nearest button left of the message box, whatever it is called there and in his language."""
+    box = max((i for i in items if i.role == "TextArea" and i.frame[2]), key=lambda i: i.frame[1], default=None)
+    if box is None:
+        return None
+    x, y, _, h = box.frame
+    near = [i for i in items if i.role in ("Button", "PopUpButton", "MenuButton") and i.frame[2] and x - 90 < i.center[0] <= x + 4 and y - 24 < i.center[1] < y + h + 24]
+    return max(near, key=lambda i: i.center[0], default=None)
+
+
+def _from_menu(pid: int, plus, stop: Stop) -> str:
+    """Opens the plus and presses its "Record Voice Message". The answer says what is wrong, "" when it records."""
+    import voice_message as V
+    for _ in range(2):                                        # the second time with the pointer
+        ok, said = _press_item(plus, stop)
+        if not ok:
+            return said
+        end = time.monotonic() + 1.5
+        while time.monotonic() < end:
+            if stop.is_set():
+                raise HandsOff("called off")
+            line = next((i for i in ax_tree.scan(pid=pid, budget=0.8, menus=False)[1] if i.role == "MenuItem" and V.RECORD.search(i.label) and not V.NOT.search(i.label)), None)
+            if line is not None:
+                ok, said = _press_item(line, stop)
+                return "" if ok else said
+            time.sleep(0.1)
+    return "the menu of the plus shows no “Record Voice Message”. In some chats and servers voice messages are switched off"
+
+
+def _bin(pid: int) -> bool:
+    """Throws away the recording she has just begun."""
+    it = next((i for i in ax_tree.scan(pid=pid, budget=1.0, menus=False)[1] if i.role == "Button" and re.match(r"\W*(?:delete|discard|حذف)\b.*(?:voice|record|صوت|تسجيل)", i.label, re.I)), None)
+    return it is not None and _press_item(it, Stop())[0]
+
+
 def _recorder(pid: int):
     """(the app, its button that begins a voice message, why not). No button and no reason: it becomes a file."""
     import voice_message as V
@@ -2737,6 +2780,9 @@ def _recorder(pid: int):
     if any(i.role == "Button" and V.WAITING.search(i.label) for i in items):
         return app, None, "Nothing recorded: another recording is still waiting in this chat. He wants a new one: delete that one with the bin, then voice_note again."
     button = next((i for i in items if i.role == "Button" and V.RECORD.search(i.label) and not V.NOT.search(i.label)), None)
+    if button is None and PLUS_MENU.search(app):
+        button = _plus(items) or _plus(ax_tree.scan(pid=pid, budget=2.5, menus=False)[1])
+        return app, button, "" if button is not None else "Nothing recorded: no chat with a message box is open there. Open the chat, then voice_note once more."
     if button is None and any(i.role == "TextArea" for i in items):
         return app, None, ("Nothing recorded: this chat shows no microphone button. Usually words are still written in its box, or no chat is open. "
                            "Clear the box or open the chat, then voice_note once more.")
@@ -2775,29 +2821,48 @@ def _record_in_app(pid: int, app: str, button, voice: _Sentences, sr: int, stop:
     import voice_message as V
     from AppKit import NSRunningApplication
     here = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-    V.mark(str(here.bundleIdentifier() or "") if here else "")
+    bundle, hidden = str(here.bundleIdentifier() or "") if here else "", bool(PLUS_MENU.search(app))
+    V.mark(bundle)
     ov.status("acting", "Speaking into the chat")
     paused, pause, long, k = False, None, 0.0, 0
     with V.Cable() as cable:
         if stop.is_set():
             raise HandsOff("called off")
-        ok, said = _press_item(button, stop)
-        if not ok:
-            return f"Error: nothing recorded, {said}"
-        time.sleep(0.6)                                       # the app opens the microphone first
+        if hidden:
+            if no := _from_menu(pid, button, stop):
+                return f"Error: nothing recorded, {no}."
+            end = time.monotonic() + 3
+            while (mics := V.listens(bundle)) == set() and time.monotonic() < end and not stop.is_set():
+                time.sleep(0.05)
+            if mics is not None and cable.uid not in mics and not stop.is_set():      # it would record the room, or nothing
+                gone = "I threw the empty recording away" if _bin(pid) else "an empty recording is still there: delete it with the bin"
+                return (f"Error: {app} didn't take my voice, {gone}. " + ("It listens to one fixed microphone: in its settings, Voice & Video, the input device must be Default. Offer him to set that."
+                                                                          if mics else "It never opened the microphone."))
+            time.sleep(0.3 if mics else 0.6)
+        else:
+            ok, said = _press_item(button, stop)
+            if not ok:
+                return f"Error: nothing recorded, {said}"
+            time.sleep(0.6)                                   # the app opens the microphone first
         whole = True
         while whole and (a := voice.get(k, stop.is_set)) is not None:
             whole = cable.say(np.concatenate([a, np.zeros(int(0.28 * sr), np.float32)]), sr, stop.is_set)
             long, k = long + len(a) / sr, k + 1
         whole = whole and not stop.is_set()
         for _ in range(4):                                    # an app that goes on recording would record the room
-            pause = next((i for i in ax_tree.scan(pid=pid, budget=0.6, menus=False)[1] if i.role == "Button" and V.PAUSE.search(i.label)), None)
+            if hidden and paused and V.listens(bundle) == set():
+                pause = None
+                break
+            items = [i for i in ax_tree.scan(pid=pid, budget=0.6, menus=False)[1] if i.role == "Button"]
+            pause = next((i for i in items if V.PAUSE.search(i.label)), None)
+            if pause is None and hidden and not paused:       # its stop button stands where the plus was
+                pause = next((i for i in items if abs(i.center[0] - button.center[0]) < 14 and abs(i.center[1] - button.center[1]) < 14 and not re.search(r"play|تشغيل", i.label, re.I)), None)
             if pause is None and paused:
                 break
             if pause is not None:
                 paused = _press_item(pause, Stop())[0] or paused
             time.sleep(0.25)
-        paused = paused and pause is None
+        paused = paused and pause is None and not (hidden and V.listens(bundle))
     if not whole:
         raise HandsOff("called off")
     if voice.fault or k < voice.many or not k:
@@ -2810,7 +2875,7 @@ def _record_in_app(pid: int, app: str, button, voice: _Sentences, sr: int, stop:
 
 @mcp.tool()
 def voice_note(text: str) -> str:
-    """A voice message in your own voice, for WhatsApp, Telegram, a mail. First open the right chat, then voice_note(what you want to say).
+    """A voice message in your own voice, for WhatsApp, Discord, Telegram, a mail. It finds the recorder by itself, also behind Discord's plus: never press that yourself first. First open the right chat, then voice_note(what you want to say).
     When this Mac has a sound cable, it is recorded with the app's own microphone button and waits there: look that it is the right chat,
     then ask him "send it, or play it first?". Never ask before you record: he asked, so say one short sentence ("Recording it now.") and record at once: you are silent as long as the message lasts. Never send without his yes. Otherwise you get a sound file on the clipboard: click the message field, super+v, look, send, and tell him it
     arrives as a file. Up to about a minute of talking."""

@@ -193,7 +193,7 @@ def player(action: str, value: str = "", app: str = "") -> str:
     """Remote control for the video or music that is open: YouTube, Netflix and others in the browser, Stremio, TV, Spotify,
     Music, QuickTime. action: status | play | pause | seek_by (value: seconds, or -30, "1m") | seek_to ("12:30") |
     subtitles (on/off) | fullscreen (on/off) | next | previous | speed ("1.5") | skip (intro or a skippable ad).
-    app: only when it isn't the one in front. The answer says how it was done; "check" means look before you say so."""
+    app: only when it isn't the one in front. The answer says how it was done; "check" means look before you say so. next also moves on in TikTok, Shorts and Reels; auto_next does it by itself whenever a clip ends."""
     with _hands() if _hands else nullcontext():
         return players.control(action, value, app)
 

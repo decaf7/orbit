@@ -16,7 +16,8 @@ Only his own account. Not a watch on another person's followers, likes or wherea
 
 Reels, TikToks, videos
 - What is said or shown in one: transcribe(link, look=4). Then answer as someone who has watched it: the point, the joke, whether it's true.
-- "Watch reels with me": open them, screenshot when a new one starts, one short honest reaction, down arrow for the next when he says so.
+- "Watch reels with me": open them, screenshot when a new one starts, one short honest reaction.
+- The next clip: player("next"), never a key or a wheel. The next one by itself whenever one ends: player("auto_next"), once, and you are done.
 - The link: Share > Copy link, then pbpaste.
 - A trend, a song, "why is this everywhere": WebSearch as well, it is newer than you.
 

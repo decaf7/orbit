@@ -1,4 +1,4 @@
-"""Notices when the user touches the mouse or keyboard, so her hands let go at once.
+"""Notices when the user touches the mouse or keyboard, so her hands wait, and stop at a click.
 
 A listen-only event tap: it can see that there was input, never change or block it. It keeps only that there
 was input, when, and whether by mouse or keys. Key codes, characters and positions are never read.
@@ -49,13 +49,23 @@ def _program(pid: int) -> str:
     return buf.value.decode(errors="replace") if n > 0 else ""
 
 
-_MOUSE = (*MOVES, Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown, Q.kCGEventOtherMouseDown, Q.kCGEventScrollWheel)
+_BUTTONS = (Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown, Q.kCGEventOtherMouseDown)
+_MOUSE = (*MOVES, *_BUTTONS, Q.kCGEventScrollWheel)
+
+
+def _since(kinds) -> float:
+    s = min(float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, t)) for t in kinds)
+    return s if s < (time.monotonic() - _last_post) - 0.05 else float("inf")
 
 
 def mouse_idle() -> float:
     """Seconds since the user's hand was on the mouse or trackpad; infinite when the last movement was hers."""
-    s = min(float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, t)) for t in _MOUSE)
-    return s if s < (time.monotonic() - _last_post) - 0.05 else float("inf")
+    return _since(_MOUSE)
+
+
+def click_idle() -> float:
+    """The same for a click alone."""
+    return _since(_BUTTONS)
 
 
 def _idle() -> float:
@@ -71,6 +81,7 @@ class Takeover:
         self.on = False            # is the tap really listening?
         self._acting = False
         self.by = ""               # what the user touched: "mouse" (the trackpad too) or "keys"
+        self.clicked = False       # and whether it was a click: that ends her work, a mere movement lets her wait
         self._told = False         # one takeover per stretch of acting, not one per event
         self._last = float("-inf")
         self._moves: deque[tuple[float, float]] = deque()
@@ -98,7 +109,7 @@ class Takeover:
         if on and not self._acting:
             self._last = max(self._last, self._clock() - self.since_user())  # what happened while the tap was off
             self._moves.clear()
-            self._told = False
+            self._told = self.clicked = False
         self._acting = bool(on)
         if self._tap is not None:
             Q.CGEventTapEnable(self._tap, self._acting)
@@ -140,8 +151,11 @@ class Takeover:
         self._last = now
         with self._lock:
             by = "keys" if kind == "key" else "mouse"
-            tell = self._acting and (not self._told or by == "mouse" and self.by == "keys")     # the mouse counts more than keys, so it is told as well
+            click = kind == "press"
+            # the mouse counts more than keys, and a click more than a movement, so they are told as well
+            tell = self._acting and (not self._told or by == "mouse" and self.by == "keys" or click and not self.clicked)
             self._told = self._told or tell
+            self.clicked = self.clicked or tell and click
             self.by = by if tell else self.by
         if tell:
             try:
@@ -151,7 +165,7 @@ class Takeover:
 
     def rearm(self) -> None:
         """The user is still again and she goes on: the next touch counts as a new takeover."""
-        self._told = False
+        self._told = self.clicked = False
 
     def _callback(self, _proxy, etype, event, _ref):
         if etype in _OFF:

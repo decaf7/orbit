@@ -23,7 +23,7 @@ WhatsApp (not on this Mac: https://web.whatsapp.com in the browser)
 
 Messages: open "imessage://+9665..." or "sms:+9665...", then type. FaceTime: open "facetime://NUMBER" asks him before it calls.
 Instagram and TikTok messages: the same way, in the browser.
-Discord: Cmd+K, name, Return. Teams: Cmd+E (search), name. [both unverified here]
+Discord: Cmd+K, name, Return. A voice message there: open the chat, then voice_note, it finds the recorder behind the plus. Teams: Cmd+E (search), name. [both unverified here]
 
 "Reply to this", "رد عليه": the open chat or mail is the one he means
 1. read_screen; is the beginning cut off, scroll up until you know what this is about: who they are to him, what they want, what he said last, any date,

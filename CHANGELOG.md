@@ -2,6 +2,24 @@
 
 What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
 
+## 0.3.3
+
+### Changed
+
+- Moving the mouse while she works no longer ends the task: she waits until your hand is still and goes on. A click, "stop" and Esc twice still end everything at once.
+
+### Fixed
+
+- Voice messages in Discord: she finds the recorder behind the plus, speaks into it, stops it and waits for your yes. If Discord listens to one fixed microphone, she says so instead of leaving you an empty recording.
+- "Next" on TikTok, Shorts and Reels presses their own button, also while you work in another window. It no longer puts on a song, and "scroll down" no longer scrolls the window next to it.
+- "When it's done, scroll" and "keep scrolling" bring the next clip each time one ends, until you say "stop scrolling".
+- "Yes" and "yeah" count as your answer, also when she said one more sentence after her question.
+- "Open touch" is TikTok.
+- "Stop listening" counts at once, also at the end of other talk or with a video in between. Before, she could miss it twice.
+- After you called her by name and she said yes, she no longer stays silent when she didn't get your next sentence: she asks.
+- With the words on the screen off she says once, after about five seconds of silent work, that she is at it.
+- With "Words on screen" off nothing is written while you two talk. Only when her voice is off too do you still see her answer.
+
 ## 0.3.2
 
 ### Changed

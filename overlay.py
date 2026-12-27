@@ -825,7 +825,7 @@ class Host:
         self.pins.remove(str(m.get("title") or ""))
 
     def op_aside(self, m, now):            # from her tools: the user has a hand on the Mac, or let go again
-        emit(ev="aside", on=bool(m.get("on")), secs=number(m.get("secs"), 0.0, 0.0, 1e4), stopped=bool(m.get("stopped")))
+        emit(ev="aside", on=bool(m.get("on")), secs=number(m.get("secs"), 0.0, 0.0, 1e4), stopped=bool(m.get("stopped")), by=str(m.get("by") or ""))
 
     def op_bar(self, m, now):
         if isinstance(m.get("open"), bool):

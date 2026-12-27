@@ -61,6 +61,28 @@ def devices() -> list[int]:
     return list(ids)
 
 
+def listens(app: str) -> set[str] | None:
+    """The microphones this app (its bundle id) has open right now, by their ids. None: macOS doesn't tell."""
+    import objc
+
+    def get(obj: int, code: str, scope: str = "glob") -> bytes | None:
+        at, size = _Where(_at(code).what, int.from_bytes(scope.encode(), "big"), 0), ctypes.c_uint32(0)
+        if _ca.AudioObjectGetPropertyDataSize(obj, ctypes.byref(at), 0, None, ctypes.byref(size)):
+            return None
+        buf = ctypes.create_string_buffer(size.value or 1)
+        return None if _ca.AudioObjectGetPropertyData(obj, ctypes.byref(at), 0, None, ctypes.byref(size), buf) else buf.raw[:size.value]
+
+    numbers = lambda raw: [int.from_bytes(raw[k:k + 4], "little") for k in range(0, len(raw or b""), 4)]     # noqa: E731
+    if not (programs := numbers(get(1, "prs#"))):
+        return None
+    out = set()
+    for p in programs:
+        ref = get(p, "pbid")
+        if ref and len(ref) == 8 and any(ref) and str(objc.objc_object(c_void_p=int.from_bytes(ref, "little"))).startswith(app) and any(get(p, "piri") or b""):
+            out |= {uid(d) for d in numbers(get(p, "pdv#", "inpt"))}
+    return out
+
+
 def cable() -> int | None:
     """The place of the cable among the sound devices as sounddevice counts them, or None."""
     import sounddevice as sd
@@ -135,6 +157,7 @@ class Cable:
         if not set_input(dev):
             back()
             raise OSError("the Mac didn't take the sound cable")
+        self.uid = uid(dev)
         return self
 
     @staticmethod

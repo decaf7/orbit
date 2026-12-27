@@ -139,7 +139,7 @@ Orbit.app
 | `search_field.py` | A search field or an address bar asked for as a KIND of control, and why something was not found. |
 | `insert_text.py` | Text into the field that has the keyboard, by the quickest way that really works there, and read back every time. |
 | `keyboards.py` | The keyboards of this Mac: which key makes which letter, and switching between Arabic and English like a person does. |
-| `takeover.py` | Notices when you use the mouse or keyboard, so her hands let go at once. |
+| `takeover.py` | Notices when you use the mouse or keyboard: her hands wait, and a click ends what she does. |
 | `input_clashes.py` | Counts, and only counts: do two of her programs ever use the mouse or keyboard at the same moment? |
 | `window_moves.py` | How she carries a window: the same few sums for the window (actions.py moves it) and for her hands (face_reach.py), so they stay together. |
 | `open_app_wait.py` | Follows an app that needs its time, until it is really there. |
@@ -162,6 +162,7 @@ Orbit.app
 | `chat.py` | One person's chat in one step, with the words written in its box. |
 | `forms.py` | Forms: every question of a page, a PDF or a window with what it says now, all answers in one go, each one read back. |
 | `games.py` | Playing: one turn on a board, keys held down, and a small fast loop that reacts without the mind. |
+| `clips.py` | Short clips in a browser: the next one, the one before, and the next one by itself when one ends. |
 | `player.py` | One remote control for whatever is playing: a video in the browser, or a player app. |
 | `music.py` | Music without thinking: a song she chooses, another one than this, one by name. |
 | `spotify.py` | Plays what was asked for in Spotify, in one step. |

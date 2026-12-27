@@ -119,7 +119,7 @@ SLEEP = _set("pause", "go to sleep", "sleep", "stop listening", "don't listen", 
 # "Be quiet until I say so": a real pause, not a polite silence.
 _TILL = r"(?:un)?till? i (?:tell|say|call|ask|need|want)(?: (?:you|so|start|your name|for you|to you))*"
 ASLEEP = re.compile(rf"(?:(?:i|want|need|told|you|to|can|could|will|just|and|then|now|please|ok|okay|no|hey|said) )*"
-                    rf"(?:(?:mute yourself|go to sleep|stop listening|do ?n[o']?t listen)(?: to me| to us| to this)?(?: and)?(?: (?:wait|stay (?:quiet|silent|muted)|be quiet))?(?: {_TILL})?"
+                    rf"(?:(?:mute yourself|go to sleep|stop (?:talking (?:and|or) )?listening|do ?n[o']?t listen)(?: to me| to us| to this)?(?: (?:and|or) (?:talking|speaking))?(?: and)?(?: (?:wait|stay (?:quiet|silent|muted)|be quiet))?(?: {_TILL})?"
                     rf"|(?:wait|be quiet|stay quiet|stay silent|stay muted|quiet|do ?n[o']?t (?:talk|speak|answer|say anything)) {_TILL})"
                     rf"(?: (?:right|now|please|for now|okay|ok|for a (?:while|bit|minute)))*"
                     r"|(?:(?:طيب|خلاص|الحين|ابيك|ابغاك|يلا) )*(?:(?:اكتمي|كتمي|سكري) (?:نفسك|صوتك|المايك)|(?:اسكتي|انتظري|لا تتكلمين|لا تسمعين|لا تردين|اكتمي نفسك) (?:لين|لما|الين|حتى|الى ان) (?:اقولك|اقول لك|اناديك|اكلمك|اقول))(?: الحين)?")
@@ -277,13 +277,30 @@ INVITES = re.compile(r"\b(?:(?:just |only )?say (?:yes|yeah|ok|okay|go|the word|
                      r"|(?:قل|قول|قولي|قلي|قل لي) (?:لي )?(?:نعم|اي|إي|ايه|إيه|تمام|اوكي|أوكي|لا)|عطني (?:الموافقة|الاوكي|اوكي)|(?:تبيني|تبغاني|تبغيني) [^.!]*[؟?]", re.I)
 
 
+PLAIN_YES = {"yes", "yeah", "yep", "yes yes", "yeah yeah", "yes please", "نعم", "ايه", "اي", "ايوه", "ايه نعم"}
+MAYBE_YES = "[If this answers something you left open or offered, act on it now, without asking again. If he is only following along, answer [silent].]"
+
+
+def sleeps(text: str) -> bool:
+    """Does it end with "stop listening" as a sentence of its own? Then that counts, whatever was said or played before it, except for an order."""
+    told = [" ".join(re.sub(r"[^\w\s']+", " ", p).lower().split()) for p in re.split(r"(?<=[.!?؟…])\s+", text) if re.search(r"\w", p)]
+    ends = [bool(ASLEEP.fullmatch(p) or p in SLEEP and p not in ("pause", "sleep")) for p in told]
+    return len(told) > 1 and ends[-1] and (ends[-2] or not any(_BEGINS.match(p) for p in told[:-1]))
+
+
 def waits(text: str) -> bool:
     """Did she just leave something to answer? Then "yes" is an answer and no nodding along."""
-    return text.rstrip().endswith(("?", "؟")) or bool(INVITES.search(text))
+    told = [p for p in re.split(r"(?<=[.!?؟…])\s+", re.sub(r"\[\w+\]", " ", text).strip()) if re.search(r"\w", p)]
+    # "Was that a yes? I'm holding it until I know.": a question counts though one more short sentence follows it.
+    return any(p.endswith(("?", "؟")) for p in told[-1:]) or len(told) > 1 and told[-2].endswith(("?", "؟")) and len(told[-1].split()) <= 14 or bool(INVITES.search(text))
 
 
 ASKS = re.compile(r"^\W*(?:(?:and|so|but|okay|ok|well|hey|orbit)\W+)*(?:what|who|when|where|why|how|which|is|are|am|was|were|do|does|did|have|has|you'?re|you are|i'?m|i am|"
                   r"وش|ايش|إيش|مين|متى|وين|ليش|كيف|كم|هل|شنو)\b", re.I)
+
+
+# A sentence that begins like this is an order: "Open Safari. Then stop listening." is both.
+_BEGINS = re.compile(rf"(?:(?:hey|orbit|please|okay|ok|and|now|then|so|can you|could you|يا|اوربت|طيب|الحين|ممكن) )*(?:{ACTION.pattern})", re.I)
 
 
 def for_later(text: str) -> bool:
@@ -555,7 +572,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         return Decision("voice", "off")
     if ASLEEP.fullmatch(" ".join(w for w in raw.split() if w not in NAMES)):
         return Decision("pause", ack="ok")
-    if said in SLEEP and not (said == "pause" and (s.media or s.busy or talking)):
+    if said in SLEEP and not (said == "pause" and (s.media or s.busy or talking)) or sleeps(text):
         return Decision("pause", ack="ok")
     if said in QUIET:
         if s.busy and not talking and words[0] not in ("quiet", "shh", "hush") and not {"quiet", "talking", "speaking", "تتكلمين", "كلام"} & set(words):   # she is silent, so the work is meant
@@ -580,6 +597,8 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if said in AGAIN and s.said and not nodding and (s.speaking or s.spoke_ago < 90 or fresh_cut) and not (said == "again" and s.ctx.get("last_steps")
                                                                                          and s.ctx.get("last_age", 0) < s.spoke_ago):
         return Decision("repeat")
+    if nodding and said in PLAIN_YES and not over_her and not talking and not s.busy and s.spoke_ago < 25:     # to something she left open without a question mark
+        return Decision("ask", text, note=MAYBE_YES)
     if nodding:                  # "mm-hm", "yeah": the user follows; she just goes on
         return Decision("ignore", why="he is only nodding along")
     if "?" not in text and "؟" not in text and set(words) <= FILLER or all(re.fullmatch(r"[uh]*m+|ا+م+|ه?م+|ا+ه+", w) for w in words) or (len(words) == 1 and len(words[0]) == 1):

@@ -49,7 +49,7 @@ Then try one of these:
 | "Put Safari and Notes side by side" | «حطي سفاري والملاحظات جنب بعض» |
 | "What time is it?" | «كم الساعة؟» |
 
-To stop her, say "stop", press <kbd>Esc</kbd> twice, or take the mouse. Everything else she can do is in the [guide](docs/GUIDE.md).
+To stop her, say "stop", press <kbd>Esc</kbd> twice, or click anywhere. If you only move the mouse, she waits and then goes on. Everything else she can do is in the [guide](docs/GUIDE.md).
 
 ## Requirements
 
@@ -82,7 +82,7 @@ The fastest part that can do the job does it. Before anything risky, a window as
 
 ## Performance
 
-What happens on the Mac itself, measured with 0.3.1 on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude. 0.3.2 changed nothing in these parts:
+What happens on the Mac itself, measured with 0.3.1 on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude. 0.3.2 and 0.3.3 changed nothing in these parts:
 
 | | 0.3.0 | 0.3.1 |
 |---|---:|---:|

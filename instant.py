@@ -156,6 +156,7 @@ class _State:
         self.sound = bool(ctx.get("sound"))
         self.between = bool(ctx.get("between"))         # she waits for an answer, or is at work
         self.asked_music = last in ("song", "media", "video")
+        self.on_video = last in ("media", "video", "scroll") and self.sound     # "next" is the next of what plays, never a song she picks
         # "another one" is about music
         self.tune = self.asked_music and (self.sound or self.last is not None) or self.front in ("Spotify", "Music")
 
@@ -840,6 +841,32 @@ def _scroll_on(m, st):
     return st.on_front("scroll", dir=g["d"] or "down", glide="slow" if how in ("slowly", "slow", "softly", "gently") else "fast" if how in ("fast", "quickly") else "even")
 
 
+_ENDS = (r"(?:when|once|after|whenever|every time) (?:it|this|that|they|(?:the|this|that|each|every|a)(?: (?:one|video|clip|tiktok|reel|short))?)(?:'?s| is|'?re| are)? "
+         r"(?:done|over|finished|finishes|finish|ends|ended|end)")
+_ONWARD = r"(?:(?:keep )?scroll(?:ing)?(?: down)?|swipe(?: up)?|(?:go|move|skip|scroll)(?: on)? to the next(?: (?:one|video|clip))?|(?:play|show me) the next(?: (?:one|video|clip))?|next)"
+
+
+_AR_ENDS = (r"(?:لما|اذا|كل ما|بعد ما|يوم) (?:يخلص|خلص|ينتهي|انتهي)(?: (?:المقطع|الفيديو|واحد|هذا))? (?:انزلي?|نزلي?|مرري?|اسحبي?|كملي?|(?:حطي?|جيبي?|شغلي?) اللي بعده)")
+_WHEN_OVER = re.compile(rf"{_ENDS}(?: just| then)? {_ONWARD}|{_ONWARD} {_ENDS}|(?:auto ?-?scroll|scroll (?:automatically|by itself|on its own))(?: for me)?|{_AR_ENDS}")
+
+
+def _when_over(text: str, lang: str) -> list[Step] | None:
+    """"When it's done, scroll": the only "when" that is an order for now, because clips.py sees the end of a clip."""
+    if len(text) > 90 or not _WHEN_OVER.fullmatch(_strip(norm(re.sub(r"[,،.!]+(?=\s|$)", " ", text)))):
+        return None
+    return [Step("scroll", {"dir": "down", "ended": True, **({"lang": "ar"} if lang == "ar" else {})})]
+
+
+@_rule("en", r"(?:stop|quit|no more|don'?t) (?:the )?(?:auto ?-?)?scroll(?:ing)?(?: (?:it|now|anymore))?")
+def _no_scroll(m, st):
+    return st.step("scroll", dir="down", stop=True)
+
+
+@_rule("ar", r"(?:وقفي?|خلاص|بس) (?:ال)?(?:تنزيل|سكرول|تمرير)|لا (?:تنزلين?|تمررين?)")
+def _ar_no_scroll(m, st):
+    return st.step("scroll", dir="down", stop=True)
+
+
 @_rule("en", rf"(?:keep )?scroll(?:ing)?(?: (?:the page|it|this))?(?: (?P<d>up|down))?(?: (?:by )?(?:(?P<a>{_AMOUNT})|{_PAGES}|(?P<times>twice|\w+ times)))?",
        r"page (?P<d>up|down)", rf"(?:go|move) (?P<d>up|down)(?: (?:(?P<a>{_LITTLE}|{_LOT})|{_PAGES}))?", r"(?P<d>up|down) (?P<a>a (?:little|bit|little bit))")
 def _scroll_by(m, st):
@@ -1283,6 +1310,8 @@ def _swap_song(m, st):
 
 @_rule("en", r"(?:next|skip)(?: one)?|(?:skip|swap|change|switch) (?:it|this|that)(?: one)?|(?:play |put on |give me )?(?:another|a different|the next) one|another|(?:play|put on) something else|put something else on|not this(?: one)?|i (?:don'?t|do not) like (?:it|this|that)(?: one)?")
 def _swap_it(m, st):
+    if m[0].split()[0] in ("next", "skip") and st.on_video and not st.opened:
+        return st.step("media", act="next")
     if m[0] in ("next", "skip") and not (st.sound and st.asked_music):
         return None                                     # alone it may be her own words that are to be skipped, or the next thing on a list
     return st.step("song", what="", swap=True) if st.tune and not st.opened else None
@@ -2617,6 +2646,8 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     """The steps this sentence asks for, or None when it needs thinking. Tried as it was said, then without the small words around it."""
     if not isinstance(text, str):
         return _matched(text, lang, ctx)
+    if over := _when_over(text, lang):
+        return over
     if ONCE_THAT.search(text) or TO_SOMEBODY.match(text) or not_hers(text):
         return None                                      # "the second this song ends, lock the screen"
     if len(text) <= MAX_CHARS and TAKES_BACK.search(_bare(text)):

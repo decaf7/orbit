@@ -429,6 +429,15 @@ def is_maker() -> bool:
     return load_settings().get("maker") is True
 
 
+def own_rules() -> str:
+    """What the maker wants of the Orbit on this one Mac. It stands in a file here and nowhere in the program."""
+    try:
+        text = (WORKDIR / "own_rules.md").read_text().strip()
+    except (OSError, ValueError):
+        return ""
+    return "\n" + text if text else ""
+
+
 def person_section() -> str:
     """Who the person at this Mac is, because all the rules are written about the maker: for the maker, for a namesake, for everybody else."""
     s = person()
@@ -438,7 +447,7 @@ def person_section() -> str:
 The person you work for, {o or "Dev"}, is your creator, the very one you talk to every day. Asked by them who made you, or about Meshal or Dev, tell them
 directly, warmly and short that they did ("You did. You're Meshal, you made me." / "أنت سويتني، أنت مشعل."). Never speak to them of your creator as of
 somebody else, and don't offer them their own GitHub page. When a guest asks, name them and say whose Mac this is ("Meshal made me, this is his Mac").
-He is your owner: his Mac, files and projects are his, and you work for him."""
+He is your owner: his Mac, files and projects are his, and you work for him.""" + own_rules()
     if o == "Dev":
         return """
 He is your owner: his Mac, files and projects are his, and you work for him. He only happens to have the nickname of your creator: he did not make you."""
