@@ -138,8 +138,16 @@ def replaced(text: str, now: str, before: str = "") -> bool:
         return bool(b) or now.strip() == text.strip()
     if not a or not b or old and a in (old + b, b + old):
         return False
+    if re.match(r"https?://", now.strip(), re.I) and "." in text and (a := bare(re.sub(r"(?i)^\s*https?://", "", now))).removeprefix("" if b.startswith("www") else "www").startswith(b):
+        return True                             # google.com that became https://www.google.com/
     if b.isdigit():
+        if not a.isdigit() and len(re.sub(r"\d", "", a)) <= 5 and len(runs := re.findall(r"\d(?:[\d,. ]*\d)?", ax_tree.norm_digits(now))) == 1:
+            return _amount(runs[0]) is not None and _amount(runs[0]) == _amount(text)              # SAR 100.00, 100 kg
         if a.isdigit():
+            if len(a) <= 2 and int(a) == int(b):
+                return True                     # 05 in a field for the hour
+            if re.fullmatch(r"[$€£¥﷼]\s?[\d,. ]+|[\d,. ]+\s?[$€£¥﷼%]", now.strip()):
+                return _amount(now) is not None and _amount(now) == _amount(text)
             parts = lambda s: [int(x) for x in re.findall(r"\d+", ax_tree.norm(s))]
             return (now.strip().startswith(("+", "00")) and a.endswith(b.lstrip("0")) and 0 < len(a) - len(b.lstrip("0")) <= 5 and len(b) >= 7
                     or len(parts(text)) > 1 and parts(text) == parts(now)
@@ -150,7 +158,7 @@ def replaced(text: str, now: str, before: str = "") -> bool:
 
 def _amount(s: str) -> float | None:
     try:
-        return float(re.sub(r"[, ]", "", s.strip()))
+        return float(re.sub(r"[, $€£¥﷼%]", "", ax_tree.norm_digits(s)))
     except ValueError:
         return None
 

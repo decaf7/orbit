@@ -329,6 +329,11 @@ def norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w+#@%]", " ", s.lower()).split())
 
 
+def norm_digits(text: str) -> str:
+    """٠١٢ -> 012, and the rest as it is, points and commas too."""
+    return text.translate(_LETTERS).replace("\u066b", ".").replace("\u066c", ",").strip()
+
+
 # A button that does the opposite is never "nearly" the right one: she wanted "Play voice message" and pressed "Pause voice message".
 _AGAINST = [(re.compile(rf"\b(?:{a})\b"), re.compile(rf"\b(?:{b})\b")) for a, b in (
     ("play", "pause"), ("mute", "unmute"), ("on", "off"), ("show", "hide"), ("start", "stop|end"), ("open", "close"), ("follow", "unfollow"), ("like", "unlike|dislike"),
