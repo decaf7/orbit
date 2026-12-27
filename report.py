@@ -107,6 +107,8 @@ def page(folder: Path, days: float = 2) -> list[str]:
     out += ["", "took longer than it should: " + (", ".join(f"{k} {n}x" for k, n in late.most_common(8)) or "nothing")]
     slips = collections.Counter(r["what"] for r in by["slip"])
     out += ["", f"ended without closing (a crash, or somebody stopped her): {len(by['cut'])} times"] if by["cut"] else []
+    both = collections.Counter(r["how"] for r in by["clash"])
+    out += ["", f"her quick orders and Claude's tools at the mouse or keyboard at once: {both['mixed']}x mixed up, {both['close']}x one right after the other"]
     return out + ["", "mistakes: " + (", ".join(f"{k} {n}" for k, n in slips.most_common()) or "none")]
 
 
