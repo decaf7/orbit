@@ -28,6 +28,7 @@ import options
 import quick
 import starting
 import together
+import without
 import unfinished
 from memory import is_secret
 from actions import Step
@@ -997,6 +998,8 @@ class Orbit:
         if self.p.local_heard and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
+        if d.kind == "ask" and (self.offline or self.alone) and not (alt or between or whole) and (steps := without.orders(d.text)):
+            d = Decision("instant", d.text, steps=steps, why="done on this Mac, without Claude")
         self.local_s = 0.0
         here = ""                                       # why the quick brain left it to Claude: her log and her numbers must be able to say it
         away = "after her question" if s.asked and not self.offline else "paused" if s.paused else "something plays" if self.film else \

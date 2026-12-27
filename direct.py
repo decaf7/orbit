@@ -106,6 +106,24 @@ def _notes(args: dict) -> dict:
     return json.loads(r.stdout)
 
 
+# The newest first, or the ones with these words in their name. What lies in the bin is not read, a locked one only says its name.
+_READ = """function run(argv) { const a = JSON.parse(argv[0]), N = Application('Notes'), out = [];
+const id = N.notes.id(), when = N.notes.modificationDate(), name = N.notes.name(), want = a.title.toLowerCase();
+const order = id.map((x, i) => i).filter(i => !want || String(name[i]).toLowerCase().includes(want)).sort((x, y) => when[y] - when[x]);
+for (const i of order.slice(0, a.n + 20)) { if (out.length >= a.n) break; const n = N.notes.byId(id[i]); let f = '', shut = false;
+  try { f = n.container().name(); } catch (e) {} if (/^(recently deleted|المحذوفة مؤخر)/i.test(f)) continue;
+  try { shut = n.passwordProtected(); } catch (e) {} out.push({name: name[i], locked: shut, text: shut ? '' : n.plaintext()}); }
+return JSON.stringify(out); }"""
+
+
+def read_notes(n: int = 1, title: str = "") -> list[dict]:
+    """[{"name","text","locked"}] from the Notes app."""
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", _READ, json.dumps({"n": n, "title": title.strip()})], capture_output=True, text=True, timeout=12)
+    if r.returncode:
+        raise OSError(r.stderr.strip()[-160:])
+    return json.loads(r.stdout)
+
+
 def write_note(text: str, title: str = "", add: bool = False, show: bool = True, run=_notes) -> tuple[bool, str]:
     if not text.strip():
         return False, "There is nothing to write."
