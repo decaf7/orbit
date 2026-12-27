@@ -2021,16 +2021,20 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
     pid = lambda: actions._pid_of(app) if app else None
     mine = app is None or starting.claim(name, pid())       # False: it was asked for already, by her quick lane, by the head start or by this tool, and is still coming up
     new = app is not None and starting.asked(name) > 0
-    ended = []
+    slow, ended = False, []
     _just_asked[:] = name, time.monotonic()
     if mine or is_url or path.startswith("/") and not path.rstrip("/").endswith(".app"):      # a link or a file is always handed over: it says what to show
-        r = subprocess.run(args, capture_output=True, text=True, timeout=15)
-        if r.returncode != 0:
-            mine and new and starting.forget(name)
-            return False, f"Couldn't open {t}: {(r.stderr.strip().splitlines() or ['no app by that name'])[-1][:140]}"
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:                   # the order went out all the same: a Mac that is short of memory only answers late
+            slow = True
+        else:
+            if r.returncode != 0:
+                mine and new and starting.forget(name)
+                return False, f"Couldn't open {t}: {(r.stderr.strip().splitlines() or ['no app by that name'])[-1][:140]}"
     if new:
         starting.watch(name, pid, actions.front_pid, path=home, told=ended.append)
-    end = time.monotonic() + timeout
+    end = time.monotonic() + (min(timeout, 1.0) if slow else timeout)
     while time.monotonic() < end:
         if (not name or _front_name() == name) and ax_tree.window_frame():
             app and starting.forget(name)
@@ -2039,7 +2043,7 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
             return False, f"{name} {starting.CLOSED}. Don't open it again by yourself, only if he asks for it."
         if stop.wait(0.05):
             raise HandsOff("stopped")
-    if _front_name() != name and (not is_url or new):
+    if _front_name() != name and (not is_url or new or slow):
         what = f"{t} was handed over and macOS took the order, but {name or 'its app'} is not in front yet." if is_url else f"{t} was asked to start and macOS took the order, but it is not in front yet."
         return False, f"{what}{_how_far(pid()) if app else ''} This Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
     return _front_name() == name, f"Opened {t}, but no window of it came to the front."
