@@ -11,6 +11,7 @@ Nothing here decides what to do about what he said. Every `speech_start` ends in
 from __future__ import annotations
 
 import difflib
+import errno
 import json
 import os
 import queue
@@ -144,19 +145,25 @@ class Hear:
         self.on_ready = None                        # called with `go` when it listens; go(sound) gives it that sound first
         self.rest: deque = deque()                  # [since when, bytes] that did not fit into the pipe
         self.ok, self.closing = False, False
+        self.over = threading.Event()               # set by close(): nobody sleeps on after that
         self.lock, self.cv = threading.Lock(), threading.Condition()
         self.sent, self.flushes, self.flushed = 0, 0, 0
         self.p: subprocess.Popen | None = None
         threading.Thread(target=self._run, daemon=True, name="hear").start()
 
     def _run(self) -> None:
-        wait = 0.5
+        falls = 0                                   # in a row that did not last 20 s
         while not self.closing:
+            ready = None
             try:
                 p = subprocess.Popen([str(NATIVE / "orbit-hear"), *self.names], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             except OSError as e:
                 self.log(f"[ears: live words unavailable: {e}]")
-                return
+                if e.errno not in (errno.EAGAIN, errno.ENOMEM):
+                    return
+                falls += 1                          # the Mac is full right now, that passes
+                self.over.wait(self._pause(falls))
+                continue
             os.set_blocking(p.stdin.fileno(), False)
             with self.lock:
                 self.p, self.sent, self.flushes = p, 0, 0
@@ -175,7 +182,7 @@ class Hear:
                     continue
                 k = e.get("ev")
                 if k == "ready":
-                    wait = 0.5
+                    ready = time.monotonic()
                     (self.on_ready or (lambda go: go()))(self._go)
                     self.log("[ears: live words ready, English and Arabic]")
                 elif k in ("part", "final"):
@@ -192,12 +199,17 @@ class Hear:
             with self.cv:
                 self.flushed = 1 << 30              # nobody waits for a process that is gone
                 self.cv.notify_all()
+            falls = 0 if ready is not None and time.monotonic() - ready > 20 else falls + 1       # "ready" alone is no proof: one that died right after it was started twice a second
             if self.planned and not self.closing:
                 self.planned = False                # a fresh one at once, no waiting
             elif not self.closing:
                 self.log("[ears: live words stopped; starting them again]")
-                time.sleep(wait)
-                wait = min(wait * 2, 10)
+                self.over.wait(self._pause(falls))
+
+    @staticmethod
+    def _pause(falls: int) -> float:
+        """Seconds before the next start: 0.5, 0.5, 1, 2, 4, 8, 10 ... and once a minute after the twentieth."""
+        return 60.0 if falls >= 20 else min(0.5 * 2 ** max(0, falls - 1), 10.0)
 
     def _go(self, sound=()) -> None:
         """It listens. First it gets what he has said of this sentence so far, from now on every piece as it comes."""
@@ -299,6 +311,7 @@ class Hear:
 
     def close(self) -> None:
         self.closing = True
+        self.over.set()
         with self.lock:
             if self.p:
                 try:
