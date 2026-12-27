@@ -160,8 +160,7 @@ def speak(lines: list[tuple[str, str, Path]], stop=ask_stop, cmd: list[str] | No
     if not lines:
         return
     if voices is None:
-        chosen = json.loads((mouth.HOME / "voices" / mouth.DEFAULT_VOICE / "voice.json").read_text())
-        voices = {k: {"": v} for k, v in chosen.items()}
+        voices = mouth.her_voices()
     p = subprocess.Popen(cmd or [str(mouth.HOME / "tts-venv/bin/python"), "-u", str(HERE / "mouth_server.py")],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     done, got, fault = threading.Event(), {}, []

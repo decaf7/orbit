@@ -540,7 +540,7 @@ To add it later: `./setup.sh --obsidian`.
 | What would you like? | Arabic voice, memory in Obsidian, working with Claude Code, voice messages, pictures. It shows how much there is to download. |
 | Setting up | Every step with its time, and how much has arrived, like "3.1 of about 9.3 GB". You can use your Mac meanwhile. **Stop** asks first, and what is finished stays. |
 | Sign in to Claude | Only if no account is signed in. It opens Claude Code's own sign-in in Terminal, and the window goes on when you're done. Or go on without Claude. |
-| I'm ready | Three things to say first, what to allow in Orbit's list, and anything that was left out. Then it opens Orbit, and the setup window moves itself to the Trash. If something was left out, it stays, so you can try again. macOS may ask whether it may use the folder it lies in. |
+| I'm ready | Three things to say first, what to allow in Orbit's list, and anything that was left out. Then it opens Orbit, and the setup window moves itself to the Trash, also when you only close it. If something was left out, it stays, so you can try again. macOS may ask whether it may use the folder it lies in. |
 
 If something is in the way, like no internet, too little space or an Orbit that is still open, the window says which, and has the button that helps. **Try again** goes on where it stopped, with the same choices, also after you closed the window.
 
@@ -581,8 +581,9 @@ The window and `./setup.sh` do the same, in this order. You answer everything at
 
 | Step | What happens | Where it goes |
 |---|---|---|
-| 1. A look | Chip, macOS and free space. If Orbit is open, or another setup is running, it stops here and says so | Nothing is changed yet |
+| 1. A look | Chip, macOS and free space. If another setup is running, it stops here and says so. If Orbit is open, it asks whether it may close it | Nothing is changed yet |
 | 2. Python | Orbit's own copy, 0.1 GB. Your Mac's Python isn't touched | `~/.orbit/python` |
+| | Only with an Orbit from before: what is yours (settings, memory, notes, routines) is copied first. The last three copies stay | `~/.orbit/backups` |
 | 3. Claude Code | Only if it is missing: the official installer of Anthropic | Its own place, `~/.local/bin` |
 | 4. The sound cable | For voice messages and calls. The only moment your Mac asks for its password, so it comes while you are still there | macOS's folder for sound drivers |
 | 5. Orbit's parts | Python packages, the tool for sound and video, and the small microphone helpers | In Orbit's folder: `~/.orbit-app`, or the one you cloned |
@@ -591,6 +592,7 @@ The window and `./setup.sh` do the same, in this order. You answer everything at
 | 8. A trial | The quick brain has to answer once. If it can't, the one before comes back | |
 | 9. The app | It is made and signed on your Mac, for your folder | Applications |
 | 10. What you chose | Pictures, Claude Code, Obsidian. If one of them fails, the rest is still ready, and you see what was left out | |
+| 11. A last look | Is every part there, and does it answer? If not, it says which | `~/.orbit-app/setup.log` |
 
 **What is downloaded:**
 
@@ -770,6 +772,7 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `local_mind` | `true`, `false` | Use the quick brain. On unless you turn it off |
 | `typing` | `"fast"`, `"normal"`, `"careful"` | How it types: all at once, or letter by letter |
 | `open_at_login` | `true`, `false` | Open Orbit when you log in |
+| `memory` | leave it out, or `"all"` | Normally Orbit keeps only what you tell it to remember, and names. With `"all"` it also keeps your talks and can search them. They stay on your Mac |
 | `keep_clips` | `true`, `false` | Keep the sound of sentences it wasn't sure about, on your Mac only. Off unless you turn it on |
 
 Whatever else stands in that file is Orbit's own bookkeeping.

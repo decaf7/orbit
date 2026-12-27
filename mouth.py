@@ -2548,6 +2548,13 @@ def choose_takes(takes: dict[str, tuple], heard: dict[str, str]) -> list[dict]:
     return out
 
 
+def her_voices(home: Path = HOME) -> dict:
+    """The voices she speaks with now, for a program that makes sound without her (film.py)."""
+    m = object.__new__(Mouth)
+    m.home, m._log = home, lambda _: None
+    return m._load_voices()
+
+
 if __name__ == "__main__":
     if "--player" in sys.argv:
         player_main(sys.argv)
