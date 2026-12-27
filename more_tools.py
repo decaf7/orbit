@@ -113,7 +113,7 @@ def small(path: Path) -> bytes:
 
 async def make_picture(about: str, shape: str = "wide", change: str = "", save_as: str = "") -> list | str:
     """Make a finished picture from a description, on this Mac, free and without internet: a realistic photo look, a painting,
-    a poster. For drawing by hand in front of him use pencil. about: in English, rich and concrete: what, where, light, colours,
+    a poster. For drawing by hand in front of him use artist. about: in English, rich and concrete: what, where, light, colours,
     mood, camera or medium ("watercolour, wet edges, white paper showing"). shape: wide, tall, square. change: the path of a
     picture to alter; then about says only what changes. It goes to Pictures/Orbit unless save_as. It shows him the result.
     First say in a few words that you start. Never a real person made to look real in a scene that did not happen, no nudity."""

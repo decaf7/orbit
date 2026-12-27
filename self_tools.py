@@ -300,8 +300,8 @@ def change_my_look(orb_colors: str = "", text_size: float = 0, text_color: str =
     (one colour = solid). text_size: 11-30 (default 15). text_color: hex. bubble: dark, light or none
     (the frosted backing behind your words). orb_style: lines (contour lines), mesh (a globe grid),
     dots (a sphere of points) or rings (five bold rings). orb_size: 0.6-2.0 (1 = normal).
-    text_box: "hide" (only your orb shows; you still speak) or "show". text_width: 260-900 (default
-    560; "smaller text box" = about 380 with text_size 13; "bigger" = about 720).
+    text_box: "hide" (only your orb shows; you still speak) or "show". text_width: 200-900 (default
+    460; "smaller text box" = about 320 with text_size 13; "bigger" = about 620).
     reset=True goes back to the defaults. It is saved, so it stays. Change several things at once
     when asked for a "new look", and pick tasteful combinations."""
     cols = [c.strip() for c in orb_colors.split(",") if c.strip()][:4]
