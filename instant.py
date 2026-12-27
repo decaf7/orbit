@@ -242,7 +242,9 @@ def _app(name: str) -> str | None:
     """The app a window command names, or None. "it", "this" and "the window" are handled before this."""
     if re.fullmatch(r"(?:the )?(?:google|chrome)(?: thing| window)?|(?:ال)?(?:قوقل|جوجل|كروم)", name) and (t := actions.resolve("google chrome", ("app",))):
         return t.name                                    # there is no window called Google: he means the browser
-    t, _ = _target(re.sub(r" (?:window|app)$", "", name))
+    if (bare := re.sub(r" (?:window|app)$", "", name)) != name:
+        bare = re.sub(r"^(?:(?:the|my) )+", "", bare)    # "the cursor app" is the app; "the cursor" alone is the arrow (A_THING)
+    t, _ = _target(bare)
     return t.name if t and t.kind == "app" else None
 
 
