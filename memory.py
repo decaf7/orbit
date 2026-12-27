@@ -1384,7 +1384,7 @@ class Memory:
             return h["sem"] >= self.SURE or (h["sem"] >= self.LIKELY and (h["lex"] >= 0.25 or h["ahead"] >= self.CLEAR))
         return h["lex"] >= 0.6
 
-    def recall(self, text: str, lang: str = "", who: str = "dev") -> str:
+    def recall(self, text: str, who: str = "dev") -> str:
         """What helps with this one turn, at most five short lines; "" when nothing does.
         A guest gets nothing: Dev's life is not theirs to hear."""
         self._busy = time.time()

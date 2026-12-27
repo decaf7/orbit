@@ -886,11 +886,6 @@ def _keep_place(name: str, fr) -> None:
         pass
 
 
-def _places_reset() -> None:
-    from options import WORKDIR
-    (WORKDIR / "places.json").unlink(missing_ok=True)
-
-
 def was_moved(app: str = "") -> bool:
     return bool(_places().get(app)) if app else bool(_places())
 

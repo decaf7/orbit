@@ -69,7 +69,7 @@ def on_disk(place: str) -> bool:
 class Whisper:
     """The plain second listener, for a Mac without the better model."""
 
-    def transcribe(self, audio, force: bool = False) -> str:
+    def transcribe(self, audio) -> str:
         if not on_disk(FALLBACK):
             raise FileNotFoundError("it is not on this Mac")         # mlx_whisper would fetch 1.6 GB while he talks
         import mlx_whisper

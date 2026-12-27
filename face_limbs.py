@@ -236,7 +236,7 @@ class Limbs:
     def busy(self) -> bool:
         return bool(self.doing or self.now_doing or self.right.out.value or self.left.out.value)
 
-    def step(self, dt: float, now: float, r: float, level: float, speaking: bool, tones: list) -> bool:
+    def step(self, dt: float, now: float, r: float, tones: list) -> bool:
         if not self.busy():
             return False
         while self.now_doing and now > self.now_doing[0][1] + LASTS[self.now_doing[0][0]]:

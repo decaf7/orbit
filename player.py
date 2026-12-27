@@ -264,7 +264,7 @@ def where(app: str = "") -> Where:
 
 
 # ---- the one entry --------------------------------------------------------------------------------------------------------------
-def _said(w: Where, got: dict, act: str) -> str:
+def _said(w: Where, got: dict) -> str:
     state = "paused" if got["paused"] else "playing"
     at = "live" if got["live"] else f"{clock(got['at'])} of {clock(got['of'] or 0)}"
     speed = f", speed {got['rate']:g}" if got["rate"] != 1 else ""
@@ -307,7 +307,7 @@ def _control(action: str, value="", app: str = "") -> str:
                 if act in ("play", "pause") and got["paused"] != (act == "pause"):
                     got = None
             if got:
-                return _said(w, got, act)
+                return _said(w, got)
     return _by_hand(w, act, v)
 
 

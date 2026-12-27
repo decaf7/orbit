@@ -956,7 +956,7 @@ _NO_NAME = re.compile(r"(?:the |a |ال)?(?:button|link|icon|key|checkbox|switch
                       r"|.*\b(?:until|when|if|then|and|or|with|times?|again|if you|in the|on the|at the|of the|from)\b.*|هنا|هناك|هذا|هذي|عليه|عليها|الاول|الثاني|الثالث|الاخير|.* (?:لما|اذا|في|من|اللي) .*)", re.I)
 
 
-def _named(m, op):
+def _named(m):
     n = " ".join((m["n"] or "").split()).strip(" .,!?\"'“”")
     return n if 1 < len(n) <= 40 and len(n.split()) <= 4 and re.search(r"[a-z\u0621-\u064a]{2}", n, re.I) and not _NO_NAME.fullmatch(n) else ""
 
@@ -968,7 +968,7 @@ _OTHER_PRESS = re.compile(r"\b(?:twice|thrice)\b|\b(?:right|double|triple|long)[
 def _touch(m, st):
     """"Click Settings": by its name in the window in front (by_name.py). A key ("press tab") was tried before this."""
     import by_name
-    n = _named(m, "touch")
+    n = _named(m)
     if _OTHER_PRESS.search(m[0]) or re.split(r"[ +-]", n)[0] in _MODS or n.removesuffix(" key") in {*_KEYS, "enter", "return", "delete", "backspace"}:
         return None
     if _number(re.sub(r"^(?:ال)?(?:number|رقم) ", "", n)) is not None or n in _AR_KEYS or n in _AR_NOT_KEYS:
@@ -977,7 +977,7 @@ def _touch(m, st):
 
 
 def _where(m, st):
-    n = _named(m, "point")
+    n = _named(m)
     return st.step("point", name=n) if n and not st.opened else None
 
 
@@ -1757,7 +1757,7 @@ def _ar_size(amount: str | None, little: float, normal: float, lot: float) -> fl
     return lot if amount and re.fullmatch(_AR_LOT, amount) else normal
 
 
-def _ar_app(st: _State, name: str | None) -> tuple[bool, str]:
+def _ar_app(name: str | None) -> tuple[bool, str]:
     if not name or re.fullmatch(_AR_WIN + r"|التطبيق|البرنامج|ه|ها", name):
         return True, ""
     app = _app(name)
@@ -1767,7 +1767,7 @@ def _ar_app(st: _State, name: str | None) -> tuple[bool, str]:
 @_rule("ar", rf"{_v('كبر')} الشاشه", rf"كبر(?:ه|ها)? {_AR_FULL}", rf"(?:خل|حط|سو)(?:ي)?(?:ه|ها)? (?:علي )?{_AR_FULL}", _AR_FULL,
        rf"(?:خل|خلي|حط) (?P<w>.+?) (?:علي )?{_AR_FULL}")
 def _ar_full(m, st):
-    ok, app = _ar_app(st, m.groupdict().get("w"))
+    ok, app = _ar_app(m.groupdict().get("w"))
     return st.window("fullscreen", app) if ok else None
 
 
@@ -1798,13 +1798,13 @@ _SIDES = {"يمين": "right", "اليمين": "right", "يسار": "left", "ا�
 @_rule("ar", rf"(?:خل|حط|ود|انقل|حرك|جيب)(?:ي)?(?:ه|ها|يه|يها| {_AR_WIN}| (?P<w>.+?)) (?:علي |في |ل|الي )?(?P<s>{'|'.join(_SIDES)})(?: الشاشه)?")
 def _ar_tile(m, st):
     side = _SIDES.get(m["s"]) or _SIDES.get("ا" + m["s"])
-    ok, app = _ar_app(st, m["w"])
+    ok, app = _ar_app(m["w"])
     return st.window(side, app) if ok and side and not (st.front in CANVAS and not app and not st.app) else None
 
 
 @_rule("ar", rf"(?:ود|انقل|حط|حرك|خل)(?:ي)?(?:ه|ها|يه|يها| {_AR_WIN}| (?P<w>.+?)) (?:علي |لل|ل|الي )?(?:ال)?شاشه (?:الثانيه|الاخري|الكبيره)")
 def _ar_display(m, st):
-    ok, app = _ar_app(st, m["w"])
+    ok, app = _ar_app(m["w"])
     return st.window("next_display", app) if ok else None
 
 
@@ -2106,7 +2106,7 @@ def _keep_playing(m, st):
 
 @_rule("ar", r"(?:خف|خفي|اخف|اخفي)(?:ه|ها| (?P<n>.+))")
 def _ar_hide(m, st):
-    ok, app = _ar_app(st, m["n"])
+    ok, app = _ar_app(m["n"])
     return st.step("hide", **({"app": app or st.app} if app or st.app else {})) if ok else None
 
 
@@ -2353,7 +2353,7 @@ def _one(clause: str, st: _State, first: bool) -> list[Step] | None:
 _AGAIN = re.compile(r"(?i)\b(?:reopen|open it again|open it back up|restart it|relaunch it)\b|و ?(?:ارجعي? )?افتحي?ه")
 
 
-def _whole(text: str, lang: str, ctx) -> list[Step] | None:
+def _whole(text: str, ctx) -> list[Step] | None:
     if len(text) > 70 or not _AGAIN.search(text):
         return None
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
@@ -2395,7 +2395,7 @@ _AR_BOTH = re.compile(r"(?P<v>سكر|سكري|قفل|قفلي|افتح|افتح�
 _CORRECTED = re.compile(r"(?<!\bthen)(?<!\band)(?:\s*[,،.…]+\s*|\s+)(?:(?:no|nope|sorry|wait|i mean|i meant|make it|make that|actually|rather)[\s,،.…]+)+|(?:\s*[,،.…]+\s*|\s+)(?:(?:لا|اقصد|قصدي|اسفه?|لحظه)[\s,،.…]+)+", re.I)
 
 
-def _both(text: str, lang: str, ctx) -> list[Step] | None:
+def _both(text: str, ctx) -> list[Step] | None:
     """Two apps in one wish: next to each other, or both closed. Only when both are surely apps on this Mac."""
     said = " ".join(re.sub(r"[.!?؟]+(?=\s|$)", " ", norm(text)).split())
     said = re.sub(r"^(?:(?:ok|okay|now|please|orbit|hey|can you|could you|طيب|يلا|الحين|اوربت|ممكن) )+|(?: (?:please|now|for me|الحين|لو سمحتي))+$", "", said)
@@ -2448,7 +2448,7 @@ _NOT_DICTATED = re.compile(r"(?i)\b(?:sudo|mkfs|killall|shutdown)\b|\brm (?:-|mi
                            r"|\b(?:and|then|to|into|in|on|for|send|press|enter|return|hit|search|submit|until|if|instead|wait|sorry|actually|i mean)\b|[.!?]\s+\S")
 
 
-def _typed(text: str, ctx: dict[str, Any] | None) -> list[Step] | None:
+def _typed(text: str) -> list[Step] | None:
     m = _TYPE.fullmatch(text) or _AR_TYPE.fullmatch(text)
     t = " ".join(m["t"].split()) if m else ""
     return [Step("type", {"text": t})] if t and len(t.split()) <= 10 and re.search(r"\w", t) and not _NOT_DICTATED.search(t) else None
@@ -2571,7 +2571,7 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
     if ONCE_THAT.search(text) or TO_SOMEBODY.match(text) or not_hers(text):
         return None                                      # "the second this song ends, lock the screen"
     if len(text) <= MAX_CHARS and TAKES_BACK.search(_bare(text)):
-        return _typed(text, ctx) or _mended(text, lang, ctx)
+        return _typed(text) or _mended(text, lang, ctx)
     return _sense(text, _matched(text, lang, ctx))
 
 
@@ -2579,7 +2579,7 @@ def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
 _NAME_FIRST = re.compile(r"(?P<n>\S+(?: \S+){0,3}?) (?:(?:open|launch)(?: it)?(?: up)?|ا?فتحي?(?:ه|ها)?)")
 
 
-def _name_first(text: str, lang: str, ctx) -> list[Step] | None:
+def _name_first(text: str, ctx) -> list[Step] | None:
     m = _NAME_FIRST.fullmatch(_strip(norm(re.sub(r"[,،.!]+(?=\s|$)", " ", text))))
     t = actions.resolve(m["n"], ("app",)) if m else None
     return _match("open " + t.name, "en", ctx) if t and actions._apps().get(actions._squash(m["n"])) == t else None
@@ -2597,7 +2597,7 @@ def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[St
         if got and not all(s.op in ("open", "quit") and (s.args.get("name") or s.args.get("app")) for s in got):
             got = None                                   # "you close it", "in open water"
     if not got and "?" not in text and "؟" not in text and len(text.split()) <= 7:
-        got = _name_first(text, lang, ctx)
+        got = _name_first(text, ctx)
     if got and got == (ctx or {}).get("last_steps") and re.match(r"(?i)\W*(?:no|nope|nah|لا)\b", text):
         return None                                      # "no, open Kick" right after that very step: it went wrong, so think
     return got
@@ -2625,11 +2625,11 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     # "Move it left. No, keep moving it.": the last one is what he wants.
     if re.search(r"(?i)\bmov", text) and (m := re.search(r"(?i).*[.,!?]\s+((?:keep moving|move|slide)\s[^.,!?]*\b(?:until|till|til) i (?:tell|say)\b[^.,!?]*\bstop)\W*$", text)):
         text = m[1]
-    if typed := _typed(text, ctx) or _clicked(text, ctx):
+    if typed := _typed(text) or _clicked(text, ctx):
         return typed
-    if whole := _whole(text, lang, ctx):                 # "close Discord then reopen it" is one job, not two sentences
+    if whole := _whole(text, ctx):                 # "close Discord then reopen it" is one job, not two sentences
         return whole
-    if two := _both(text, lang, ctx) or _mended(text, lang, ctx):
+    if two := _both(text, ctx) or _mended(text, lang, ctx):
         return two
     clauses = _once(_clauses(text) or [])
     if not clauses:

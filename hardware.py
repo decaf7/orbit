@@ -55,17 +55,6 @@ class Mac:
     def silicon(self) -> bool:
         return self.chip.startswith("Apple")
 
-    @property
-    def generation(self) -> int:
-        """1 for M1 ... 0 when it is not known. A newer one than any we know simply has a higher number."""
-        m = re.search(r"\bM(\d+)", self.chip)
-        return int(m[1]) if m else 0
-
-    @property
-    def variant(self) -> str:
-        m = re.search(r"\b(Pro|Max|Ultra)\b", self.chip)
-        return m[1] if m else ""
-
 
 def _int(s: str) -> int:
     return int(s) if s.strip().isdigit() else 0

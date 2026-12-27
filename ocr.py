@@ -49,11 +49,11 @@ _ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
 AR, EN = ["ar-SA", "en-US"], ["en-US", "ar-SA"]
 
 
-def _read(img, orders: list, fast: bool = False, query: str = "") -> list[list[tuple]]:
+def _read(img, orders: list, query: str = "") -> list[list[tuple]]:
     """[(text, (left, bottom, w, h)), ...] for each order of languages, all from one picture; the box is normalized, origin bottom-left.
     query: where these words stand in a line, the box is only theirs."""
     with objc.autorelease_pool():       # a tool's thread has no run loop: without a pool every reading left some 50 MB behind until the thread
-        return _recognize(img, orders, fast, query)            # ended, and a long row of steps that waits for words grew to 7 GB (25 Dec)
+        return _recognize(img, orders, query)            # ended, and a long row of steps that waits for words grew to 7 GB (25 Dec)
 
 
 def place_of(query: str, line: str) -> tuple[int, int] | None:
@@ -82,11 +82,11 @@ def _box(cand, obs, query: str):
     return obs.boundingBox()
 
 
-def _recognize(img, orders: list, fast: bool, query: str = "") -> list[list[tuple]]:
+def _recognize(img, orders: list, query: str = "") -> list[list[tuple]]:
     reqs = Foundation.NSMutableArray.array()
     for langs in orders:
         req = Vision.VNRecognizeTextRequest.alloc().init()
-        req.setRecognitionLevel_(1 if fast else 0)  # 0 = accurate
+        req.setRecognitionLevel_(0)  # accurate
         req.setUsesLanguageCorrection_(True)
         req.setRecognitionLanguages_(native(langs))
         reqs.addObject_(req)
@@ -117,7 +117,7 @@ def _together(ar: list[tuple], en: list[tuple]) -> list[tuple]:
     return out + [r for r in ar if not any(_same_place(r[1], o[1]) for o in out)]
 
 
-def read_text(comp, query: str = "", fast: bool = False, image=None, size: tuple[int, int] | None = None):
+def read_text(comp, query: str = "", image=None, size: tuple[int, int] | None = None):
     """[(text, x, y), ...] in reading order. By default the main screen; `image` reads another picture,
     with positions in a space of `size`.
 
@@ -125,18 +125,16 @@ def read_text(comp, query: str = "", fast: bool = False, image=None, size: tuple
     instead of 2). So all the text is read both ways, 0.1 s more; looking for words needs the English way only when the Arabic one finds nothing."""
     from ax_tree import match, norm
     # Every Retina pixel: small text reads far better than from the 1280 px screenshot.
-    img = image if image is not None else comp._capture(sharp=not fast)
+    img = image if image is not None else comp._capture(sharp=True)
     w, h = size or (comp.shot_w, comp.shot_h)
     q = norm(query)
 
     def wanted(text: str) -> bool:
         return not query.strip() or bool(q and q in norm(text)) or match(query, text) >= 0.55
-    if fast:                                    # the quick reading knows no Arabic at all
-        found = _read(img, [EN], True, query)[0]
-    elif not query.strip():
+    if not query.strip():
         found = _together(*_read(img, [AR, EN]))
     else:
-        found = [r for r in _read(img, [AR], False, query)[0] if wanted(r[0])] or _read(img, [EN], False, query)[0]
+        found = [r for r in _read(img, [AR], query)[0] if wanted(r[0])] or _read(img, [EN], query)[0]
     rows = [(text, int((x + bw / 2) * w), int((1 - y - bh / 2) * h)) for text, (x, y, bw, bh) in found if wanted(text)]
     rows.sort(key=lambda r: (r[2] // 12, r[1]))  # reading order: top to bottom, left to right
     return rows

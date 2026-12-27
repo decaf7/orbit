@@ -240,7 +240,7 @@ class Body:
         self.x.response = self.y.response = 0.40 + min(0.36, d / 3600)
         self.x.target, self.y.target = x, y
 
-    def gesture(self, kind: str, at: float, now: float, much: float = 1.0) -> None:
+    def gesture(self, kind: str, at: float, much: float = 1.0) -> None:
         """One at a time, with some quiet after it. What comes too soon is dropped, not queued."""
         kind = SAME.get(kind, kind)
         if kind in GESTURES and at >= self._quiet:

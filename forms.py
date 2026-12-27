@@ -11,7 +11,6 @@ import ax_tree as T
 ASKS = {"TextField", "TextArea", "SearchField", "ComboBox", "CheckBox", "RadioButton", "PopUpButton", "MenuButton", "Slider", "Incrementor", "DateTimeArea"}
 SECRET = re.compile(r"(?i)\b(pass(word|code|phrase)|pin( code)?|cvv|cvc|security code|card number|one[- ]time|otp|verification code|2fa)\b"
                     r"|كلمة (ال)?(مرور|سر)|الرقم السري|رمز (التحقق|الأمان|التأكيد)|رقم البطاقة")
-HANDS_IN = re.compile(r"(?i)^\s*(submit|send|finish( attempt)?|apply( now)?|turn in|hand in|pay|confirm|إرسال|ارسال|تسليم|تقديم|إنهاء|دفع|تأكيد)\b")
 MOST = 160
 _last: dict[int, T.Item] = {}
 

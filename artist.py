@@ -245,7 +245,7 @@ def main(job: dict) -> None:
         print(json.dumps({"file": name, "size": [w, h], "at": [ox + x0 / sc, oy + y0 / sc, w / sc, h / sc], "lines": lines, "width": round(width, 1),
                           "rgb": [round(float(c), 3) for c in rgb], "secs": secs, "fade": width < 7 and len(lines) > 20}), flush=True)
 
-    def lay(spots: list, clip=None):
+    def lay(spots: list):
         """Pictures of strokes at their pixels in the box -> one picture, cut to the box."""
         x0, y0 = max(0, min(s[0] for s in spots)), max(0, min(s[1] for s in spots))
         x1, y1 = min(W, max(s[0] + s[2].shape[1] for s in spots)), min(H, max(s[1] + s[2].shape[0] for s in spots))

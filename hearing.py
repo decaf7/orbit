@@ -52,17 +52,6 @@ def names(extra=(), file: Path = NAMES_FILE) -> list[str]:
     return out[:80]
 
 
-def add_name(name: str, file: Path = NAMES_FILE) -> bool:
-    name = " ".join(name.replace("|", " | ").split())[:60]
-    if not fold(name) or all(fold(p) in {fold(n) for n in names(file=file)} for p in name.split("|")):
-        return False
-    file.parent.mkdir(exist_ok=True)
-    with open(file, "a", encoding="utf-8") as f:
-        f.write(name + "\n")
-    os.chmod(file, 0o600)
-    return True
-
-
 def fix_names(text: str, live: str, known) -> str:
     """Put a known name back where the careful listener wrote something that only sounds like it."""
     words = text.split()

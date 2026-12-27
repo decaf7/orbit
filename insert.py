@@ -18,7 +18,6 @@ import ApplicationServices as AX
 import ax_tree
 
 DIRECT, PASTE, BATCH, SINGLE, VALUE = "direct", "clipboard", "batched", "single", "value"
-WAYS = (DIRECT, PASTE, BATCH, SINGLE, VALUE)
 SHORT = 60              # up to here a web page gets key events: quicker than a paste, and his clipboard is never touched
 WEB = ("com.google.chrome", "com.apple.safari", "org.mozilla.", "com.microsoft.edgemac", "com.brave.", "company.thebrowser.", "com.operasoftware.", "com.electron.",
        "com.hnc.discord", "com.tinyspeck.slackmacgap", "com.microsoft.vscode", "md.obsidian", "notion.id", "com.spotify.client", "com.microsoft.teams")
@@ -235,7 +234,3 @@ def unlearn(app: str, text: str, way: str) -> None:
     key = app, len(text) <= SHORT and "\n" not in text
     if _works.get(key) == way:
         del _works[key]
-
-
-def forget() -> None:
-    _works.clear()

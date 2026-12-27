@@ -2008,7 +2008,7 @@ class Orbit:
             head.append(b)
         if self.p.crew and hasattr(self.p.crew, "state_line") and (BOTH.search(text) or self.now() - self.chat_t < 900 or self.apart):
             head.append(self.p.crew.state_line())
-        if self.p.memory and (m := self.p.memory.recall(text, self.lang)):
+        if self.p.memory and (m := self.p.memory.recall(text)):
             head.append("[What you remember that may matter here:\n" + m + "]")
         if self.meeting:
             head.append(self._met(text))

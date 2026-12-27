@@ -729,30 +729,3 @@ class Run:
         log(f"{self.routine.name}: {o.status}, {o.done}/{o.total} in {time.time() - self._began:.1f}s {o.say}")
         if self._done:
             self._done(o)
-
-
-# ---- "when I say X, do Y" ----------------------------------------------------------------------------------
-_LEARN = re.compile(r"^\W*(?:(?:hey |ok )?orbit\W+|يا اوربت\W+|اوربت\W+)?(?:learn(?: this)?|remember this|from now on|"
-                    r"تعلم(?:ي)?(?: هذا| هذي| هالشي)?|احفظ(?:ي)?(?: هذا| هذي)?|من اليوم)\s*[:,،.]?\s*", re.I)
-_WHEN = re.compile(r"^(?:when(?:ever)?|if|every time) i (?:say|tell you|type|write)\s+(?P<rest>.+)$"
-                   r"|^(?:اذا|إذا|لما|لمن|متى ما|كل ما)\s+(?:قلت|اقول|أقول|كتبت|اكتب|أكتب)(?: لك)?\s+(?P<ar>.+)$", re.I | re.S)
-_CUT = re.compile(r"\s*(?:[:،,;]|\bthen\b|\bi want you to\b)\s*(?:then |you |please )?", re.I)
-
-
-def parse_teach(text: str, lang: str, to_steps: Callable[[str, str], list | None]) -> tuple[str, list[dict]] | None:
-    """"When I say X: do Y" -> (X, steps), when every part of Y is a simple command. to_steps is
-    instant.match without its context. None = the mind has to turn it into steps."""
-    m = _WHEN.match(_LEARN.sub("", text.strip()))
-    if not m:
-        return None
-    rest = (m["rest"] or m["ar"]).strip()
-    cuts = [(c.start(), c.end()) for c in _CUT.finditer(rest)] or [(c.start(), c.end()) for c in re.finditer(r"\s+", rest)]
-    for a, b in cuts:  # speech often has no comma: then the first place where the rest is a full command
-        way, job = rest[:a].strip(" \"'“”«»"), rest[b:].strip(" .\"'“”«»")
-        if way and job and (steps := to_steps(job, lang)):
-            try:
-                return way, [clean(s) for s in steps]
-            except Refused as e:
-                log(f"not taught: {e}")
-                return None
-    return None

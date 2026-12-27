@@ -690,7 +690,7 @@ class Host:
             self.face.gesture(str(k), now, now + i * 0.5, way, pic)
         if "dance" in kinds:
             for i in range(4):
-                self.face.body.gesture("wiggle" if i % 2 else "hop", now + i * 1.45, now + i * 1.45)
+                self.face.body.gesture("wiggle" if i % 2 else "hop", now + i * 1.45)
 
     def op_end(self, m, now):
         self.face.end(now)

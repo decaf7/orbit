@@ -413,7 +413,7 @@ SAFETY = """SAFETY
 - A password or a 2FA code: stop and ask him to type it."""
 
 
-def system_prompt(w: int, h: int, silent: bool = False, vault: Path | None = None, hands: bool = True) -> str:
+def system_prompt(w: int, h: int, vault: Path | None = None, hands: bool = True) -> str:
     """Who she is and how she works. hands=False is the half of her that keeps talking while the other one works."""
     # Both ways stand here and a note says which one counts (MODE): with only one of them in it, every "just type" and "talk again"
     # changed the instructions, and the whole conversation was paid for afresh.
@@ -625,7 +625,6 @@ class Mind:
         self.resets: dict = {}        # when each of these windows starts again (unix time)
         self.limits: dict = {}        # how much of the user's allowance is used, as the process reports it
         self.context_tokens = 0
-        self.last: dict = {}          # timings of the last turn
         self._lock = threading.RLock()
         self._turns: list[_Turn] = []
         self._ids = 0 if tools else 1_000_000
@@ -781,11 +780,6 @@ class Mind:
             t, now = self._turns[0], time.time()
             return {"tool": t.doing if t.tools else "", "secs": now - (t.since if t.tools else self._heard), "quiet": now - self._heard, "steps": t.acts, "again": t.tries}
 
-    def stats(self) -> dict:
-        with self._lock:
-            return {"model": self.model, "effort": self.effort, "alive": self._proc is not None, "busy": self.busy(),
-                    "context_tokens": self.context_tokens, "limits": self.limits, **self.last}
-
     # ---- what he is looking at ----
     def _context(self) -> str:
         """One line about the front app. Asking a hung app can block for seconds, so it gets 0.15 s at most."""
@@ -813,7 +807,7 @@ class Mind:
     # ---- the process ----
     def _command(self) -> list[str]:
         """The full command line (jobs.py has its own)."""
-        prompt = system_prompt(*self.shot, silent=self.silent, vault=self.vault, hands=self.tools)
+        prompt = system_prompt(*self.shot, vault=self.vault, hands=self.tools)
         if not self.tools:
             return self._basics(prompt, tools="")
         mcp = self.mcp or {"command": sys.executable, "args": [str(HERE / "mac_mcp.py")]}
@@ -1151,7 +1145,6 @@ class Mind:
                 }.get(status, lambda: turn.reply)()
         self._let(turn)
         took = time.time() - turn.t0
-        self.last = {"first": round(turn.first, 2), "took": round(took, 2)}
         print(f"[{self.LABEL} {turn.id}: {status}, first words {turn.first:.2f}s, all {took:.2f}s, "
               f"{self.context_tokens // 1000}k tokens]")
         if turn.used[0]:

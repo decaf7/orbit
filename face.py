@@ -128,7 +128,7 @@ class Face:
         if self.limbs.ask(kind, now if at is None else at, way, picture):
             return
         talking = self.look_state(now) == "listening"
-        self.body.gesture(kind, now if at is None else at, now, 0.55 if talking and kind == "nod" else 1.0)
+        self.body.gesture(kind, now if at is None else at, 0.55 if talking and kind == "nod" else 1.0)
 
     def status(self, state: str, text: str | None, now: float) -> None:
         """The old message for everything. Its texts are sorted into his words, her reply and remarks."""
@@ -227,7 +227,7 @@ class Face:
         if limbs:
             self.limbs.swap = any(p.alpha.target > 0 and not p.left for p in self.words.panes)     # not over her words
             self.limbs.still = b.still
-            limbs = self.limbs.step(dt, now, b.r, b.orb.level, state == "speaking", [b.orb.tone(t, b.dye, b.mix.value) for t in (0.1, 0.5, 0.95)])
+            limbs = self.limbs.step(dt, now, b.r, [b.orb.tone(t, b.dye, b.mix.value) for t in (0.1, 0.5, 0.95)])
         busy = busy or limbs
         self.words.k = b.k
         moves = self.words.step(now, dt) | moves

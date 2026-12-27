@@ -396,7 +396,7 @@ class Brushwork:
             good.append({"pts": s["pts"], "rgb": [float(c) for c in s["rgb"]][:3], "opacity": float(s["opacity"]), "kind": s["kind"]})
         l = self.live
         if live == "drop" or live == "first" and l:
-            self._shut(now)
+            self._shut()
             if live == "drop":
                 return
         if live == "more" and (not l or l["gone"]):
@@ -443,7 +443,7 @@ class Brushwork:
         self.layer.addSublayer_(sheet.layer)
         return sheet
 
-    def _shut(self, now: float) -> None:
+    def _shut(self) -> None:
         """No more strokes of the drawing that was on its way."""
         if l := self.live:
             self.live, l["sheet"].open, l["sheet"].wait = None, False, []
@@ -523,7 +523,7 @@ class Brushwork:
     def step(self, now: float, still: bool = False) -> bool:
         busy, self.tip = False, None
         if self.live and now - self.live["t"] > 25:         # the end of it never came
-            self._shut(now)
+            self._shut()
         for sheet in self.sheets[:]:
             if sheet.open and sheet.fed and now - sheet.fed > 30:     # whoever painted it is gone
                 sheet.open = False
