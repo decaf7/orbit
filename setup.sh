@@ -198,7 +198,7 @@ print -- "\n  ${d}The first time, this downloads about $size GB. You can leave i
 caffeinate -i -w $$ &!
 venv() { { own_room || "$python" -m venv --clear "$here/.venv" } &&
   { "$here/.venv/bin/python" -m pip --version || "$python" -m venv --clear "$here/.venv" } &&       # stopped while it was made: there, but without pip
-  "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" &&
+  "$here/.venv/bin/python" -m pip install --disable-pip-version-check --prefer-binary -r "$here/requirements.txt" -c "$here/constraints.txt" &&
   "$here/.venv/bin/python" -m pip install --disable-pip-version-check --no-deps mlx-whisper==0.4.3 }       # it asks for PyTorch (700 MB) and never uses it here
 helpers() {
   if (( window )) && ready_made; then codesign --verify "$here/native/orbit-ear" "$here/native/orbit-hear" "$here/native/orbit-chat" "$here/native/libspeexdsp.dylib" "$here/app/launcher"

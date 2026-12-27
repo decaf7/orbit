@@ -45,6 +45,7 @@ SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first do
 FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (made_of.TURN, made_of.VAD)}      # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
+TESTED = Path(__file__).with_name("constraints-voice.txt")       # and what comes along with them. Not in recipe(): a finished one is not made again for this
 ENGLISH_ONLY = "--arabic" not in sys.argv and (made_of.only_english(HOME) or "--english" in sys.argv and not (HOME / "voices/saudi/model/t3.safetensors").is_file())
 MODELS = (made_of.CLIP, *made_of.ears(hardware.this().memory, ENGLISH_ONLY), made_of.MEANING)       # second.py chooses the listener the same way
 _brain = made_of.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else made_of.BRAIN       # as local_mind.py chooses: none where it doesn't fit
@@ -256,7 +257,7 @@ def room(name: str) -> Path:
                 site = lambda folder: next((folder / "lib").glob("python*/site-packages"))
                 (site(new) / "shared.pth").write_text(f"{site(HOME / other)}\n")          # looked at after its own packages
             else:
-                subprocess.run([python, *pip, *ROOMS[name]], check=True)
+                subprocess.run([python, *pip, *ROOMS[name], "-c", TESTED], check=True)
             subprocess.run([python, "-I", "-c", "import mlx_audio"], check=True)           # it starts, so it may take the old one's place
             (new / READY).write_text(recipe(name))
     return HOME / name / "bin/python"
