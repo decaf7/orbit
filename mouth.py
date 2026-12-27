@@ -1542,6 +1542,14 @@ def tight() -> bool:
     return _kernel(b"kern.memorystatus_vm_pressure_level", 1) >= 2
 
 
+def roomy(gb: float, percent: int) -> bool:
+    """Room for something that is only kept ready. With 20 GB and more macOS's own number is enough; on a smaller Mac it is far too kind (hardware.fits)."""
+    import hardware
+    if free_memory() <= percent:
+        return False
+    return not 0 < hardware.this().memory < 20 or hardware.fits(gb) is not False
+
+
 class Mouth:
     IDLE = 0.14             # a finished sentence without a space after it is spoken after this long
     PATIENCE = 0.30         # the first clause goes alone when the sentence is not whole by then
@@ -2215,7 +2223,7 @@ class Mouth:
         if self.engine is None or self.line or self.making or self._wanted or self.coming or "en" not in self.ready_langs:
             return
         idle = now - max(self.last_sound, self._woken, self._en_ready)
-        if idle < self.REST_OFF or idle < (self.REST_OFF if not self._enabled else self.REST if free_memory() >= 40 else self.REST_FULL):
+        if idle < self.REST_OFF or idle < (self.REST_OFF if not self._enabled else self.REST if roomy(1.0, 39) else self.REST_FULL):
             return
         self.asleep, child, self.engine = True, self.engine, None
         self.ready_langs.clear()
@@ -2327,7 +2335,7 @@ class Mouth:
         if now - self._watched > 4:
             self._watched = now
             if e and "en" in self.ready_langs and not self.line and "ar" not in self.ready_langs | self.coming and now - self._en_ready > self.AR_AHEAD and not self.others_load() \
-                    and now >= self._ar_given + self.AR_AGAIN and free_memory() > (self.FULL + 7 if self._speaks_ar else self.TIGHT + 15) and not tight():
+                    and now >= self._ar_given + self.AR_AGAIN and (roomy(1.1, self.FULL + 7) if self._speaks_ar else roomy(5.0, self.TIGHT + 15)) and not tight():
                 self._need("ar", hurry=False)
             self._watch_voices()
         if not self.line and now - max(self.last_sound, self._woken) > self.ACKS_IDLE and not health.strained():

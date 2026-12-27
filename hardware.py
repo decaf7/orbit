@@ -138,21 +138,39 @@ def resident(pid: int) -> float:
 _host: list[int] = []
 
 
-def pages() -> dict[str, float]:
-    """Two numbers of the whole Mac in GB, each for itself: active (touched lately, by anybody) and cached (files macOS keeps and gives away at once, the
-    "Cached Files" of Activity Monitor). They overlap: a file in use is in both. {} when macOS doesn't say. 12 microseconds."""
+def _counts() -> tuple[float, ...]:
+    """GB of the whole Mac: free, active, wired, cached (files macOS keeps and gives away at once, and what programs said may go). () when macOS doesn't say."""
     import ctypes
     raw, n = ctypes.create_string_buffer(256), ctypes.c_uint32(64)
     try:
         lib = ctypes.CDLL(None)
         _host or _host.append(lib.mach_host_self())             # once: every asking would keep a port
         if lib.host_statistics64(_host[0], 4, raw, ctypes.byref(n)) or n.value < 38:         # HOST_VM_INFO64, struct vm_statistics64
-            return {}
+            return ()
         page = os.sysconf("SC_PAGE_SIZE")
-        active, purgeable, files = (struct.unpack_from("I", raw.raw, at)[0] for at in (4, 88, 136))
+        free, active, wired, purgeable, early, files = (struct.unpack_from("I", raw.raw, at)[0] * page / GB for at in (0, 4, 12, 88, 92, 136))
     except (AttributeError, OSError, ValueError, struct.error):
-        return {}
-    return {"active": round(active * page / GB, 2), "cached": round((purgeable + files) * page / GB, 2)}
+        return ()
+    return free - early, active, wired, purgeable + files             # pages read ahead are counted as free and as files
+
+
+def pages() -> dict[str, float]:
+    """Two numbers of the whole Mac in GB, each for itself: active (touched lately, by anybody) and cached (the "Cached Files" of Activity Monitor). They
+    overlap: a file in use is in both. {} when macOS doesn't say. 12 microseconds."""
+    c = _counts()
+    return {"active": round(c[1], 2), "cached": round(c[3], 2)} if c else {}
+
+
+def fits(gb: float) -> bool | None:
+    """Would this much more fit without the Mac getting tight? None when macOS doesn't say.
+    What macOS calls free (Memory.free) is no answer: it counts every page that is neither wired nor squeezed, those of running programs too. 65 % on a Mac
+    where 9 % were empty, so "less than 3.6 GB free" was never true on a Mac with 16. What is really empty is taken first; for the rest macOS squeezes other
+    programs to about half, and it calls the Mac tight when half of what isn't wired is squeezed. The numbers of a model can't be squeezed at all."""
+    c, has = _counts(), this().memory
+    if not c or not has:
+        return None
+    short = gb - c[0] - c[3]
+    return short <= 0 or has * memory().free / 100 - 1.1 * short > (has - c[2]) / 2 + has / 20             # a little before that
 
 
 _ticks: list[float] = []
