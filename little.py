@@ -160,7 +160,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         try:
             rows = maclife.events(start.timestamp(), (start + dt.timedelta(1)).timestamp())
         except maclife.Refused as e:
-            return False, e.text("ar" if ar else "en"), str(e)
+            return False, e.text("ar" if ar else "en"), f"not possible now: {e}"      # can.BLOCKED: he hears this reason, not "that needs the internet"
         day = ("بكرة" if late else "اليوم") if ar else "tomorrow" if late else "today"
         if not rows:
             return True, f"ما عندك شي {day}." if ar else f"Nothing on your calendar {day}.", "the calendar is empty"
