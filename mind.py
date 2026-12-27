@@ -964,7 +964,8 @@ class Mind:
             elif self._turns:
                 content = (ev.get("message") or {}).get("content")
                 for b in content if isinstance(content, list) else []:
-                    self._let(self._turns[0], b.get("tool_use_id", ""))
+                    if b.get("tool_use_id"):        # words of the program itself come this way too, and end no tool
+                        self._let(self._turns[0], b["tool_use_id"])
         elif kind == "assistant":
             self._assistant(ev)
         elif kind == "result":
