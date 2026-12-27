@@ -4,7 +4,7 @@ What I measured, how, and what doesn't work well yet.
 
 ## Speed and memory
 
-Everything here is from one Mac: M4 Pro, 24 GB, macOS 27.3. Both versions did the same work one after the other on 27 December 2026, with the real voice, listener and quick brain, but without real apps, a microphone or Claude. It was one round, on battery, so small differences can be chance.
+Everything here is from one Mac: M4 Pro, 24 GB, macOS 27.3. Both versions did the same work one after the other on 27 December 2026, with the real voice, listener and quick brain, but without real apps, a microphone or Claude. It was one round, on battery, so small differences can be chance. 0.3.2 changed nothing in these parts, so I didn't measure them again.
 
 | What | 0.3.0 | 0.3.1 |
 |---|---:|---:|
@@ -23,6 +23,8 @@ Everything here is from one Mac: M4 Pro, 24 GB, macOS 27.3. Both versions did th
 | Processor and graphics chip, while Orbit only listens | 3.9 and 4.2 % | 5.4 and 5.9 % |
 
 100 % of the processor is one core. The numbers are for these three parts. The rest of Orbit was not measured. While Orbit only listens, the new version used more in this round. The Mac was not quiet at that moment, so I have to measure it again.
+
+**In real use it is slower than this table,** because it leaves out Claude, the pause at the end of your sentence and second listening. In one real session with 0.3.1, 20 sentences and 14 answers aloud, the first word came after 3.3 seconds in the middle, and 8 answers took longer than 3 seconds. Two simple orders took 0.6 and 1.0 seconds.
 
 **Other Macs are calculated, not measured.** On an M1, the voice should need 0.9 to 1.4 seconds to begin. A trial on my Mac, with the voice slowed down to a third, was worse: a short sentence began after about 2 seconds, a long answer after about 4, with pauses of up to 2.5 seconds. 0.3.0 did about the same there. On a very full Mac with 16 GB, a typical sentence waits up to 0.4 seconds for parts that had left the memory, before it was none. One in ten waits 0.4 to 1.9 seconds, before 1.9.
 
@@ -83,6 +85,7 @@ I have more than 300 test programs. They are not in this repository, so you can'
 | **Words that sound alike** | "Close" and "plus", or "close it" and «خلاص». Two listeners help, but not every time |
 | **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed |
 | **Loud, long noise** | A noise that comes exactly when she wants to speak can hold her answer back. This happened in 4 of 2,400 simulated conversations. Say it again |
+| **Drawings are simple** | She draws by hand, stroke by stroke. She can't make photos or AI pictures. How good her drawings of people and animals are, I haven't tested in this version |
 | **Some tasks are slow** | In my test of 25 December, sending a chat message or circling something took 8 to 10 seconds, and finding one exact web page 17 |
 | **The first sentence after a rest** | The voice leaves the memory when it isn't used and needs about 1.5 seconds to come back |
 | **The Arabic voice** | It sometimes says a word strangely. I looked everywhere, and I think it is the best free one there is |

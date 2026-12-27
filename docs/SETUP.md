@@ -11,7 +11,7 @@ How Orbit gets onto your Mac, what she needs, how to update her and how to work 
 | **Mac** | Apple silicon, M1 or newer. Intel Macs don't work |
 | **macOS** | 26 or later |
 | **Memory** | Tested with 24 GB. 16 GB should be enough by my calculation. With 8 GB, Orbit and macOS fill the Mac completely, so expect it to be slow |
-| **Free space** | 12 GB, or 15 GB with the Arabic voice. About 7.2 or 8.3 GB stay. |
+| **Free space** | 12 GB, or 15 GB with the Arabic voice. About 7.2 or 8.3 GB stay |
 | **Download** | About 8 GB, or 10 GB with the Arabic voice |
 | **Claude** | A paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. What Orbit asks counts towards your own limit |
 | **From Terminal** | Also Apple's Command Line Tools. The setup window doesn't need them |

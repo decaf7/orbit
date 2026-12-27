@@ -83,7 +83,7 @@ All of it is in `~/.orbit`, unless another place is named.
 | A copy of what is yours: settings, memory, notes, routines, reminders | Setup finds an Orbit from before | The newest three, in `backups`. Something you told Orbit to forget can still be in an older copy; delete the folder if you mind |
 | Your name once more, and a settings file that could not be read | You tell your name; somebody made a mistake in the file | Until you delete them: `person.json`, `settings.broken-…` |
 | How setup and her last sessions went, in numbers and fixed words. Not what you said | Setup runs; Orbit closes | `updates.log` until you delete it, `aftercare.jsonl` for the last 60 sessions |
-| Pictures and drawings she made | You ask for one | Until you delete them, in Pictures/Orbit |
+| Pages, cards and Krita paintings she made | You ask for one | Until you delete them, in Pictures/Orbit |
 | Sound of sentences she wasn't sure about | Only if you put `"keep_clips": true` in the settings | 14 days, 300 at most, in `replay/clips` |
 | Every talk with you | Only if you put `"memory": "all"` in the settings | Until you delete the `memory` folder |
 

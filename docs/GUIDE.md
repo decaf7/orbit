@@ -75,7 +75,7 @@ Anything else goes to Claude, which uses Orbit's tools to do it.
 | **Research and files** | Searches the web, finds and downloads files, installs apps that macOS trusts, turns recordings into text. |
 | **Music, video and games** | Plays YouTube and Spotify, controls what is playing, remembers your taste, plays board, card and puzzle games. |
 | **Her own hands** | Waves, claps, points at things, gives a thumbs up, makes a heart, dances, counts on her fingers, holds a window, and makes up new moves. They appear when you ask, and when she meets you for the first time. |
-| **Drawing and making** | Marks and handwriting on top of your screen, pencil drawings, painting in Krita, short videos with voice and captions. |
+| **Drawing and making** | Drawings, marks and handwriting on top of your screen, a page or a greeting card, pencil drawings in other apps, painting in Krita, short videos from your own pictures with voice and captions. |
 | **Memory and routines** | Remembers what you ask her to, and the names of the people in your life. Forgets when you say so. Learns routines you describe or demonstrate. |
 | **Calls and screen sharing** | The orb is left out of what you share, unless you turn on *Unhide on screen share* in the menu. With a free sound cable, the others can hear Orbit too. |
 | **Looks after herself** | Checks what is connected, says what is missing, goes on with an unfinished task after a restart, and frees memory when she rests. |

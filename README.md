@@ -23,6 +23,7 @@
 - **A conversation.** Say several things in one sentence, interrupt her, correct her, or just talk.
 - **English and Arabic** side by side, with an English and a Saudi voice made on your Mac.
 - **Hears you over your music.** What your Mac plays is taken out of the microphone.
+- **Draws by hand on your screen,** stroke by stroke, and writes in real handwriting, English or Arabic.
 - **Asks before risky steps,** like paying or deleting for good.
 - **Works without internet** for simple orders, notes, reminders and your calendar.
 - **Works with Claude Code.** It writes the code, and Orbit tries it out in the real app.
@@ -81,7 +82,7 @@ The fastest part that can do the job does it. Before anything risky, a window as
 
 ## Performance
 
-Measured on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude:
+What happens on the Mac itself, measured with 0.3.1 on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude. 0.3.2 changed nothing in these parts:
 
 | | 0.3.0 | 0.3.1 |
 |---|---:|---:|
@@ -89,6 +90,8 @@ Measured on an M4 Pro with 24 GB, in one round, without real apps, a microphone 
 | English voice ready after opening | 2.7 s | **1.6 s** |
 | Answer of the quick brain, typical | 47 ms | **34 ms** |
 | Memory of voice, listener and quick brain at rest | 5.4 GB | **5.0 GB** |
+
+**Real talk takes longer.** In one real session of 14 answers, the first word usually came after about 3 seconds, because most of them went to Claude. Simple orders took about 1 second or less.
 
 [All numbers, what got worse, and how I measured](docs/PERFORMANCE.md)
 
@@ -105,7 +108,9 @@ Measured on an M4 Pro with 24 GB, in one round, without real apps, a microphone 
 ## Known limits
 
 - Everything was measured on one Mac. What I say about others is calculated.
-- A real update from 0.3.0 has not been done yet.
+- When something goes to Claude, you wait a few seconds.
+- She draws by hand, so drawings are simple. She can't make photos or AI pictures.
+- A real update from an older version with the setup window has not been done yet.
 - She can misunderstand you, above all with words that sound alike or with other voices in the room.
 - She asks more often than 0.3.0, sometimes about harmless things.
 
