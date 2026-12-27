@@ -130,6 +130,20 @@ _ANY_OF = {"open": ("name", "url", "path"), "volume": ("to", "by", "mute"), "bri
 _HIS = re.compile(r"(?i)\b(?:send|reply|post|publish|tweet|share|submit|buy|pay|order|checkout|check out|purchase|subscribe|unsubscribe|donate|transfer|delete|remove|"
                   r"erase|trash|discard|empty|reset|confirm|apply now|hand in|turn in|finish|log ?out|sign ?out|call|accept|agree|install|allow|erase)\b"
                   r"|ارسال|إرسال|أرسل|ارسل|نشر|انشر|شراء|اشتر|ادفع|دفع|طلب|تأكيد|حذف|احذف|مسح|إزالة|تسليم|خروج|اتصال|اتصل|موافق|تثبيت|سماح|مشاركة|تحويل|اشتراك")
+# By name she asks about more of them (by_name.CAREFUL). Those count here too, but for the few that undo nothing and that he may well want in a routine.
+_FINE = {"start", "record", "clear", "answer", "end", "quit", "restart", "format", "like", "love", "react", "heart", "upvote", "downvote", "rate", "follow", "unfollow", "place", "tip", "shut", "leave", "book", "join", "apply", "report",
+         "اعجاب", "اعجبني", "لايك", "رد", "انضم", "تسجيل", "انهاء", "مغادره"}
+_BOOKS = re.compile(r"(?i)\bplace (?:my |your |the |an? )?(?:bid|order|bet)\b|^\W*book\b(?=\W*$| (?:now|it|this|a|an|the|my|your|flight|room|ticket|table|appointment)\b)|\bleave (?:group|chat|channel|server|team|page)\b|\breport (?:abuse|spam|junk|user|post|message|account)\b")
+
+
+def his_to_press(name: str) -> bool:
+    """A button that sends, buys, deletes, agrees or ends something: a routine never presses it for him."""
+    import ax_tree
+    import by_name
+    plain = ax_tree.norm(name)
+    return bool(_HIS.search(name) or _HIS.search(plain) or _BOOKS.search(name) or any(m[0].lower() not in _FINE for m in by_name.CAREFUL.finditer(plain)))
+
+
 # Return and space press whatever button has the focus, and these chords send, delete or paste.
 _ACTING_KEYS = {"return", "enter", "space", "delete", "backspace", "forwarddelete"}
 _ACTING_CHORDS = {"cmd+shift+d", "cmd+d", "cmd+v", "cmd+shift+v", "ctrl+d"}
@@ -172,7 +186,7 @@ def clean(step: Any) -> dict:
         chord = "+".join(sorted(parts[:-1])) + "+" + parts[-1]
         if parts[-1] in _ACTING_KEYS or chord in _ACTING_CHORDS:
             raise _risky(f"pressing {args['keys']}")
-    if op == "push" and (not str(args["name"]).strip() or _HIS.search(str(args["name"]))):
+    if op == "push" and (not str(args["name"]).strip() or his_to_press(str(args["name"]))):
         raise _risky(f"pressing “{args['name']}”")
     if op == "write":
         from memory import is_secret
