@@ -203,9 +203,10 @@ class Second:
         try:
             x, limit = np.nan_to_num(np.asarray(audio, np.float32).reshape(-1)), self.limit
             if self.coming:
-                t = time.time()
+                t, arabic = time.time(), self.arabic
                 self.expect()
                 self._came.wait(limit)
+                self.arabic = self.arabic or arabic     # the next sentence may have begun meanwhile, and nothing is known of its words yet
                 limit -= time.time() - t
             if self._up and limit > 0.2:
                 a = self._ask(x, prefer, limit)
