@@ -295,6 +295,142 @@ def tasky(text: str) -> bool:
     return bool(ACTION.search(text))
 
 
+# ---- what only makes sense with what was done a moment ago ----------------------------------------------------
+# "No, the other way", "this one too", "bring it back", "لا الثانية": short, and nothing else in it. It becomes the plain order the quick rules read, about
+# the last step and nothing else, so there is still one way to act. What is not whole and clear here goes on to the quick brain and to her mind as before.
+FRESH = 45.0                   # seconds, the same as "again" in instant.py
+_LEAD = re.compile(r"^(?:(?:no|nope|nah|wait|oops|oh|sorry|actually|ok|okay|now|then|just|i mean|i meant|لا|لالا|طيب|الحين|والحين|يلا|بس|قصدي|اقصد) )+(?=\S)")
+_NO_THEN = re.compile(r"(?i)^\W*(?:orbit\W+)?(?:(?:no+|nope|nah|لا+)\s*[,،.!]|(?:sorry|i mean|i meant|قصدي|[اأ]قصد)\b)")          # "no, light" is a correction, "no light" may be a complaint
+_TAIL_ = re.compile(r" (?:please|now|instead|i mean|i meant|لو سمحتي|الحين|طيب)$")
+_LITTLE_ = r"(?:just |only )?(?:a )?(?:little bit|tiny bit|little|bit|touch|tad)|شوي|شويه|قليل"
+_SIZED = re.compile(rf"^(?:(?P<a>{_LITTLE_}) )?(?P<x>.+?)(?: (?P<b>{_LITTLE_}))?$")
+_OTHER = re.compile(r"(?:the )?(?:(?:other|opposite|wrong) (?:way|direction)(?: around)?|opposite)|ب?العكس|(?:ال)?اتجاه الثاني")
+_OTHER_SIDE = re.compile(_OTHER.pattern + r"|(?:to |on )?(?:the )?(?:other|opposite|wrong) side|(?:علي )?(?:ال)?(?:جهه|ناحيه|طرف) الثاني(?:ه)?")
+_TOO = re.compile(r"(?:thats |its )?(?:(?:way |a bit |a little )?too (?:much|far)|not (?:that|so) (?:much|far))|(?:مره |واجد )?كثير(?: كذا| مره)?|زياده عن اللزوم")
+_MORE_ = re.compile(r"(?:still |thats )?not enough|(?:even |still )?(?:more|further)(?: more| than that| again)?|again|once more|one more time|(?:زيدي?|كمان|زياده|اكثر)(?: بعد)?|(?:لسا )?ما يكفي|مو كافي")
+_EVEN = r"(?:even |still |much |go |make it |a lot )?"
+_PAST = r"(?: than that| again| still| more| بعد| كمان)?"
+# last step -> its two ways: (how he says it, the order), and the one that stands against it
+_TWO = {k: [(re.compile(_EVEN + f"(?:{said})" + _PAST), order) for said, order in v] for k, v in {
+    "volume": [(r"up|louder|higher|ارفعيه?|عليه|اعلي|زيدي?ه", "turn it up"), (r"down|lower|quieter|softer|نزلي?ه?|وطي?ه?|قصري?ه?|خففي?ه?|اقل|اوطي", "turn it down")],
+    "brightness": [(r"up|brighter|higher|ارفعيه?|زيدي?ه|اعلي", "brightness up"), (r"down|darker|dimmer|lower|نزلي?ه?|خففي?ه?|قللي?ه?|اقل", "brightness down")],
+    "scroll": [(r"(?:back )?up|higher|(?:ارجعي |اطلعي )?فوق", "scroll up"), (r"(?:back )?down|lower|(?:انزلي )?تحت", "scroll down")],
+    "zoom": [(r"(?:back )?in|closer|bigger|larger|قربي|كبري?ه?ا?", "zoom in"), (r"(?:back )?out|smaller|ابعدي|صغري?ه?ا?", "zoom out")],
+    "size": [(r"bigger|larger|wider|كبري?ها", "make the window bigger"), (r"smaller|narrower|صغري?ها", "make the window smaller")]}.items()}
+_SIDES = {"left": "right", "right": "left", "top": "bottom", "bottom": "top", "top_left": "top_right", "top_right": "top_left", "bottom_left": "bottom_right", "bottom_right": "bottom_left"}
+_SIDE = re.compile(r"(?P<p>(?:to |on |in |at )?(?:the )?)(?P<w>left|right|top|bottom|middle|cent(?:er|re))(?P<h> side| half)?|(?P<q>علي |في |ع )?(?:ال)?(?P<x>يمين|يسار|فوق|تحت|نص|وسط)")
+_WHERE_ = {"يمين": "right", "يسار": "left", "فوق": "top", "تحت": "bottom", "نص": "center", "وسط": "center", "middle": "center", "centre": "center"}
+_AGAIN_IT = re.compile(r"(?:(?:bring|get|put|give me|open|show) (?:it|that|that one|this one)(?: back(?: up)?(?: again)?| again)|re ?open (?:it|that|that one|this one)|undo that|(?:رجعي?|استرجعي?)(?:ه|ها)(?: (?:مره ثانيه|من جديد|زي اول|زي ما كانت?))?|افتحي?(?:ه|ها) (?:مره ثانيه|من جديد))")
+_CLOSE_IT = re.compile(r"(?:close|shut) (?:it|this|that|this one|that one)(?: again| too| as well)?|(?:سكر|قفل|اقفل)ي?(?:ه|ها)(?: بعد| كمان)?")
+_THIS_TOO = re.compile(r"(?:and )?(?:close )?this(?: one)? (?:too|also|as well)|and (?:this|that) one|و?هذا (?:بعد|كمان|برضو)(?: سكريه)?|وهذا (?:ال)?(?:تاب|تبويب)")
+_NEXT_ONE = re.compile(r"(?:and )?(?:the )?next one|(?:و)?اللي بعد(?:ه|ها)")
+_ONE_BACK = re.compile(r"(?:and )?(?:(?:go )?(?:back )?(?:to )?the (?:one before|previous one)|(?:go )?back to the last one|previous one|(?:go )?back one|one (?:more )?back)|(?:و)?اللي قبل(?:ه|ها)")
+_PLAY_ON = re.compile(r"(?:turn it |put it )?back on|play it again|(?:كملي?|رجعي?|شغلي?)(?:ه|ها)")          # "go on" may be said to the one he stopped the music for
+_NTH = re.compile(r"(?:tab )?(?:the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)(?: one)?|(?:number )?(\d|one|two|three|four|five|six|seven|eight|nine)")
+_NOT_IT = re.compile(r"^(?:(?:no|nope|nah|oops|sorry|wait|i mean|i meant|not (?:that|this)(?: one)?|wrong one|لا|لالا|مو هذا|مو هذي|قصدي|اقصد) )+(?P<n>\S+(?: \S+){0,2})$")
+_ALSO_A_WORD = re.compile(r"(?i)music|messages|photos|books|numbers|pages|maps|mail|clock|weather|notes|contacts|reminders|calendar|(?:ال)?(?:موسيق[يى]|رسائل|صور|كتب|[اأ]رقام|صفحات|خرا[ئي]ط|بريد|ساع[ةه]|طقس|تقويم)")          # "no music"
+_AND_IT = re.compile(r"^(?:(?:and|also|plus) (?P<a>\S+(?: \S+){0,2}?)|و ?(?P<b>\S+(?: \S+)??)|(?P<c>\S+(?: \S+){0,2}?))(?P<t> too| as well| also| بعد| كمان| برضو)?$")
+
+
+def follow(text: str, lang: str, ctx: dict, match) -> list | None:
+    """The steps of a short sentence that goes on with the last step, or None."""
+    last = (ctx.get("last_steps") or [None])[-1]
+    if not last or not hasattr(last, "op") or float(ctx.get("last_age") or 0) > FRESH or re.search(r"[?؟]", text) or AR_DONT.search(text):
+        return None
+    whole = " ".join(w for w in _norm(text) if w not in NAMES)
+    if not whole or len(whole.split()) > 8 or whole.endswith("right now"):
+        return None
+    said, no, corrects = _LEAD.sub("", whole), bool(re.match(r"(?:no|nope|nah|i mean|i meant|لا|لالا|قصدي|اقصد)\b", whole)), bool(_NO_THEN.match(text))
+    while (cut := _TAIL_.sub("", said)) != said:
+        said = cut
+    op, a, order = last.op, last.args, ""
+    m = _SIZED.match(said)
+    size, bare = " a little" if m["a"] or m["b"] else "", m["x"]
+    act = str(a.get("act") or a.get("op") or "")
+    front = str(ctx.get("front_app") or "")
+    here = not a.get("app") or a["app"] == front          # the window he means is the one in front
+
+    def two(ways: list, now: int) -> str:
+        """More of it, the other way, too much of it, or the way he names."""
+        if (named := next((order for rx, order in ways if rx.fullmatch(bare)), "")) and (no or bare not in ("in", "out")) and not (no and not corrects and named == ways[now][1]):          # "no louder" after "louder": enough
+            return named + size
+        if _MORE_.fullmatch(bare) and not no:
+            return ways[now][1] + size
+        if _OTHER.fullmatch(bare):
+            return ways[1 - now][1]
+        return ways[1 - now][1] + " a little" if _TOO.fullmatch(said) and (said != "كثير" or no) or bare == "less than that" else ""          # "كثير" alone is also "a lot"
+
+    if op == "volume" and a.get("mute") and re.fullmatch(r"(?:(?:turn |put )?(?:the )?(?:sound|it) )?(?:back on|on again)", said):
+        order = "unmute"
+    elif op in ("volume", "brightness") and "by" in a:
+        order = two(_TWO[op], int(a["by"] < 0))
+    elif op == "scroll" and not a.get("to_end") and a.get("dir") in ("up", "down"):
+        order = two(_TWO[op], int(a["dir"] == "down"))
+    elif op == "zoom" and a.get("dir") in ("in", "out"):
+        order = two(_TWO[op], int(a["dir"] == "out"))
+    elif op == "window" and act in ("grow", "shrink") and here:
+        order = two(_TWO["size"], int(act == "shrink")).replace("the window bigger a little", "the window a little bigger").replace("the window smaller a little", "the window a little smaller")
+    elif op == "window" and act.startswith("nudge_") and here and (_MORE_.fullmatch(bare) and not no or _OTHER.fullmatch(bare)):
+        way = act[6:]
+        order = f"move the window {way if _MORE_.fullmatch(bare) else {'left': 'right', 'right': 'left', 'up': 'down', 'down': 'up'}[way]} a little"
+    elif op in ("window", "open") and (m := _SIDE.fullmatch(said)) and act not in ("minimize", "restore"):
+        # "right" alone is a yes, and so is "okay, right": he has to say no, now, side, or where to. "On top" and "to the top" may be other things
+        way, side = (m["p"] or m["q"] or "").strip(), _WHERE_.get(m["w"] or m["x"], m["w"])
+        led = no or whole.startswith(("now ", "and now ", "الحين ", "والحين ")) or whole.endswith((" instead", " i mean", " i meant"))
+        if (led or m["h"] or way not in ("", "the")) and (led or m["h"] or m["x"] or side not in ("top", "bottom")) and (op == "window" or way not in ("", "the") and m["x"] != "نص"):
+            order = f"move {a.get('app') or a.get('name') or 'the window'} to the {side}" + (" half" if side in ("top", "bottom") else "")
+    elif op == "window" and act in _SIDES and _OTHER_SIDE.fullmatch(said) or op == "window" and act in ("left", "right") and re.fullmatch(r"(?:ال)?ثاني(?:ه)?", said) and no:
+        order = f"move {a.get('app') or 'the window'} to the {_SIDES[act].replace('_', ' ')}" + (" half" if act in ("top", "bottom") else " corner" if "_" in act else "")
+    elif op == "window" and act == "fullscreen" and here and re.fullmatch(r"exit(?: it)?|(?:get )?out of (?:it|that)|exit that|اطلعي منه(?:ا)?", said):
+        order = "exit full screen"
+    elif op == "window" and act == "minimize" and here and _AGAIN_IT.fullmatch(said):
+        order = "restore the window"
+    elif op == "tab":
+        if act == "close":
+            order = "reopen the last tab" if _AGAIN_IT.fullmatch(re.sub(r"\b(?:the|that) tab\b", "it", said)) else "close this tab" if _THIS_TOO.fullmatch(said) else ""
+        elif _CLOSE_IT.fullmatch(said):
+            order = "close this tab"
+        elif act in ("next", "previous", "number", "last"):
+            order = "next tab" if _NEXT_ONE.fullmatch(said) else "previous tab" if _ONE_BACK.fullmatch(said) else ""
+            if not order and act in ("next", "previous") and _OTHER.fullmatch(said):
+                order = "previous tab" if act == "next" else "next tab"
+            if not order and act == "number" and corrects and (m := _NTH.fullmatch(said)):
+                order = f"go to tab {m[1] or m[2]}" if m[2] else f"go to the {m[1]} tab"
+    elif op == "media" and act in ("next", "previous") or op == "song":
+        order = "previous song" if op == "media" and _ONE_BACK.fullmatch(said) else "next song" if act == "next" and re.fullmatch(r"not (?:this|that)(?: one)? either|skip (?:this|that)(?: one)? too", said) else ""
+    elif op == "media" and act == "pause" and _PLAY_ON.fullmatch(said):
+        order = "resume the music"
+    elif op == "page" and act == "back" and re.fullmatch(r"(?:even )?further(?: back)?", said):
+        order = "go back"
+    elif op == "appearance" and corrects and said in ("light", "dark", "فاتح", "غامق"):
+        order = {"فاتح": "light", "غامق": "dark"}.get(said, said) + " mode"
+    if said in ("undo", "undo it", "take it back", "تراجعي") and op in ("window", "volume", "brightness", "appearance", "hide", "quit", "reopen") and float(ctx.get("last_age") or 0) <= 15:
+        order = "undo that"                              # what she did just now, not his writing in the app in front
+    if not order and op in ("quit", "hide") and (name := str(a.get("app") or "")) and _AGAIN_IT.fullmatch(said):
+        order = "open " + name
+    if order:
+        got = match(order, "en", ctx)
+        return [type(s)(s.op, {**s.args, "lang": "ar"}) for s in got] if got and lang == "ar" else got
+    # another name in its place, or one more: "no, Discord", "and Notes too". A name that is no app here is no order.
+    verb = {"open": ("open", "افتحي"), "quit": ("close", "سكري"), "hide": ("hide", "اخفي")}.get(op)
+    if not verb:
+        return None
+    if m := _NOT_IT.match(whole):
+        name = m["n"] if op == "open" and (corrects or whole.startswith("لا") and not _ALSO_A_WORD.fullmatch(m["n"]) or not re.match(r"(?:no|nope|nah|لا|لالا) (?!not|i mean|wrong|مو)", whole)) else ""            # which one to close instead, after the wrong one is gone: that is asked, not guessed
+    elif m := _AND_IT.match(_LEAD.sub("", whole)):
+        name = (m["a"] or m["b"] or m["c"]) if m["a"] or m["b"] or m["t"] else ""
+    else:
+        name = ""
+    if not name:
+        return None
+    arabic = bool(re.search(r"[\u0621-\u064a]", name))
+    got = match(f"{verb[arabic]} {name}", "ar" if arabic else "en", {**ctx, "last_steps": []})
+    was = a.get("name") or a.get("app")
+    return got if got and len(got) == 1 and got[0].op == op and (got[0].args.get("name") or got[0].args.get("app")) not in (None, "", was) else None
+
+
+
+
 def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool = False, conf: float = 1.0,
            match=None) -> Decision:
     """`match` is instant.match (or None)."""
@@ -391,6 +527,8 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         return Decision("ignore", why="nothing to stop")
     if said in HOLD:
         return Decision("hush", ack="listening" if not s.speaking else "")
+    if match and not s.busy and not talking and not s.asked and s.ctx.get("last_age", 1e9) < s.spoke_ago and (st := follow(text, lang, s.ctx, match)):
+        return Decision("instant", text, steps=st)       # she has said nothing since, so he goes on with what she did
     if said in GO_ON and (fresh_cut or not s.busy and s.spoke_ago < 60):
         return Decision("resume" if fresh_cut else "ask", text)
     if said in GO_ON and s.busy:
