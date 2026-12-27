@@ -308,7 +308,7 @@ _OTHER = re.compile(r"(?:the )?(?:(?:other|opposite|wrong) (?:way|direction)(?: 
 _OTHER_SIDE = re.compile(_OTHER.pattern + r"|(?:to |on )?(?:the )?(?:other|opposite|wrong) side|(?:علي )?(?:ال)?(?:جهه|ناحيه|طرف) الثاني(?:ه)?")
 _TOO = re.compile(r"(?:thats |its )?(?:(?:way |a bit |a little )?too (?:much|far)|not (?:that|so) (?:much|far))|(?:مره |واجد )?كثير(?: كذا| مره)?|زياده عن اللزوم")
 _MORE_ = re.compile(r"(?:still |thats )?not enough|(?:even |still )?(?:more|further)(?: more| than that| again)?|again|once more|one more time|(?:زيدي?|كمان|زياده|اكثر)(?: بعد)?|(?:لسا )?ما يكفي|مو كافي")
-_EVEN = r"(?:even |still |much |go |make it |a lot )?"
+_EVEN = r"(?:(?:even|still|much|go|make it|a lot|further) ){0,2}"
 _PAST = r"(?: than that| again| still| more| بعد| كمان)?"
 # last step -> its two ways: (how he says it, the order), and the one that stands against it
 _TWO = {k: [(re.compile(_EVEN + f"(?:{said})" + _PAST), order) for said, order in v] for k, v in {
@@ -317,6 +317,9 @@ _TWO = {k: [(re.compile(_EVEN + f"(?:{said})" + _PAST), order) for said, order i
     "scroll": [(r"(?:back )?up|higher|(?:ارجعي |اطلعي )?فوق", "scroll up"), (r"(?:back )?down|lower|(?:انزلي )?تحت", "scroll down")],
     "zoom": [(r"(?:back )?in|closer|bigger|larger|قربي|كبري?ه?ا?", "zoom in"), (r"(?:back )?out|smaller|ابعدي|صغري?ه?ا?", "zoom out")],
     "size": [(r"bigger|larger|wider|كبري?ها", "make the window bigger"), (r"smaller|narrower|صغري?ها", "make the window smaller")]}.items()}
+# "too quiet now", "still too bright": what is wrong with it says which way
+_WRONG_WITH = {"volume": (r"quiet|low|soft|واطي", r"loud|high|عالي|مزعج"), "brightness": (r"dark|dim|مظلم|ظلام", r"bright|ساطع|قوي"), "zoom": (r"small|tiny|صغير", r"big|large|huge|كبير"), "size": (r"small|tiny|narrow|صغيره?", r"big|large|wide|huge|كبيره?")}
+_STILL_ = r"(?:(?:its|thats|now|still|just|way|a bit|a little|much|too|لسا|صار|صارت|مره) )*(?:too|still|لسا|صار|صارت) (?:مره )?"
 _SIDES = {"left": "right", "right": "left", "top": "bottom", "bottom": "top", "top_left": "top_right", "top_right": "top_left", "bottom_left": "bottom_right", "bottom_right": "bottom_left"}
 _SIDE = re.compile(r"(?P<p>(?:to |on |in |at )?(?:the )?)(?P<w>left|right|top|bottom|middle|cent(?:er|re))(?P<h> side| half)?|(?P<q>علي |في |ع )?(?:ال)?(?P<x>يمين|يسار|فوق|تحت|نص|وسط)")
 _WHERE_ = {"يمين": "right", "يسار": "left", "فوق": "top", "تحت": "bottom", "نص": "center", "وسط": "center", "middle": "center", "centre": "center"}
@@ -369,7 +372,7 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     if not last or not hasattr(last, "op") or ctx.get("told") or float(ctx.get("last_age") or 0) > FRESH or re.search(r"[?؟]", text) or AR_DONT.search(text):
         return None
     whole = " ".join(w for w in _norm(text) if w not in NAMES)
-    if not whole or len(whole.split()) > 8 or whole.endswith("right now"):
+    if not whole or len(whole.split()) > 8 or re.search(r"\bright now$", whole):
         return None
     said, no, corrects = _LEAD.sub("", whole), bool(re.match(r"(?:no|nope|nah|i mean|i meant|لا|لالا|قصدي|اقصد)\b", whole)), bool(_NO_THEN.match(text))
     while (cut := _TAIL_.sub("", said)) != said:
@@ -381,8 +384,11 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     front = str(ctx.get("front_app") or "")
     here = not a.get("app") or a["app"] == front          # the window he means is the one in front
 
-    def two(ways: list, now: int) -> str:
+    def two(kind: str, now: int) -> str:
         """More of it, the other way, too much of it, or the way he names."""
+        ways = _TWO[kind]
+        if (w := next((i for i, x in enumerate(_WRONG_WITH.get(kind, ())) if re.fullmatch(_STILL_ + f"(?:{x})(?: now| still| مره)?", " ".join(_norm(text)))), None)) is not None:
+            return ways[w][1] + ("" if w == now else " a little")
         if (named := next((order for rx, order in ways if rx.fullmatch(bare)), "")) and (no or bare not in ("in", "out")) and not (no and not corrects and named == ways[now][1]):          # "no louder" after "louder": enough
             return named + size
         if _MORE_.fullmatch(bare) and not no:
@@ -394,13 +400,13 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     if op == "volume" and a.get("mute") and re.fullmatch(r"(?:(?:turn |put )?(?:the )?(?:sound|it) )?(?:back on|on again)", said):
         order = "unmute"
     elif op in ("volume", "brightness") and "by" in a:
-        order = two(_TWO[op], int(a["by"] < 0))
+        order = two(op, int(a["by"] < 0))
     elif op == "scroll" and not a.get("to_end") and a.get("dir") in ("up", "down"):
-        order = two(_TWO[op], int(a["dir"] == "down"))
+        order = two(op, int(a["dir"] == "down"))
     elif op == "zoom" and a.get("dir") in ("in", "out"):
-        order = two(_TWO[op], int(a["dir"] == "out"))
+        order = two(op, int(a["dir"] == "out"))
     elif op == "window" and act in ("grow", "shrink") and here:
-        order = two(_TWO["size"], int(act == "shrink")).replace("the window bigger a little", "the window a little bigger").replace("the window smaller a little", "the window a little smaller")
+        order = two("size", int(act == "shrink")).replace("the window bigger a little", "the window a little bigger").replace("the window smaller a little", "the window a little smaller")
     elif op == "window" and act.startswith("nudge_") and here and (_MORE_.fullmatch(bare) and not no or _OTHER.fullmatch(bare)):
         way = act[6:]
         order = f"move the window {way if _MORE_.fullmatch(bare) else {'left': 'right', 'right': 'left', 'up': 'down', 'down': 'up'}[way]} a little"

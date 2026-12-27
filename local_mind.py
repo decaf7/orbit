@@ -346,8 +346,8 @@ def proved(p: str, text: str, ctx: dict) -> bool:
         return False
     if word in WINDOWS and (" " not in p or word == "nudge") and not A_WINDOW.search(text) and not any(s.op in MOVED for s in recent):
         return False                                     # "move to the right" may be about her, or about a drawing
-    if p in {w for s in recent if (w := spoken(s))} and len(text.split()) <= 6:
-        return True
+    if p in {w for s in recent if (w := spoken(s))} and len(text.split()) <= 6 and not ((way := WAYS.get(" ".join(p.split()[:2]))) and way[1] and way[1].search(text)):
+        return True                                      # "too quiet now" after "volume down" is not once more the same
     if word in ("volume", "brightness") and any(s.op == word for s in recent) and len(text.split()) <= 6 and (way := WAYS.get(" ".join(p.split()[:2]))) and way[0].search(text) and not way[1].search(text):
         return True
     if way := WAYS.get(p) or WAYS.get(" ".join(p.split()[:2])) or WAYS.get(word):
