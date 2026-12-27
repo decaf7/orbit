@@ -1090,18 +1090,18 @@ def _still(it: ax_tree.Item) -> tuple[ax_tree.Item | None, str]:
     return same, "" if same else f"Not pressed: that was “{it.label[:60]}”, and now it says “{name[:60]}”. List the controls again."
 
 
-def _shot(controls: bool = True) -> list:
+def _shot() -> list:
     ov.status("acting", "Looking at the screen")
-    listed = [s for s in [_controls() if controls else ""] if s]
+    listed = [s for s in [_controls()] if s]
     if _desk():
         import desk
         app, _ = desk.current()
         pic = desk.screenshot()
-        _saw(pic, None if controls else [])
+        _saw(pic)
         return [_img(pic), f"YOUR OWN screen {desk.SHOT_W}x{desk.SHOT_H}"
                 + (f" (working in {app})." if app else " (empty: use open_on_my_screen)."), *listed]
     pic = comp.screenshot_image()
-    _saw(pic, None if controls else [])
+    _saw(pic)
     import Quartz
     if not Quartz.CGPreflightScreenCaptureAccess():
         listed.insert(0, "macOS shows you no windows in this picture: Screen Recording is not allowed for you. Tell him once; until then use read by name (elements).")
@@ -1556,7 +1556,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
         return False, f"{it.role} “{it.label}” stayed disabled."
     code, why = findkind.why_not(_pid() or ax_tree.front_pid(), text, seen, app, near, role)
     seek.coded[0] = findkind.WORDS.get(code, "")
-    if code in ("not_found", "not_accessible") and (said := _address_key(text, app, stop) or _bar_instead(text, app, stop)):
+    if code in ("not_found", "not_accessible") and (said := _address_key(text, app, stop) or _bar_instead(text, stop)):
         return True, said
     return False, why
 
@@ -1582,7 +1582,7 @@ def _in_browser_search(text: str) -> bool:
     return (k := findkind.kind(text)) is not None and k[0] == "search" and findkind.browser(_pid() or ax_tree.front_pid())
 
 
-def _bar_instead(text: str, app: str, stop: Stop) -> str:
+def _bar_instead(text: str, stop: Stop) -> str:
     """"search bar" in a browser whose page, read completely, has none: the address bar, and it is said. A bare "Search" never."""
     import findkind
     k = findkind.kind(text)
@@ -2373,7 +2373,7 @@ def _run_steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
         return ["Called off."]
 
 
-def _doing(verb: str, v, o: dict) -> str:
+def _doing(verb: str, v) -> str:
     """The line beside her while she works. What she types is never in it: it may be private."""
     named = str(v)[:40] if isinstance(v, str) else ""
     if verb == "open":
@@ -2493,7 +2493,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = No
                     raise HandsOff("stopped")
                 if n > 1:
                     _breath(stop)
-                if words := _doing(verb, v, o):
+                if words := _doing(verb, v):
                     ov.status("acting", words)
                 if verb not in ("wait", "read") and (box := _box()) != known:      # waiting and reading do no harm, and "Saving…" goes away by itself
                     if box is not None and n > 1:
