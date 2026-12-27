@@ -125,7 +125,7 @@ def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float 
         door = _until(find, lambda i: i, 0.6 * timeout, stop)[0]
     left = max(0.5, timeout - (time.monotonic() - began))
     ok, said = h._press_item(door, stop) if door is not None else h._press_text(words, stop, role, nth, left)
-    it = door if door is not None else h._last_pressed()
+    it = h._pressed_item[0] = door if door is not None else h._last_pressed()
     if not ok:
         more = " A step {\"search\": \"the words\"} also opens the search of an app or goes back to it." if asked else ""
         return False, A + said + more if said.startswith("No control called") else B + said if "no text field took the keyboard" in said else said

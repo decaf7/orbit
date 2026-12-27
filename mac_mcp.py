@@ -1687,6 +1687,16 @@ class Here(Stop):
         return self.stop.is_set()
 
 
+def _owner(it) -> int:
+    """The app whose window this control stands in; 0 when it can't be told. By its window: what a page shows belongs to a helper of the browser."""
+    try:
+        import ApplicationServices as AX
+        err, pid = AX.AXUIElementGetPid(ax_tree._attr(it.el, "AXWindow") or it.el, None)
+        return int(pid) if err == 0 else 0
+    except Exception:  # noqa: BLE001 - then the app from before counts
+        return 0
+
+
 def _field() -> tuple:
     """The field she types into, also when another app has come to the front meanwhile: never that one's."""
     home = _typing_in[0]
@@ -2165,12 +2175,15 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
     if verb == "type":
         note, home = "", 0 if _desk() else ax_tree.front_pid()
         if o.get("into"):
+            _pressed_item[0] = None
             where = str(o["into"]), stop, str(o.get("role") or "field"), int(o.get("nth") or 0), timeout
             ok, said = _press_text(*where) if _desk() else reach.into(sys.modules[__name__], *where)
             if not ok:
                 if said.startswith(reach.B):
                     _note("type", n=len(str(v or "")), ms=0, seen=0, mode="", way="none", fail="focus failed")
                 return ok, said
+            if _elsewhere(home) and (it := _last_pressed()) is not None and _owner(it) == (now := ax_tree.front_pid()):
+                home = now                      # the app she had just opened came up while its field was looked for: the field is that one's
             note = BAR_INSTEAD + " " if said.startswith(BAR_INSTEAD) else ""
         clear = bool(o["clear"]) if o.get("clear") is not None else not _desk() and _over(*ax_tree.focused()[:2], str(o.get("into") or ""), str(v or ""))
         ok, said = _do_type(str(v or ""), stop, clear, hand=bool(o["hand"]) if o.get("hand") is not None else None, home=home if o.get("into") else 0)
