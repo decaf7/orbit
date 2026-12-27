@@ -170,7 +170,7 @@ def replaced(text: str, now: str, before: str = "") -> bool:
                     or len(parts(text)) > 1 and parts(text) == parts(now)
                     or re.fullmatch(r"[\d,. ]+\.\d\d?", now.strip()) is not None and _amount(now) is not None and _amount(now) == _amount(text))
         return False                            # 12 that reads back as 123 is another number
-    return a.startswith(b)
+    return a.startswith(b) and a != old         # "lofi" over "lofi jazz", and it still says "lofi jazz": nothing arrived
 
 
 def _amount(s: str) -> float | None:

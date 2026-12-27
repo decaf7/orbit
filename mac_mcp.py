@@ -1840,6 +1840,8 @@ def _stands(text: str, now: str, before: str | None, clear: bool, old: int = 0) 
     """Is the text there? Cleared first, the whole field must be it: "lofijazz" holds jazz too. Else it is added to what stands there, once more than before."""
     import insert
     if clear and len(text) <= 4000:
+        if now == before and _letters(now).startswith(_letters(text) or "\0") and (at := insert._range(_field()[0])) and at[1] and at[0] >= insert.units(text):
+            return True                         # an address bar proposed the same ending once more: that part is marked
         return insert.replaced(text, now, before or "")
     if insert.number_lost(text, now):
         return False
