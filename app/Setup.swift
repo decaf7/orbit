@@ -56,7 +56,7 @@ struct Choices: Equatable {
 
 /// The steps of setup.sh in their order, by the names it gives them, and what the window calls them.
 let names = [("Python", "Python"), ("Claude Code", "Claude Code"), ("Voice messages", "Voice messages"), ("Python packages", "The parts I'm built from"), ("Sound and video tool (ffmpeg)", "Sound and video"),
-             ("Microphone and speech helpers", "Microphone"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"), ("Picture maker", "Pictures"),
+             ("Microphone and speech helpers", "Microphone"), ("A first try of the new code", "A first try"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"), ("Picture maker", "Pictures"),
              ("Connection to Claude Code", "Working with Claude Code"), ("Memory and brain in Obsidian", "My memory in Obsidian")]
 
 struct Step: Identifiable, Equatable {
@@ -226,15 +226,18 @@ enum Leaving {
 
 // ---- the work --------------------------------------------------------------------------------------------
 let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_FOLDER"] ?? NSHomeDirectory() + "/.orbit-app")
+let coming = folder.appendingPathExtension("new")      // a new version is made whole in here, beside the one that works; setup.sh lets them change places
 let mark = ".orbit-folder"          // only a folder with this file in it is ever cleared for a new version
 let data = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ORBIT_HOME"] ?? NSHomeDirectory() + "/.orbit")
-let choicesFile = data.appendingPathComponent("setup-choices"), log = folder.appendingPathComponent("setup.log")
+let choicesFile = data.appendingPathComponent("setup-choices")
+var code: URL { FileManager.default.fileExists(atPath: coming.appendingPathComponent("setup.sh").path) ? coming : folder }
+var log: URL { code.appendingPathComponent("setup.log") }
 let pages = "https://github.com/decaf7/orbit/"
 
 func shell(_ args: [String]) -> Process {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    p.arguments = ["-f", folder.appendingPathComponent("setup.sh").path] + args
+    p.arguments = ["-f", code.appendingPathComponent("setup.sh").path] + args
     var env = ProcessInfo.processInfo.environment
     env["ORBIT_WINDOW"] = "1"
     env["PATH"] = "\(NSHomeDirectory())/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -274,18 +277,20 @@ func makeRoom(_ new: URL, closing: Bool) {
     if (try? p.run()) != nil { p.waitUntilExit() }
 }
 
-/// Orbit's code goes into its own folder. What an earlier setup made there (.venv) stays, and the old code goes only when the new one is out of its box.
+/// The new code goes into a folder of its own beside Orbit's, with a copy of the Python packages that are there (on this disk it takes no space until something in it
+/// changes). The Orbit that works stays as it is until setup.sh has everything ready. What an unfinished setup left there is used again.
 /// Takes a second or two, so never on the main thread.
 func unpack(closing: Bool = false) throws {
     let fm = FileManager.default
-    if try runs("/setup\\.sh --(arabic|english)") { throw Trouble(kind: .busy) }          // it would lose the files it has not read yet
-    if fm.fileExists(atPath: folder.path) {
-        guard try fm.contentsOfDirectory(atPath: folder.path).isEmpty || fm.fileExists(atPath: folder.appendingPathComponent(mark).path) else {
-            throw Trouble(kind: .taken, said: (folder.path as NSString).abbreviatingWithTildeInPath)
+    if try runs("(\\.new)?/setup\\.sh --(arabic|english)") { throw Trouble(kind: .busy) }          // it would lose the files it has not read yet
+    for place in [folder, coming] where fm.fileExists(atPath: place.path) {
+        guard try fm.contentsOfDirectory(atPath: place.path).isEmpty || fm.fileExists(atPath: place.appendingPathComponent(mark).path) else {
+            throw Trouble(kind: .taken, said: (place.path as NSString).abbreviatingWithTildeInPath)
         }
-    } else { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
-    fm.createFile(atPath: folder.appendingPathComponent(mark).path, contents: Data())
-    let new = folder.appendingPathComponent(".orbit-new")
+    }
+    try fm.createDirectory(at: coming, withIntermediateDirectories: true)
+    fm.createFile(atPath: coming.appendingPathComponent(mark).path, contents: Data())
+    let new = coming.appendingPathComponent(".orbit-new")
     try? fm.removeItem(at: new)
     defer { try? fm.removeItem(at: new) }
     guard let box = Bundle.main.url(forResource: "orbit", withExtension: "zip") else { throw Trouble(kind: .damaged) }
@@ -299,11 +304,16 @@ func unpack(closing: Bool = false) throws {
     guard p.terminationStatus == 0 else { throw why.contains("No space left") ? Trouble(kind: .space, said: why) : Trouble(kind: .damaged, said: why) }
     makeRoom(new, closing: closing)
     if try runs("/(overlay|mouth_server)\\.py") { throw Trouble(kind: .open) }            // an open Orbit would lose the files it has not read yet, and go on with the old ones
-    for f in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where ![".venv", mark, new.lastPathComponent, log.lastPathComponent].contains(f.lastPathComponent) { try fm.removeItem(at: f) }
+    for f in try fm.contentsOfDirectory(at: coming, includingPropertiesForKeys: nil) where ![".venv", mark, new.lastPathComponent, "setup.log"].contains(f.lastPathComponent) { try fm.removeItem(at: f) }
     for f in try fm.contentsOfDirectory(at: new, includingPropertiesForKeys: nil) {
-        let to = folder.appendingPathComponent(f.lastPathComponent)
+        let to = coming.appendingPathComponent(f.lastPathComponent)
         try? fm.removeItem(at: to)
         try fm.moveItem(at: f, to: to)
+    }
+    let packages = coming.appendingPathComponent(".venv"), had = folder.appendingPathComponent(".venv"), part = coming.appendingPathComponent(".venv.part")
+    if !fm.fileExists(atPath: packages.path), fm.fileExists(atPath: had.path) {
+        try fm.copyItem(at: had, to: part)          // whole or not at all: .venv.part goes with the next try
+        try fm.moveItem(at: part, to: packages)
     }
 }
 
@@ -333,6 +343,8 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     var working: Bool { job != nil }
     var elsewhere: Bool { !story.app.hasPrefix("/Applications/") && FileManager.default.fileExists(atPath: "/Applications/Orbit.app") }
     var short: Bool { need.free < pick.space(here: need.here) }
+    /// A setup that stopped never touched the Orbit that was there.
+    var still: String { [.offline, .line, .space, .paused, .other].contains(trouble.kind) && FileManager.default.fileExists(atPath: folder.appendingPathComponent("main.py").path) ? " The Orbit you had is still in its place." : "" }
     var hasLog: Bool { !story.steps.isEmpty && FileManager.default.fileExists(atPath: log.path) }
 
     init() {
@@ -724,7 +736,7 @@ struct Pages: View {
             }
         case .ready:
             s.elsewhere ? "Another Orbit is in your Applications folder. I left it alone. Quit it before you open this one." : s.need.account ? "Open me, answer what macOS asks, and talk." : "Open me, answer what macOS asks, and talk. You can sign in to Claude any time."
-        case .trouble: s.trouble.text
+        case .trouble: s.trouble.text + s.still
         }
     }
 

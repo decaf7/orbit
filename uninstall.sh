@@ -25,6 +25,7 @@ main() {
     for name in voices localmind tts-venv ears-venv python turn vad art; do [[ -e $data/$name ]] && gone+=$data/$name; done
   fi
   gone+=$here
+  for name in $here.before $here.new; do [[ -f $name/.orbit-folder ]] && gone+=$name; done        # the version before, and one that is not finished
   print -- "\n  These go to the Trash ($(size $gone)):\n"
   print -l -- "    "$^gone
   print

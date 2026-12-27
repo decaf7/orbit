@@ -2,7 +2,7 @@
 
 **Install Orbit.app**, the setup window, puts Orbit in `~/.orbit-app` and runs `setup.sh` there, so everything below is true for both. It needs nothing on the Mac beforehand: Orbit's own Python goes into `~/.orbit/python`, and the helpers are already built inside the window. From a git copy, `setup.sh` builds them with Apple's Command Line Tools. To build it yourself: `.venv/bin/python app/make_setup.py`.
 
-`./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`.
+`./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`, in Orbit's folder; while an update isn't finished, in `~/.orbit-app.new`.
 
 **After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 2.1 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
 
@@ -17,7 +17,16 @@ cd ~/.orbit-app                                  or the folder you installed fro
 
 **Permissions:** when `Orbit.app` itself did not have to change, setup leaves it exactly as it is. When it did, macOS treats it as a new app and asks for the microphone, the screen and the keys again. Setup says so in Terminal. It can't take permissions along.
 
-**Back to the version before:** open *Install Orbit* of that version from the [releases](https://github.com/decaf7/orbit/releases), or in a git copy run `git checkout v0.3.0` (or whichever you had) and `./setup.sh`. It takes the place of the newer one; voices, models and your data stay. If your data needs to go back too, run `update.py restore` before that.
+**If an update fails,** the Orbit you had stays. *Install Orbit* gets the new version ready in a folder of its own, `~/.orbit-app.new`, and tries whether it starts. Only then do the two change places, in one step, so a power cut never leaves half an Orbit. If setup stops before that, the old one is still in its place and opens as always; open *Install Orbit* again to go on. The old one then waits in `~/.orbit-app.before`, with its own Python packages. If the new one doesn't start, or ends badly two times before it has done anything you asked, the old one comes back by itself, opens, and tells you in one sentence. From the first thing the new one has done for you, it stays. A new voice or model that is there already is not taken back: the old version uses it, or gets its own again when you run `./setup.sh`.
+
+**Back to the version before, by hand:** Orbit asks whether it may close first.
+
+```
+cd ~/.orbit-app
+~/.orbit/python/bin/python3 update.py back       the version before comes back; the same again brings the newer one
+```
+
+Only the last version that worked is kept, until the next update. For an older one, open *Install Orbit* of that version from the [releases](https://github.com/decaf7/orbit/releases). A git copy has no second folder: run `git checkout v0.3.0` (or whichever you had) and `./setup.sh`. Voices, models and your data stay each time. If your data needs to go back too, run `update.py restore`.
 
 - **The app** is `Orbit.app` in Applications. It is made on your Mac for the folder you installed from, so keep that folder where it is, or run `./setup.sh` again after moving it. An Orbit.app from another folder is never replaced.
 - **From Terminal:** `./run.sh` starts Orbit too, and shows what it is doing.
@@ -38,7 +47,7 @@ cd ~/.orbit-app                                  or the folder you installed fro
 - **Both voices** are the ones my own Orbit speaks with. They follow two short clips in `voices/`, invented voices and nobody's recordings. An earlier setup made the Arabic clip with the Mac's own voice, Majed; running setup again puts the right one in place. You can replace `~/.orbit/voices/saudi/ref-ar.wav` with a voice you have permission to use, and setup leaves yours alone.
 - **Quick brain:** a small AI in `~/.orbit/localmind` that understands orders in your own words. 0.6 GB, or half of that on a Mac with less than 12 GB of memory, and none with less than 8 GB. To go without it, put `"local_mind": false` in `~/.orbit/settings.json`.
 - **Voice messages:** BlackHole, the sound cable Orbit needs to record in WhatsApp and other chat apps, and to be heard in calls. `cable.py` gets exactly one version from its makers, checks its checksum and signature, and macOS asks for the Mac's password once, at the start of setup. `./setup.sh --voice-notes` adds it later. To remove it, follow [its maker's steps](https://github.com/ExistentialAudio/BlackHole/wiki/Uninstallation).
-- **Removing Orbit:** `./uninstall.sh` asks first, moves everything to the Trash, and leaves another Orbit on the same Mac alone.
+- **Removing Orbit:** `./uninstall.sh` asks first, moves everything to the Trash, also the version before, and leaves another Orbit on the same Mac alone.
 
 ## What has been tested
 

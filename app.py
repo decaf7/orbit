@@ -51,6 +51,7 @@ class Settings:
                 log(f"✗ could not save {key}: {e}")
 
 
+TRYING = Path(__file__).with_name(".orbit-trying")      # there only while a new version has not answered yet, see main.py
 APP = os.environ.get("ORBIT_APP") or "/Applications/Orbit.app"      # the app that started this, see app/launcher.c
 
 
@@ -1080,6 +1081,12 @@ class App:
         except Exception as e:
             log(f"[aftercare: {type(e).__name__}: {e}]")
 
+    def answered(self) -> None:
+        """The first wish that came to a good end: from now on this version is the one that works, and stays."""
+        self.parts.answered = None
+        TRYING.unlink(missing_ok=True)
+        log("[this new version has answered: it stays]")
+
     def copy_log(self) -> bool:
         try:
             old = WORKDIR / "logs"
@@ -1112,6 +1119,8 @@ class App:
         if cut:
             log(f"✗ [the last time she ended without closing (a crash, or somebody stopped her): what she wrote until then is in logs/{cut.name}]")
             self.parts.facts and self.parts.facts.note("cut")
+        if TRYING.exists():
+            self.parts.answered = self.answered
         self.keys()
         import net
         self.net = net.Net(self.core.post, lambda: bool(self.core.busy_id or self.core.side_ids) and self.parts.mind.busy()
@@ -1123,6 +1132,8 @@ class App:
         try:
             self.core.run()
             code = 0
+            if TRYING.exists():
+                TRYING.write_text("0")              # closed in the normal way: this start counts as a good one
         except BaseException:
             traceback.print_exc()                   # before the end below, or nobody would see why
         finally:

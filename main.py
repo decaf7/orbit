@@ -2,9 +2,11 @@
 import os
 import runpy
 import sys
+import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+TRYING = HERE / ".orbit-trying"         # a new version that has not answered yet, see "the code before" in update.py. How many starts came to no good end is in it
 
 
 def older_app() -> None:
@@ -27,9 +29,35 @@ def older_app() -> None:
     os.close(log)
 
 
-if __name__ == "__main__":
-    older_app()
-    sys.path.insert(0, str(HERE))
+def start() -> None:
     from background import no_icon
     no_icon()
     runpy.run_path(str(HERE / "app.py"), run_name="__main__")
+
+
+def first_starts() -> None:
+    """Does it not start, or did it fall or hang two times before it ever answered? Then the version before comes back by itself."""
+    import update
+    n = int("0" + "".join(c for c in TRYING.read_text() if c.isdigit()))
+    if n >= 2:
+        update.instead()
+    TRYING.write_text(str(n + 1))           # app.py takes it back when it is closed in the normal way
+    try:
+        start()
+    except SystemExit as e:
+        if e.code:
+            traceback.print_exc()
+            update.instead()
+        elif TRYING.exists():
+            TRYING.write_text(str(n))
+        raise
+    except Exception:
+        traceback.print_exc()
+        update.instead()
+        raise
+
+
+if __name__ == "__main__":
+    older_app()
+    sys.path.insert(0, str(HERE))
+    first_starts() if TRYING.exists() else start()

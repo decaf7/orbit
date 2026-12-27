@@ -303,7 +303,7 @@ def _unseen(command: str) -> str:
 
 # ---- her own program: with another one in its place no question would come up any more. A folder that is copied over it names no file -----
 HER_HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
-HERS = [str(p).lower() for p in {HERE, *(x for q in ("/Applications/Orbit.app", "~/Applications/Orbit.app", "~/orbit", "~/.orbit-app") for x in (Path(q).expanduser(), Path(q).expanduser().resolve()))}]
+HERS = [str(p).lower() for p in {HERE, *(x for q in ("/Applications/Orbit.app", "~/Applications/Orbit.app", "~/orbit", "~/.orbit-app", "~/.orbit-app.new", "~/.orbit-app.before") for x in (Path(q).expanduser(), Path(q).expanduser().resolve()))}]
 RULED = {"settings.json", "rules.md", "guarded.jsonl", "learned.md", "memory.md", ".claude"}       # what counts in the folder where she also keeps her papers
 GIT_WRITES = {"apply", "am", "checkout", "switch", "restore", "pull", "merge", "rebase", "cherry-pick", "revert", "stash", "clean"}
 

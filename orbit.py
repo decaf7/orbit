@@ -332,6 +332,7 @@ class Parts:
     before: object = None            # before(text) -> str: a word for her mind when a big job may outlast his plan
     unmark: object = None            # unmark(): what she has marked on his screen goes
     see: object = None               # (his sentence) -> str: the words on his screen, when the sentence is about them
+    answered: object = None          # () -> None: the first wish of a new version came to a good end
     facts: object = None             # Facts: numbers of what really happened
     trail: object = None             # trail.Trail: one number for each wish, from his last word to the end of it
     live: object = None              # (his sentence, always) -> str: what is on the screen in front of him, by name
@@ -1639,6 +1640,8 @@ class Orbit:
     def _over(self, kind: str, n, ok: bool, how: str = "") -> None:
         if self.p.trail and (wish := self.p.trail.of(kind, n)):
             self.p.trail.end(wish, ok, how)
+        if ok and self.p.answered:
+            self.p.answered()
 
     def _called_off(self, text: str, e) -> None:
         """He stopped a row of quick steps: her mind knows which of them happened, and does not do them again or go on by itself."""

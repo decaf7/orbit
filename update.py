@@ -7,12 +7,15 @@ python update.py close           only the closing.  --yes: he was asked already.
 python update.py app             builds Orbit.app if it has to be a new one, and prints where it is
 python update.py check           is everything whole, and does it answer?
 python update.py restore [name]  puts a copy of the data back, the newest if none is named
+python update.py back            the code before comes back, while it is kept. For Orbits from the setup window; a git copy has git for that
+python update.py starts, take    for setup.sh: does the new code start at all? Then it takes its place
 
 Orbit never had anything else that starts by itself or lies somewhere else: no LaunchAgents, LaunchDaemons, Containers or Preferences, so nobody looks for them here.
 """
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import errno
 import fcntl
 import hashlib
@@ -31,6 +34,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
+PLACE = HERE.with_name(HERE.name.removesuffix(".new")) if (HERE / ".orbit-folder").exists() else HERE      # the setup window prepares a new version beside its place, see "the code before"
 DATA = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 PLACES = (Path("/Applications"), Path.home() / "Applications")      # the same as in app/make_app.py
 TRASH = "/usr/bin/trash"
@@ -156,7 +160,7 @@ class Seen(NamedTuple):
     all: dict[int, Proc]
 
 
-def seen(mine: Path = HERE) -> Seen:
+def seen(mine: Path = PLACE) -> Seen:
     made = apps()
     where, lock = folders(mine, made), holder()
     now = {k: name(p, where, made) if k != os.getpid() else p for k, p in table().items()}
@@ -222,7 +226,7 @@ def asked() -> bool:
     return sys.stdin.readline().lower() in ("\n", "y\n", "yes\n")        # no line at all is a no
 
 
-def close(mine: Path = HERE, may=asked) -> None:
+def close(mine: Path = PLACE, may=asked) -> None:
     """The open Orbit goes the way its own menu ends it, and only if he agrees. Then the parts nobody owns, by their number, looked at again right before."""
     s = seen(mine)
     if s.busy:
@@ -391,6 +395,102 @@ def before() -> None:
         tell(f"{len(old)} mark{'s' * (len(old) > 1)} of an earlier Orbit cleared away.", ", ".join(map(str, old)))
 
 
+# ---- the code before ----------------------------------------------------------------------------------------------------
+# The setup window lays a new version in "<folder>.new" and everything is set up there, with a copy of the Python packages of its own. The Orbit that works lies
+# untouched in its place all that time. When the new one is whole and has been tried, the two change places in one single step of the file system: whenever the Mac
+# goes off, a whole Orbit is in its place. The old one waits in "<folder>.before". A new one that does not start is put aside for it (main.py), until it has answered once.
+NEW, BEFORE = PLACE.with_name(PLACE.name + ".new"), PLACE.with_name(PLACE.name + ".before")
+TRYING = ".orbit-trying"        # lies in a version that has not answered yet. In it: how many starts in a row came to no good end
+
+
+def good(folder: Path) -> bool:
+    """An Orbit that was set up to its end and has worked."""
+    return (folder / ".orbit-folder").exists() and (folder / "main.py").exists() and os.access(folder / ".venv/bin/python", os.X_OK) and not (folder / TRYING).exists()
+
+
+def swap(a: Path, b: Path) -> None:
+    """Two folders change their names at once (RENAME_SWAP): there is no moment in between."""
+    if ctypes.CDLL(None, use_errno=True).renamex_np(os.fsencode(a), os.fsencode(b), 2):
+        raise OSError(n := ctypes.get_errno(), os.strerror(n), str(a))
+
+
+def clear(folder: Path) -> None:
+    if folder.exists():
+        trash(folder) or shutil.rmtree(folder)
+
+
+def starts() -> None:
+    """Every file can be read, and everything the start needs is there. Nothing opens: app.py only starts Orbit when it is the main program."""
+    for f in HERE.glob("*.py"):
+        compile(f.read_bytes(), str(f), "exec")
+    subprocess.run([sys.executable, "-I", "-B", "-c", "import runpy, sys; sys.path.insert(0, sys.argv[1]); runpy.run_path(sys.argv[1] + '/app.py', run_name='trial')", HERE], check=True, timeout=300)
+
+
+def at_home() -> None:
+    """The programs in .venv/bin (yt-dlp, pip) name their Python by its full path, and that was the folder they were made in."""
+    for f in (NEW / ".venv/bin").iterdir():
+        if f.is_file() and not f.is_symlink() and os.fsencode(NEW) in (text := f.read_bytes()):
+            f.write_bytes(text.replace(os.fsencode(NEW), os.fsencode(PLACE)))
+
+
+def take() -> None:
+    """The new one goes to its place, and the place is printed. The last version that has worked is kept, never one that nobody has seen working."""
+    if HERE == NEW:
+        (NEW / TRYING).write_text("0")
+        at_home()
+        if not good(BEFORE):
+            (PLACE / TRYING).unlink(missing_ok=True)            # nobody has seen that one working, but there is no better one
+        os.sync()                                               # all of it is on the disk before anything depends on it
+        if good(PLACE):
+            clear(BEFORE)                                       # the one from two versions ago
+            NEW.rename(BEFORE)
+            swap(PLACE, BEFORE)
+        elif PLACE.exists():
+            if not good(BEFORE):
+                (NEW / TRYING).unlink()                         # nothing to go back to
+            swap(PLACE, NEW)
+            clear(NEW)
+        else:
+            (NEW / TRYING).unlink()
+            NEW.rename(PLACE)
+    print(PLACE)
+
+
+def back() -> bool:
+    """False: there is none. The one that goes is put where the other was, so nothing is lost."""
+    if not good(BEFORE):
+        return False
+    swap(PLACE, BEFORE)
+    with contextlib.suppress(OSError):
+        shutil.copyfile(BEFORE / "setup.log", PLACE / "setup.log")          # why it went back is in there
+    tell("The Orbit from before is back.", f"code {code(PLACE)}, the other one, {code(BEFORE)}, is in {BEFORE}")
+    return True
+
+
+def being_set_up() -> bool:
+    try:
+        with open(DATA / "setup.lock", "r+") as f:
+            fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)       # the kind zsh uses
+        return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def instead() -> None:
+    """For main.py: this new version did not start. The one before takes its place and starts now, as the same program, so that Orbit.app goes on watching it.
+    Comes back only when there is none."""
+    if being_set_up() or holder() or not back():               # never under an Orbit that is open
+        return
+    said = 'display alert "The new Orbit did not start" message "The one you had before is back and opens now. Nothing is lost."'
+    with contextlib.suppress(OSError):
+        subprocess.Popen(["/usr/bin/osascript", "-e", said], stdin=subprocess.DEVNULL)
+    os.chdir(PLACE)                                             # this program still stood in the folder that went
+    py = str(PLACE / ".venv/bin/python")
+    os.execv(py, [py, "main.py", *sys.argv[1:]])
+
+
 # ---- the app ------------------------------------------------------------------------------------------------------------
 # app/make_app.py stays as it is, to the letter: its own text is part of what decides whether an app is still the right one, and a new app has no permissions.
 def mend(place: Path) -> None:
@@ -462,7 +562,7 @@ def settings() -> dict | None:
 def look() -> None:
     s, line = seen(), lambda a, b: print(f"  {a:9} {b}")
     for a, f in apps().items():
-        line("app", f"{a}, {says(a, 'CFBundleIdentifier')}, version {says(a, 'CFBundleShortVersionString')} built {says(a, 'OrbitMade') or 'before 0.2'}, for {f}" + (" (this folder)" if f == str(HERE) else " (that folder is gone)" if gone(f) else ""))
+        line("app", f"{a}, {says(a, 'CFBundleIdentifier')}, version {says(a, 'CFBundleShortVersionString')} built {says(a, 'OrbitMade') or 'before 0.2'}, for {f}" + (" (this folder)" if f == str(PLACE) else " (that folder is gone)" if gone(f) else ""))
     for p in s.open:
         line("open", f"{p.folder or 'an Orbit I cannot place'}, number {p.pid}")
     for p in s.others:
@@ -479,6 +579,8 @@ def look() -> None:
             line("mark", f"{f}: its Orbit is gone")
     if (HERE / "main.py").exists():
         line("code", f"{HERE}, {code()}")
+    if good(BEFORE):
+        line("before", f"{BEFORE}, {code(BEFORE)}. It can come back: update.py back")
     if (db := DATA / "memory/memory.db").exists():
         line("memory", f"version {pragma(db, 'user_version')}, {'whole' if sound(db) else 'damaged'}. It stays")
     if have := [n for n in ("voices", "localmind", "turn", "vad", "art", "tts-venv", "ears-venv", "python") if (DATA / n).exists()]:
@@ -573,17 +675,23 @@ def check() -> int:
 def main() -> None:
     what, *more = [a for a in sys.argv[1:] if not a.startswith("--")] or ["look"]
     if what == "close":
-        return close(Path(more[0]).resolve() if "--folder" in sys.argv else HERE)
+        return close(Path(more[0]).resolve() if "--folder" in sys.argv else PLACE)
     if what == "stray":                     # for setup.sh: does Claude Code call an Orbit whose folder is gone?
         raise SystemExit(not gone(entry()))
     if what == "restore":
         return restore(*more[:1])
+    if what == "back":
+        if "--quiet" not in sys.argv:                           # setup.sh has closed it already
+            close()
+        if not back():
+            raise SystemExit("There is no version before this one here. In a git copy: git checkout the one you had, then ./setup.sh")
+        return None
     if what == "done":                      # the last thing setup.sh does
         with contextlib.redirect_stdout(None):
             return tell(f"setup finished, code {code()}, " + ("not everything is right, see setup.log" if more else "everything is right"), str(HERE))
     if what == "check":
         raise SystemExit(bool(check()))
-    {"look": look, "before": before, "app": app}.get(what, lambda: sys.exit(__doc__))()
+    {"look": look, "before": before, "app": app, "starts": starts, "take": take}.get(what, lambda: sys.exit(__doc__))()
 
 
 if __name__ == "__main__":

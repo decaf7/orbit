@@ -19,7 +19,7 @@ export PYTHONNOUSERSITE=1 PIP_USER=0
 here=${0:A:h}
 log=$here/setup.log
 data=${ORBIT_HOME:-$HOME/.orbit}
-notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 account=0 without= window=${ORBIT_WINDOW:-0}
+notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 account=0 taken=0 without= window=${ORBIT_WINDOW:-0}
 for a; do case $a in
   --voice-notes) notes=1 ;;
   --claude) team=1 ;;
@@ -36,7 +36,11 @@ if (( person )); then b=$'\e[1m' d=$'\e[2m' g=$'\e[32m' r=$'\e[31m' c=$'\e[35m' 
 
 good() { print -- "  ${g}✓${n} $1" }
 now() { (( window )) && print -- "@start $1"; return 0 }
-fail() { (( window )) && print -- "@fail $1"; print -u2 -- "\n  ${r}✗${n} $1\n"; exit 1 }
+fail() {
+  local why=$1
+  if (( taken )) && "$python" -I "$here/update.py" back --quiet >> "$log" 2>&1; then taken=0 why+=" The Orbit you had is back in its place."; fi
+  (( window )) && print -- "@fail $why"; print -u2 -- "\n  ${r}✗${n} $why\n"; exit 1
+}
 yes_to() { local a; (( window )) && return 0; (( person )) || return 1; read "a?  $1 [Y/n] "; [[ -z $a || $a == [Yy]* ]] }
 asks_for() { local a; read "a?  $1 [y/N] "; [[ $a == [Yy]* ]] }
 reason() {      # the last thing in the log that sounds like one, so that nobody has to guess
@@ -201,9 +205,10 @@ helpers() {
   else "$here/.venv/bin/python" "$here/app/helpers.py"; fi
 }
 step "Python packages" venv
-ffmpeg() { ln -sf "$("$here/.venv/bin/python" -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())")" "$here/.venv/bin/ffmpeg" && "$here/.venv/bin/ffmpeg" -version }
+ffmpeg() { local f; f=$("$here/.venv/bin/python" -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())") && ln -sf "${f/#$here\/.venv/..}" "$here/.venv/bin/ffmpeg" && "$here/.venv/bin/ffmpeg" -version }
 step "Sound and video tool (ffmpeg)" ffmpeg
 step "Microphone and speech helpers" helpers
+step "A first try of the new code" "$here/.venv/bin/python" -I -B "$here/update.py" starts
 now "Voices and speech models"
 models() {
   if (( window )); then "$here/.venv/bin/python" -u "$here/install.py" $voice 2>&1 | tee -a "$log"; return $pipestatus[1]; fi
@@ -215,8 +220,12 @@ if (( window )); then          # a long download on a shaky line: two more tries
     fail "The voices are not complete yet. $(reason)"
 else models || fail "The voices are not complete yet. Run ./setup.sh again to continue from here."; fi
 good "Voices and speech models"
+if [[ $here == *.new && -f $here/.orbit-folder ]]; then       # from the setup window. Until here the Orbit that was there lies untouched in its place; now the two change places
+  there=$("$python" -I "$here/update.py" take 2>> "$log") || fail "The new Orbit could not be put in its place. $(reason)"
+  here=$there log=$there/setup.log taken=1
+fi
 step "Orbit app" "$here/.venv/bin/python" -I "$here/update.py" app
-app=$(tail -1 "$log")
+taken=0 app=$(tail -1 "$log")
 if (( ! window )) && [[ $(tail -2 "$log" | head -1) == changed ]]; then print -- "  ${c}!${n} This is a new Orbit.app, and macOS gives a new app no permissions. It asks again for the microphone, the screen and the keys."; fi
 (( art )) && now "Picture maker"
 if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || later "The picture maker is not complete." "Continue later with ./setup.sh --pictures"; fi
