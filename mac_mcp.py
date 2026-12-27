@@ -496,8 +496,8 @@ def _around(gx: float, gy: float):
 def _words_there(gx: float, gy: float) -> str:
     """The words at a screen point that macOS has no name for: from the text there, else read from the picture. "" when there are none; an icon stays unknown."""
     try:
-        if words := ax_tree.words_at(gx, gy):
-            return str(words)
+        if (words := ax_tree.words_at(gx, gy)) or words is None:
+            return str(words or "")
     except Exception:  # noqa: BLE001 - then the picture has to tell
         pass
     try:

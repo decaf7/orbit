@@ -627,10 +627,13 @@ def at(x: float, y: float) -> tuple[object, str, int]:
     return None, "", pid
 
 
-def words_at(x: float, y: float) -> str:
-    """What stands at a screen point where `at` finds no control: a button that a page only draws as a box with a word in it. "" for running text and big areas."""
+def words_at(x: float, y: float) -> str | None:
+    """What stands at a screen point where `at` finds no control: a button that a page only draws as a box with a word in it. "" for running text and big areas.
+    None: the text of an app's own editor. A click there only sets the cursor, whatever the line says."""
     err, el = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), x, y, None)
     for _ in range(4):
+        if not err and el is not None and _attr(el, "AXRole") == "AXTextArea" and _attr(el, "AXDOMIdentifier") is None and _attr(el, "AXDOMClassList") is None:
+            return None
         if err or el is None or _attr(el, "AXRole") in ("AXTextArea", "AXWebArea", "AXScrollArea", "AXWindow", "AXTable", "AXApplication"):
             return ""
         frame = _frame(el)
