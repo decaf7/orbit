@@ -50,6 +50,9 @@ WHOLE = re.compile(r"(?:\b(?:copy|undo|redo|save|paste|delete|do|did|done|doing|
                    r"|\b(?:turn|switch) (?:the |my )?(?:sound|music|lights?|wifi|wi-fi|bluetooth|dark mode|light mode|voice|mic|microphone|captions|subtitles)(?: back)? on"
                    r"|\b(?:i|we) (?:don'?t )?(?:think|hope|guess|believe|suppose) so|\b(?:said|told (?:you|me)) so"
                    r"|\bwhere (?:are|is|was|were) (?:you|he|she|it|they|that|this) (?:from|at)|\bwhat(?:'?s| is| are| was) (?:it|this|that|these|those|they) (?:for|about|of)"
+                   r"|\b(?:what|which) (?:\w+[ -]){0,3}?(?:am i|are we|is (?:this|my|the) (?:mac|computer|laptop)) (?:currently |now )?(?:on|in|(?:connected|signed in|logged in|logged) to)"      # "what wifi am I on"
+                   r"|\b(?:what|who|which \w+) are you (?:still )?(?:(?:wait|watch|look)ing for|looking at|listening to|working on|talking (?:to|about|with))"
+                   r"|\bhow long (?:has|have|had) (?:\w+ ){1,3}been (?:switched |turned )?on|^\W*is (?:the |my )?(?:sound|music|wifi|wi-fi|bluetooth|dark mode|night shift|vpn|mic|microphone|camera|hotspot|low power mode) (?:still )?on"
                    r"|\b(?:what|where|who|how) (?:it|that|this|he|she) is|\b(?:as (?:\w+ )?as|if|yes,?|sure,?|course) (?:you|i|we|she|he) can|\bwhat (?:time|day) it is)"
                    r"[\s,.…]*$", re.I)
 

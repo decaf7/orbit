@@ -73,7 +73,8 @@ def _step(r: dict, t0: float) -> str:
         bits = ([f"found after {_s(r['found'] / 1000)}"] if "found" in r else []) + [f"{r.get('ax', 0)} questions to the app"] + ([f"{r['pics']} pictures read"] if r.get("pics") else [])
     elif k == "started":
         bits = [str(r.get("how"))] + ([f"macOS took the order after {_s(r['took'])}"] if "took" in r else []) + ([f"its process was there after {_s(r['there'])}"] if "there" in r else
-                                      ["its process never came"] if r.get("how") == "never" else [])
+                                      ["its process never came"] if r.get("how") == "never" else []) \
+            + [f"{what} after {_s(r[key])}" for key, what in (("launched", "it said that it is up"), ("window", "its first window")) if key in r]
     else:
         bits = [f"{a} {b}" for a, b in r.items() if a not in HIDE | {"n", "s", "fail", "seen", "check"}] + ([f"of it checking {_s(r['check'] / 1000)}"] if r.get("check") else []) + (["seen in the field"] if r.get("seen") else ["NOT seen in the field"] if k == "type" else [])
     if r.get("ok") == 0 or r.get("fail"):
