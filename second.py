@@ -81,6 +81,7 @@ class Second:
     LASTS = 60.0            # critical for so long without a break, though everything else that is idle has gone: then the small one listens. A peak changes nothing
     STAY, CALM = 1200.0, 60.0       # then it stays for at least this long, and critical must be over for this long: no going to and fro
     EASY = 600.0            # or sooner: so long with real room for the big one
+    AGAIN = 900.0           # seconds after a question in which the next one is likely
     # Where this person stands: the small one listens though the big one should ("full", "broken" or ""), since when; critical / fine since when
     light, _since, _stay, _back, _bad, _fine, _room, _told = "", 0.0, STAY, -1e9, None, None, None, ""
 
@@ -102,6 +103,16 @@ class Second:
     def _env(self) -> dict:
         self._watch()
         return {**os.environ, **({"ORBIT_SECOND_MODEL": self.SMALL} if self._small() and "ORBIT_SECOND_MODEL" not in os.environ else {})}
+
+    def _fits(self, more: float = 0.0) -> bool:
+        """There is room for the one that would come (and so many GB more) without anybody having to go. False when macOS doesn't say."""
+        import hardware
+        return hardware.pressure() < 2 and hardware.fits(more if self._up else more + (1.2 if self._small() else 3.6)) is True
+
+    def _over(self) -> bool:
+        """Unused for so long that it goes. While the Mac has room it stays longer: loading it again and again costs him more than keeping it."""
+        idle = time.time() - self._used
+        return idle > self.rest and (idle > max(self.rest, self.STAY) or not self.rest or self._used == 0.0 or not self._fits(1.0))
 
     @property
     def precious(self) -> bool:
@@ -169,7 +180,7 @@ class Second:
             self._need.set()
         self.last_start_ok = False                  # it got as far as "ready" the last time
         self._wait: dict[int, tuple[threading.Event, list]] = {}
-        self._lock, self._n, self._late, self._used, self._warmed = threading.Lock(), 0, 0, 0.0, 0.0
+        self._lock, self._n, self._late, self._used, self._warmed, self._asked = threading.Lock(), 0, 0, 0.0, 0.0, 0.0
         self._hung, self._resting = 0, False        # killed so often without one answer in time; not to be waited for now
         self._out: queue.Queue = queue.Queue()
         threading.Thread(target=self._run, daemon=True, name="second").start()
@@ -339,7 +350,7 @@ class Second:
                     self._watch()
                 except Exception as e:              # what macOS says is not worth her ears
                     self.log(f"[second opinion: {type(e).__name__}: {e}]")
-                if self._up and not self._wait and not self.talk() and time.time() - self._used > self.rest:
+                if self._up and not self._wait and not self.talk() and self._over():
                     self._need.clear()
                     self._came.clear()              # who asks at this very moment waits for the next one, he does not go away without an answer
                     self._up, self._asleep = False, True
@@ -361,13 +372,15 @@ class Second:
         """He has started to talk: the GPU sleeps after some seconds of rest, and waking it takes longer than
         the answer itself. Done now, it costs him nothing."""
         now = time.time()
+        if self.coming and now - self._asked < self.AGAIN and self._fits():
+            self.expect()                           # it was needed in this talk: loaded while he speaks, not after his last word
         if self._up and now - max(self._used, self._warmed) > 5.0:
             self._warmed = now                      # not a use: he may talk for hours without needing it
             self._out.put((self._p, (json.dumps({"id": 0, "n": 0, "warm": True}) + "\n").encode(), b""))
 
     def _ask(self, x: np.ndarray, prefer: str, limit: float) -> dict | None:
         done, box = threading.Event(), []
-        self._used = time.time()
+        self._used = self._asked = time.time()
         with self._lock:
             self._n += 1
             n = self._n
