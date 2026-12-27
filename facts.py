@@ -133,19 +133,23 @@ def family(root: int) -> dict[int, tuple[str, float]]:
 
 def room(root: int, cpu: dict[int, float], secs: float) -> dict[str, float]:
     """The memory of each of her parts (graphics memory included), her processor use since the last look, and how full the Mac is. cpu is updated.
-    res: the largest resident size of one of her processes and whose it is; these share pages, so they are never added up."""
+    res: the largest resident size of one of her processes and whose it is; these share pages, so they are never added up. An engine is one process, so it
+    has its own (voice_res): far below its memory, macOS has squeezed it, and it needs a moment before it speaks or hears again."""
     out: dict[str, float] = collections.Counter()
+    engines: dict[str, int] = {}
     used, most = 0.0, (0.0, "")
     for pid, (part, _) in family(root).items():
         if got := hardware.of(pid):
             name = PARTS.get(part, "other")
             out[name] += got[0]
             out["mb"] += got[0]
-            most = max(most, (hardware.resident(pid), name))
+            most = max(most, (lies := hardware.resident(pid), name))
+            if name in ("voice", "listener", "local"):
+                engines[f"{name}_res"] = max(round(lies), engines.get(f"{name}_res", 0))
             used += max(0.0, got[2] - cpu.get(pid, got[2]))
             cpu[pid] = got[2]
     m = hardware.memory()
-    return {**{k: round(v) for k, v in out.items()}, "cpu": round(100 * used / max(secs, 0.1), 1), "pressure": m.pressure, "free": m.free, "packed": m.packed, "swap": m.swap, **hardware.pages(), "res": round(most[0]), "res_of": most[1]}
+    return {**{k: round(v) for k, v in out.items()}, "cpu": round(100 * used / max(secs, 0.1), 1), "pressure": m.pressure, "free": m.free, "packed": m.packed, "swap": m.swap, **hardware.pages(), "res": round(most[0]), "res_of": most[1], **engines}
 
 
 class Facts:
