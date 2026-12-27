@@ -559,14 +559,24 @@ def settings() -> dict | None:
         return None
 
 
+def version(p: Proc, all_: dict[int, Proc]) -> str:
+    """Of an open Orbit: the number of the app it was started with, or of the app made for its folder, and the mark of its code, both as they are on the disk now."""
+    if not p.folder:
+        return ""
+    own = next((Path(q.command.removesuffix("/Contents/MacOS/Orbit")) for q in (p, all_.get(p.parent)) if q and q.what == "app"), None)
+    app = own or next((a for a, f in apps().items() if f == p.folder), None)
+    number = says(app, "CFBundleShortVersionString") if app else ""
+    return (f", version {number}" if number else "") + (f", code {code(Path(p.folder))}" if Path(p.folder, "main.py").exists() else "")
+
+
 def look() -> None:
     s, line = seen(), lambda a, b: print(f"  {a:9} {b}")
     for a, f in apps().items():
         line("app", f"{a}, {says(a, 'CFBundleIdentifier')}, version {says(a, 'CFBundleShortVersionString')} built {says(a, 'OrbitMade') or 'before 0.2'}, for {f}" + (" (this folder)" if f == str(PLACE) else " (that folder is gone)" if gone(f) else ""))
     for p in s.open:
-        line("open", f"{p.folder or 'an Orbit I cannot place'}, number {p.pid}")
+        line("open", f"{p.folder or 'an Orbit I cannot place'}, number {p.pid}{version(p, s.all)}")
     for p in s.others:
-        line("open", f"{p.folder}, number {p.pid}: another Orbit with its own data. It is left alone")
+        line("open", f"{p.folder}, number {p.pid}{version(p, s.all)}: another Orbit with its own data. It is left alone")
     for p in s.busy:
         line("at work", f"{p.command[-80:]}, number {p.pid}")
     for p in s.left:
@@ -647,8 +657,10 @@ def check() -> int:
     if other := [a for a in all_ if a not in mine]:
         line(False, "another Orbit is on this Mac: " + ", ".join(f"{a} for {all_[a]}" for a in other) + ". Only one of them should be open", counts=False)
     line(not s.left and len(s.open) < 2, "no old part is running" if not s.left and len(s.open) < 2 else f"still running: {len(s.left)} old parts, {len(s.open)} Orbits")
-    parts = [p.command.removeprefix(p.folder + "/native/").split()[0] if p.what == "ears" else p.what for p in s.all.values() if p.what and p not in s.left]
-    twice = [w for w in ("orbit-ear", "orbit-hear", "listener_server", "local_server", "mouth_server") if parts.count(w) > max(1, len(s.open) + len(s.others))]
+    part = lambda p: p.command.removeprefix(p.folder + "/native/").split()[0] if p.what == "ears" else p.what
+    parts = [part(p) for p in s.all.values() if p.what and p not in s.left]
+    each = [[part(p) for p in under([o], s.all) if p.what] for o in s.open + s.others]        # one Orbit with two listeners counts, also while the other Orbit has none
+    twice = [w for w in ("orbit-ear", "orbit-hear", "listener_server", "local_server", "mouth_server") if parts.count(w) > max(1, len(s.open) + len(s.others)) or any(o.count(w) > 1 for o in each)]
     line(not twice, "nothing runs twice" if not twice else "running twice: " + ", ".join(twice))
     r = subprocess.run([sys.executable, HERE / "install.py", "--check"], capture_output=True, text=True, env=os.environ | {"ORBIT_HOME": str(DATA)})
     line(r.returncode == 0, "voices and models are whole and in their places" if r.returncode == 0 else "voices and models: missing or damaged: " + ", ".join((r.stdout or r.stderr).split("\n")[:6]).strip(", "))
