@@ -31,7 +31,7 @@ func out(_ d: [String: Any]) {
                 let rules = q["about"] as? String ?? ""
                 if chat == nil || turns >= 6 || rules != about { (chat, turns, about) = (LanguageModelSession(instructions: rules), 0, rules) }
                 async let reply = chat!.respond(to: text, options: GenerationOptions(temperature: 0.6, maximumResponseTokens: 120)).content
-                let kind = (try? await sort) ?? .talk
+                let kind = (try? await sort) ?? .action                   // not sorted: then it counts as work, and what she made up is thrown away
                 let words = try await reply
                 turns += 1
                 if kind != .talk { chat = nil }                         // what she would have said was not said: it must not stay in the talk
