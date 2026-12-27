@@ -355,7 +355,8 @@ class App:
         spotify.forget()                                # what she played last time is not kept
         brush = LiveBrush(self.overlay, comp)
         self.parts.mind.brush = brush if os.environ.get("ORBIT_HOME") else Early(brush)     # a test never opens his apps
-        self.parts.side = optional("side mind", lambda: Mind(lambda e: post({**e, "side": True}), effort="low", tools=False, twin=self.parts.mind, **how))
+        self.parts.side = optional("side mind", lambda: Mind(lambda e: post({**e, "side": True}), effort="low", tools=False, twin=self.parts.mind,
+                                                                 rest=0.0 if hardware.this().memory > 18 else 180.0, **how))      # where memory is short its process is there only while it can be needed
 
         self.routines = optional("routines", self._routines)
         self.watch = optional("watcher", self._watch)

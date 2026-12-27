@@ -588,6 +588,7 @@ class Mind:
     STOP_GRACE = 1.5          # an interrupt normally takes 10 ms; after this the process is replaced
     THINK_LIMIT = 45.0        # seconds without a sign of life while words are expected
     TOOL_LIMIT = 200.0        # the same while a tool runs (shell commands end at 150 s, see _env)
+    A_WHILE = 4.0             # seconds; a short answer is over by then, and nothing has to be started beside it
     SESSION_TTL = 12 * 3600   # every start is a new conversation; what was said within this time comes along, shortened
     # Screenshots pile up: a day of use reached 145,000 tokens per request, slower and hard on the user's allowance.
     # So a long conversation is folded while he is quiet: a new one starts, and his next words carry the last
@@ -606,9 +607,10 @@ class Mind:
     def __init__(self, emit: Callable[[dict], None], overlay=None, shot_size: tuple[int, int] = (1280, 827),
                  model: str | None = "opus", effort: str = "low", silent: bool = False, vault: Path | None = None, *,
                  cli: str | None = None, workdir: Path | None = None, mcp: dict | None = None,
-                 context: Callable[[], str] | None = None, tools: bool = True, twin: "Mind | None" = None) -> None:
+                 context: Callable[[], str] | None = None, tools: bool = True, twin: "Mind | None" = None, rest: float = 0.0) -> None:
         self.emit, self.shot, self.vault = emit, shot_size, vault
         self.tools, self.twin, self._twin_seen = tools, twin, 0
+        self.rest, self._away, self._used = rest, rest > 0, time.time()        # rest: after so many quiet seconds its process ends, until it can be needed again (see _needed)
         self.talk: deque[dict] = deque(maxlen=self.REMEMBER)   # the last exchanges, in short
         self._talked = 0              # how many there have ever been
         self._mode = False            # what this conversation believes: is she only writing?
@@ -642,7 +644,8 @@ class Mind:
         self._speaker = threading.Thread(target=self._speak, daemon=True, name="mind-events")
         self._speaker.start()
         with self._lock:
-            self._start()             # pay the start-up now, not on his first words
+            if not self._away:
+                self._start()         # pay the start-up now, not on his first words
         self._keeper = threading.Thread(target=self._keep, daemon=True, name="mind-keeper")
         self._keeper.start()
         threading.Thread(target=self._context, daemon=True).start()   # loads the Accessibility modules
@@ -696,6 +699,11 @@ class Mind:
     def busy(self) -> bool:
         with self._lock:
             return bool(self._turns)
+
+    def long_at_it(self) -> bool:
+        """She has been at one thing for a while: now he may say something in between."""
+        with self._lock:
+            return any(time.time() - t.t0 > self.A_WHILE for t in self._turns if not t.stopping)
 
     def lately(self) -> list[dict]:
         """The last exchanges and the one going on, for his_words.fits."""
@@ -1186,7 +1194,37 @@ class Mind:
                 print(f"✗ mind: keeper: {type(e).__name__}: {e}")
                 time.sleep(0.5)
 
+    def _needed(self) -> bool:
+        return bool(self._turns) or bool(self.twin and self.twin.long_at_it())
+
+    def _comes_and_goes(self) -> bool:
+        """The talking half answers only while the working half is busy. On a small Mac its process (0.3 GB) is there from the moment that has
+        lasted a while, and goes when it was quiet for `rest` seconds. The conversation stays. True: nothing else to look after now."""
+        needed = self._needed()                       # before the lock: it asks the other half
+        with self._lock:
+            if self._closed:
+                return True
+            if self._away:
+                self._restart = False                 # whatever changed: the next process starts with it
+                if needed or self._turns:
+                    if time.time() - self._idle_since > self.COLD and self.context_tokens > self.COLD_AT:
+                        self.session, self.context_tokens = None, 0      # as in _fold: the last exchanges go along instead
+                    self._away, self._used = False, time.time()
+                    self._start()                     # it hands over what he said meanwhile
+                return True
+            if needed or self._turns:
+                self._used = time.time()
+            if self._restart or self._eof or not self._proc or time.time() - self._used < self.rest:
+                return False
+            old, self._proc, self._away = self._proc, None, True
+            self._gen += 1
+            self._line.put(None)
+        kill_tree(old, 0.3)
+        return True
+
     def _care(self) -> None:
+        if self.rest and self._comes_and_goes():
+            return
         with self._lock:
             if self._closed:
                 return
