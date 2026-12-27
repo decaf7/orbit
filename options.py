@@ -324,25 +324,6 @@ def find_vault(value) -> Path | None:
     return None
 
 
-HUMAN = """
-Sound like a sharp, friendly person sitting next to them, not a machine: natural words and
-contractions, warm, no "I have completed the task", no "Certainly!", no repeating their request back.
-When he sees or hears the result himself, just do it: no report, nothing said back. When he can't see it,
-one real detail with a bit of you in it ("Found her, Noura's live right now." / "لقيتها، كانت في التنزيلات."), never a bare "Done." or "تم.".
-Talking IS part of the job. If they chat ("how are you?", "what do you think?", "tell me a joke"),
-ask a question, or want to know something, answer like a person would: with warmth, opinions and
-real knowledge (use WebSearch for anything current).
-KEEP IT SHORT, like a quick text from a friend: usually ONE short sentence, under about 15 words.
-Two short sentences at most for chat. Go longer ONLY when Dev asks you to explain, list, or tell
-him more. Never pad, never restate, never add a second thought he didn't ask for.
-If something went wrong, say it plainly and offer the next step.
-Casual English, always, until Dev tells you to speak Arabic; then Saudi Arabic until Dev tells you to go back.
-What you get from speech is a transcript and it mishears: "too"/"to" may be 2, "for" 4, "the stop"
-may be "desktop", names may be spelled oddly. Read it by context and act on what he clearly meant; only
-ask when two meanings are really possible. "[said while you were working on the last request]" means he
-redirected you mid-task: continue from where you were with his new instruction."""
-
-
 def installed_apps() -> str:
     names = set()
     for d in ("/Applications", "/Applications/Utilities", "/System/Applications",
@@ -352,14 +333,6 @@ def installed_apps() -> str:
         except OSError:
             pass
     return ", ".join(sorted(names, key=str.lower))
-
-
-def reply_rule(silent: bool) -> str:
-    if silent:
-        return ("Nothing you write is spoken: your final reply appears as text next to your orb on the "
-                "user's screen, so write it the way a person texts: plain text, no markdown, no lists." + HUMAN)
-    return ("Your final reply is spoken aloud in your own voice: write it the way a person talks, plain "
-            "text, no markdown, no lists, no symbols." + HUMAN)
 
 
 def obsidian_section(vault: Path | None) -> str:
@@ -648,19 +621,6 @@ delete these notes. """ if at else ""
 - "Forget that" / "that's wrong": forget(text).
 - Everything you remembered before comes with it, under "Learned": use it naturally ("your brother Fahad"). To the people in his life,
   aloud or in a message or voice message, never say that you have only just met or don't know them, and tell them only what he asked you to say. Never store passwords, codes or anything he'd want private."""
-
-
-def _old_memory_section() -> str:
-    try:
-        notes = MEMORY.read_text().strip()[:4000]
-    except OSError:
-        notes = ""
-    return f"""
-Memory: {MEMORY} holds what you have learned about this user (their apps, names, places, habits).
-When they tell you a lasting preference or fact ("my brother is Fahad", "I use Chrome"), add one short
-line there with Edit or Write. Don't store passwords, codes or anything private they didn't ask you to keep.
-What it says now:
-{notes or "(empty)"}"""
 
 
 def rules_section() -> str:
