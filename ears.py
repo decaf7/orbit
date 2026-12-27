@@ -656,6 +656,11 @@ class Ears:
             self.log(f"[ears: {type(e).__name__}: {e}]")
 
     # ---- one block of sound --------------------------------------------------------
+    @property
+    def ready(self) -> bool:
+        """What he says now would be heard, or he wants it closed."""
+        return self.deaf or self.words.ok
+
     deaf = False                                    # "Just work": what the microphone hears is thrown away at once; a sentence he has begun is still taken
 
     def close(self, on: bool) -> None:

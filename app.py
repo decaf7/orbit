@@ -110,7 +110,8 @@ def one_copy():
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        sys.exit("✗ Orbit is already running.")
+        print("✗ Orbit is already running.", file=sys.stderr, flush=True)
+        sys.exit(0)                      # nothing is wrong: with another number the app would say that it could not start
     return f
 
 
@@ -738,9 +739,9 @@ class App:
 
     def hello(self) -> None:
         """Ready means ready: she says hello when she can really hear and speak."""
-        for _ in range(400):
-            if self.silent or getattr(self.parts.mouth, "ready", lambda: True)():
-                break
+        for n in range(400):
+            if (self.silent or getattr(self.parts.mouth, "ready", lambda: True)()) and (n >= 100 or getattr(self.parts.ears, "ready", True)):
+                break                                   # where live words never come up she says hello all the same, ten seconds later
             time.sleep(0.1)
         fresh = self.parts.memory.opening() if self.parts.memory else ""
         if fresh:
@@ -1047,18 +1048,25 @@ class App:
     def run(self) -> None:
         import first_run
         if not first_run.done():        # who is she working for? Only asked once
-            sys.exit(1)
+            sys.exit(0)                 # he closed the window: his choice, not a failed start
         self._one = one_copy()
         cut = second_log(WORKDIR / "logs")
         self.lacks = permissions()          # she starts all the same: her card shows what is missing, and waits with him until it is there
-        t = time.time()
+        t, early = time.time(), []
+
+        def leave(*_):                      # also in the first seconds, while she is being put together: then she goes as soon as she can close everything
+            early.append(1)
+            if getattr(self, "core", None):
+                self.core.post({"ev": "quit"})
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, leave)
         self.build()
+        if early:
+            self.core.post({"ev": "quit"})
         if cut:
             log(f"✗ [the last time she ended without closing (a crash, or somebody stopped her): what she wrote until then is in logs/{cut.name}]")
             self.parts.facts and self.parts.facts.note("cut")
         self.keys()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: self.core.post({"ev": "quit"}))
         import net
         self.net = net.Net(self.core.post, lambda: bool(self.core.busy_id or self.core.side_ids) and self.parts.mind.busy()
                            or bool(self.parts.side and self.parts.side.busy()), log=log).start()
