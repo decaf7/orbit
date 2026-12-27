@@ -9,10 +9,14 @@ from __future__ import annotations
 import ast
 import functools
 import inspect
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
+if str(Path(__file__).resolve().parent) not in sys.path:          # run by hand with -I
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import actions
 import capabilities
 from capabilities import BACK, LOOKS, STAYS
