@@ -14,7 +14,7 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 
 **[Install Orbit](#install)** · free, for Macs with an M chip and macOS 26 or later
 
-[Try saying](#try-saying) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [How setup works](#how-setup-works) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first)
+[Try saying](#try-saying) · [New](#new-since-version-030) · [What Orbit can do](#what-orbit-can-do) · [How it works](#how-it-works) · [Memory](#what-orbit-remembers) · [Menu and keys](#menu-and-keys) · [With Claude Code](#working-with-claude-code) · [Install](#install) · [How setup works](#how-setup-works) · [Fixes](#when-something-goes-wrong) · [Known problems](#known-problems) · [Quick answers](#quick-answers) · [Numbers](#numbers) · [Privacy and safety](#privacy-and-safety) · [When it asks first](#when-it-asks-first) · [Settings](#settings) · [Taking part](#taking-part)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
@@ -49,21 +49,22 @@ Listening and speaking happen on your Mac. The thinking is done by Claude, throu
 | "Wave goodbye" | «لوحي» | Two hands grow out of the orb, and it waves |
 
 <details>
-<summary><b>Everything it does straight away: 32 kinds of orders</b></summary>
+<summary><b>Everything it does straight away: 34 kinds of orders</b></summary>
 
 Each of them in many wordings, in English and Arabic, and several in one sentence.
 
 | Area | Commands |
 |---|---|
-| **Apps** | Open, quit, reopen or hide an app; open a site or a folder; clear the desktop |
-| **Windows** | Move left or right, resize, minimize, full screen, close |
-| **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; back, forward, reload |
-| **On the page** | Scroll, zoom, click something by its name, show numbers and click one, point at something |
-| **Text and keys** | Type what you say, press a key, copy, paste, undo, redo, save, select all |
-| **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen, put the Mac to sleep |
-| **Music and video** | Play, pause, next, previous; a song by name, one Orbit picks, or "another one", on Spotify or, without it, on YouTube; a video by name; skip ahead or back in a video, its speed, subtitles, skip the intro |
-| **Little things** | Weather, timers and reminders, sums, what song is on, free space, Wi-Fi |
-| **Small questions** | Time, date, battery |
+| **Apps** | Open, quit, reopen or hide an app; open a site or a folder; search inside some apps; clear the desktop |
+| **Windows** | Move left or right, two side by side or swapped, resize, minimize, full screen, close |
+| **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; duplicate a tab; a private window; bookmark or print; back, forward, reload |
+| **On the page** | Scroll, zoom, find a word, click something by its name, right-click or double-click where the pointer is, show numbers and click one, point at something |
+| **Text and keys** | Type what you say, press a key, copy, cut, paste (also without its looks), undo, redo, save, select all |
+| **Sound and screen** | Volume, mute, brightness, dark or light mode, screenshot, lock the screen, turn the screen off, put the Mac to sleep, now or in a while, or keep it awake |
+| **Music and video** | Play, pause, next, previous; a song by name, one Orbit picks, or "another one", on Spotify or, without it, on YouTube; a video by name; skip ahead or back in a video, its speed, subtitles, skip the intro; shuffle, one song over and over |
+| **Little things** | Weather, timers, a stopwatch and reminders, sums and conversions, what song is on and how much of it is left, free space and memory, which apps are open and what takes the most memory, Wi-Fi, what is on the clipboard, your next meeting, a phone number |
+| **Notes and files** | Write a note, add to a list, read it back; find or open a file by its name |
+| **Small questions** | Time, also in another city, date, how many days until a day, battery |
 | **System Settings** | Opens the page you name |
 | **Orbit** | Check the setup and connect things, undo what it just did, wave and other gestures |
 
@@ -83,6 +84,25 @@ Each of them in many wordings, in English and Arabic, and several in one sentenc
 | "Watch how I do this" | Learns the steps, so next time you just ask |
 
 **While Orbit works or talks:** say "stop", "wait" or "no, the other one". Hold <kbd>Right ⌥</kbd> to talk, or press <kbd>Esc</kbd> twice to stop.
+
+## New since version 0.3.0
+
+Everything here came after the last release:
+
+- **More without Claude.** *"Put Safari and Notes side by side."* *"Find the word price on this page."* *"What time is it in Tokyo?"* *"What is eating my memory?"* *"Keep my Mac awake for an hour."* All of these are done at once.
+- **Notes and files, too.** *"Make a note: buy milk and eggs"*, *"add socks to my packing list"*, *"open my resume"*. They also work without internet.
+- **A new quick brain.** With the harder set of 330 sentences, it brought 248 to the right end instead of 236, and 3 to a wrong one instead of 4. [Numbers](#numbers)
+- **Searching inside an app.** *"Search for a good movie in Stremio."* Orbit looks for the real search field, and types only when that field has the keyboard.
+- **Your words go where you meant them.** If another app jumps to the front while Orbit types, the text goes to the right app or nowhere.
+- **"Yes, but" is understood better.** *"No, the other way"*, *"this one too"* and *"undo that"* are about the last thing that happened.
+- **It asks before more things:** deleting for good, giving somebody rights, publishing, emptying a database, throwing away unsaved code. And while it works for you, it leaves every password field to you. [The whole list](#when-it-asks-first)
+- **It says why.** If an app doesn't start, you hear whether it was moved, is damaged, is too new for your Mac or crashed. "Not found" and "the app didn't answer" are no longer the same answer.
+- **"Stop" is heard in more places,** also in games and while an app is closing.
+- **It needs less memory,** and reading the screen again and again no longer fills it up. [Numbers](#numbers)
+- **Better ears for Macs with 12 to 18 GB.** With 12 GB the big listener is new. With 16 and 18 GB the small one only steps in while memory is critical, and Orbit tells you. This is calculated and simulated, not tried on such a Mac.
+- **Safer updates.** Setup closes the old Orbit properly, copies what is yours first, and looks at every part at the end.
+
+I tested most of this with pretend apps. In your own apps it can still surprise both of us.
 
 ## What Orbit can do
 
@@ -444,7 +464,7 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | The recent conversation | You talk | Used for 12 hours, so it can pick up where you stopped. The next conversation replaces it |
 | An unfinished task | A task is running | 24 hours |
 | Short requests, to learn what you usually want next | A request was carried out | The last 400, in `habits.json` |
-| Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most. A few short lessons about how it works stay |
+| Moments that went wrong, to do better | You correct or repeat something | Until its next evening review, 60 at most, in `slips.jsonl`. A few short lessons about how it works stay |
 | Its log, with what it heard | Always, to find mistakes | Two weeks, then the Trash; the last five sessions always stay. Logs from before this rule stay until you put `"old_logs": true` in `~/.orbit/settings.json` |
 | What Orbit and Claude Code say to each other | They work together | Until you delete `crew.jsonl` |
 | Bigger jobs: what you asked for and what came out | You start one | Until you delete the `jobs` folder |
@@ -453,6 +473,9 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | Your last yes to installing an app, in your words | You ask for an app, or agree to one | Until the next one, or until you say no, in `may_install` |
 | The piece of your screen its hands held up last | You ask it to hold a window | Until it holds the next one, in `held.png` |
 | Small notes about how it works: which app you like for what, where your sites are, names it should listen for, tools that failed, texts it typed for Claude Code (only a fingerprint of them) | While you use it | Until you delete them: `tools.json`, `places.json`, `names.txt`, `faults.log`, `to_claude.json` |
+| A copy of what is yours: settings, memory, notes, routines, reminders | Setup finds an Orbit from before | The newest three, in `backups`. Something you told Orbit to forget can still be in an older copy; delete the folder if you mind |
+| Your name once more, and a settings file that could not be read | You tell your name; somebody made a mistake in the file | Until you delete them: `person.json`, `settings.broken-…` |
+| How setup and its last sessions went, in numbers and fixed words. Not what you said | Setup runs; Orbit closes | `updates.log` until you delete it, `aftercare.jsonl` for the last 60 sessions |
 | Pictures and drawings it made | You ask for one | Until you delete them, in Pictures/Orbit |
 | Sound of sentences it wasn't sure about | Only if you put `"keep_clips": true` in the settings | 14 days, 300 at most, in `replay/clips` |
 
@@ -498,7 +521,7 @@ To add it later: `./setup.sh --obsidian`.
 
 ## Menu and keys
 
-**Right-click the orb** (or Control-click it) for its menu. One click turns its voice off or on, a double-click opens a line to type in, and you can drag it anywhere.
+**Right-click the orb** (or Control-click it) for its menu. One click turns its voice off or on, a double-click opens a line to type in, and you can drag it anywhere. The small stars in the menu bar open a second menu with most of the same choices, and with **Open at Login**. The three dots beside the line to type in open it too.
 
 | Menu | What it does |
 |---|---|
@@ -630,7 +653,8 @@ The live listener is part of macOS and needs no download from here.
 | `./setup.sh --claude` | Connects Claude Code |
 | `./setup.sh --pictures` | The picture maker |
 | `./run.sh` | Starts Orbit and shows what it is doing |
-| `.venv/bin/python install.py --check` | Names voices, models and engines that are missing or damaged |
+| `.venv/bin/python install.py --check` | Names each voice, model and engine that is missing, damaged or too old. Changes nothing |
+| `.venv/bin/python update.py check` | Looks at everything once more, as setup does at its end |
 | `.venv/bin/python install.py --back` | Brings the quick brain from before back |
 | `./uninstall.sh` | Takes Orbit off your Mac, into the Trash |
 
@@ -670,9 +694,9 @@ The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 
 3. macOS asks for the microphone. Everything else stands in Orbit's own list: what is ready, and what is missing. Nothing opens by itself. Click one, and exactly that page of System Settings opens; the list makes room and comes back with a check mark. It needs your screen, the keyboard, and control of your Mac. The last one has a different name in every macOS: **Accessibility** in macOS 26, **Device Control and Data Access** in 27.0 to 27.2, and **System & App Protection Override** from 27.3 on. In 27.3 macOS warns you in strong words before you allow it. That is fair: with it, Orbit can click and type everywhere, and that is how it works for you.
 4. Orbit waves, says hello and asks your name. It is saved on your Mac, and Orbit calls you by it from then on. To change it, just say so.
 
-**To update:** quit Orbit first. Then download the setup window again, or run `git pull` and `./setup.sh`. Only what changed is downloaded, and the old voice stays until the new one is whole.
+**To update:** download the setup window again, or run `git pull` and `./setup.sh`. If Orbit is open, setup asks before it closes it. Only what changed is downloaded, and the old voice stays until the new one is whole.
 
-**To remove it:** quit Orbit and run `./uninstall.sh` in its folder (`~/.orbit-app`, or the one you cloned). It shows you what goes and asks first. Then it asks whether Orbit should also forget you. Everything goes to the Trash, so you can still change your mind. The shared downloads stay in `~/.cache/huggingface`, because other programs may use them.
+**To remove it:** run `./uninstall.sh` in its folder (`~/.orbit-app`, or the one you cloned). If Orbit is open, it asks before it closes it. It shows you what goes and asks first. Then it asks whether Orbit should also forget you. Everything goes to the Trash, so you can still change your mind. The shared downloads stay in `~/.cache/huggingface`, because other programs may use them.
 
 ### Optional: voice messages in WhatsApp
 
@@ -711,11 +735,11 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | Friends in a call see Orbit but don't hear it | That needs the sound cable: `./setup.sh --voice-notes`. |
 | The Arabic voice says a word strangely | Ask it to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
 | Orbit clicks the wrong thing | Say "stop", or just take the mouse: Orbit lets go. Then say it with the exact name on the button. |
-| Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. `.venv/bin/python timeline.py` in the Orbit folder shows where the time went, without your words. |
+| Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. `.venv/bin/python timeline.py` in the Orbit folder shows where the time of your last wishes went, and `report.py` how fast it is in general. Both put a small text file on your Desktop, with numbers and without your words. |
 | "This Mac can't look up website addresses" | The internet is there, but DNS isn't. Turn Wi-Fi off and on, or look at the DNS servers in System Settings, Wi-Fi, Details. |
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
-| Something is missing | `./setup.sh` looks at every part and gets what isn't there. `.venv/bin/python install.py --check` names a voice, a model or an engine that is missing, damaged or too old. |
+| Something is missing | `./setup.sh` looks at every part and gets what isn't there. `.venv/bin/python install.py --check` only names a voice, a model or an engine that is missing, damaged or too old. It doesn't look at the Python packages, the microphone helpers and the app; `.venv/bin/python update.py check` also looks at the app. |
 | A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` in the Orbit folder brings it back. Then quit Orbit and open it again. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
@@ -734,8 +758,9 @@ Orbit is a beta. These things can happen:
 | **The first sentence after a rest** | The voice goes to sleep when unused and needs 2 to 3 seconds to come back. |
 | **The Arabic voice** | It sometimes says a word strangely. |
 | **Apps and sites change** | After an update, Orbit may click the wrong thing or not find a button. Say "stop" and use the name on the button. |
-| **Other Macs** | Everything was measured on one M4 Pro with 24 GB. Orbit is made for every M chip, but nobody has tried it on an M1 or with 8 GB yet. By my calculation, the voice needs about 1.3 seconds to begin on an M1, not 0.2, and longer when the Mac is hot. |
+| **Other Macs** | Everything was measured on one M4 Pro with 24 GB. This version has never run on a real Mac with 16 or 8 GB, nor on an M1. What I say about smaller Macs is calculated, or tried with pretended memory pressure on my big one. By my calculation, the voice needs about 1.3 seconds to begin on an M1, not 0.2, and longer when the Mac is hot. |
 | **The setup window** | It is new. Its steps are tested, but nobody has set up a brand-new Mac with it yet. |
+| **Updating from 0.3.0** | The new way to update was tested with pretend Orbits and pretend downloads. A real update from 0.3.0 has not been done yet. |
 | **Not tried in a real call yet** | The new messages about being heard in calls were tested with a simulated call. |
 
 ## Quick answers
@@ -771,15 +796,29 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `guard_list` | `true`, `false` | Keep the private list of protected actions. On unless you turn it off |
 | `local_mind` | `true`, `false` | Use the quick brain. On unless you turn it off |
 | `typing` | `"fast"`, `"normal"`, `"careful"` | How it types: all at once, or letter by letter |
-| `open_at_login` | `true`, `false` | Open Orbit when you log in |
+| `open_at_login` | `true`, `false` | Only remembers what you chose under *Open at Login*. Changing it here changes nothing in macOS |
 | `memory` | leave it out, or `"all"` | Normally Orbit keeps only what you tell it to remember, and names. With `"all"` it also keeps your talks and can search them. They stay on your Mac |
 | `keep_clips` | `true`, `false` | Keep the sound of sentences it wasn't sure about, on your Mac only. Off unless you turn it on |
 
-Whatever else stands in that file is Orbit's own bookkeeping.
+These are there too, but you rarely need to touch them:
+
+| Key | Values | Meaning |
+|---|---|---|
+| `sounds` | `true`, `false` | *Small sounds* in the menu. On unless you turn it off |
+| `ears_closed` | `true`, `false` | *Listening* is off. It stays off after a restart, until you turn it on again |
+| `owner`, `owner_ar` | a name | Your name, and how it is written in Arabic. Just say *"call me Sam"* |
+| `pronoun` | `"he"`, `"she"`, `"they"` | How Orbit speaks about you. `"they"` when it doesn't know |
+| `voice_en`, `voice_ar` | `{"path": "…", "text": "…"}` | Another sound file for a voice to follow, and the words that are said in it. Only use a voice you have permission for. Read when Orbit opens |
+| `old_logs` | `true` | Also clears logs from before the two-week rule |
+| `plan_told` | | Orbit's own note: which warning about your Claude limit you have had |
+| `own_screen` | | Has no effect at the moment. It belongs to something that isn't finished |
+| `maker` | `true` | Only for my own Mac: Orbit then talks to me as the one who made it. It unlocks nothing |
+
+A value that makes no sense counts as not set. If the whole file can't be read, Orbit keeps it beside the new one and starts without it.
 
 ## Numbers
 
-Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them. The real requests and the simple orders were measured early that day. Orbit has changed since, and I have not repeated them yet.
+Unless another day is named, everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 GB of memory and macOS 27.3. Your Mac, your internet and Claude's speed change them. The real requests and the simple orders were measured early that day. Orbit has changed since, and I have not repeated them yet.
 
 **Real requests to Claude.** 149 requests of all kinds, answered by the real Claude Sonnet 5.6, with pretend apps instead of a real screen:
 
@@ -803,6 +842,16 @@ Everything here was measured on 25 December 2026, on one Mac with an M4 Pro, 24 
 
 The other 2% go to Claude, so they are slower but not lost. These are orders said in a usual way. A later, harder test had 400 new sentences in free words, with slips and traps, and used the quick brain: about 8 in 10 ended right, most of the others went to Claude, and 1 was done wrong. The hardest test had 300 sentences Orbit had never seen, half of them no order for it, like "give it ten minutes and then mute". At first 9 of them led to a wrong action, all small ones like the volume. I fixed those kinds of mistakes and now it is 0, but new sentences can still surprise it. Of the 150 real orders in it, 58 were done without Claude.
 
+On 27 December I tried two other sets, kept apart for testing. The sentences were typed, not spoken, and again no real app was used:
+
+| Set | Ended right | Went to Claude | Done wrong |
+|---|---:|---:|---:|
+| 300 everyday sentences, some of them no order | 272 | 27 | 1 |
+| 330 harder ones: hints, misheard words, several steps, things it must not do | 248 | 79 | 3 |
+
+In the first set, one sentence that was no order still did something.
+
+
 **Voice, memory and long runs:**
 
 | What | Result |
@@ -811,6 +860,8 @@ The other 2% go to Claude, so they are slower but not lost. These are orders sai
 | Memory of the voice, both languages | 1.8 to 2.1 GB, for moments 2.8 |
 | Memory of the voice, English only | 1.3 GB, for moments 2.5 |
 | Growth in 40 hours of simulated talk, without the voice, on my own copy | from 44 to 52 MB |
+
+On 27 December the voice needed less at its highest moment: 2.4 GB with both languages, where the version before needed 3.0 in the same test. The voice, the listener and the quick brain together held about 5.2 GB, before 5.4. Other work was running on the Mac at the same time.
 
 **What Orbit asks of your Mac.** The voice, the listener and the quick brain together, typical values of three rounds:
 
@@ -841,19 +892,28 @@ These are locks in Orbit's own code, not only instructions to Claude:
 
 | Before it | What happens |
 |---|---|
-| Presses a button that pays, buys or can't be taken back | A window asks you. This can't be switched off |
-| Runs a command that deletes or moves files, touches keys or sign-ins, sends data away, changes who may do what, ends programs, or runs something it just downloaded | A window asks you and says why. Cancel is the default. You can switch this off in the settings |
+| Presses a button that pays, buys, deletes for good, gives somebody rights or can't be taken back in another way | A window asks you. This can't be switched off |
+| Presses *Continue* or a button with a price, on a page where one pays | The same |
+| Runs a command that deletes or moves files, empties a database, throws away unsaved code, touches keys or sign-ins, sends data away or publishes it, changes who may do what, switches off what protects your Mac or Orbit, ends programs, or runs something it just downloaded or can't look into | A window asks you and says why. Cancel is the default. You can switch this off in the settings |
 | Opens a file that would run something | A window asks you. You can switch this off in the settings |
+| Comes to a password field while it works on a task | It doesn't type there. You do that yourself |
 | Keeps a rule for good that sends things, or stops it from asking | You see the rule and decide |
 | Presses Send | It says so, and you have two seconds to say "stop" |
 | Sends a voice message | It waits for your yes |
 | Closes something, but isn't sure it heard you right | It asks "Did you say …?" |
 
-**What these locks can't do.** They go by what a button says and what a command does, so they catch the usual cases, not every one. A web page or a mail can also contain text that tries to give Orbit orders. It is told not to follow such text, and the locks above stop much of what it could lead to, but not everything. So stay nearby, and keep backups.
+**What these locks can't do.** They go by what a button says and what a command does, so they catch the usual cases, not every one. A pay button that is only a picture, without any words, can slip through. A web page or a mail can also contain text that tries to give Orbit orders. It is told not to follow such text, and the locks above stop much of what it could lead to, but not everything. So stay nearby, and keep backups.
 
-## Contributing
+## Taking part
 
 Bug reports and small pull requests are welcome.
+
+1. **Get it running:** `git clone https://github.com/decaf7/orbit`, then `./setup.sh`. From a git copy it needs Apple's Command Line Tools.
+2. **Find your way:** [docs/MAP.md](docs/MAP.md) says in one line what each file is for. A new file gets a line there.
+3. **Change something:** quit Orbit and start it with `./run.sh`. It shows what it is doing while you try your change.
+4. **Tell me how you tried it:** on which Mac, with which macOS, what you said and what happened.
+
+**About the tests:** the tests I write about on this page are not in this repository, so you can't run or check them yourself. What you can run without them is in [docs/SETUP.md](docs/SETUP.md#for-developers).
 
 ## License
 

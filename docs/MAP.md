@@ -14,6 +14,7 @@ Orbit.app
    ├─ native/orbit-hear        live words, from macOS
    ├─ second_server.py         the careful listener, with a Python of its own
    ├─ local_server.py          the quick brain
+   ├─ native/orbit-chat        a bit of talk through Apple's own small AI, when Claude isn't there
    └─ claude                   Claude Code, signed in as you
       ├─ mac_mcp.py            the tools: see, click, type, open, remember, draw
       ├─ confirm_hook.py       asks you before a risky command
@@ -121,7 +122,7 @@ Orbit.app
 | `memory.py` | What she remembers: people, plans, past talk, and which of it helps right now. |
 | `keeper.py` | Who may stay in the memory: the voices, the careful listener, the quick brain. |
 | `tastes.py` | What he plays and watches, so that she knows his taste after a while. |
-| `slips.py` | Learns from mistakes, when that is switched on. |
+| `slips.py` | Learns from mistakes: notes them during the day, and once in the evening makes at most three short lessons of them. |
 | `routines.py` | Things the owner taught her once and she repeats without any AI call. |
 | `watch_me.py` | Watch me once: the owner does a job, she notes what he pressed, opened and wrote, and it becomes a routine she repeats without any AI call. |
 | `watch.py` | "Tell me when...": waits for something on this Mac and says so, once. |
