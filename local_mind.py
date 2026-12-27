@@ -580,6 +580,9 @@ def because(text: str, ctx: dict) -> list[Step] | None:
             or re.search(r"(?:^|\s)(?:[اأ]رسلي|[اأ]كتبي|[اأ]بحثي|دوري|ردي|كلمي|[اأ]رسمي|[اأ]حذفي|[اأ]مسحي|قولي|ترجمي|لخصي|ذكريني)(?=\s|$)", plain) or instant.match(why, "ar" if arabic else "en", ctx)):
         return None
     got = instant.match(order, "ar" if arabic else "en", ctx)
+    if not got and ctx.get("last_steps"):
+        import dialogue
+        got = dialogue.follow(order, "ar" if arabic else "en", ctx, instant.match)       # "went past it, back one": about what was done a moment ago
     if not got or len(got) > 2 or not all(s.op in _IN_A_WHY for s in got):
         return None
     if re.search(r"(?i)\b(?:it|this|that|one|them)\b|(?<=\w)(?:يه|يها|ها|ه)(?=\s|$)", order) and not all(s.op in ("volume", "brightness") and PROOF[s.op].search(plain) or s.op in ("volume", "media") and PROOF["song"].search(plain) for s in got):

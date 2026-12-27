@@ -324,7 +324,7 @@ _AGAIN_IT = re.compile(r"(?:(?:bring|get|put|give me|open|show) (?:it|that|that 
 _CLOSE_IT = re.compile(r"(?:close|shut) (?:it|this|that|this one|that one)(?: again| too| as well)?|(?:سكر|قفل|اقفل)ي?(?:ه|ها)(?: بعد| كمان)?")
 _THIS_TOO = re.compile(r"(?:and )?(?:close )?this(?: one)? (?:too|also|as well)|and (?:this|that) one|و?هذا (?:بعد|كمان|برضو)(?: سكريه)?|وهذا (?:ال)?(?:تاب|تبويب)")
 _NEXT_ONE = re.compile(r"(?:and )?(?:the )?next one|(?:و)?اللي بعد(?:ه|ها)")
-_ONE_BACK = re.compile(r"(?:and )?(?:(?:go )?(?:back )?(?:to )?the (?:one before|previous one)|(?:go )?back to the last one|previous one|(?:go )?back one|one (?:more )?back)|(?:و)?اللي قبل(?:ه|ها)")
+_ONE_BACK = re.compile(r"(?:and )?(?:(?:go )?(?:back )?(?:to )?the (?:one before|previous one)|(?:go )?back to the last one|previous one|(?:go )?back one|one (?:more )?back)|(?:و)?اللي قبل(?:ه|ها)|(?:ارجعي|رجعي) واحده?")
 _PLAY_ON = re.compile(r"(?:turn it |put it )?back on|play it again|(?:كملي?|رجعي?|شغلي?)(?:ه|ها)")          # "go on" may be said to the one he stopped the music for
 _NTH = re.compile(r"(?:tab )?(?:the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)(?: one)?|(?:number )?(\d|one|two|three|four|five|six|seven|eight|nine)")
 _NOT_IT = re.compile(r"^(?:(?:no|nope|nah|oops|sorry|wait|i mean|i meant|not (?:that|this)(?: one)?|wrong one|لا|لالا|مو هذا|مو هذي|قصدي|اقصد) )+(?P<n>\S+(?: \S+){0,2})$")
@@ -332,10 +332,41 @@ _ALSO_A_WORD = re.compile(r"(?i)music|messages|photos|books|numbers|pages|maps|m
 _AND_IT = re.compile(r"^(?:(?:and|also|plus) (?P<a>\S+(?: \S+){0,2}?)|و ?(?P<b>\S+(?: \S+)??)|(?P<c>\S+(?: \S+){0,2}?))(?P<t> too| as well| also| بعد| كمان| برضو)?$")
 
 
+# A word about it first, then the order: "I don't need this one, close it", "that was the wrong one, get it back", "عديتيه ارجعي واحد". Only words that name no other thing.
+_IT_ = r"(?:this|that|it)(?: one)?"
+_WHY_IT = {k: re.compile(v) for k, v in {
+    "shut": rf"i (?:dont|do not) (?:need|want|like) {_IT_}(?: any ?more)?|(?:im |i am )?(?:done|finished) with {_IT_}|(?:ive |i have |i )?(?:already )?(?:read|seen) {_IT_}(?: already)?|(?:(?:its|thats|this is) )?the wrong one|(?:هذا )?ما (?:احتاجه|ابيه|ابغاه|ابيها|احتاجها)|(?:هذا )?خلصت منه|قريته",
+    "back": rf"i (?:still )?(?:need|needed|want|wanted) {_IT_}|i wasnt (?:finished|done)(?: with {_IT_})?|(?:(?:that|it) was )?(?:the )?wrong one|not that one|my mistake|by mistake|hang on|لحظه|(?:لحظه )?كنت (?:اقراه|احتاجه|ابيه|اقراها|احتاجها|ابيها)|غلط|بالغلط",
+    "": rf"(?:you |that |we )?went (?:too far|past it)|(?:thats |that was )?(?:too (?:far|much)|not enough|not it|enough)|you (?:missed|passed|skipped) it|not {_IT_}|not quite|nearly(?: there)?|almost(?: there)?|(?:thats |that was )?(?:the )?wrong (?:way|one|side)|i (?:dont|do not) like {_IT_}|"
+        r"عديتيه|عديتيها|فاتني|مو هذا|مو هذي|بعيد|مره كثير|ما عجبني(?: كذا)?|ما عجبتني(?: كذا)?"}.items()}
+
+
 def follow(text: str, lang: str, ctx: dict, match) -> list | None:
     """The steps of a short sentence that goes on with the last step, or None."""
+    if got := _goes_on(text, lang, ctx, match):
+        return got
+    words = text.split()
+    if ctx.get("told") or not ctx.get("last_steps") or not 3 <= len(words) <= 12:
+        return None
+    for i in range(1, len(words)):
+        why = " ".join(_norm(" ".join(words[:i])))
+        why = re.sub(r"^(?:hang on|hold on|لحظه) (?=\S)", "", _LEAD.sub("", why))
+        if not (words[i - 1][-1] in ",،.!;" or re.search(r"[\u0621-\u064a]", words[i])) or not any(rx.fullmatch(why) for rx in _WHY_IT.values()):
+            continue
+        order = " ".join(words[i:])
+        got = _goes_on(order, lang, ctx, match) or float(ctx.get("last_age") or 0) <= FRESH and "?" not in text and "؟" not in text and match(order, lang, ctx) or None
+        last, one = ctx["last_steps"][-1], got[0] if got and len(got) == 1 else None
+        if not one or getattr(last, "op", "") not in (one.op, "quit", "hide") or one.op not in (getattr(last, "op", ""), "open"):
+            continue
+        kind = "shut" if one.args.get("act") == "close" else "back" if one.args.get("act") == "reopen" or one.op == "open" else ""
+        if _WHY_IT[kind].fullmatch(why):
+            return got
+    return None
+
+
+def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     last = (ctx.get("last_steps") or [None])[-1]
-    if not last or not hasattr(last, "op") or float(ctx.get("last_age") or 0) > FRESH or re.search(r"[?؟]", text) or AR_DONT.search(text):
+    if not last or not hasattr(last, "op") or ctx.get("told") or float(ctx.get("last_age") or 0) > FRESH or re.search(r"[?؟]", text) or AR_DONT.search(text):
         return None
     whole = " ".join(w for w in _norm(text) if w not in NAMES)
     if not whole or len(whole.split()) > 8 or whole.endswith("right now"):
@@ -429,8 +460,6 @@ def follow(text: str, lang: str, ctx: dict, match) -> list | None:
     return got if got and len(got) == 1 and got[0].op == op and (got[0].args.get("name") or got[0].args.get("app")) not in (None, "", was) else None
 
 
-
-
 _JUST_MORE = re.compile(r"(?:(?:and|just|no|a|one|some|little|bit|once) )*(?:more|another one|another|again|less)(?: please| time)*|كمان(?: (?:شوي|واحد|واحده|وحده))?|اكثر|زياده|غيره|غيرها")
 
 
@@ -449,6 +478,8 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     fresh_cut = s.cut_ago < 120 and bool(s.current or s.rest)
     talking = s.speaking or s.spoke_ago < 1.5 or fresh_cut and s.cut_ago < 15
 
+    if s.spoke_ago < s.ctx.get("last_age", 0):
+        s.ctx = {**s.ctx, "told": True}                 # she has said something since the last step: "the other one" may be about that
     if QUIET_OFF.fullmatch(" ".join(w for w in raw.split() if w not in NAMES)):
         return Decision("loud")
     if s.paused:
@@ -532,8 +563,8 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         return Decision("ignore", why="nothing to stop")
     if said in HOLD:
         return Decision("hush", ack="listening" if not s.speaking else "")
-    if match and not s.busy and not talking and not s.asked and s.ctx.get("last_age", 1e9) < s.spoke_ago and (st := follow(text, lang, s.ctx, match)):
-        return Decision("instant", text, steps=st)       # she has said nothing since, so he goes on with what she did
+    if match and not s.busy and not talking and not s.asked and (st := follow(text, lang, s.ctx, match)):
+        return Decision("instant", text, steps=st)
     if said in GO_ON and (fresh_cut or not s.busy and s.spoke_ago < 60):
         return Decision("resume" if fresh_cut else "ask", text)
     if said in GO_ON and s.busy:
