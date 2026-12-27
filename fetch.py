@@ -30,7 +30,7 @@ from pathlib import Path
 
 from routines import Refused
 
-STATE = Path.home() / ".orbit" / "downloads"
+STATE = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "downloads"
 INTO = Path.home() / "Downloads"
 PARTIAL = (".crdownload", ".download", ".part", ".partial", ".opdownload")
 CHUNK = 256 * 1024

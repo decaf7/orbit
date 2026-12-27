@@ -15,6 +15,7 @@ vendor id.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -26,7 +27,7 @@ import keyboards
 VENDOR, PRODUCT = 0x3A1B, 0x5A4D
 W, H = 1440, 900
 SHOT_W, SHOT_H = 1280, 800  # what she sees (same size class as her normal screenshots)
-STATE = Path.home() / ".orbit" / "desk.json"  # which apps she moved there
+STATE = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "desk.json"  # which apps she moved there
 
 _display = None  # the CGVirtualDisplay object; the screen exists while this is referenced
 

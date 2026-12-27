@@ -14,7 +14,7 @@ from face_cards import CardPanel, Flat, label, x_button
 from face_controls import glass_panel
 from face_stage import main_height, rect_up
 
-FILE = os.path.expanduser("~/.orbit/pins.json")
+FILE = os.path.join(os.environ.get("ORBIT_HOME") or os.path.expanduser("~/.orbit"), "pins.json")
 WIDE, TALL, SIZE = 280.0, 420.0, 14.0
 MOST = 12
 

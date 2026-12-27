@@ -1628,6 +1628,9 @@ def _last_pressed() -> ax_tree.Item | None:
 def _app_path(name: str) -> str:
     """Where this app lies, or ""."""
     known = _find_app(name)
+    import actions
+    if known and (t := actions.resolve(known, ("app",))) and t.name == known and os.path.isdir(t.where):
+        return t.where
     return next((f"{d}/{known}.app" for d in APP_DIRS if known and os.path.isdir(f"{d}/{known}.app")), "")
 
 
@@ -1918,7 +1921,11 @@ APP_DIRS = ("/Applications", "/Applications/Utilities", "/System/Applications", 
 
 
 def _find_app(name: str) -> str | None:
-    """'chrome' -> 'Google Chrome': the installed app with this name, or with these words in it."""
+    """'chrome' -> 'Google Chrome': the installed app he calls that, as the quick rules know it (in Arabic too, and in a folder of its own like Photoshop's),
+    or else the one with these words in its name."""
+    import actions
+    if (t := actions.resolve(name.removesuffix(".app"), ("app",))) and os.path.isdir(t.where):
+        return t.name
     names = []
     for d in APP_DIRS:
         try:
@@ -3635,7 +3642,7 @@ def screen_brush(strokes: list[dict], seconds: int = 0, clear_first: bool = True
     return f"Sent {len(out)} strokes to his screen" + (f"; they go after {seconds} s." if seconds else "; they stay until cleared.")
 
 
-_LAST_ART = Path.home() / ".orbit" / "art" / "last"
+_LAST_ART = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "art" / "last"
 
 
 @mcp.tool()

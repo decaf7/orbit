@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-HOME = Path.home() / ".orbit" / "art"
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "art"
 MODEL = "klein-4b-8bit"
 RUN = str(Path(__file__).resolve().parent / "picture_run.py")
 SHAPES = {"wide": (1024, 768), "tall": (768, 1024), "square": (896, 896), "film": (1280, 720), "reel": (720, 1280), "sitting": (576, 704), "lying": (704, 576)}      # the last two: what artist.py paints from

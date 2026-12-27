@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from actions import Result, Step, norm
 
-FOLDER = Path.home() / ".orbit" / "routines"
+FOLDER = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "routines"
 MOST, MOST_STEPS, MOST_WAYS = 100, 30, 10
 STEP_LIMIT = 20.0        # no step may keep a routine hanging longer than this
 LATE = 15 * 60           # a routine for 8:00 still starts at 8:14 (the Mac was asleep), not at noon

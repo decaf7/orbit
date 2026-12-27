@@ -30,7 +30,7 @@ from typing import Any, Callable
 from actions import norm
 from routines import JsonFile, Refused
 
-FOLDER = Path.home() / ".orbit" / "watch"
+FOLDER = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "watch"
 MOST, HOURS, MOST_HOURS = 20, 6.0, 72.0
 SHARE = 60          # a check may use at most 1/60 of the time; a slow one is repeated less often
 LONGEST_NAP = 20.0  # timers stand still while the Mac sleeps, so she looks at the clock again this often

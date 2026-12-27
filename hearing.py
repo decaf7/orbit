@@ -12,7 +12,7 @@ import time
 from difflib import SequenceMatcher
 from pathlib import Path
 
-HOME = Path.home() / ".orbit"
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 NAMES_FILE = HOME / "names.txt"
 HERS = ("Orbit", "أوربت")
 _AR = re.compile(r"[\u0621-\u064a]")
