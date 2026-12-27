@@ -327,14 +327,16 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
     for k in (key, key.removeprefix("ال"), "ال" + key if key != "ورد" else ""):       # "ورد" without the article are flowers
         if (t := names.get(k)) and t.kind in kinds:
             return t
-    if len(key) < 5:
+    if len(key) < 5 or key.removeprefix("ال") in _OTHER_WORDS:
         return None  # short words are too easy to mistake for each other
     # A word that only has a different ending is another word, not a mishearing: "the message" is one
     # message and not the Messages app, "الصورة" is a picture and not الصور.
-    scored = sorted(((difflib.SequenceMatcher(None, key, k).ratio(), k) for k in names
-                     if abs(len(k) - len(key)) <= 2 and k[0] == key[0] and names[k].kind in kinds
-                     and not k.startswith(key) and not key.startswith(k)), reverse=True)
-    if not scored or scored[0][0] < 0.86:
+    # The article is no part of the likeness: with it "الاكل", the food, was Excel and "العميل", the client, was Mail.
+    stem = key.removeprefix("ال")
+    scored = sorted(((difflib.SequenceMatcher(None, stem, x).ratio(), k) for k in names
+                     if (x := k.removeprefix("ال")) and abs(len(x) - len(stem)) <= 2 and x[0] == stem[:1] and names[k].kind in kinds
+                     and not x.startswith(stem) and not stem.startswith(x)), reverse=True)
+    if not scored or scored[0][0] < 0.86 or a_word(key):      # "open world", "close the contract": said on purpose
         return None
     best = names[scored[0][1]]
     rival = next((r for r, k in scored if names[k] != best), 0.0)
@@ -345,7 +347,8 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
 # app after "open" and its like, and only while no app is really called that.
 MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "chromes", "groom", "crumb", "krome", "khrome"), "Safari": ("so far e", "sef ari", "suffer e"),
             "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
-            "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander")}
+            "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander"),
+            "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer",), "Logic Pro": ("logic",), "Snapchat": ("snap",)}
 _SOUNDS = ((r"ph", "f"), (r"ght", "t"), (r"ch(?=[rl])|ck|q|kh|c(?![eihy])|ch$", "k"), (r"c(?=[eiy])|z", "s"), (r"x", "ks"), (r"wh", "w"), (r"y$", "i"), (r"e$", ""), (r"(.)\1", r"\1"))
 
 
@@ -355,23 +358,33 @@ def _sound(word: str) -> str:
     return word
 
 
+# Arabic has no word list on the Mac. These are the words that look like the name of an app: programme, headphones, analyses, counters...
+_OTHER_WORDS = frozenset("برنامج سماعه سابعه تحليلات عدادات اعتمادات طقوس جميل مولفات مخلفات مغلفات مكلفات ملفقات مسندات سنجاب شواهد سلامك سلاحك توتر سفري ساري بندر تيليجراف تيليغراف".split())
+
+
 @functools.lru_cache(maxsize=1)
-def _english() -> frozenset[str]:
-    """The word list that comes with every Mac: what stands in it was said on purpose. Read once, and only when a name was not found."""
+def _english() -> str:
+    """The word list that comes with every Mac: what stands in it was said on purpose. Read once, and only when a name was not found. One text: as a set it took 25 MB."""
     try:
-        return frozenset(w.lower() for w in Path("/usr/share/dict/words").read_text().split())
+        return "\n" + Path("/usr/share/dict/words").read_text().lower() + "\n"
     except OSError:
-        return frozenset()
+        return ""
+
+
+@functools.lru_cache(maxsize=512)
+def a_word(word: str) -> bool:
+    """An English word by itself, or more than one of it."""
+    return word.isascii() and any(f"\n{w}\n" in _english() for w in {word, word.rstrip("s")})
 
 
 def heard(name: str) -> Target | None:
     """The app a misheard name sounds like ("krome", "sofari"), when it is one app and no other. Only for opening: that takes nothing away from him."""
     said = " ".join(norm(name).split())
     for app, words in MISHEARD.items():
-        if said in words and (t := resolve(app, ("app",))):
+        if said in words and (t := resolve(app, ("app", "site"))):
             return t
     key = _squash(name)
-    if len(key) < 5 or not key.isascii() or not key.isalpha() or not _english() or key in _english() or said in _english() or key.rstrip("s") in _english():
+    if len(key) < 5 or not key.isascii() or not key.isalpha() or not _english() or a_word(key) or a_word(said):
         return None
     s, bare = _sound(key), lambda x: re.sub(r"[aeiouy]", "", x)
     if len(bare(s)) < 3:
