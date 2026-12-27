@@ -1955,6 +1955,9 @@ def _address(t: str) -> bool:
         "." in t and " " not in t and not t.endswith(".app") and not _is_app(t))
 
 
+_just_asked: list = ["", -1e9]      # the app she asked macOS to open last, and when: it may come to the front a while later
+
+
 def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
     """Open an app, a website or a file, and wait until its window is really in front."""
     t = target.strip()
@@ -1989,6 +1992,7 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
                 args = ["true"]
             else:
                 starting.share(name)
+    _just_asked[:] = name, time.monotonic()
     r = subprocess.run(args, capture_output=True, text=True, timeout=15)
     if r.returncode != 0:
         if not is_url and not path.startswith("/"):
@@ -2197,7 +2201,8 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
                 if said.startswith(reach.B):
                     _note("type", n=len(str(v or "")), ms=0, seen=0, mode="", way="none", fail="focus failed")
                 return ok, said
-            if _elsewhere(home) and (it := _last_pressed()) is not None and _owner(it) == (now := ax_tree.front_pid()):
+            if _elsewhere(home) and _just_asked[0] and time.monotonic() - _just_asked[1] < 60.0 and _front_name() == _just_asked[0] \
+                    and (it := _last_pressed()) is not None and _owner(it) == (now := ax_tree.front_pid()):
                 home = now                      # the app she had just opened came up while its field was looked for: the field is that one's
             note = BAR_INSTEAD + " " if said.startswith(BAR_INSTEAD) else ""
         clear = bool(o["clear"]) if o.get("clear") is not None else not _desk() and _over(*ax_tree.focused()[:2], str(o.get("into") or ""), str(v or ""))
