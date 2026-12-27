@@ -328,9 +328,11 @@ def _same(a: str, b: str) -> bool:
 def stands(name: str, text: str, ctx: dict) -> bool:
     """This name is really in his sentence, or it is what the last command was about. A name the model made up is worth nothing."""
     words = re.findall(r"[\w'.]+", text)
-    for n in (1, 2, 3):
+    for n in (1, 2, 3, 4):                               # "شات جي بي تي" is four
         for i in range(len(words) - n + 1):
             part = " ".join(words[i:i + n])
+            if n == 1 and instant.A_THING.search(" ".join(words[max(0, i - 2):i + 2])):
+                continue                                 # "hide the cursor", "ابي كيك": the thing, not the app of that name
             if _same(part, name) or n == 1 and part[:1] in "وفبل" and len(part) > 3 and _same(part[1:], name) or n == 1 and part.startswith("لل") and _same("ال" + part[2:], name):
                 return True
     if float(ctx.get("last_age") or 0) < 90:
@@ -351,7 +353,8 @@ def proved(p: str, text: str, ctx: dict) -> bool:
     if word in ("volume", "brightness") and any(s.op == word for s in recent) and len(text.split()) <= 6 and (way := WAYS.get(" ".join(p.split()[:2]))) and way[0].search(text) and not way[1].search(text):
         return True
     if way := WAYS.get(p) or WAYS.get(" ".join(p.split()[:2])) or WAYS.get(word):
-        only = word == "open" and len(re.sub(r"(?i)لو سمحت\w*|بليز|تكفين|الحين|please|now|for me|[^\w\s]", " ", text).split()) <= 2      # "سفاري لو سمحتي": the name says it all
+        bare = re.sub(r"(?i)لو سمحت\w*|بليز|تكفين|الحين|please|now|for me|[^\w\s]", " ", SOFT.sub("", text.strip()))
+        only = word == "open" and len(bare.split()) <= 2 and _same(bare, p[5:])      # "سفاري لو سمحتي": the name says it all. "سقي الورد" is a name and another word
         if not only and not way[0].search(text) or way[1] and way[1].search(text):
             return False
     return word not in PROOF or bool(PROOF[word].search(text))
@@ -632,7 +635,7 @@ def _contrary(parts: list[str], text: str, ctx: dict) -> str:
         return "which one?"
     if last and last.op in ("tab", "site_tab") and ONE_LEFT.search(text) and not any("tab" in p for p in parts):
         return "which one?"                              # after a tab "that one" is a tab, not the window or the song
-    if not last and ONLY_IT.match(text) and not ctx.get("sound") and ctx.get("front_app") not in actions.PLAYERS - actions.BROWSERS:
+    if not last and ONLY_IT.match(text) and not all(re.match("open |quit |hide |restart ", p) for p in parts) and not ctx.get("sound") and ctx.get("front_app") not in actions.PLAYERS - actions.BROWSERS:
         return "which one?"
     return ""
 
@@ -682,10 +685,46 @@ _HIS = re.compile(r"((?:hide|quit|close|restart)\s+)حقت?\s+$")               
 _FINISHED = re.compile(r"(?:^|\s)(?:و|ف)?خلصت\s")      # "my work in Reminders is done, close it"
 
 
+_APP_SAID = re.compile(r"(?i)\b(\w+) (?:app|application|program)\b|(?:تطبيق|برنامج) (\w+)")
+_IN_THE_APP = re.compile(r"(?i)\W+(?:of|that|which)\b|\W+(?:i|you|he|she|we|they)(?:'ve)? (?:just )?(?:sent|took|made|wrote|saved|got|downloaded|shared|showed|gave|copied|had|was|were|edited|mentioned)\b|\s+(?:اللي|الي|حق(?!ي|نا)\w*)(?!\w)")
+_WHOSE = re.compile(r"(?i)\b(?:the|my|our|his|her|their|those|these)\s+$")
+_GET_MY = re.compile(r"(?i)\W*(?:please |can you |could you |orbit |hey )*(?:get|give|show)(?: me)? (?:the|my) (.+?)(?: (?:for me|please|now))*\W*")
+
+_FROM_IT = re.compile(r"(?i)(?:^|\s)(?:عطي?ني|هاتي?|جيبي?|ور[يّ]ني|طلعي?|get|give|bring|show|find|read)\s+(?:me\s+|لي\s+)?(\S.*?)\s+(?:من|في|from|in|out of)\s+(?:the\s+|my\s+)?(?:google\s+|microsoft\s+)?$")
+
+
+def _from_it(before: str) -> bool:
+    """"give me Ali's number from ...", "عطيني رقم علي من ...": another thing is wanted, whatever word the sentence begins with. "Get me back in ..." is no thing."""
+    m = _FROM_IT.search(before)
+    return bool(m) and not all(re.fullmatch(rf"(?i){_AT_REST}|{_SMALL}|over|inside", w) for w in re.findall(r"[^\W_]+", m[1]))
+
+
+def _something_in(name: str, text: str) -> bool:
+    """Not the app is to be opened but something in it: "the photos I sent you", "رسايل ابوي", "get my mail". Its own word has to stand there like that everywhere."""
+    if (m := _GET_MY.fullmatch(text)) and name in instant.ASKS_FOR_CONTENT and _same(m[1], name):
+        return True                                      # the quick rules leave it to Claude for the same reason
+    words, found = list(re.finditer(r"[\w'.]+", text)), False
+    asked = bool(re.search(r"(?i)\b(?:open|launch)\b|فتح", text))
+    for w in words:
+        inside = w[0][0] == "ب" and _same(w[0][1:], name)          # "بالنوتس"
+        if not inside and not _same(w[0].rstrip("."), name):
+            continue
+        rest = text[w.end():]
+        if not asked and _from_it(text[:w.start()] + "في " * inside):
+            found = True
+            continue
+        if _WHOSE.search(text[:w.start()]) and _IN_THE_APP.match(rest) or re.match(r"[\u0621-\u064a]", w[0]) and (
+                _IN_THE_APP.match(rest) or name in instant.ASKS_FOR_CONTENT and not w[0].startswith("ال") and re.match(r"\s+[\u0621-\u064a]", rest) and not _GOES_ON.match(rest) and not AFTER_NAME.match(rest) and not re.match(r"\s+(?:قدام\w*|هنا)(?!\w)", rest)):
+            found = True
+        else:
+            return False
+    return found
+
+
 def _meant(name: str, text: str) -> bool:
     """This app itself is to be closed or hidden, not something in it ("the poll in WhatsApp", "Discord notifications"). A name he did not say again is the one from before."""
     words, there = list(re.finditer(r"[\w'.]+", text)), False
-    for n in (3, 2, 1):
+    for n in (4, 3, 2, 1):
         for i in range(len(words) - n + 1):
             a, b = words[i].start(), words[i + n - 1].end()
             part = text[a:b].rstrip(".")
@@ -760,6 +799,8 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
     if any(p in ("lock", "close", "save", "undo") for p in acts) and len(said := _pieces(text)) > 1 and _IT.search(said[-1]) and (m := _ABOUT.match(said[0])) \
             and not re.fullmatch(r"(?i)thing|one|stuff", m[1]) and not any(_MAC_WORD.fullmatch(w) or actions.resolve(w) for w in re.findall(r"\w+", said[0])):
         return "which one?"                              # "the game is over, close it"
+    if any(p.startswith("open ") and (t := actions.resolve(p[5:])) and _something_in(t.name, text) for p in acts):
+        return "something in it"
     if any((m := re.fullmatch(r"(?:quit|hide|restart) (.+)", p)) and not _meant(m[1], text) for p in acts):
         return "something in it"
     if "lock" in acts and _TABS.search(text):
@@ -851,6 +892,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
             rest = re.sub(off, " ", rest)
     if any(m[1] in ("weather", "where", "calc") for m in bags):
         rest = re.sub(r"كيف|وين|وش|شلون", " ", rest)
+    if any(re.search(r" (?:google translate|find ?my)$", p, re.I) for p in parts):        # there the verb is part of the name
+        rest = re.sub(r"(?i)\b(?:google translate|find my)\b|(?:مترجم|ترجم[ةه]) (?:قوقل|جوجل)", " ", rest, count=1)
     if any(p.startswith(("key ", "pick ")) for p in parts):
         rest = re.sub(r"(?i)\b(?:press|click)\b|اضغطي?", " ", rest, count=1)
     if not all(p.startswith("tell ") for p in parts) and (ASKS.search(rest) and not any(m[1] in ("where", "calc", "weather") for m in bags) or HER.search(rest) and parts != ["her song"] or TALKS.search(rest) or CLAUDES.search(rest)):
@@ -954,7 +997,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
             if not stands(m[2], proof or text, ctx) or not (t := actions.resolve(m[2])):
                 return None, "not his app"
             if m[1] in ("open", "quit", "hide"):
-                said.append(f"{m[1]} {t.name}")
+                with_app = m[1] == "open" and t.name in instant.NEEDS_APP_WORD and any(actions.resolve(x[1] or x[2]) == t for x in _APP_SAID.finditer(text))
+                said.append(f"{m[1]} {t.name}" + " app" * with_app)      # "the Home app": the rules want that word, and he said it
                 app = t.name if m[1] == "open" else app
             else:
                 said.append(SAY[m[1]].replace("{it}", t.name))
@@ -1147,7 +1191,7 @@ class LocalMind:
                     return got
             if self.why:
                 return None
-            if (w := WANTS.fullmatch(text.strip())) and (got := instant.match("افتحي " + w[1], "ar", ctx)) and [s.op for s in got] == ["open"]:
+            if (w := WANTS.fullmatch(text.strip())) and not instant.A_THING.search(text) and (got := instant.match("افتحي " + w[1], "ar", ctx)) and [s.op for s in got] == ["open"]:
                 self.last = (said, "open", time.monotonic())            # "I want Spotify" is no question for a model: it once said quit
                 return got
             out, p = self.ask(text, ctx)

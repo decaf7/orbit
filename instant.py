@@ -198,8 +198,14 @@ _KINDS = {"app": ("app",), "browser": ("app",), "متصفح": ("app",), "الم�
           "تطبيق": ("app",), "برنامج": ("app",), "موقع": ("site",), "صفحه": ("site",), "مجلد": ("folder",)}
 
 
+# A word that is an app's name as well, said as the thing it is: the arrow on the screen, a cake, a watch, "run the numbers".
+A_THING = re.compile(r"(?i)\b(?:the|my|this|that) cursor\b(?! (?:app|window|editor))|\brun (?:the|some|these|those|my) numbers\b|\bzoom (?:in|out|way|back|closer|all)\b|(?:^|\s)(?:[اأ]ب[يغ]\w*|ودي|سوي?) (?:ب|لي )?(?:كيك|ساع[ةه])(?=\s|$)")
+
+
 def _target(name: str) -> tuple[actions.Target | None, bool]:
     """What a spoken name is, and whether he said what kind of thing it is ("the Home app")."""
+    if A_THING.fullmatch(name.strip()):
+        return None, False
     name = re.sub(r"^(?:up |the |my )+", "", name.strip())
     if m := _DOMAIN.fullmatch(name):
         return actions.Target("site", m[1].split("/")[0].removeprefix("www."), "https://" + m[1]), True
@@ -1303,6 +1309,8 @@ def _nudge(m, st):
        r"(?P<v>start|start up|run|fire up|boot up) (?P<n>.+)", r"(?P<s>show|show me|get|get me|give me) (?P<n>.+)", r"bring (?P<n>.+?) (?:to the front|up|forward|to front)")
 def _open_en(m, st):
     g = m.groupdict()
+    if A_THING.fullmatch(m.group(0)):
+        return None
     return _open(st, g["n"], "run" if g.get("v") else "show" if g.get("s") else "open", bool(re.match(r"(?:open|launch|start|fire up|boot up)\b", m.group(0))))
 
 
@@ -1729,7 +1737,7 @@ def _ar_repeat(m, st):
 
 
 @_rule("ar", rf"{_v('فتح')} (?P<n>.+)", r"(?P<r>شغل|شغلي|تشغل|تشغلي|تشغلين)(?: لي)? (?P<n>.+)", r"(?P<s>وريني|ورني|طلع لي|جيب لي|جب لي) (?P<n>.+)",
-       r"(?P<g>روح|روحي|ودني|وديني|ارجع|رجعني|انتقل|انتقلي|حول|حولي|ادخل|ادخلي|خش)(?: لي)? (?:علي |الي |ل)?(?P<n>.+)")
+       r"(?P<g>روح|روحي|ودني|وديني|ارجع|رجعني|(?:ارجعي|رجعيني|رجعي)(?= ل| علي )|انتقل|انتقلي|حول|حولي|ادخل|ادخلي|خش)(?: لي)? (?:علي |الي |ل)?(?P<n>.+)")
 def _ar_open(m, st):
     g, n = m.groupdict(), m["n"]
     verb = "run" if g.get("r") else "show" if g.get("s") else "open"
