@@ -1325,6 +1325,7 @@ class LocalMind:
         self.box: queue.Queue = queue.Queue()
         self.lock, self.off = threading.Lock(), ""
         self.asked = self.did = 0
+        self.room = (0, 0, 0)                             # MB of its last answer: held after it, at the highest during it, and the highest of all since it was loaded
         self.usual = 0.03                                 # seconds this Mac takes for an answer, learned from all of them, late ones too
         self.why = ""                                     # why the last sentence was not its business; orbit.py writes it into her numbers
         self.miss = "not there"
@@ -1372,6 +1373,9 @@ class LocalMind:
     def stop(self) -> None:
         with self.gate:
             p, self.p, self.ready = self.p, None, False
+            room, self.room = self.room, (0, 0, 0)
+        if room[2]:
+            self.log(f"[local mind] memory: {room[0]} MB held, {room[1]} MB at the highest of the last answer, {room[2]} MB at the highest of all")
         if p and p.poll() is None:
             try:
                 p.stdin.close()
@@ -1448,6 +1452,8 @@ class LocalMind:
         if isinstance(d.get("ms"), (int, float)):
             took = min(1.0, d["ms"] / 1000)
             self.usual += (0.4 if took > self.usual else 0.15) * (took - self.usual)
+        if isinstance(d.get("top"), int) and isinstance(d.get("mb"), int):
+            self.room = (d["mb"], d["top"], max(d["top"], self.room[2]))
 
     def heard(self, text: str) -> bool:
         """Gets every sentence of the user. A "no" right after the model's own idea counts against it: that sentence goes to Claude from now on, and so does a

@@ -2,7 +2,7 @@
 her voice (tts-venv), so that neither its memory nor its work on the graphics chip can hold Orbit up.
 
 in   {"id": 7, "ask": "front app: ...\\nlast command: ...\\nhe says: ..."}        one JSON line
-out  {"ready": true, "s": 0.9}   then   {"id": 7, "out": "open Safari", "p": 0.98, "ms": 31}
+out  {"ready": true, "s": 0.9}   then   {"id": 7, "out": "open Safari", "p": 0.98, "ms": 31, "mb": 646, "top": 660}     mb: held after the answer, top: at the highest during it
 It reads no files but the model's, opens no connection and writes nothing down."""
 import importlib.util
 import json
@@ -95,8 +95,9 @@ def main(folder: str) -> None:
         try:
             d = json.loads(line)
             t = time.perf_counter()
+            mx.reset_peak_memory()
             out, p = answer(str(d["ask"])[:600])
-            tell(id=d["id"], out=out, p=round(p, 4), ms=round((time.perf_counter() - t) * 1000))
+            tell(id=d["id"], out=out, p=round(p, 4), ms=round((time.perf_counter() - t) * 1000), mb=round(mx.get_active_memory() / 1e6), top=round(mx.get_peak_memory() / 1e6))
         except Exception as e:                            # one bad line must not end it
             tell(id=d.get("id", 0) if isinstance(d, dict) else 0, out="mind", p=0, err=type(e).__name__)
 
