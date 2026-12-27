@@ -3,7 +3,7 @@
 It has its own process because it needs newer packages than the app, and so that a crash here never takes her
 ears down.
 
-stdin:   one JSON line {"id":n, "n":samples, "prefer":"en"|"ar", "by":unix time}, then n float32 (16 kHz mono)
+stdin:   one JSON line {"id":n, "n":samples, "prefer":"en"|"ar", "only":he speaks no other, "by":unix time}, then n float32 (16 kHz mono)
 stdout:  one JSON line per request {"id":n, "text":str, "lang":"en"|"ar", "conf":0..1, "ns":0..1, "ms":int}
          and "unsure": true when the words are a guess; ns = how sure it is that nobody spoke
          {"id":n, "late":true} when nobody waits for that answer any more; {"id":n, "error":str}
@@ -131,7 +131,7 @@ class Engine:
             nxt, p = after[0], after[1]
         return [(t, sum(l) / max(1, len(l)), n) for t, l, n in zip(toks, lps, ns.tolist())]
 
-    def hear(self, x: np.ndarray, prefer: str = "en", raw: bool = False) -> dict:
+    def hear(self, x: np.ndarray, prefer: str = "en", raw: bool = False, only: bool = False) -> dict:
         t0 = time.perf_counter()
         x = np.nan_to_num(np.asarray(x, np.float32).reshape(-1))
         other = "ar" if prefer == "en" else "en"
@@ -142,7 +142,7 @@ class Engine:
         for i, part in enumerate(pieces(x)):
             budget = min(self.limit, int(24 + len(part) / SR * 14))      # nobody says more than that
             memory, valid = self._encode(part)
-            langs = [prefer, other] if i == 0 else [lang]                # one turn is in one main language
+            langs = [prefer, other] if i == 0 and not only else [lang]   # one turn is in one main language. only: he speaks no other
             rows = self._decode(memory, valid, langs, budget)
             best = 0
             if len(rows) == 2 and rows[1][1] > rows[0][1] + LEAN:
@@ -196,7 +196,7 @@ def main() -> None:
             say({"id": q["id"], "late": True})
             continue
         try:
-            say({"id": q["id"]} | e.hear(np.frombuffer(data, np.float32), q.get("prefer", "en")))
+            say({"id": q["id"]} | e.hear(np.frombuffer(data, np.float32), q.get("prefer", "en"), only=q.get("only", False)))
         except Exception as err:
             say({"id": q["id"], "error": f"{type(err).__name__}: {err}"[:300]})
         e.mx.clear_cache()
