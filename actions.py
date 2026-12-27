@@ -223,6 +223,10 @@ SITES = {
     "Pinterest": ("https://www.pinterest.com", "pinterest, بنترست"),
     "Hacker News": ("https://news.ycombinator.com", "hacker news"),
 }
+# The site's own page of results. Only addresses that were tried (27 Dec 2026) and showed or kept the word; a site without a line here is Claude's to search.
+SEARCH_AT = {"Wikipedia": "https://en.wikipedia.org/w/index.php?search=", "GitHub": "https://github.com/search?q=", "Pinterest": "https://www.pinterest.com/search/pins/?q=",
+             "Google Maps": "https://www.google.com/maps/search/", "Netflix": "https://www.netflix.com/search?q=", "LinkedIn": "https://www.linkedin.com/search/results/all/?keywords=",
+             "Twitch": "https://www.twitch.tv/search?term="}
 FOLDERS = {
     "Downloads": ("~/Downloads", "downloads, download, التنزيلات, تنزيلات, التحميلات, الداونلود, الداونلودز"),
     "Documents": ("~/Documents", "documents, المستندات, مستندات, الدوكيومنتس"),
@@ -233,6 +237,14 @@ FOLDERS = {
     "Home": ("~", "home folder, my home folder, المجلد الرييسي"),
     "iCloud Drive": ("~/Library/Mobile Documents/com~apple~CloudDocs", "icloud drive, icloud, i cloud drive, ايكلاود"),
 }
+
+
+def search_at(site: str, words: str) -> str:
+    """Where this site shows what it has for these words, or ""."""
+    base = SEARCH_AT.get(site, "")
+    if site == "Wikipedia" and re.search("[\u0621-\u064a]", words):
+        base = base.replace("//en.", "//ar.")
+    return base and base + (urllib.parse.quote(words, safe="") if base.endswith("/") else urllib.parse.quote_plus(words))
 
 
 @dataclass(frozen=True)

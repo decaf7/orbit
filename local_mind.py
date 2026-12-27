@@ -440,6 +440,17 @@ def whole(p: str, text: str) -> str:
     return f"{m[1]}: {his} {t['how']} {t['what']}"
 
 
+def there(site: str, his: str, step: Step | None) -> Step | None:
+    """The same search on the site he named, when she knows its page of results. None: Claude looks there."""
+    words = his.split()
+    for n in range(1, min(4, len(words) - 1)):                   # "cats on Pinterest": the place is no part of what is looked for
+        if re.fullmatch(r"(?i)in|on|at|في|على|علي", words[-n - 1]) and (t := actions.resolve(" ".join(words[-n:]), ("site",))) and t.name == site:
+            words = words[:-n - 1]
+            break
+    url = actions.search_at(site, " ".join(words)) if step and words else ""
+    return Step("open", {**step.args, "name": site, "url": url}) if url else None
+
+
 def carried(kind: str, value: str, text: str, st) -> Step | None:
     """A command with his own words in it, through the same doors as when the quick rules hear it. None: not his words, or not hers to do at once."""
     import by_name
@@ -834,9 +845,9 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
         if m := CARRY.fullmatch(p):
             if any(not BEFORE_WORDS.match(q) and not (m[1] == "song" and q == "open Spotify") for q in parts[:k]) or not read():
                 return None, "not ready for it"
-            if m[1] in _HOMES and elsewhere(m[1], given(m[2], text), text):
-                return None, "in another place"
             st = carried(m[1], m[2], text, instant._State("en", ctx))
+            if m[1] in _HOMES and (place := elsewhere(m[1], his := given(m[2], text), text)) and not (m[1] == "google" and (st := there(place, his, st))):
+                return None, "in another place"
             if not st:
                 return None, f"no {m[1]}"
             steps.append(st)
