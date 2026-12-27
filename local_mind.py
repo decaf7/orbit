@@ -40,6 +40,10 @@ SOON = 12.0              # seconds in which "no, not that" is about what she jus
 STRIKES = 2              # wrong this often since she started: that command is Claude's again
 NO = re.compile(r"(?i)^(?:(?:hey|oh|oops|orbit|اوه|يا)[ ,]+)*(?:no+\b|nope|wrong|not (?:that|this|what)|that'?s (?:wrong|not)|i (?:didn'?t|did not) (?:say|ask|mean|want)|undo|لا\b|لالا|غلط|مو (?:هذا|هذي|كذا)|ما (?:قلت|ابي|أبي|ابغى|أبغى|طلبت))")
 
+# ... but "no, a bit more" and "not that much" only ask for another amount of the right thing. Two of these used to take the sound away from it for the day.
+_AMOUNT = r"(?:more|less|louder|quieter|softer|lower|higher|brighter|darker|further|bigger|smaller|faster|slower|[اأ]كثر|[اأ]قل|[اأ]على|[اأ]وطى|كمان|زياد[ةه])"
+ONLY_LESS = re.compile(rf"(?i)^\W*(?:(?:hey|oh|orbit|no+|nope|لا)\W+)*(?:not (?:that|so|too|quite) (?:much|far|loud|quiet|low|high|bright|dark|big|small|fast|slow)|(?:(?:even|still|just|much|way|a|little|bit|touch|tad|lot|شوي) )*{_AMOUNT}(?: (?:than that|again|still|please|now|شوي|بعد))*)\W*$")
+
 # ---- its small language ---------------------------------------------------------------------------------------
 # command -> the plain sentence the quick rules read. {it} = the window meant: "it" right after an app was opened in the same breath.
 SAY = {"close": "close the window", "left": "move {it} to the left", "right": "move {it} to the right", "top": "move {it} to the top half", "bottom": "move {it} to the bottom half", "center": "move {it} to the center",
@@ -1104,7 +1108,7 @@ class LocalMind:
         """Every sentence of his. A "no" right after her own idea counts against it: that sentence goes to Claude from now on, and so does a command
         that was wrong twice. What really happened decides, not how sure the model says it is."""
         last, self.last = self.last, None
-        if not last or time.monotonic() - last[2] > SOON or not NO.search(text.strip()):
+        if not last or time.monotonic() - last[2] > SOON or not NO.search(text.strip()) or ONLY_LESS.search(text):
             return False
         self.refused.add(last[0])
         self.strikes[last[1]] = n = self.strikes.get(last[1], 0) + 1
