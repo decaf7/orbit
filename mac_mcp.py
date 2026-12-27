@@ -283,7 +283,7 @@ PAYS = re.compile(r"(?:(?:(?:confirm|review|book|reserve|agree|accept|subscribe|
                   r"|ادفع(?: .*)?|الدفع الآن|اشتر[ِي]?(?: الآن)?|شراء(?: الآن)?|دفع|تبرع(?: ال[آا]ن)?|احجز ال[آا]ن|(?:ابدأ|ابدا|بدء) (?:ال)?(?:تجربة|تجربه|فترة|فتره) (?:التجريبية )?المجاني[ةه]|(?:إتمام|اتمام|إكمال|اكمال|تنفيذ|تأكيد|أكد|اكد|أكمل|اكمل) (?:الشراء|الدفع|الطلب|الحجز|التحويل)|(?:إرسال|ارسال) الحوالة|(?:اطلب|اشترك) الآن|حذف نهائي(?:ًا|اً|ا)?|(?:إفراغ|افراغ|أفرغ|افرغ) (?:سلة المهملات|السلة)|حوّ?ل الآن)$", re.I)
 # Rights given away, what everybody shares and what can't be brought back. "Confirm", "Allow" and "Reply" alone are too common to be in here.
 _WHAT = r"(?:repository|repo|organi[sz]ation|workspace|site|website|server|domain|database|project|store|bucket|cluster|instance)"
-RISKS = re.compile(rf"(?:permanently )?delete (?:(?:this|the|your|my|entire) )*{_WHAT}\b.*|(?:permanently delete|delete) .*\b(?:forever|permanently)|permanently delete.*|delete (?:for (?:everyone|everybody|all)|everything|all(?: .+)?)|unsend for everyone|(?:deactivate|close|terminate|delete) (?:my |your |this )?account(?! (?:settings|menu|details|page|panel|info|tab|window)).*"
+RISKS = re.compile(rf"(?:permanently )?delete (?:(?:this|the|your|my|entire) )*{_WHAT}\b(?! (?:cache|cookies|preview|label|tags?|icon)$).*|(?:permanently delete|delete) .*\b(?:forever|permanently)|permanently delete.*|delete (?:for (?:everyone|everybody|all)|everything|all(?: .+)?)|unsend for everyone|(?:deactivate|close|terminate|delete) (?:my |your |this )?account(?! (?:settings|menu|details|page|panel|info|tab|window)).*"
                    r"|i (?:understand|have read).*\b(?:delete|transfer|consequences|effects)\b.*|authori[sz]e(?: .*)?|(?:grant|give|allow)(?: .*)? (?:access|permissions?|control)|make (?:this |it )?(?:.* )?public|(?:transfer|change)(?: .*)? ownership.*|transfer (?:this )?(?:repository|domain|project|site).*|make (?:.* )?owner"
                    r"|merge pull request|(?:confirm )?(?:squash and merge|rebase and merge)|confirm merge|(?:enable auto-|bypass .*)merge.*|force push|deploy(?: now| to production| anyway)?|promote to production|go live"
                    r"|(?:sign|log) out (?:of )?(?:all|every).*|factory reset.*|reset (?:all settings|to factory.*|this mac|your keychain.*)|erase (?:all|disk|and .*)|format disk|cancel (?:my |your |the )?(?:subscription|membership|plan|order|booking|reservation)"
@@ -301,16 +301,19 @@ AND_PAYS = re.compile(rf"(?!(?:how|learn|about|why|what|where|when|who|read|see|
                       # Arabic, in memory.fold's spelling; "الشحن والدفع" (delivery and payment) is a page to read
                       r"|(?:تاكيد|اكد|اكدي|متابعه|المتابعه|تابع|استمرار|الاستمرار|استمر|اكمل|اكمال|اتمام|موافق|موافقه|اوافق|قبول|اقبل|حجز|احجز|اطلب|مراجعه|راجع|اشترك|تسجيل|التالي)(?: .+)? و ?(?:ال)?(?:دفع|ادفع|سداد|سدد|شراء|اشتري?|تحويل|حول|تبرع)(?: (?:الان|كامل\w*|(?:ال)?(?:مبلغ|فاتوره|قيمه|حواله).*|ب.+|.*\d.*))?"
                       r"|(?:سداد|سدد|دفع|تحويل|حول)(?: (?:الان|(?:ال)?(?:مبلغ|فاتوره|حواله|اموال).*|.*\d.*))|(?:ال)?دفع و ?.+", re.I)
+CHOOSES = re.compile(r"(?i)(?:RadioButton|Tab):pay (?:(?:with|by|via|using) .*|later.*|on delivery)")         # "Pay with mada" as a round button only says how he would pay
+AN_ARTICLE = re.compile(r"(?i)\w+(?: ownership of)? an? \w")          # a link that is called "Delete a repository" leads to something to read; a button names the thing itself
+A_PRODUCT = re.compile(r"(?i)(?:complete|finish|place|start)(?!.*\b(?:purchase|order|payment|booking|pay|check ?out|now|trial|subscription|plan|membership)\b)(?: [^\s$€£¥﷼\d]\S*){2,}\s.*\d")          # "Finish Dishwasher Tablets SAR 45" is a thing in a list
 LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء|تبرع)")          # a link with these words only leads to the page where one pays; "Place order" is still asked about
 
 
 # "Continue" pays as well, but only on a page where one pays, so it is asked about only there.
 GOES_ON = re.compile(r"(?:(?:continue|proceed)(?: (?:to|and|with) (?:pay|payment|order|purchase|review|confirm|place|submit|card|apple pay|google pay|paypal|mada|this card).*)?|next(?: step)?|confirm|submit|complete|finish|ok|okay|yes|agree(?: (?:and|&) .*)?|i agree|authori[sz]e|approve|verify"
                      r"|checkout|proceed to checkout|الدفع|(?:المتابعة|متابعة) (?:إلى|الى|لل|ل)\s?(?:ال)?دفع|متابعة|المتابعة|استمرار|التالي|تأكيد|أكد|موافق|إتمام|إنهاء|نعم|إرسال|اعتماد)$", re.I)
-PRICED = re.compile(r"(?i)(?:continue|proceed|confirm|submit|complete|finish|place|subscribe|start|upgrade|متابعة|تأكيد|إتمام|اشترك|أكد)\b.*(?:[$€£¥﷼]\s?\d|\d\s?[€£﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED)\b|ر\.?س|ريال|\briyals?\b|\bdollars?\b)")
+PRICED = re.compile(r"(?i)(?:continue|proceed|confirm|submit|complete|finish|place|subscribe|start|upgrade|متابعة|تأكيد|إتمام|اشترك|أكد)\b.*(?:[$€£¥﷼]\s?\d|\d\s?[€£﷼]|\b(?:SAR|SR|USD|EUR|GBP|AED)\b|(?<!\w)ر\.?\s?س(?!\w)|\dر\.?س(?!\w)|ريال|\briyals?\b|\bdollars?\b)")
 TILL_HOST = re.compile(r"^(?:checkout|pay|payments?|secure-?pay\w*|buy|billing|cashier)\.|(?:^|\.)(?:myfatoorah|moyasar|tap\.company|hyperpay|payfort|paytabs|tabby|tamara|klarna|afterpay)\.\w+$|(?:^|\.)tap\.company$", re.I)
 TILL_PATH = {"checkout", "checkouts", "payment", "payments", "pay", "paynow", "billing", "placeorder", "place-order", "purchase", "confirm-order", "order-review", "review-order", "checkoutnow", "spc", "onepage", "webscr"}
-NO_TILL = re.compile(r"(?:^|[./])(?:docs?|developers?|help|support|blog|learn|community|wiki|api|reference|guides?|articles?|news|settings|github|gitlab|npmjs|stackoverflow)(?:[./]|$)|/(?:shipping|delivery|information|address(?:es)?|sign-?in|login|cart)/?$", re.I)          # pages about paying, and the steps before the money
+NO_TILL = re.compile(r"^(?:(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:/|$)|(?:pay\.google\.com/about|(?:www\.)?(?:youtube\.com/(?:watch|results|shorts)|figma\.com/(?:design|file|board|proto)|dribbble\.com/(?:search|shots)|pinterest\.com/(?:search|pin)))(?:/|$))|(?:^|[./])(?:docs?|developers?|help|support|blog|learn|community|wiki|api|reference|guides?|articles?|news|settings|github|gitlab|npmjs|stackoverflow)(?:[./]|$)|/(?:shipping|delivery|information|address(?:es)?|sign-?in|login|cart)/?$", re.I)          # to read about it, and the steps before the money
 TILL_NAME = re.compile(r"(?:secure |express )?(?:checkout|payment|pay)|payment (?:method|details|information)|(?:review|confirm|place) (?:your )?order|(?:صفحة )?الدفع|إتمام (?:الطلب|الشراء|الدفع)|تأكيد (?:الطلب|الدفع)", re.I)
 
 
@@ -399,7 +402,9 @@ def _what_kind(name: str, role: str = "") -> str:
     name = " ".join(name.split())
     bare = SHORTCUT.sub("", name)
     trim = TRIM.sub("", bare)
-    if (PAYS.match(name) or PAYS.match(bare) or PAYS.match(trim)) and not (role.removeprefix("AX") == "Link" and LEADS.match(trim)) or _pays_too(name) or RISKS.fullmatch(TRIM.sub("", fold(name))) or RISKS.fullmatch(fold(trim)):
+    role = role.removeprefix("AX")
+    if ((PAYS.match(name) or PAYS.match(bare) or PAYS.match(trim)) and not (role == "Link" and LEADS.match(trim)) or _pays_too(name)) and not CHOOSES.fullmatch(f"{role}:{trim}") \
+            or (RISKS.fullmatch(TRIM.sub("", fold(name))) or RISKS.fullmatch(fold(trim))) and not (role == "Link" and AN_ARTICLE.match(name)):
         return "ask"
     return "send" if SENDS.match(bare) or SENDS.match(trim) or REPOSTS.fullmatch(fold(trim)) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name) else ""
 
@@ -414,7 +419,7 @@ def _gate(label: str, stop: Stop, role: str = "") -> str:
     if what == "ask":
         if not _ask_him(f"Orbit is about to press “{name[:80]}”. Allow it?", stop):
             return _refused(f"Not pressed: he did not allow “{name[:60]}”. Leave it to him, and don't try another way.")
-    elif PRICED.match(name) or GOES_ON.match(SHORTCUT.sub("", name)) and _at_the_till():
+    elif PRICED.match(name) and not (role.removeprefix("AX") == "Link" and A_PRODUCT.match(name)) or GOES_ON.match(SHORTCUT.sub("", name)) and _at_the_till():
         if not _ask_him(f"Orbit is about to press “{name[:80]}” on a page where one pays. Allow it?", stop):
             return _refused(f"Not pressed: this page takes money, and he did not allow “{name[:60]}”. Leave it to him, and don't try another way.")
     elif what == "send":

@@ -28,7 +28,7 @@ DOWNLOADERS, SHELLS = {"curl", "wget"}, {"sh", "bash", "zsh"}
 SCRIPTS = {"python", "python3", "perl", "ruby", "node"}
 RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
-READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|locals|vars|modules|builtins)\b)", re.S)
+READS_IT = re.compile(r"node\s+-e\s+(?!.*(?:\b(?:require|import|exec|eval|Function|constructor|fetch|globalThis|global|module|child_process|fs|binding|dlopen|write\w*|vm|setTimeout|setInterval|https?|http2|net|dns|os|tls|dgram|cluster|repl|inspector|worker_threads|Worker|WebSocket|EventSource|XMLHttpRequest|navigator|WebAssembly|eval\w*)\b|\bprocess\b(?!\.stdin\b)))|python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|locals|vars|modules|builtins)\b)", re.S)
 UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--(?:post|body)", re.S)
 # A file's content put into an address or a pipe: no upload option is used, and it leaves this Mac all the same.
 READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
@@ -73,12 +73,13 @@ end run"""
 # What only looks dangerous. Each of these is as narrow as possible: the same words anywhere else still count.
 A_KEY = re.compile(r"\[\s*(['\"])\w+\1\s*\](?!\s*[(.])")            # d['open'] is the name of a value; d['open'](...) and d['os'].x are not
 FROM_A_LIST = re.compile(r"\s*python3?\s+-c\s(?!.*\b(?:os|shutil|pathlib|posix|nt|exec|eval|compile|getattr|importlib|globals|locals|vars|modules|subprocess|__\w+__)\b)", re.S)
+TAKES_OUT = re.compile(r"python3?\s+-\s*<<-?\s*(['\"])(\w+)\1\n(?!.*\b(?:os|shutil|pathlib|posix|nt|exec|eval|compile|getattr|importlib|globals|locals|vars|modules|subprocess|attrgetter|methodcaller|__\w+__)\b).*\n\2\s*", re.S)      # wb.remove(sheet) in a program that knows nothing of files
 ONLY_NAMES = re.compile(r"[ \t]*ls(?:[ \t]+-[A-Za-z]+)*[ \t]+[\w~/.-]+[ \t]*")     # the names of the files in a folder, and nothing done with them
 
 
 # ---- the user's own words in an address: whoever owns the site can read them, even if nothing is "sent" -------------------------------
 # Places where a sentence in the address is ordinary: a search, a translation, a draft. Not docs., sites. or script.google.com: anybody can own a page there.
-ORDINARY = re.compile(r"^google\.com$|(?:^|\.)(?:(?:www|maps|translate|calendar|mail|news|scholar|gemini)\.google\.\w[\w.]*|bing\.com|duckduckgo\.com|ecosia\.org|yahoo\.com|youtube\.com|wikipedia\.org|wikidata\.org|overpass-api\.de"
+ORDINARY = re.compile(r"^google\.com$|(?:^|\.)(?:(?:www|maps|translate|calendar|mail|news|scholar|gemini)\.google\.\w[\w.]*|bing\.com|search\.brave\.com|startpage\.com|stackoverflow\.com|stackexchange\.com|imdb\.com|pinterest\.com|dribbble\.com|behance\.net|booking\.com|amazon\.(?:sa|ae|com|co\.uk|de)|noon\.com|jarir\.com|unsplash\.com|spotify\.com|duckduckgo\.com|ecosia\.org|yahoo\.com|youtube\.com|wikipedia\.org|wikidata\.org|overpass-api\.de"
                       r"|wa\.me|whatsapp\.com|t\.me|x\.com|twitter\.com|linkedin\.com|facebook\.com|reddit\.com|github\.com|chatgpt\.com|claude\.ai|perplexity\.ai|deepl\.com|maps\.apple\.com|(?:live|office)\.com|localhost|127\.0\.0\.1)$")
 ADDRESS = re.compile(r"\"(https?://[^\"]+)\"|'(https?://[^']+)'|(https?://[^\s\"'`|<>;]+)|(?<![\w/@.~-])((?:[\w-]+\.)+[a-z]{2,}[/?][^\s\"'`|<>;]{16,})", re.I)
 SECRET = re.compile(r"\bsk-[\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bhf_\w{20,}|-----BEGIN|\bSA\d{2} ?(?:[0-9A-Z]{4} ?){5}\b|(?:\b(?:password|passcode|pin|otp|cvv)|كلمة (?:السر|المرور)|الرمز)\s*(?:is\s|:\s?|هي\s|هو\s)\S", re.I)
@@ -184,8 +185,54 @@ def _parts(command: str) -> list[str]:
     return [p for _, p in _cut(command)]
 
 
+def _stays_here(part: str) -> bool:
+    """Every address in it is this Mac: the page he is working on."""
+    said = [w for w in _words(part) if re.match(r"https?://|localhost|127\.0\.0\.1", w) or re.match(r"(?:[\w-]+\.)+[a-z]{2,}(?:[:/?]|$)", w)]
+    return bool(said) and all(re.match(r"(?:https?://)?(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/?#]|$)", w) for w in said) and not re.search(r"\s(?:-\w*[xK]\b|--proxy|--unix-socket|--connect-to|--resolve|--config|--next)|\$\(|`|@~|@/|(?i:proxy)\w*=", part)
+
+
+def _only_asks(part: str) -> bool:
+    """curl -G only builds the address: a few words to look for, no file."""
+    words = _words(part)
+    if not words or words[0] != "curl" or not {"-G", "--get"} & set(words) or re.search(r"[$`@<]|\s(?:-\w*[FTKX]\b|--form|--upload|--json|--config|--request|--next)", part):
+        return False
+    said = [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("-d", "--data", "--data-urlencode", "--data-raw")]
+    site = next((w for w in words if w.startswith("http")), "")
+    return bool(site and said) and not tells(site + ("&" if "?" in site else "?") + "&".join(said))
+
+
+DATA = re.compile(r"[\w./~-]*?([\w-][\w.-]*\.(?:json|csv|tsv|txt|xml|png|jpe?g|webp|gif|svg|pdf|xlsx?|docx|mp3|mp4|m4a|wav|ttf|otf|woff2?|geojson|ics))")
+NO_DATA = re.compile(r"(?:^|/)(?:package(?:-lock)?|composer|deno|tasks|launch|settings|vercel)\.json$|requirements|constraints|(?:^|/)\.", re.I)       # these say what is to be run or installed
+LOADS_CODE = re.compile(r"\b(?:exec|eval|source|sh|bash|zsh|compile|runpy|import_module|Function|child_process)\b")
+
+
+def _saves_data(command: str) -> str:
+    """The line without downloads that are only saved as data, under a name that says so; "" for the line as it is when a program in it could be that very file."""
+    parts, names = _cut(command), []
+    for i, (_, p) in enumerate(parts):
+        words = _words(p)
+        if words and words[0] in DOWNLOADERS and (i + 1 == len(parts) or parts[i + 1][0] != "|"):
+            mine = r"-[a-zA-Z]*o|--output" if words[0] == "curl" else r"-[a-zA-Z]*O|--output-document"          # wget -o is its diary, not the file
+            to = [words[j + 1] for j, w in enumerate(words[:-1]) if re.fullmatch(mine, w)]
+            if len(to) == 1 and (m := DATA.fullmatch(to[0])) and not NO_DATA.search(to[0]) and len(re.findall(r"https?://", p)) == 1 and not re.search(r"\$\(|`|\s(?:-\w*[KJ]\b|--config|--remote|--next)" + (r"|\s-\w*O" if words[0] == "curl" else r"|\s-\w*i\b"), p):
+                names.append(m[1])
+                parts[i] = (parts[i][0], "ls")
+    rest = "".join(cut + p + " " for cut, p in parts)
+    if not names or LOADS_CODE.search(rest):
+        return ""
+    for _, p in parts:
+        words = _words(p)
+        at = next((i for i, w in enumerate(words) if any(n in w for n in names)), 0)
+        if at and not (STARTS.fullmatch(os.path.basename(words[0])) and "<" not in p and any(re.search(r"\.(?:py|m?js|cjs|ts|rb|pl)$", w) and not words[i].startswith("-") for i, w in enumerate(words[1:at], 1))):
+            return ""                                       # only as something that a program with a name of its own is given
+    return rest
+
+
 def _runs_what_came(command: str) -> bool:
     """A word inside an address is no program, and one that only reads JSON doesn't count."""
+    command = _saves_data(command) or command
+    if not any(d in command for d in DOWNLOADERS):
+        return False
     bare = re.sub(r"\"https?://[^\"$`]*\"|'https?://[^']*'|https?://[^\s|;&<>()\"'`$]+", " ", command)
     return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(A_KEY.sub(" ", p)) or "$(" in p or "`" in p) for p in _parts(bare))
 
@@ -195,29 +242,91 @@ def _plain(command: str) -> str:
     return re.sub(r"(?<=[\w.])[\"'\\]+(?=[\w.])", "", command.replace("\\ ", " "))
 
 
+# ---- words that only stand in a text: a note, a commit message, what grep looks for, the name of a file that is opened ----------------
+QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\$`]|\\.)*\"")              # with $ or ` in it the shell does something with it
+SAYS = re.compile(r"(?:echo|printf)\b|git\s+(?:-C\s+\S+\s+)?(?:commit|tag)\b")
+LOOKS = re.compile(r"(?:grep|egrep|fgrep|rg|cat|ls|cd|open|head|tail|wc|file|stat|du|mdfind)\s(?!.*(?:\$\(|`|<\(|--pre\b))", re.S)
+PATTERNS = re.compile(r"(?:grep|egrep|fgrep|rg|sed|jq)\s")
+A_PAGE = re.compile(r"(?m)(\A|[;&\n]\s*)((?:cat|tee)\b[^\n|;&<]*)<<-?\s*(['\"])(\w+)\3([^\n|;&<]*)\n.*?\n[ \t]*\4[ \t]*(?=\n|\Z)", re.S)     # cat > page.html <<'EOF' … EOF: the text of a file. If it is run later, it is read then
+HARMLESS = re.compile(r"(?:echo|printf|cat|ls|cd|head|tail|wc|file|stat|du|mdfind|e?grep|fgrep|rg|sort|uniq|pbcopy|tee|mkdir|true)(?:\s|$)|open(?!.*\s-)\s|git\s+(?:-C\s+\S+\s+)?(?:add|commit|tag|status|diff|log|show)(?:\s|$)|\d?$")
+
+
+def _open(text: str) -> bool:
+    """Does a quote stay open at the end?"""
+    quote, skip = "", False
+    for c in text:
+        if skip:
+            skip = False
+        elif c == "\\" and quote != "'":
+            skip = True
+        elif quote:
+            quote = "" if c == quote else quote
+        elif c in "'\"":
+            quote = c
+    return bool(quote)
+
+
+def _texts(command: str) -> tuple[str, str]:
+    """The command without what is only said in it, and that again without the names and words that a program which only looks is given.
+    Nothing is taken out unless every program in the line is one that can't run a text, and the quotes in it are plain ones."""
+    said = A_PAGE.sub(lambda m: m[0] if _open(command[:m.start()]) else f"{m[1]}{m[2]} {m[5]}", command)
+    bare = QUOTED.sub("''", said)
+    if "<<" in said or "$'" in said or '$"' in said or _open(said) or re.search(r"(?:^|\s)#", bare) or re.search(r"<\(|>\(", bare) or not all(HARMLESS.match(p) for _, p in _cut(said)):
+        return command, command
+    said = "".join(cut + (QUOTED.sub("''", p) if SAYS.match(p) else p) + " " for cut, p in _cut(said))
+    return said, "".join(cut + (p.split(None, 1)[0] if LOOKS.match(p) else p) + " " for cut, p in _cut(said))
+
+
+# ---- everyday work on a website, and looking: free, though a word in it sounds like more ---------------------------------------------
+REBUILT = r"(?:\./)?(?:node_modules|\.next|\.nuxt|\.turbo|\.vite|\.parcel-cache|\.svelte-kit|__pycache__|\.pytest_cache)"          # made again by the next build; only right here, never by a longer path
+A_PORT = r"lsof\s+(?:-t\s+-i\s*|-ti\s*)(?:tcp)?:(?:3[01]\d\d|4\d{3}|5000|517\d|5500|80[08]\d)"                       # the server of a page he is working on
+FREE = re.compile(rf"rm\s+(?:-[rf]+\s+)?{REBUILT}(?:\s+{REBUILT})*|kill\s+(?:-9\s+)?\$\({A_PORT}\)|npx\s+(?:-y\s+)?kill-port\s+(?:3[01]\d\d|4\d{{3}}|5000|517\d|5500|80[08]\d)|git\s+mv\s+[^-\s]\S*\s+\S+|git\s+reset(?:\s+(?:-q|HEAD|--))*(?:\s+[^-\s]\S*)?"
+                  r"|crontab\s+-l|launchctl\s+(?:list|print\s+\S+)|diskutil\s+info(?:\s+\S+)?|ssh\s+-V|security\s+find-identity(?:\s+-[vp]|\s+codesigning)*|chmod\s+(?:u|a)?\+x\s+(?:\./)?[\w-][\w.-]*")
+FREE_PAIR = re.compile(rf"({A_PORT})\s*\|\s*xargs\s+(?:-r\s+)?kill(?:\s+-9)?(?=\s*(?:[;&\n]|$|2>))")
+HIS_FOLDERS = re.compile(r"(?:~|\$HOME|\$\{HOME\})/(?:Desktop|Documents|Downloads|Pictures|Movies|Music)/(?!.*(?:^|/)\.)[^\s\"'$`*?;|&<>()]+\.(?:txt|md|csv|tsv|json|html?|css|svg|rtf|srt|vtt|tex|ya?ml|xml)")
+
+
+def _free(command: str) -> str:
+    """The command without the programs in it that take nothing away from him."""
+    command = FREE_PAIR.sub(r"\1", command)
+    return "".join(cut + ("ls" if FREE.fullmatch(p) else p) + " " for cut, p in _cut(command))
+
+
+def _new_files(command: str) -> str:
+    """The same without "> ~/Desktop/list.txt" where no such file is there yet, or where only something is added: nothing of his is lost, and Write does it without a question too."""
+    def new(m: re.Match) -> str:
+        there = Path(os.path.expanduser(re.sub(r"^\$\{?HOME\}?", "~", m[2])))
+        try:
+            return " " if there.parent.is_dir() and not there.is_symlink() and (not there.exists() or m[1] == ">>" and there.is_file()) else m[0]
+        except OSError:
+            return m[0]
+    return re.sub(rf"(?<![\d&>])(>>?)\s*({HIS_FOLDERS.pattern})(?=\s|[;|&)]|$)", new, command)
+
+
 def why(command: str) -> str:
     """What makes this command one to ask about, in a few words; "" when there is nothing."""
-    words = re.findall(r"\w+", command)
+    said, acts = _texts(_free(command))
+    words = re.findall(r"\w+", acts)
     have = set(words)
     if (bare := _plain(command)) != command:
-        have |= set(re.findall(r"\w+", bare))
+        have |= set(re.findall(r"\w+", _plain(acts)))
     if ONLY_NAMES.fullmatch(command):
         return ""
-    if KEYS.search(command) or KEYS.search(bare):                            # first, because "ssh" in ~/.ssh is not the program that calls somebody
+    if KEYS.search(said) or KEYS.search(_plain(said)):                            # first, because "ssh" in ~/.ssh is not the program that calls somebody
         return "touches keys or sign-ins"
     for what, names in GROUPS.items():
         if hit := have & set(names.split()):
             return f"{what} ({', '.join(sorted(hit))})"
-    if _writes_outside(command):
+    if _writes_outside("".join(cut + (QUOTED.sub("''", p) if PATTERNS.match(p) else p) + " " for cut, p in _cut(_new_files(said)))):        # sed 's/<[^>]*>//' writes nowhere
         return "writes to a file outside this folder"
     for program, verbs in TOGETHER.items():
         if program in have and (hit := verbs & set(words[words.index(program) + 1:])):
             return f"{program} {min(hit)}"
     if any(d in command for d in DOWNLOADERS) and _runs_what_came(command):       # what was just fetched must not be run unseen
         return "downloads something and runs a program"
-    if have & SCRIPTS and (hit := have & ERASERS) and not (hit == {"remove"} and all(FROM_A_LIST.match(x) for x in _parts(command) if "remove" in x)):      # l.remove(1) takes something out of a list
+    if have & SCRIPTS and (hit := have & ERASERS) and not (hit == {"remove"} and (all(FROM_A_LIST.match(x) for x in _parts(command) if "remove" in x) or TAKES_OUT.fullmatch(command))):      # l.remove(1) takes something out of a list
         return "removes files from inside a script"
-    if any(UPLOADS.search(p) for p in _parts(command)) or CARRIES.search(command):
+    if any(UPLOADS.search(p) and not _stays_here(p) and not _only_asks(p) for p in _parts(said)) or CARRIES.search(said):
         return "sends data to a website"
     if reason := next(filter(None, map(tells, _addresses(command))), ""):
         return reason
@@ -438,7 +547,8 @@ def _installs(command: str) -> str:
                 and any(w.count("/") == 2 and not w.startswith("homebrew/") or FROM_AN_ADDRESS.match(w) or w.endswith(".rb") for w in rest[1:])) or name in ("code", "cursor") and "--install-extension" in rest and rest[-1].endswith(".vsix"):
             return f"installs a program from an address ({name})"
         if name in PACKERS and (name in ("npx", "bunx", "uvx") or next((w for w in rest if not w.startswith("-")), "") in {"install", "i", "add", "exec", "dlx", "x", "get", *(("run", "tool", "pip") if name in ("uv", "pipx") else ())}):
-            for i, w in enumerate(rest):
+            own = next((i for i, w in enumerate(rest) if not w.startswith("-") and (not i or rest[i - 1] not in ("-p", "--package", "--from", "--with", "-c", "--call"))), len(rest)) if name in ("npx", "bunx", "uvx") else len(rest)
+            for i, w in enumerate(rest[:own + 1]):         # what stands behind the program is for the program: npx playwright screenshot http://…
                 shelf = OTHER_SHELF.match(w)
                 if shelf and not SHELF_AT.match(w.partition("=")[2] or (rest[i + 1] if i + 1 < len(rest) else "")) and (w != "-i" or name.startswith("pip")) or FROM_AN_ADDRESS.match(w) and not SHELF_AT.match(w) and not w.startswith("-"):
                     return f"installs a program from an address ({name})"
@@ -502,6 +612,23 @@ def _carried(text: str) -> bool:
     return any(re.search(rf"https?://.*(?:\+\s*(?:[\w.]+\()*{n}\b|\$?\{{(?:[\w.]+\()*{n}\b|:\s*{n}\b)|\bparams\s*[=:].*\b{n}\b", c) for n in dict.fromkeys(FROM_A_FILE.findall(text)[:20]) for c in calls)
 
 
+OWN_PAGE = re.compile(r"<form\b[^<>]{0,300}>|\bfetch\s*\(\s*[\"'`]/(?!/)[^\"'`\n\\]{0,200}[\"'`]\s*,\s*\{\s*method\s*:\s*[\"'](?:POST|PUT|PATCH)[\"']")       # a page that she writes; its form goes to the site it is on
+A_NAME = re.compile(r"(?m)^[ \t]*(\w+)\s*=\s*(?:(tempfile\.mkdtemp\s*\(.*\))|(?:os\.path\.expanduser\s*\(\s*|(?:pathlib\.)?Path\s*\(\s*)?[\"'][^\"'\n*]*\.\w{2,5}[\"']\s*\)?)[ \t]*(?:#.*)?$")
+
+
+def _own_work(text: str) -> str:
+    """A program text without the removals of what it made itself: its temporary folder, a build folder, and the old version of the very file that it writes next."""
+    text = re.sub(rf"\b(?:shutil\.rmtree|(?:fs\.)?rmSync|fs\.rmdirSync)\s*\(\s*([\"']){REBUILT}\1\s*(?:,[^()\n]*)?\)", " ", text)
+    for m in list(A_NAME.finditer(text))[:20]:
+        name, made = m[1], bool(m[2])
+        if len(re.findall(rf"(?m)\b{name}\s*(?:(?:[-+*/|&%:]|//|\*\*)?=(?!=)|,[^=\n]*=(?!=))|\b(?:for|as)\b[^:\n]*\b{name}\b", re.sub(r"\((?![^()\n]*:=)[^()\n]*\)(?!\s*=(?!=))", "()", text))) != 1:
+            continue                                        # it stands for something else too
+        gone = rf"\bshutil\.rmtree\s*\(\s*{name}\s*(?:,\s*(?:ignore_errors\s*=\s*)?True\s*)?\)" if made else rf"\bos\.(?:remove|unlink)\s*\(\s*{name}\s*\)|\b{name}\.unlink\s*\((?:missing_ok\s*=\s*True)?\)"
+        if made or (last := [x.end() for x in re.finditer(gone, text)]) and re.search(rf"\b(?:save\w*|Canvas|SimpleDocTemplate|write\w*|to_\w+|imwrite|ZipFile|ExcelWriter|copy\w*)\s*\([^()\n]*\b{name}\b|\bopen\s*\(\s*{name}\s*,\s*[\"'][wx]|\b{name}\.(?:write_\w+|open\s*\(\s*[\"'][wx])|,\s*(?:str\()?{name}\)?\s*\]", text[last[-1]:]):
+            text = re.sub(gone, " ", text)
+    return text
+
+
 def inside(text: str, shell: bool | None = None) -> str:
     """"" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
     shell = bool(SHELLISH.search(text)) if shell is None else shell
@@ -517,7 +644,7 @@ def inside(text: str, shell: bool | None = None) -> str:
     if GUARDS.search(bare) and WRITES.search(bare) and re.search(r"\.orbit|disableAllHooks|LaunchDaemons|ask_before_risky|LaunchAgents|\.z(?:shrc|profile|shenv|login)|\.bash", bare):
         return "changes settings that protect you"
     if shell:
-        if hit := SHELL_DOES.search(bare):
+        if hit := SHELL_DOES.search("\n".join(_free(x) if "rm" in x or "kill" in x else x for x in bare.splitlines())):
             return f"removes files or changes the Mac from inside a script ({' '.join(hit[0].split())[:20]})"
         got = re.findall(r"\b(?:curl|wget)\b[^\n|;&]*?\s-\w*[oO]\s*[\"']?([^\s\"';&|]+)", bare)
         if any(re.search(rf"(?:\b(?:sh|bash|zsh|python3?|source|chmod\s+\S+)\s+[\"']?|(?:^|[;&|]\s*)){re.escape(f)}(?=[\s\"';&|]|$)", bare, re.M) for f in got):
@@ -530,10 +657,11 @@ def inside(text: str, shell: bool | None = None) -> str:
             if reason := _unseen(line) or _publishes(line) or _installs(line) or _orders(line):
                 return reason
         return ""
-    if WIPES.search(bare):
+    if WIPES.search(_own_work(bare)):
         return "removes files from inside a script"
     if A_SESSION.search(bare) and re.search(r"\b\w+\.(?:post|put|patch)\s*\(", bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))) or _carried(bare):
         return "sends data to a website"
+    bare = OWN_PAGE.sub(" ", bare)
     if POSTS.search(bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))):
         return "sends data to a website"
     if any(not AT_HOME.search(line) and (m := LEAKS.search(line)) and not re.search(r"\bopen\s*\([^)]*,\s*[\"'][wax]", m[0]) for line in bare.splitlines() if len(line) < 20_000):

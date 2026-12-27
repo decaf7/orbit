@@ -118,6 +118,7 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 
 - Orbit asks before every button that ends in paying, deleting for good, giving rights away or publishing, in English and Arabic.
 - She asks before emptying a database, throwing away unsaved code, switching off protection, running a script with something risky in it, and installing from an unknown address. On my own lists, 41 of 60 risky commands and 35 of 55 risky buttons passed without a question before. Now none do.
+- She no longer asks at harmless things that only sound risky: a note with the word "delete" in it, choosing how to pay, a help page called "Delete a repository", a product called "Finish", or deleting a `node_modules` folder.
 - If the safety check itself breaks, the answer is no. This needs Claude Code 2.1.295 or newer, and setup tells you.
 - She leaves password fields to you.
 - Text goes to the app you meant or nowhere, also when another app jumps to the front.

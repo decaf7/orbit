@@ -680,7 +680,7 @@ What you can run to look into the code is in [docs/SETUP.md](docs/SETUP.md#for-d
 | **Only one Mac** | Everything was measured on an M4 Pro with 24 GB. This version has never run on a real Mac with 16 or 8 GB, nor on an M1. What I say about them is calculated, or simulated on my Mac |
 | **Updating from 0.3.0** | Tested with pretend installations and pretend downloads. A real update has not been done yet |
 | **The setup window** | Its steps are tested, but nobody has set up a brand-new Mac with it yet |
-| **She asks more often** | In my list of 944 everyday commands and buttons, [NUMBER: count again on the final code; 178 at the last count] are asked about or refused, in 0.3.0 93. Deleting a `node_modules` folder is one of them |
+| **She asks more often** | In my list of 944 everyday commands and buttons, [NUMBER: count again on the final code; 122 at the last count] are asked about or refused, in 0.3.0 93. |
 | **She can misunderstand you** | In my test with 149 real requests, 3 went wrong. Asked to write a birthday wish "here", she answered with the wish and didn't type it |
 | **Words that sound alike** | "Close" and "plus", or "close it" and «خلاص». Two listeners help, but not every time |
 | **Other voices in the room** | A TV, a phone or another person can be taken for you. Only the sound of your own Mac is removed |
