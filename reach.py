@@ -7,6 +7,7 @@ A search box is often none: Stremio's start page draws its words on a plain area
 player have none at all. So this looks for a field, then for what opens one, then takes the app's own link or key, then goes back. No way is tried twice."""
 from __future__ import annotations
 
+import collections
 import re
 import time
 import urllib.parse
@@ -276,9 +277,53 @@ def _came(h, ident: str, name: str, text: str, cold: bool, here, stop, t0: float
             return "stopped"
 
 
+_OLD_ONES = re.compile(r"\b(?:search history|recent(?: searches)?|search suggestions|suggestions)\b|سجل البحث|عمليات البحث الاخيره|اقتراحات")
+_NO_RESULT = re.compile(r"(?:see|show|view) (?:all|more)|no file selected|عرض الكل|عرض المزيد")
+
+
+def _dropped(items: list, text: str) -> list:
+    """The list of earlier searches that hangs open under the field: what stands in it was not found, and it lies over what was."""
+    box = next((i for i in items if _is_field(i) and ax_tree.norm(i.value or i.label) == ax_tree.norm(text)), None)
+    if box is None or not any(i.role in ("StaticText", "Heading") and _OLD_ONES.search(ax_tree.norm(i.label)) for i in items):
+        return []
+    x, y, w, _ = box.frame
+    return [i for i in items if i.role in NEW and i.frame[1] > y and i.frame[3] <= 60 and abs(i.frame[0] - x) <= 40 and abs(i.frame[2] - w) <= 80]
+
+
+def _came_up(items: list, before: set, text: str) -> list:
+    """What the search brought. before: the names that stood there; when nobody could look before, only what says one of his words or stands in a row of its like counts,
+    or a menu and a "Clear history" would be called results."""
+    old, page = {id(i) for i in _dropped(items, text)}, any(i.page for i in items)
+    can = [i for i in items if i.role in NEW and i.label and i.label not in before and id(i) not in old and (i.page or not page) and not _named(i.label)
+           and ax_tree.norm(i.label) != ax_tree.norm(text) and not _NO_RESULT.fullmatch(ax_tree.norm(i.label)) and not _NO_DOOR.search(ax_tree.norm(i.label))]
+    if before:
+        return can
+    his = {w for w in ax_tree.norm(text).split() if len(w) > 2}
+    row = lambda i: (round(i.frame[1] / 4), round(i.frame[2] / 8), round(i.frame[3] / 8))
+    rows = collections.Counter(row(i) for i in can)
+    card = lambda i: i.role != "Button" and 100 <= i.frame[3] <= 500                      # one film alone, whatever it is called
+    return [i for i in can if rows[row(i)] > 1 or card(i) or his & set(ax_tree.norm(i.label).split())]
+
+
+def _uncover(h, text: str, here, stop) -> None:
+    """The list of earlier searches stays open after a search by link and covers what was found. Return in the field sends the same words once more, and that closes it
+    (the keyboard on a film does not, tried in Stremio 5). Only when the field has the keyboard, says his words, and its app is in front."""
+    items = look(h)
+    if not _dropped(items, text) or not (press := getattr(h, "_key", None)):
+        return
+    box = next(i for i in items if _is_field(i) and ax_tree.norm(i.value or i.label) == ax_tree.norm(text))
+    h.ax_tree.AX.AXUIElementSetAttributeValue(box.el, "AXFocused", True)
+    end = time.monotonic() + 0.4
+    while not (ready := bool(h.ax_tree._attr(box.el, "AXFocused"))) and time.monotonic() < end and not stop.wait(0.02):
+        pass
+    if ready and not stop.is_set() and here() and ax_tree.norm(str(h.ax_tree._attr(box.el, "AXValue") or "")) == ax_tree.norm(text):
+        press("Return", 1, stop)
+        _until(lambda: look(h), lambda i: not _dropped(i, text), 0.8, stop)
+
+
 def results(h, before: set, text: str, stop, wait: float = 8.0) -> tuple[bool, list[str]]:
     """What came up after the search: names that were not there before, once they stopped coming."""
-    fresh = lambda items: [i.label for i in items if i.role in NEW and i.label and i.label not in before and not _named(i.label) and ax_tree.norm(i.label) != ax_tree.norm(text)]
+    fresh = lambda items: [i.label for i in _came_up(items, before, text)]
     names, items = _until(lambda: look(h), fresh, wait, stop)
     if not names:
         words = [i.label for i in items if i.role in ("StaticText", "Heading") and i.label and i.label not in before]
@@ -293,9 +338,11 @@ def results(h, before: set, text: str, stop, wait: float = 8.0) -> tuple[bool, l
     return True, list(dict.fromkeys(names))[:8]
 
 
-def _tell(f: Found, text: str, came: bool, names: list[str]) -> Found:
+def _tell(f: Found, text: str, came: bool, names: list[str], h=None, here=None, stop=None) -> Found:
     f.lap("results")
     f.names = names
+    if came and h is not None:
+        _uncover(h, text, here, stop)
     shown = ", ".join(f"“{ax_tree.quoted(n)}”" for n in names)
     if came:
         return f.end("", f"Searched for “{text}” ({f.way}); the field says it, and these came up: {shown}.", True)
@@ -309,7 +356,7 @@ def by_link(path: str) -> bool:
 
 def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = HOLD) -> Found:
     """Open the app if need be, find its field, focus it, write, read back, search, see that results came.
-    link_only: nothing is pressed or typed; when the link brought nothing that can be seen, that is the answer.
+    link_only: nothing is typed, and at most the list over the results is closed (_uncover); when the link brought nothing that can be seen, that is the answer.
     hold: seconds to wait for an app that is still starting."""
     f, text = Found(), " ".join(text.split())
     if not text:
@@ -337,7 +384,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
         if came == "words":
             f.way = "through its search link"
             f.lap("find")
-            return _tell(f, text, *results(h, set() if had or cold else before, text, stop))
+            return _tell(f, text, *results(h, set() if had or cold else before, text, stop), None if desk else h, here, stop)
         f.lap("link")
         if came == "stopped":
             return f.end("A", "Stopped.")
@@ -417,4 +464,4 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
         return f.end("C", f"“{text}” stands in the field, but another app came to the front, so the search was not sent.")
     h._key("Return", 1, stop)
     f.lap("send")
-    return _tell(f, text, *results(h, before, text, stop))
+    return _tell(f, text, *results(h, before, text, stop), None if desk else h, here, stop)

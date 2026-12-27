@@ -1047,7 +1047,7 @@ def _find_in(a: dict, ar: bool) -> Result:
             time.sleep(s)
             return halted(since)
 
-    class Eyes:                                          # what reach.py needs of her tools when nothing is pressed
+    class Eyes:                                          # what reach.py needs of her tools when nothing is typed
         _app_path, _desk, _pid = staticmethod(lambda n: t.where), staticmethod(lambda: ""), staticmethod(lambda: None)
 
         @staticmethod
@@ -1060,7 +1060,7 @@ def _find_in(a: dict, ar: bool) -> Result:
             if starting.asked(t.name):
                 starting.watch(t.name, lambda: _pid_of(t), front_pid, ar, path=t.where)
             return True, ""
-    Eyes.ax_tree = ax_tree
+    Eyes.ax_tree, Eyes._key = ax_tree, staticmethod(lambda key, times, stop: _post_key(key.lower()))
     f = reach.search(Eyes, str(a["find"]), t.name, Stop, link_only=True, hold=FIND_HOLD)
     if halted(since):
         return Result(False, "", "cancelled")
@@ -1593,6 +1593,8 @@ def _menu_named(pid: int, title: str):
 
 def _asks_something(win) -> bool:
     """Is this window a dialog, or does one hang on it?"""
+    if win is not None and str(_attr(win, "AXSubrole") or "") == "AXUnknown" and _attr(win, "AXTitle") and _name(front_pid()) in CHROMIUM:
+        return True                                      # "This page says": Chrome calls the question of a page a window of an unknown kind
     return win is not None and (str(_attr(win, "AXSubrole") or "") in ("AXDialog", "AXSystemDialog") or any(_attr(k, "AXRole") == "AXSheet" for k in _attr(win, "AXChildren") or []))
 
 
