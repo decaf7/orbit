@@ -14,6 +14,7 @@ from pathlib import Path
 
 import ax_tree
 import findkind
+import starting
 
 A, B, C = "Search field not found: ", "Found the field, but it did not get the keyboard: ", "The field has the keyboard, but the text did not arrive: "
 OTHER = "Another app came to the front while the search field of {} was looked for. Nothing was typed. Bring the right one back, then search again."
@@ -21,11 +22,12 @@ OTHER = "Another app came to the front while the search field of {} was looked f
 APPS = {"com.westbridge.stremio5-mac": ("stremio:///search?search={}", "0")}
 BACK = re.compile(r"(?:go )?back|previous page|رجوع|السابق|العوده|zuruck|retour|atras|volver|voltar|indietro|geri", re.I)
 NEW = {"Link", "Button", "Cell", "Row", "Image", "RadioButton"}
-_failed: set[tuple[str, str]] = set()           # (app, way) that did not work while Orbit runs
+_failed: set[tuple[str, str]] = set()           # (app, way) that did not work while Orbit runs. Only one that had its chance: the app in front, its page there, and the words did not come
+HOLD = 60.0                                     # so long a search waits for an app that is still starting (Claude's search; his quick word waits shorter, actions.FIND_HOLD)
 
 
 class Found:
-    """What came of it. stage: "" when all went well, else open, ready, A, B, C, results."""
+    """What came of it. stage: "" when all went well, else open, starting, gone, ready, A, B, C, results."""
 
     def __init__(self) -> None:
         self.ok, self.said, self.stage, self.way, self.tried, self.ms, self.names = False, "", "", "", [], {}, []
@@ -161,6 +163,14 @@ def running(ident: str) -> bool:
         return False
 
 
+def _pid(ident: str) -> int | None:
+    try:
+        from AppKit import NSRunningApplication
+        return next((int(a.processIdentifier()) for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(ident) or [] if not a.isTerminated()), None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def look(h) -> list:
     return h.ax_tree.scan("", h._pid(), menus=False)[1]
 
@@ -228,6 +238,34 @@ def _calm(items: list) -> bool:
     return bool(items) and time.monotonic() - _was[1] > 0.4
 
 
+def _came(h, ident: str, name: str, text: str, cold: bool, here, stop, t0: float, hold: float) -> str:
+    """After its search link: "words" (they stand in its field), "no" (it was in front, its page was there, and they did not come: this link does not work), "unseen" (nothing can be
+    said), "starting" (it is still coming up), "gone" (it went away again, or never came), "stopped". t0: when the link was given."""
+    began, front, lost, patience = time.monotonic(), None, None, 20.0 if cold else 4.0
+    first = began
+    while True:
+        items = look(h) if (up := here()) else []
+        if up and says(items, text):
+            return "words"
+        now, calm = time.monotonic(), _calm(items)
+        front, first = (first or now) if up and front is None else front if up else None, None
+        over = now - t0 > hold if cold else now - began > patience
+        if front is not None and calm and now - front > (8.0 if over and cold else patience):
+            return "no"
+        if cold and not up and not starting.going(name):        # nobody follows it any more: it has gone, or it stands behind what he looks at
+            if not _pid(ident):
+                return "gone"
+            lost = lost or now
+            if now - lost > starting.GONE:
+                return "unseen"
+        else:
+            lost = None
+        if over:
+            return "starting" if cold else "unseen"
+        if stop.wait(0.1):
+            return "stopped"
+
+
 def results(h, before: set, text: str, stop, wait: float = 8.0) -> tuple[bool, list[str]]:
     """What came up after the search: names that were not there before, once they stopped coming."""
     fresh = lambda items: [i.label for i in items if i.role in NEW and i.label and i.label not in before and not _named(i.label) and ax_tree.norm(i.label) != ax_tree.norm(text)]
@@ -259,15 +297,17 @@ def by_link(path: str) -> bool:
     return bool(APPS.get(bundle(path), ("",))[0])
 
 
-def search(h, text: str, app: str, stop, link_only: bool = False) -> Found:
+def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = HOLD) -> Found:
     """Open the app if need be, find its field, focus it, write, read back, search, see that results came.
-    link_only: nothing is pressed or typed; when the link brought nothing that can be seen, that is the answer."""
+    link_only: nothing is pressed or typed; when the link brought nothing that can be seen, that is the answer.
+    hold: seconds to wait for an app that is still starting."""
     f, text = Found(), " ".join(text.split())
     if not text:
         return f.end("C", "Say what to search for.")
     home, desk = h._app_path(app) if app else "", h._desk()
     ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
-    cold = bool(ident) and not running(ident)
+    name = Path(home).stem if home else ""
+    cold = bool(ident) and (not running(ident) or bool(name) and starting.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up
     if app and not ident and not desk:          # it lies where nobody looked (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
         ok, said = h._do_open(app, stop)
         f.lap("open")
@@ -279,15 +319,24 @@ def search(h, text: str, app: str, stop, link_only: bool = False) -> Found:
     before = {i.label for i in look(h)} if not cold and here() else set()
     had = not cold and here() and says(look(h), text)
     if link and not desk and (ident, "link") not in _failed:
+        t0 = time.monotonic()
         ok, said = h._do_open(link.format(urllib.parse.quote(text, safe="")), stop)
         f.tried.append("its search link")
         f.lap("open")
-        if ok and _until(lambda: look(h) if here() else [], lambda items: says(items, text), 20.0 if cold else 4.0, stop)[0]:
+        came = "gone" if not ok and starting.CLOSED in said else _came(h, ident, name, text, cold, here, stop, t0, hold) if ok or cold and starting.going(name) else "unseen"
+        if came == "words":
             f.way = "through its search link"
             f.lap("find")
             return _tell(f, text, *results(h, set() if had or cold else before, text, stop))
-        _failed.add((ident, "link"))
         f.lap("link")
+        if came == "stopped":
+            return f.end("A", "Stopped.")
+        if came == "starting":
+            return f.end("starting", f"{name} has the search and is still starting; it will show it when it is there. Don't open it or search again; wait for its window or look.")
+        if came == "gone":
+            return f.end("gone", f"{name} was given the search, but it closed again or never came up. Don't open it again by yourself, only if he asks for it.")
+        if came == "no":
+            _failed.add((ident, "link"))
     if link_only:
         return f.end("A", f"{app} was given the search by its link, but the words were not seen in it. Nothing was typed.")
     if app and not here() or cold and not link:

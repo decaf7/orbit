@@ -1022,6 +1022,9 @@ def finds_in(name: str) -> str:
     return t.name if t and reach.by_link(t.where) else ""
 
 
+FIND_HOLD = 20.0         # as long as a search keeps his next order waiting. Longer than about 30 s, and he would be told that nothing came of it (orbit.py, _check_owed)
+
+
 def _find_in(a: dict, ar: bool) -> Result:
     """"Search for a good movie in Stremio": the app's own link, then looked at until the words and what they brought are there. Her mind had to do this
     before, and thought for minutes about a field that isn't there until something is pressed. What can't be seen goes to her mind as before."""
@@ -1042,11 +1045,25 @@ def _find_in(a: dict, ar: bool) -> Result:
 
     class Eyes:                                          # what reach.py needs of her tools when nothing is pressed
         _app_path, _desk, _pid = staticmethod(lambda n: t.where), staticmethod(lambda: ""), staticmethod(lambda: None)
-        _do_open = staticmethod(lambda link, stop: _cmd(["open", link]))
+
+        @staticmethod
+        def _do_open(link: str, stop) -> tuple[bool, str]:
+            mine = starting.claim(t.name, _pid_of(t))    # the link starts it too, when it is closed
+            ok, err = _cmd(["open", link])
+            if not ok and not late(err):
+                mine and starting.forget(t.name)
+                return False, err
+            if starting.asked(t.name):
+                starting.watch(t.name, lambda: _pid_of(t), front_pid, ar, path=t.where)
+            return True, ""
     Eyes.ax_tree = ax_tree
-    f = reach.search(Eyes, str(a["find"]), t.name, Stop, link_only=True)
+    f = reach.search(Eyes, str(a["find"]), t.name, Stop, link_only=True, hold=FIND_HOLD)
     if halted(since):
         return Result(False, "", "cancelled")
+    if f.stage == "starting":                            # it has the search and shows it when it is there. A slow start is no failure here either
+        return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f.said, sure=False)
+    if f.stage == "gone":                                # starting.py tells him, and asks whether to try again. Her mind must not open it by itself
+        return Result(True, "", f.said, sure=False)
     if f.ok:
         return Result(True, f"هذا اللي طلع في {t.name}." if ar else f"Here's what {t.name} has.", f.said)
     if f.stage == "results":                             # the words stand there: searched is searched, but she doesn't say that something came
