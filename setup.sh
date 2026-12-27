@@ -134,7 +134,7 @@ zmodload zsh/system 2>/dev/null && { zsystem flock -t 0 "$data/setup.lock" 2>/de
 setopt traps_async
 below() { local p; for p in $(pgrep -P $1); do below $p; print -- $p; done; return 0 }
 stopped() {
-  trap - INT TERM HUP; kill $(below $$) 2>/dev/null || true       # nothing left to stop is no reason to end here
+  trap '' INT TERM HUP; kill $(below $$) 2>/dev/null || true       # nothing left to stop is no reason to end here
   # $here is gone when the stop came right after the two folders changed places
   if (( taken )) || [[ ! -d $here ]]; then "$python" -I "${here%.new}/update.py" back --quiet >> "${here%.new}/setup.log" 2>&1; fi
   exit 130
