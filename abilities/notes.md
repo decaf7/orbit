@@ -13,7 +13,7 @@ Apple Notes (scriptable; the text is HTML, the first line is the title)
 - Real tick boxes: only by hand, Cmd+Shift+L on the line.
 - Locked notes: his password, his job.
 
-Obsidian (installed; vault: ask or look for it)
+Obsidian (only if it is on this Mac; vault: ask or look for it)
 - A note is a .md file: write or append it with Bash, Obsidian shows it at once. That is quicker than its window.
 - Look first where such notes live: ls the vault, grep -ril "word" --include="*.md" . Fit in: his folders, his style, [[links]], tags he already uses.
 - Never write inside .obsidian. Never over an existing note: append, or a new name.

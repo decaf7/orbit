@@ -1,11 +1,19 @@
 # Documents, sheets and slides
 words: document, word, pages, numbers, excel, sheet, spreadsheet, table, chart, keynote, powerpoint, slides, presentation, google docs, google sheets, report, letter, cv, formula, مستند, وورد, اكسل, جدول, شيت, عرض, بوربوينت, شرائح, تقرير, خطاب, سيرة, معادلة
 
-Here: Pages, Numbers, Keynote, and Microsoft Word, Excel, PowerPoint. Use what the file is in, or what he names.
+[if /Applications/Pages.app]
+Here: Pages, Numbers, Keynote.
+[end]
+[if /Applications/Microsoft Word.app]
+Here: Microsoft Word, Excel, PowerPoint.
+[end]
+Use what the file is in, or what he names. No app for it here: say so, TextEdit opens .docx and .rtf.
 
 Quickest first
-1. A whole new document from text: write HTML with headings, lists and tables, then
-   pandoc in.html -o out.docx (pandoc is installed; it also makes .pptx from Markdown, each ## a slide). textutil -convert docx in.html works too.
+1. A whole new document from text: write HTML with headings, lists and tables, then textutil -convert docx in.html
+[if pandoc]
+   or better: pandoc in.html -o out.docx (it is here; it also makes .pptx from Markdown, each ## a slide).
+[end]
    Open the result. Real heading styles come along, better than bold lines typed by hand.
 2. A sheet: write a .csv (UTF-8 with BOM for Arabic in Excel) and open it, or build it by script below, with formulas not typed results.
 3. Changing the open one: AppleScript, below. 4. Clicking: last.

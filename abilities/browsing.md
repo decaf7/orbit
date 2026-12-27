@@ -1,6 +1,6 @@
 # Browsing and searching
 words: browse, browser, search, google, website, page, tab, chrome, safari, look up, find online, compare, research, article, ابحث, بحث, دور لي, موقع, متصفح, صفحة, تبويب, قوقل
-Default browser here: Google Chrome.
+Use his default browser: `open ADDRESS` takes it by itself.
 
 Quickest first
 1. He wants the answer, not the page: WebSearch or WebFetch, then say it. No browser.

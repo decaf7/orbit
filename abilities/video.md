@@ -21,6 +21,6 @@ Cutting or joining his videos, sound out of a video, smaller, another format: ff
 
 [if ~/.claude/skills/cinetic-studio/SKILL.md]
 Animated titles, product launches, moving graphics: give a background job this: "Use the instructions in ~/.claude/skills/cinetic-studio/SKILL.md. Python:
-~/.orbit/film/venv/bin/python when it is there, else the one the instructions name. ffmpeg is installed; the brief: ..., save in
+~/.orbit/film/venv/bin/python when it is there, else the one the instructions name. The brief: ..., save in
 ~/Movies/Orbit". It takes much longer (20 minutes and more) and uses more of his plan: say so first.
 [end]

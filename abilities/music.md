@@ -3,7 +3,7 @@ words: music, song, spotify, apple music, playlist, album, artist, podcast, radi
 
 What is on: now_playing(), or player("status", app="Spotify"). Pause, next, previous, seek: player(...).
 
-Spotify (installed; answers to commands)
+Spotify (answers to commands; not on this Mac: https://open.spotify.com in the browser, by its buttons)
 - Play something exact: osascript -e 'tell application "Spotify" to play track "spotify:track:ID"' ; also spotify:album:ID, spotify:playlist:ID, spotify:artist:ID.
 - The ID: WebSearch "NAME ARTIST site:open.spotify.com"; https://open.spotify.com/track/ID becomes spotify:track:ID.
 - No ID: open "spotify:search:WORDS" with %20 between the words, NEVER "+" (Spotify writes the + into its search box). Or in its window: Cmd+K, type the

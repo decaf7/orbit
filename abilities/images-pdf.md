@@ -13,20 +13,28 @@ Pictures: sips (built in)
 - Text from a picture on screen: read_screen.
 
 PDF
-- Text: pdftotext -layout a.pdf - | head -100 (installed). Empty = a scan: open it and read_screen page by page.
+[if pdftotext]
+- Text: pdftotext -layout a.pdf - | head -100
 - Pages as pictures: pdftoppm -r 150 -png a.pdf page
-- Join: pdfunite a.pdf b.pdf out.pdf ; take apart: pdfseparate -f 2 -l 5 a.pdf page-%d.pdf (both come with pdftotext)
-- Smaller, fill in, notes: Preview (Export, Quartz filter "Reduce File Size"; look at it, it can get ugly) or PDFgear (installed).
+- Join: pdfunite a.pdf b.pdf out.pdf ; take apart: pdfseparate -f 2 -l 5 a.pdf page-%d.pdf
+[end]
+- Text with macOS alone: osascript -l JavaScript -e 'ObjC.import("PDFKit"); function run(a){const d=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return ObjC.unwrap(d.string).slice(0,6000)}' /full/path/a.pdf
+  Empty = a scan: open it and read_screen page by page.
+- Join by hand: Preview, View > Thumbnails, drag the pages of one into the other.
+- Smaller, fill in, notes: Preview (Export, Quartz filter "Reduce File Size"; look at it, it can get ugly).
+[if /Applications/PDFgear.app]
+- PDFgear is here too, for all of that.
+[end]
 - Web page to PDF: Cmd+P in the browser, Save as PDF.
 - Signing with his signature: only when he asks for that document; he checks it before it goes anywhere.
 - A password on it: he types it. No removing of passwords.
 
-Video and sound: ffmpeg (installed); -n never overwrites; long ones in a background job
+Video and sound: ffmpeg (it came with you); -n never overwrites; long ones in a background job
 - Cut without loss: ffmpeg -n -ss 00:01:00 -to 00:02:30 -i in.mp4 -c copy out.mp4 (starts at the nearest key frame)
 - Smaller, fast on this chip: ffmpeg -n -i in.mov -c:v hevc_videotoolbox -q:v 55 -tag:v hvc1 -c:a aac out.mp4
 - Sound only: ffmpeg -n -i in.mp4 -vn -c:a libmp3lame -q:a 2 out.mp3
 - GIF: ffmpeg -n -ss 3 -t 4 -i in.mp4 -vf "fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" out.gif
-- Facts: ffprobe -hide_banner in.mp4 . No films with copy protection.
+- Facts: ffmpeg -hide_banner -i in.mp4 (it ends with "At least one output file", that is no fault). No films with copy protection.
 Quick trim by hand: QuickTime Player, Cmd+T.
 
 It worked when the new file exists, has a sensible size (ls -lh), and one look at it (or at one frame) is right.

@@ -16,7 +16,7 @@ Mail (he may use Mail, Outlook or Gmail in the browser: see which is open)
 - Gmail: https://mail.google.com/mail/u/0/#search/WORDS ; write: https://mail.google.com/mail/?view=cm&to=..&su=..&body=..
 - The address: contact("name") first, else his sent mail. Never guess one.
 
-WhatsApp (installed)
+WhatsApp (not on this Mac: https://web.whatsapp.com in the browser)
 - Chat by number: open "whatsapp://send?phone=9665XXXXXXXX&text=..." fills the text in, doesn't send [link form unverified in this version].
 - By name: open -a WhatsApp, Cmd+F, the name, press the right chat, look at the top, type, then Return only if he said send.
 - A line break inside a message: Shift+Return. File: the + button, or paste the copied file.

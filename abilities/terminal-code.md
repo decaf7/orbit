@@ -1,8 +1,11 @@
 # Terminal and code
 words: terminal, code, script, program, python, node, npm, git, github, xcode, server, error, bug, project, command, deploy, run, تيرمنال, كود, برمجة, سكربت, مشروع, خطأ, سيرفر
 
-Run it yourself in Bash; open a window (iTerm is installed) only if he wants to watch or type along.
-Here: zsh, Homebrew, node, python3, gh, jq, ffmpeg, pandoc, Xcode with swift. Not here: the `code` command.
+Run it yourself in Bash; open a window only if he wants to watch or type along.
+[if /Applications/iTerm.app]
+iTerm is here for that.
+[end]
+What is here differs from Mac to Mac: `command -v node gh jq swift brew` names those that are. Never install one without asking.
 
 A project
 - Where: mdfind -name NAME, or ls ~ ~/Desktop. Read README and package.json / pyproject.toml before anything.

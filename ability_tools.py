@@ -9,7 +9,9 @@ import difflib
 import functools
 import inspect
 import io
+import os
 import re
+import shutil
 import threading
 import time
 from contextlib import nullcontext
@@ -33,7 +35,12 @@ _board = None  # and its look at the window of a game, before a click
 
 
 # ---- know-how ---------------------------------------------------------------------------------------------------
-_ONLY_IF = re.compile(r"(?ms)^\[if (\S+)\]\n(.*?)^\[end\]\n?")      # lines in a note that count only on a Mac that has this file
+_ONLY_IF = re.compile(r"(?ms)^\[if ([^\]\n]+)\]\n(.*?)^\[end\]\n?")      # lines in a note that count only on a Mac that has this file, app or command
+_PLACES = os.pathsep.join((os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin"))
+
+
+def _here(what: str) -> bool:
+    return Path(what).expanduser().exists() if "/" in what else shutil.which(what, path=_PLACES) is not None
 
 
 def _topics() -> dict[str, tuple[str, set[str], str]]:
@@ -42,7 +49,7 @@ def _topics() -> dict[str, tuple[str, set[str], str]]:
     for p in sorted(ABILITIES.glob("*.md")):
         head, words, text = (p.read_text() + "\n\n").split("\n", 2)
         keys = {norm(w) for w in words.removeprefix("words:").split(",")} | {norm(p.stem)}
-        text = _ONLY_IF.sub(lambda m: m[2] if Path(m[1]).expanduser().exists() else "", text)
+        text = _ONLY_IF.sub(lambda m: m[2] if _here(m[1]) else "", text)
         out[p.stem] = (head.lstrip("# "), keys - {""}, f"{head}\n{text.strip()}")
     return out
 

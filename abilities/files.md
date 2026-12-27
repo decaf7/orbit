@@ -20,8 +20,13 @@ Do (Bash is faster and surer than dragging)
 Tidy a folder: by type or by project, few folders (Pictures, Documents, Installers, Archives), never touch folders that hold a project
 (.git, package.json, .xcodeproj, node_modules).
 
-Zip: ditto -c -k --sequesterRsrc --keepParent folder out.zip ; unzip: ditto -x -k in.zip folder/ ; .rar/.7z: open with the
-Unzip - RAR ZIP 7Z Unarchiver app (installed).
+Zip: ditto -c -k --sequesterRsrc --keepParent folder out.zip ; unzip: ditto -x -k in.zip folder/ ; .7z and many .rar: tar -xf file -C folder/
+[if /Applications/Unzip - RAR ZIP 7Z Unarchiver.app]
+.rar/.7z also: open with the Unzip - RAR ZIP 7Z Unarchiver app.
+[end]
+[if unar]
+.rar/.7z also: unar -o folder file
+[end]
 
 Space: df -h / ; du -sh ~/* 2>/dev/null | sort -h | tail ; big files: mdfind "kMDItemFSSize > 1000000000". Report the three biggest, let him choose.
 Tags, sharing, AirDrop: Finder's right-click menu. AirDrop only to the person he named; he confirms on the other device.
