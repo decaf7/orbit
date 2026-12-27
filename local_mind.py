@@ -200,6 +200,7 @@ TURNS = {k: (re.compile("(?i)" + a), re.compile("(?i)" + b) if b else None) for 
     "left": ("", r"\bfrom the left\b.*\bright\b|\b(?:top|upper|bottom|lower)\W+left\b|(?:فوق|تحت)\W+(?:على |ال)*يسار|يسار\W+(?:فوق|تحت)"),
     "right": ("", r"\bfrom the right\b.*\bleft\b|\b(?:top|upper|bottom|lower)\W+right\b|(?:فوق|تحت)\W+(?:على |ال)*يمين|يمين\W+(?:فوق|تحت)"),
     "fullscreen": ("", r"(?:شيل|الغ|اطلع|سكر|وقف)\w* |\b(?:close|shut|exit|leave|out of|quit|stop|end|no|not|off|normal|smaller)\b|اطلع|الغ|صغر|سكر|شيل"),
+    "subtitles off": (r"\b(?:off|hid\w*|remove|no|no more|without|stop|disable|rid|kill|lose|clear|drop|done|(?:don'?t|do not) (?:need|want)|close(?!d captions?))\b|طف|شيل|وقف|سكر|[اأ]?خف|بدون|بلا|الغ|ما [اأ]ب|مابي", ""),
     "exit_fullscreen": (r"\b(?:exit|leave|out of|quit|stop|end|no|no more|off|normal|smaller|undo|close|cancel)\b|اطلع|الغ|صغر|رجع|سكر|شيل|اخرج", ""),
     "maximize": ("", r"\bminimi|small|صغر"), "minimize": ("", r"\bmaximi|\bbig|\blarge|كبر|\bshrink|صغر.* شوي"),      # "a bit smaller" is no minimizing
     "newtab": (r"\b(?:new|open|another|add|fresh|extra|more|start|blank)\b|جديد|فتح|ثاني|ضيف", r"\b(?:clos\w*|shut|kill|re-?open)\b|سكر|قفل|\bon my tab"),
@@ -510,6 +511,10 @@ _IN_HERE = re.compile(rf"(?i)\b(?:on|in|through|inside) (?:my|the|this) {_HERE}\
                       r"(?:^|\s)(?:في |ب)(?:ال|هال)?(?:ماك|جهاز|كمبيوتر|ملفات|مجلد|صفح[ةه]|[اإ]يميل|رسايل|رسائل|صور|مستند)\w*|(?:^|\s)(?:ال)?(?:ملف|مجلد)\s")
 
 
+# "شغلي نور الغرفة": the same word starts a song and switches a light on. "نور العين" is a song.
+_ROOM_LIGHT = re.compile(r"(?:ال)?(?:نور|انوار|لمبه|لمبات|اضاءه|اضاءات|ضو|مكيف)(?: (?:(?:ال)?(?:غرفه|صاله|مطبخ|حمام|بيت|مجلس|حوش|مكتب|ممر|درج|سقف|سياره)|غرفتي|بيتي|مكتبي)(?: .*)?)?|(?:(?:all|the|my|living|bed|bath|room|bedroom|bathroom|kitchen|desk|hall|hallway|office|ceiling|garage) )*(?:lights?|lamps?|air con(?:ditioner)?|heater)")
+
+
 def carried(kind: str, value: str, text: str, st) -> Step | None:
     """A command with his own words in it, through the same doors as when the quick rules hear it. None: not his words, or not hers to do at once."""
     import by_name
@@ -520,7 +525,9 @@ def carried(kind: str, value: str, text: str, st) -> Step | None:
         return None
     plain = instant.norm(his)
     if kind == "song":
-        return instant._song(st, plain, True)
+        if (m := re.fullmatch(r"by (.+)", plain)) and re.search(rf"\b(?:something|anything|songs?|music|tracks?|stuff|one|some) {re.escape(plain)}\b", instant.norm(text)):
+            plain = m[1]                                 # "play something by Fairuz": the singer; "play By the Way" is a song
+        return None if _ROOM_LIGHT.fullmatch(plain) else instant._song(st, plain, True)
     if kind == "video":
         return None if len(plain.split()) > 10 or plain in instant._POINTERS else st.step("video", what=plain)
     if kind in ("google", "youtube"):
@@ -844,6 +851,8 @@ _LESS = re.compile(r"(?i)\b(?:minus|negative) \w+|(?<!\S)-\d|(?<!\w)(?:سالب|
 _ROW = re.compile(r"(?i)(?:please )?(?:open|close|quit|shut|lock|mute|play|pause|hide|minimi[sz]e|restart)(?: \S|$)|(?:افتحي|سكري|اقفلي|شغلي|وقفي|خبي)(?!\w)")
 _SHUTS, _STARTS = re.compile(r"(?i)\b(?:shut|close|quit|kill|exit)\b|(?<!\w)(?:سكر|اقفل|قفل)"), re.compile(r"(?i)re-?(?:start|open|launch)|\b(?:open|start|launch|fresh)\b|(?<!\w)(?:افتح|شغل|رستر|جديد|ارجع)|\bback\b")
 _INTO_FULL = re.compile(r"(?i)رجع\w*\s+(?:ل|الى |على )?(?:full|فل)")
+_FULL_IS_BAD = re.compile(r"(?i)\bfull ?-?screen(?: mode)?(?:'s|\s+is|\s+keeps)?\s+(?:(?:really|just|so|too|kind of|always|only)\s+)*(?:annoy|bother|bugg|distract|confus|kill|driv|hurt|sucks?|bad|awful|horrible|terrible|stuck|too much)")
+_BESIDE = re.compile(r"(?i)\b(?:next to|beside|alongside) (?:each other|one another)\b|\bside by side\b|\bsplit (?:the )?screen\b|(?:جنب|جمب|بجنب|بجانب) بعض")
 _OF_WINDOW = {"fullscreen", "exit_fullscreen", "maximize", "minimize", "left", "right", "topleft", "topright", "bottomleft", "bottomright", "center", "close"}
 
 
@@ -895,8 +904,10 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "not in his words"                        # "Right, uh, Discord please"
     if any(p.startswith("restart ") for p in acts) and _SHUTS.search(text) and not _STARTS.search(text):
         return "something else"                          # "shut it again"
-    if "exit_fullscreen" in acts and _INTO_FULL.search(text):
+    if "exit_fullscreen" in acts and _INTO_FULL.search(text) or "fullscreen" in acts and _FULL_IS_BAD.search(text):
         return "the other way round"
+    if all(p.startswith("open ") for p in parts) and _BESIDE.search(text):
+        return "more than that"                          # "I want both Safari and Notes next to each other": opened is not yet side by side
     if any(p in _OF_WINDOW for p in acts) and not any(p.startswith("open ") for p in acts) and (front := actions.resolve(str(ctx.get("front_app") or "")) or ctx.get("front_app")) \
             and any((a := actions.resolve(w)) and a != front for w in re.findall(r"(?<=\s)[A-Z][\w.]+", text)):
         return "not that window"                         # "I want Notes to fill the screen", and something else is in front
