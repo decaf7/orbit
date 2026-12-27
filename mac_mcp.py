@@ -812,9 +812,10 @@ EVERYDAY = {"do_steps", "play_song", "play_video", "open_page", "write_note", "o
 
 
 def _lean(s, names: bool = False):
-    """The description of a tool's arguments without the titles that only repeat each name: a third shorter, nothing lost."""
+    """The description of a tool's arguments without the titles that only repeat each name, and without "more is allowed", which holds
+    whenever nothing is said: a third shorter, nothing lost."""
     if isinstance(s, dict):
-        return {k: _lean(v, k == "properties" and not names) for k, v in s.items() if names or k != "title" or not isinstance(v, str)}
+        return {k: _lean(v, k == "properties" and not names) for k, v in s.items() if names or not (k == "title" and isinstance(v, str) or k == "additionalProperties" and v is True)}
     return [_lean(x) for x in s] if isinstance(s, list) else s
 
 
