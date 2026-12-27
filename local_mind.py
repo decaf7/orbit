@@ -294,6 +294,8 @@ def spoken(step: Step) -> str:
         return "mute" if a.get("mute") else f"{o} {'down' if (a.get('by') or 0) < 0 else 'up'}" if a.get("by") else o + " up"
     if o in ("media", "page"):
         return str(a.get("act", ""))
+    if o == "tab":                                        # as it learned them; said "none", it took "one more" for anything
+        return {"new": "newtab", "close": "closetab", "reopen": "reopentab", "next": "nexttab", "previous": "previoustab", "number": f"tab {a.get('n')}", "last": "lasttab"}.get(str(a.get("act")), "")
     return f"{o} {a.get('dir')}" if o in ("scroll", "zoom") else ""
 
 
