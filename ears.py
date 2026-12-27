@@ -461,7 +461,6 @@ class Ears:
         self._part: dict[str, dict] = {}
         self._jobs: queue.Queue = queue.Queue()
 
-        self._stats = {"turns": 0, "dropped": 0, "wait": deque(maxlen=50)}
         threading.Thread(target=self._finisher, daemon=True, name="ears-finish").start()
 
     _shown = 0.0                                    # the last loudness the face was told
@@ -549,11 +548,6 @@ class Ears:
             self._p.stdin.flush()
         except (AttributeError, OSError, ValueError):
             pass                                    # the next start of the helper uses self.mode
-
-    def stats(self) -> dict:
-        w = self._stats["wait"]
-        return {"source": self.source, "stt": "live" if self.words.ok else "whisper", "turns": self._stats["turns"],
-                "dropped": self._stats["dropped"], "words_after_s": round(float(np.median(w)), 2) if w else None}
 
     # ---- the microphone ----------------------------------------------------------
     def _mic(self) -> None:
@@ -983,7 +977,6 @@ class Ears:
                 self._drop(u, "internal error", u.shown)
 
     def _drop(self, u: Utt, why: str, text: str = "") -> None:
-        self._stats["dropped"] += 1
         self.emit({"ev": "dropped", "utt": u.n, "why": why, "text": text, "over_her": u.over_her})
 
     def _finish(self, u: Utt) -> None:
@@ -1050,8 +1043,6 @@ class Ears:
             return self._drop(u, "words of a song", mine)
         if conf >= 0.5 and not u.over_her and (not self.player or u.peak > 0.012):      # a silent browser tab counts as a player for hours: she still gets to know him
             self._usual.append(u.peak)
-        self._stats["turns"] += 1
-        self._stats["wait"].append(time.time() - u.t_end)
         self.emit({"ev": "turn", "utt": u.n, "text": mine, "lang": lang, "conf": round(conf, 2), "t_end": u.t_end,
                    "over_her": u.over_her, "paused": self._paused, "in_call": self.in_call, "named": named, "audio": audio,
                    "alt": alt, "alt_conf": alt_conf, "waited": round(time.time() - u.t_end, 2)})
