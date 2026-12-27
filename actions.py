@@ -1181,6 +1181,8 @@ def _quit(a: dict, ar: bool) -> Result:
     if name == "Finder" or pid in (os.getpid(), os.getppid()) or app is None:
         return _no(ar, f"{name or 'That'} has to stay open.", "هذا لازم يبقى مفتوح.")
     starting.forget(name)
+    there = lambda: all(starting.look(pid) or (False,))     # it has launched and shows a window: then it hears a quit, and one is enough
+    heard = there()
     app.terminate()  # a polite quit: the app still asks about unsaved work, never forced
     if _wait(lambda: starting.off() or not _alive(pid), 1.5, 0.05) and not _alive(pid):
         return Result(True, _line("quit", ar, name), f"quit {name}")
@@ -1189,7 +1191,9 @@ def _quit(a: dict, ar: bool) -> Result:
         for _ in range(8):
             if starting.off():                          # he said stop: it is not asked again and again
                 break
-            app.terminate()
+            if not heard:                               # a second one, while it asks him about unsaved work, would only disturb that
+                heard = there()
+                app.terminate()
             if _wait(lambda: starting.off() or not _alive(pid), 1.0, 0.05) and not _alive(pid):
                 return Result(True, _line("quit", ar, name), f"quit {name}")
     if starting.off():
