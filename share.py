@@ -110,12 +110,14 @@ class Mix:
         return np.clip(self.his.take(n) * ramp + her, -1, 1)
 
 
-def bridge(mic: str, token: str, loud: bool) -> None:
-    """The helper: its own process, so that a sound device that hangs never hangs her."""
+def bridge(mic: str, loud: bool) -> None:
+    """The helper: its own process, so that a sound device that hangs never hangs her. The first line it reads is the token: arguments can be read by everybody on this Mac."""
     import sounddevice as sd
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("127.0.0.1", 0))
-    mix, key = Mix(loud), bytes.fromhex(token)
+    mix, key = Mix(loud), bytes.fromhex(sys.stdin.buffer.readline().decode())
+    if not key:
+        return                                  # the app was gone before it said so
 
     def listen() -> None:
         while True:
@@ -201,8 +203,10 @@ class Share:
         import sounddevice as sd
         loud = "speaker" in sd.query_devices(kind="output")["name"].lower()
         token = os.urandom(8).hex()
-        self.p = p = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--bridge", name, token, str(int(loud))],
+        self.p = p = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "--bridge", name, str(int(loud))],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        p.stdin.write(token.encode() + b"\n")
+        p.stdin.flush()
         timer = threading.Timer(8, p.kill)
         timer.start()
         line = p.stdout.readline()
@@ -252,4 +256,4 @@ class Share:
 
 if __name__ == "__main__" and "--bridge" in sys.argv:
     k = sys.argv.index("--bridge")
-    bridge(sys.argv[k + 1], sys.argv[k + 2], sys.argv[k + 3] == "1")
+    bridge(sys.argv[k + 1], sys.argv[k + 2] == "1")
