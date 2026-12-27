@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import queue
 import re
+import select
 import struct
 import subprocess
 import threading
@@ -125,15 +127,22 @@ class Utt:
     done: float = -1.0                              # how finished it sounded at the last pause
     paused: bool = False
     shown: str = ""
+    helper: int = 0                                 # which recogniser heard it (they are replaced)
+    torn: bool = False                              # that one was not there from the first word on: it got the sentence later, in one go
 
 
 class Hear:
-    """The live recogniser process. Survives crashes; `ok` is False while it is away."""
+    """The live recogniser process. Survives crashes; `ok` is False while it is away.
+    Nothing here waits for it: what does not fit into its pipe waits in `rest`, and one that takes no sound is ended."""
+
+    STUCK = 2.0                                     # seconds a piece of sound may wait for it (its pipe holds one second more)
 
     def __init__(self, on_words, names=(), log=print) -> None:
         self.on_words, self.names, self.log = on_words, list(names), log
         self.born, self.planned = time.monotonic(), False
         self.on_new = None                          # called for every new process: its clock starts at 0
+        self.on_ready = None                        # called with `go` when it listens; go(sound) gives it that sound first
+        self.rest: deque = deque()                  # [since when, bytes] that did not fit into the pipe
         self.ok, self.closing = False, False
         self.lock, self.cv = threading.Lock(), threading.Condition()
         self.sent, self.flushes, self.flushed = 0, 0, 0
@@ -148,9 +157,13 @@ class Hear:
             except OSError as e:
                 self.log(f"[ears: live words unavailable: {e}]")
                 return
+            os.set_blocking(p.stdin.fileno(), False)
             with self.lock:
                 self.p, self.sent, self.flushes = p, 0, 0
+                self.rest.clear()
                 self.born = time.monotonic()
+                if self.closing:                    # closed while it was being started
+                    p.kill()
             with self.cv:
                 self.flushed = 0
             if self.on_new:
@@ -162,7 +175,8 @@ class Hear:
                     continue
                 k = e.get("ev")
                 if k == "ready":
-                    self.ok, wait = True, 0.5
+                    wait = 0.5
+                    (self.on_ready or (lambda go: go()))(self._go)
                     self.log("[ears: live words ready, English and Arabic]")
                 elif k in ("part", "final"):
                     self.on_words(e)
@@ -173,6 +187,8 @@ class Hear:
                 elif k in ("error", "installing"):
                     self.log(f"[ears: {line.decode(errors='replace').strip()}]")
             self.ok = False
+            p.kill()                                # it may only have closed its output
+            p.wait()
             with self.cv:
                 self.flushed = 1 << 30              # nobody waits for a process that is gone
                 self.cv.notify_all()
@@ -183,23 +199,74 @@ class Hear:
                 time.sleep(wait)
                 wait = min(wait * 2, 10)
 
+    def _go(self, sound=()) -> None:
+        """It listens. First it gets what he has said of this sentence so far, from now on every piece as it comes."""
+        with self.lock:
+            self.sent, self.ok = sum(map(len, sound)), True
+            if len(sound):
+                self._write(b"".join(map(self._frame, sound)))
+
+    @staticmethod
+    def _frame(x: np.ndarray) -> bytes:
+        return struct.pack("<I", len(x)) + x.astype(np.float32).tobytes()
+
     def _write(self, data: bytes) -> None:
+        """With self.lock. Never waits: the thread of the microphone comes through here."""
+        if not self.rest:
+            data = data[self._put(data):]
+            if not data:
+                return
+            threading.Thread(target=self._push_on, args=(self.p,), daemon=True, name="hear-rest").start()
+        self.rest.append([time.monotonic(), memoryview(data)])
+
+    def _put(self, data) -> int:
+        """How much of it the pipe took."""
         try:
-            if self.p and self.p.poll() is None:
-                self.p.stdin.write(data)
-                self.p.stdin.flush()
-        except (OSError, ValueError):
-            pass                                    # _run notices the exit and restarts it
+            return os.write(self.p.stdin.fileno(), data)
+        except BlockingIOError:
+            return 0
+        except (OSError, ValueError, AttributeError):
+            return len(data)                        # it is gone: _run notices and starts a new one
+
+    def _push_on(self, p) -> None:
+        """Only while its pipe is full: the rest goes in, in order, as it reads on. If it does not, it is ended."""
+        gate = select.poll()
+        try:
+            gate.register(p.stdin.fileno(), select.POLLOUT)
+        except ValueError:
+            return                                  # closed
+        while True:
+            with self.lock:
+                if p is not self.p or self.closing:
+                    return
+                while self.rest:
+                    since, data = self.rest[0]
+                    n = self._put(data)
+                    if n < len(data):
+                        self.rest[0][1] = data[n:]
+                        break
+                    self.rest.popleft()
+                if not self.rest:
+                    return
+                left = since + self.STUCK - time.monotonic()
+                if left <= 0:
+                    self.restart()
+            if left <= 0:
+                self.log(f"[ears: the live words took no sound for {self.STUCK:.0f} s; starting them again]")
+                return
+            gate.poll(left * 1000)
 
     def feed(self, x: np.ndarray) -> None:
         with self.lock:
-            self._write(struct.pack("<I", len(x)) + x.astype(np.float32).tobytes())
-            self.sent += len(x)
+            if self.ok:                             # while it is away the sentence is kept in Ears, and given to the next one whole
+                self._write(self._frame(x))
+                self.sent += len(x)
 
     def flush(self) -> int:
         with self.lock:
-            self._write(struct.pack("<I", 0))
-            self.flushes += 1
+            if self.ok:
+                self._write(struct.pack("<I", 0))
+                self.flushes += 1
             return self.flushes
 
     def wait(self, n: int, timeout: float) -> bool:
@@ -232,11 +299,13 @@ class Hear:
 
     def close(self) -> None:
         self.closing = True
-        if self.p:
-            try:
-                self.p.stdin.close()
-            except OSError:
-                pass
+        with self.lock:
+            if self.p:
+                try:
+                    self.p.stdin.close()
+                except OSError:
+                    pass
+                self.p.kill()                       # a frozen one would not notice
 
 
 class Cleaner:
@@ -328,7 +397,8 @@ class Ears:
         self.words = hear or Hear(self._on_words, self.known, log)
         if hear is not None:
             hear.on_words = self._on_words
-        self.words.on_new = self._new_words
+        self.words.on_new, self.words.on_ready = self._new_words, self._words_ready
+        self._helper = 0                            # counts the recognisers
         self._missed, self._revived = 0, 0.0        # turns in a row without live words; when it was last restarted
         self._used, self._quiet_t = 0, time.monotonic()         # sentences this recogniser has had; when he last spoke
         self._blind = 0                             # turns in a row that nobody could read
@@ -641,7 +711,7 @@ class Ears:
         pre = list(self._pre)
         self._pre.clear()
         self._recent.clear()
-        u = self._utt = Utt(self._n, over_her, t - 0.1, self.words.pos(), pre, voiced=ONSET, paused=self._paused)
+        u = self._utt = Utt(self._n, over_her, t - 0.1, self.words.pos(), pre, voiced=ONSET, paused=self._paused, helper=self._helper)
         self._part.clear()
         wake = getattr(self.whisper, "wake", None)
         if wake:
@@ -748,6 +818,18 @@ class Ears:
             if self._utt:
                 self._utt.start = 0.0
 
+    def _words_ready(self, go) -> None:
+        """It listens. What he has said of this sentence goes to it first, under the lock: no block is missing, none comes twice."""
+        with self._lock:
+            self._helper += 1
+            u = self._utt
+            if u:
+                u.start, u.helper, u.torn, u.flushed_here = 0.0, self._helper, True, False
+            go(u.audio if u else ())
+
+    def _live(self, u: Utt) -> bool:
+        return self.words.ok and u.helper == self._helper
+
     def _deaf(self, missed: bool | None) -> None:
         """Two sentences in a row that only the second opinion heard, or three that nobody could read:
         the live recogniser is deaf."""
@@ -837,11 +919,13 @@ class Ears:
         self.emit({"ev": "dropped", "utt": u.n, "why": why, "text": text, "over_her": u.over_her})
 
     def _finish(self, u: Utt) -> None:
-        live = self.words.ok
+        live = self._live(u)
         if live:
-            self.words.wait(u.flush, 0.45)
+            whole = self.words.wait(u.flush, 0.45)
+            # It went away meanwhile, or has not got through all of it: what it wrote may be half of what he said. The careful one is asked.
+            live = self._live(u) and bool(whole or not (u.torn or getattr(self.words, "rest", None)))
         with self._lock:
-            lang, text, conf = self._text(u)
+            lang, text, conf = self._text(u) if u.helper == self._helper else ("en", "", 0.0)
         audio = np.concatenate(u.audio)
         second, alt, alt_conf, live_conf = None, "", 0.0, conf
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
