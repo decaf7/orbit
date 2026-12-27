@@ -23,6 +23,8 @@ CUES = {
                        r"(?:^|\s)(?:و|ف)?(?:ارسل\w*|ترسل\w*|رسل\w*|راسل\w*|طرش\w*|دز\w*|رد|ردي|رديله|ردي\w*|جاوب\w*|قوليل(?:ه|ها|هم)|قولي? ل\w+|قل ل\w+|قله|قلها|قلهم|كلمي\w*|كلم\w*|خبري?\w*|بلغ\w*|علمي(?:ه|ها|هم)|اسالي\w*|اكتبي? ل\w+|اكتبي?له\w*|انشر\w*|شارك\w*|حولي?\w*|بارك\w*|هني\w*|اشكر\w*|اعتذر\w*|وصل\w* ل\w+|ذكري(?:ه|ها|هم))(?=\s|$)"),
     "save": re.compile(r"\b(?:remember|save|note|memori[sz]e|don't forget|do not forget|never forget|keep in mind|bear in mind|for next time|write (?:it|this|that) down|learn|keep (?:it|this|that) in|so you know|from now on|know that)\b|"
                        r"(?:^|\s)و?(?:احفظ\w*|تحفظ\w*|تذكر\w*|تذكري\w*|سجل\w*|لا تنسي\w*|لا تنس\w*|دوني\w*|اعرفي|خليه? (?:ببالك|في بالك)|حط\w* في بالك)(?=\s|$)"),
+    "drop": re.compile(r"\b(?:forget|remove|delete|drop|erase|wipe|clear|cancel|undo|take (?:it|that|this) (?:back|out|off)|get rid|no longer|not any ?more|any ?more|stop|wrong|not true|isn't true|never said|don't (?:want|need)|do not (?:want|need)|instead|change)\b|"
+                       r"(?:^|\s)(?:و|ف)?(?:انس\w*|تنسي\w*|احذف\w*|حذف\w*|امسح\w*|مسح\w*|شيل\w*|الغ\w*|بطلي?|وقفي?|خلاص|غلط|مو صح|مو صحيح|ما عاد|ما ابي\w*|ما ابغي\w*|غيري?\w*|بدل\w*)(?=\s|$)"),
     "shortcut": re.compile(r"\bshort ?cuts?\b|اختصار\w*|شورت ?كت"),
     "secret": re.compile(r"\b(?:pass ?(?:word|code|phrase)|pin|otp|code|iban|account|card|key|token|id|iqama|passport|number|login)s?\b|كلم[هة] (?:ال)?(?:سر|مرور)|باسو?رد|رقم|رمز|كود|ايبان|حساب|بطاق|جواز|اقام|هوي"),
 }
@@ -53,7 +55,7 @@ def fits(about: str, rows: list[dict], cue: str = "") -> bool | None:
         return True
     want, have = set(stems(re.sub(r"\bالمستخدم\b|\b[Tt]he user(?:'s)?\b", " ", about))), {s for x in said for s in stems(x)}
     names = {skeleton(s) for s in have if len(s) > 2} - {""}
-    unsure = False if cue not in ("send", "save") or all(ONLY_LOOKS.fullmatch(s) for s in said[-2:]) else None
+    unsure = False if cue not in ("send", "save", "drop") or all(ONLY_LOOKS.fullmatch(s) for s in said[-2:]) else None
     hits = {w for w in want if w in have or len(k := skeleton(w)) > 1 and len(w) > 3 and k in names}
     return True if want and len(hits) >= (1 if len(want) <= 3 else 2) else unsure if want else None
 
