@@ -124,6 +124,37 @@ def of(pid: int) -> tuple[float, float, float] | None:
     return v[7] / 1024 ** 2, v[28] / 1024 ** 2, (v[0] + v[1]) * _tick() / 1e9
 
 
+def resident(pid: int) -> float:
+    """MB of one process that lie in the real memory now, 0 when it can't be read. Pages it shares with others are in it, so two of these are never added
+    up, and it is not what the process costs him: that is of()."""
+    import ctypes
+    raw = (ctypes.c_uint64 * 64)()
+    try:
+        return raw[8] / 1024 ** 2 if ctypes.CDLL(None).proc_pid_rusage(ctypes.c_int(pid), 4, ctypes.byref(raw)) == 0 else 0.0
+    except (AttributeError, OSError):
+        return 0.0
+
+
+_host: list[int] = []
+
+
+def pages() -> dict[str, float]:
+    """Two numbers of the whole Mac in GB, each for itself: active (touched lately, by anybody) and cached (files macOS keeps and gives away at once, the
+    "Cached Files" of Activity Monitor). They overlap: a file in use is in both. {} when macOS doesn't say. 12 microseconds."""
+    import ctypes
+    raw, n = ctypes.create_string_buffer(256), ctypes.c_uint32(64)
+    try:
+        lib = ctypes.CDLL(None)
+        _host or _host.append(lib.mach_host_self())             # once: every asking would keep a port
+        if lib.host_statistics64(_host[0], 4, raw, ctypes.byref(n)) or n.value < 38:         # HOST_VM_INFO64, struct vm_statistics64
+            return {}
+        page = os.sysconf("SC_PAGE_SIZE")
+        active, purgeable, files = (struct.unpack_from("I", raw.raw, at)[0] for at in (4, 88, 136))
+    except (AttributeError, OSError, ValueError, struct.error):
+        return {}
+    return {"active": round(active * page / GB, 2), "cached": round((purgeable + files) * page / GB, 2)}
+
+
 _ticks: list[float] = []
 
 
