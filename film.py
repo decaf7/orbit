@@ -123,7 +123,7 @@ def working(folder: Path) -> bool:
 
 def tell(folder: Path, end: dict) -> None:
     """She says by herself that it is there, and it opens; after a stop she says nothing."""
-    import fetch
+    import downloader
     try:
         plan = json.loads((folder / "plan.json").read_text())
     except (OSError, ValueError):
@@ -133,9 +133,9 @@ def tell(folder: Path, end: dict) -> None:
     s = {"watch": "", "lang": plan.get("lang", "en"), "note": ""}
     if end["state"] == "done":
         subprocess.run(["/usr/bin/open", end["file"]], check=False)
-        fetch._tell(s, f"Your video {plan['title']} is ready, it's open on your screen.", f"الفيديو {plan['title']} جاهز، فتحته لك على الشاشة.")
+        downloader._tell(s, f"Your video {plan['title']} is ready, it's open on your screen.", f"الفيديو {plan['title']} جاهز، فتحته لك على الشاشة.")
     else:
-        fetch._tell(s, f"The video didn't work: {end.get('why', '')[:120]}", "الفيديو ما ضبط معي. اسألني وأقولك وش صار.")
+        downloader._tell(s, f"The video didn't work: {end.get('why', '')[:120]}", "الفيديو ما ضبط معي. اسألني وأقولك وش صار.")
 
 
 def step(folder: Path, words: str, part: float) -> None:

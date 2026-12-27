@@ -103,7 +103,7 @@ signed_in() {       # that Claude Code is there says nothing about an account, s
 
 fetched() {         # KB of Orbit's voices, engines and models that are already on this Mac, finished or half
   local hub=${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub} p all; all=($data/voices $data/localmind $data/tts-venv $data/ears-venv $data/python $here/.venv)
-  for p in $(sed -nE 's/^[A-Z_]+ = Part\("[^"]*", "([^"\/ ]+\/[^"\/ ]+)".*/\1/p' "$here/made_of.py" 2>/dev/null); do all+=$hub/models--${p//\//--}; done
+  for p in $(sed -nE 's/^[A-Z_]+ = Part\("[^"]*", "([^"\/ ]+\/[^"\/ ]+)".*/\1/p' "$here/model_versions.py" 2>/dev/null); do all+=$hub/models--${p//\//--}; done
   all=($^all(N)); (( $#all )) && du -skc $all 2>/dev/null | awk 'END {print $1}' || print 0
 }
 room() { print $(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 )) }        # GB free
@@ -124,7 +124,7 @@ if (( look )); then
   exit 0
 fi
 if (( sign )); then
-  "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f, needs; c = f.find_cli(); f.open_sign_in(c) if c else needs._sign_in(fresh=True)' "$here"
+  "$here/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import first_run as f, connections; c = f.find_cli(); f.open_sign_in(c) if c else connections._sign_in(fresh=True)' "$here"
   exit
 fi
 # One setup at a time: two would throw away each other's half finished folders. The lock goes with this program, however it ends.

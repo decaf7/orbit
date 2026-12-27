@@ -3,7 +3,7 @@
            ->  gone (it was there and went away again) or never (macOS took the order and nothing came)
 A slow start is no failure: a Mac that is short of memory can need half a minute for a browser. Only "gone" and "never" are, and only those are told.
 
-Six ways lead to an app: his quick word, a search by link, the head start while Claude still writes (live_open.py), and Claude's hand by name, by path or by link. Each asks claim()
+Six ways lead to an app: his quick word, a search by link, the head start while Claude still writes (open_app_early.py), and Claude's hand by name, by path or by link. Each asks claim()
 first, so the order goes out once, whichever is first and in whichever of her two processes.
 
 It is looked at a few times a second, on purpose. macOS has notices for this (NSWorkspace), but they come through the loop of the main thread, and neither of her processes
@@ -20,7 +20,7 @@ from typing import Callable
 LONGEST = 60.0          # seconds until an app of which nothing was seen counts as not started
 SHOWS = 20.0            # it has launched, but he looks at something else: then it is fine where it is
 LATEST = 180.0          # its process is there and it never says that it has launched (a few never do): from here on it counts as there
-CLOSED = "started, but closed again right away"         # what Claude reads then, and what a search looks for in it (reach.py)
+CLOSED = "started, but closed again right away"         # what Claude reads then, and what a search looks for in it (search_in_app.py)
 BARE, LOADS = 5.0, 30.0         # in front, and still no window: some have none. So long it is waited for all the same: when it has launched, and while it is still loading
 GONE = 3.0              # this long without its process: gone. One that restarts itself (an update, a helper handing over) is back sooner
 EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five seconds, and after them
@@ -154,14 +154,14 @@ def going(name: str) -> bool:
 
 
 def _reason(state: str, path: str, since: float) -> str:
-    """Why it did not start, as a key of broken_start.SAY; "" when nothing can be seen. Only asked after a real failure."""
+    """Why it did not start, as a key of open_app_failed.SAY; "" when nothing can be seen. Only asked after a real failure."""
     if state == "ready" or not path:
         return ""
     try:
-        import broken_start
         import hardware
+        import open_app_failed
         said = hardware._sysctl("kern.memorystatus_vm_pressure_level")[0]
-        return broken_start.why(path, state, since, int(said) if said.isdigit() else 1)
+        return open_app_failed.why(path, state, since, int(said) if said.isdigit() else 1)
     except Exception:  # noqa: BLE001 - without a reason she still says that it didn't start
         return ""
 

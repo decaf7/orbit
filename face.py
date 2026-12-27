@@ -11,7 +11,7 @@ import re
 
 import Quartz as Q
 
-from face_limbs import Limbs
+from face_hands import Limbs
 from face_body import AMBER, MOON, Body
 from face_marks import Marks
 from face_reach import Reach

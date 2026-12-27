@@ -21,7 +21,7 @@ import hardware
 import tastes
 from allowance import Allowance
 from night import Night
-from share import Share
+from call_sharing import Share
 from options import change_settings, MODELS, REMINDERS, TURN, WORKDIR, find_vault, first_log_kept, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person, second_log
 
 FRESH = {"reset", "new conversation", "start over", "start fresh", "fresh start", "forget this conversation",
@@ -70,11 +70,11 @@ def permissions() -> list[str]:
         import ApplicationServices as access
         return bool(access.AXIsProcessTrusted())
 
-    import needs
+    import connections
     missing = []
-    for name, allowed, key in (("Screen & System Audio Recording", screen, "screen"), ("Input Monitoring", keys, "keys"), (needs.HANDS[0], controls, "hands")):
+    for name, allowed, key in (("Screen & System Audio Recording", screen, "screen"), ("Input Monitoring", keys, "keys"), (connections.HANDS[0], controls, "hands")):
         try:
-            needs.forget_old(key)
+            connections.forget_old(key)
             if allowed():
                 continue
         except Exception as why:
@@ -241,9 +241,9 @@ class App:
             self.awake = None
 
     def asked_himself(self, about: str, cue: str) -> bool | None:
-        """Did he say anything like it, to her or while her hands were busy? (his_words.py)"""
-        import his_words
-        said = [his_words.fits(about, m.lately(), cue) for m in (self.parts.mind, self.parts.side) if m is not None and hasattr(m, "lately")]
+        """Did he say anything like it, to her or while her hands were busy? (owner_asked.py)"""
+        import owner_asked
+        said = [owner_asked.fits(about, m.lately(), cue) for m in (self.parts.mind, self.parts.side) if m is not None and hasattr(m, "lately")]
         return True if True in said else False if False in said else None
 
     # ---- parts -----------------------------------------------------------------------------------
@@ -265,37 +265,37 @@ class App:
         self.parts.still = self.still
         self.core = Orbit(self.parts, self.lang, log=log, save=self.set.save)
         post = self.core.post
-        import starting
-        starting.tell = post                            # an app that took longer than a moment: ready, or not there after all
+        import open_app_wait
+        open_app_wait.tell = post                            # an app that took longer than a moment: ready, or not there after all
         self.push_config()
-        from needs import Needs
+        from connections import Needs
         self.needs = Needs(self.overlay.need, app=self, lang=lambda: self.core.lang, ready=self.connected, log=log)
         self.parts.need = lambda key, ask="", byself=True: self.needs.open(key, ask, byself)
 
         from memory import Memory
         self.parts.memory = optional("memory", lambda: Memory(told=self.set.get("memory") != "all"))
         self.parts.look = self.look
-        from spare import Spare
+        from spare_mind import Spare
         self.parts.spare = optional("spare mind", lambda: Spare(log))
         threading.Thread(target=self.watch_claude, daemon=True).start()
-        import sight
+        import window_text
         self.parts.changed = self.push_config
-        self.parts.halfway = __import__("halfway").told
-        self.parts.see = lambda text: sight.see(self.comp) if sight.about(text) and getattr(self, "comp", None) else ""
-        glance = sight.Glance()
+        self.parts.halfway = __import__("stopped_steps").told
+        self.parts.see = lambda text: window_text.see(self.comp) if window_text.about(text) and getattr(self, "comp", None) else ""
+        glance = window_text.Glance()
         self.parts.glance = glance.start
-        self.parts.live = lambda text, always=False: "" if sight.about(text) and not always else glance.text(always or bool(sight.DO_HERE.search(text)))
+        self.parts.live = lambda text, always=False: "" if window_text.about(text) and not always else glance.text(always or bool(window_text.DO_HERE.search(text)))
         import voice_message
         voice_message.back()                    # a crash while she spoke into an app must not cost him his microphone
+        from mistakes import Slips
         from next_step import Ahead
-        from slips import Slips
         from unfinished import Unfinished
         self.parts.left = optional("unfinished task", lambda: Unfinished(WORKDIR / "task.json"))
         self.parts.ahead = optional("one step ahead", lambda: Ahead(WORKDIR / "habits.json"))
         from facts import Facts
         self.parts.facts = optional("numbers", lambda: Facts(WORKDIR, log))
         import actions
-        from trail import Trail
+        from wish_log import Trail
         self.parts.trail = optional("one number for each wish", lambda: Trail(self.parts.facts.note, WORKDIR, now=time.time)) if self.parts.facts else None
         actions.FACTS = self.parts.trail or self.parts.facts
         import checking
@@ -329,8 +329,8 @@ class App:
         self.parts.jobs = optional("jobs", lambda: Jobs(self.on_job, vault=self.vault, model=self.model(), most=3 if hardware.this().memory > 18 else 1))
         if self.parts.jobs:
             self.parts.jobs.his = self.asked_himself
-            import little
-            little.JOBS = self.parts.jobs.list
+            import quick_answers
+            quick_answers.JOBS = self.parts.jobs.list
 
         from crew import Crew
         self.parts.crew = optional("crew", lambda: Crew(post))
@@ -346,11 +346,11 @@ class App:
                    silent=self.silent, vault=self.vault)
         self.parts.mind = Mind(post, effort="medium" if self.set.get("effort") == "medium" else "low", **how)
         from live_brush import LiveBrush
-        from live_open import Early, Warm
+        from open_app_early import Early, Warm
         if not os.environ.get("ORBIT_HOME"):
             self.parts.warm = Warm()
             import ax_tree
-            from eyes import Eyes
+            from window_picture import Eyes
             self.parts.mind.eyes = eyes = Eyes(comp._capture, lambda: ax_tree.who(ax_tree.front_pid()), lambda: self.set.get("eyes") is not False)
             look = self.parts.glance
             self.parts.glance = lambda: (eyes.start(), look and look())
@@ -375,7 +375,7 @@ class App:
         from ears import Ears
         import actions
         import dialogue
-        import hearing
+        import listener_choice
         import instant
         people = []
         try:
@@ -384,8 +384,8 @@ class App:
             log(f"[names from memory: {type(e).__name__}: {e}]")
         from own_voice import OwnVoice
         own = optional("own voice", OwnVoice)
-        ears = Ears(post, sysaudio=own, prefer=self.lang, names=hearing.HERS, known=hearing.names(people),
-                    clips=hearing.Clips(lambda: bool(self.set.get("keep_clips")), log=log), log=log)
+        ears = Ears(post, sysaudio=own, prefer=self.lang, names=listener_choice.HERS, known=listener_choice.names(people),
+                    clips=listener_choice.Clips(lambda: bool(self.set.get("keep_clips")), log=log), log=log)
         ears.complete = lambda text, lang: instant.whole(text, lang) or dialogue.whole(text, lang)
         ears.whisper = optional("second opinion", self._second)
         ears.players = actions.playing
@@ -400,16 +400,16 @@ class App:
         return ears
 
     def _second(self):
+        from listener import Second
         from options import talking
-        from second import Second
         return Second(rest=180, tell=lambda what: self.listens(what), talk=lambda: talking() or bool(self.parts.mouth and self.parts.mouth.in_use()),
                       nothing_else=lambda: not (k := getattr(self, "keeper", None)) or k.bare)
 
     def listens(self, what: str) -> None:
         """Which of her two listeners hears him, when that is not the one he should have. Written once, never spoken; "" = it is over."""
-        import made_of
-        import second
-        en, ar = ("I may hear you less well", "يمكن ما أسمعك زين") if made_of.only_english(second.HOME) else ("Arabic may be heard less well", "يمكن ما أسمع العربي زين")
+        import listener
+        import model_versions
+        en, ar = ("I may hear you less well", "يمكن ما أسمعك زين") if model_versions.only_english(listener.HOME) else ("Arabic may be heard less well", "يمكن ما أسمع العربي زين")
         text = {"full": {"en": f"Memory is full, so I listen with my smaller listener. {en} for now.", "ar": f"الذاكرة ممتلئة، فأسمعك بالمستمع الصغير. {ar} الحين."},
                 "broken": {"en": f"My big listener doesn't start, so I use the smaller one. {en} for now.", "ar": f"المستمع الكبير ما اشتغل، فأسمعك بالصغير. {ar} الحين."},
                 "small mac": {"en": f"This Mac has too little memory for my big listener, so I use the smaller one. {en}.",
@@ -431,9 +431,9 @@ class App:
         r = self.routines.match(text, lang) if self.routines else None
         return [Step("routine", {"id": r.id, "lang": lang})] if r else None
 
-    # ---- what she needs (needs.py asks here for what only the running app knows) ---------------------------------------------
+    # ---- what she needs (connections.py asks here for what only the running app knows) ---------------------------------------------
     def state(self, key: str):
-        from needs import OFF, OK, UNKNOWN
+        from connections import OFF, OK, UNKNOWN
         if key == "ears":
             return (OFF, "off") if self.working else (OK, "")
         if key == "voice":
@@ -485,20 +485,20 @@ class App:
 
     @functools.cached_property
     def can(self):
-        """What is true on this Mac at this moment, for the question whether an order can work at all (can.py)."""
+        """What is true on this Mac at this moment, for the question whether an order can work at all (can_do.py)."""
         import actions
-        import can
-        return can.See(online=lambda: not self.core.offline or self.core.net_kind == "claude", claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
+        import can_do
+        return can_do.See(online=lambda: not self.core.offline or self.core.net_kind == "claude", claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
 
     def still(self, ar: bool) -> str:
-        import can
-        return can.still(self.can, ar)
+        import can_do
+        return can_do.still(self.can, ar)
 
     def act(self, step):
         import actions
-        import can
-        if (no := can.stop(step, self.can)) is not None:            # nothing is tried that can't work: she says at once what is in the way
-            r = actions.Result(False, no.ar if step.args.get("lang") == "ar" else no.en, f"{can.BLOCKED}{no.en}")
+        import can_do
+        if (no := can_do.stop(step, self.can)) is not None:            # nothing is tried that can't work: she says at once what is in the way
+            r = actions.Result(False, no.ar if step.args.get("lang") == "ar" else no.en, f"{can_do.BLOCKED}{no.en}")
         else:
             r = self._act(step)
         if not r.ok and r.detail != "cancelled":
@@ -514,16 +514,16 @@ class App:
             self.needs.open(step.args["key"], byself=False) if step.args.get("key") else self.needs.check()
             return actions.Result(True, "", "the setup card is open")
         if step.op == "point":
-            import by_name
-            box = by_name.ring(step.args["name"])
+            import button_names
+            box = button_names.ring(step.args["name"])
             if box is None:
                 return actions.Result(False, "", f"there is not exactly one visible control called “{step.args['name']}”")
             self.overlay.annotate([box], seconds=6)
             return actions.Result(True, "هنا." if step.args.get("lang") == "ar" else "Right there.", "marked")
         if step.op == "numbers":
-            import badges
-            spots = badges.show() if step.args.get("on") else badges.hide() or []
-            self.overlay.send(op="numbers", items=spots, seconds=badges.SECONDS)
+            import button_numbers
+            spots = button_numbers.show() if step.args.get("on") else button_numbers.hide() or []
+            self.overlay.send(op="numbers", items=spots, seconds=button_numbers.SECONDS)
             return actions.Result(bool(spots) or not step.args.get("on"), "", f"{len(spots)} numbers" if spots else "nothing on this screen can be numbered")
         if step.op == "pick":                           # used up, whatever comes of it
             self.overlay.send(op="numbers", items=[])
@@ -836,16 +836,16 @@ class App:
     def watch_claude(self) -> None:
         """Whether there is a Claude account, looked up at the start, so that the first sentence doesn't wait for a no. While there is none it looks
         again now and then: somebody may sign in without the card."""
-        import needs
+        import connections
         alone = False
         while not self.closing:
-            state = needs.claude()[0]
-            if state == needs.OFF and not alone:
+            state = connections.claude()[0]
+            if state == connections.OFF and not alone:
                 alone = True
                 log("[no Claude account: her quick rules, her quick brain and her spare mind are on their own]")
                 self.core.post({"ev": "claude", "on": False})
                 self.parts.spare and self.parts.spare.warm()
-            elif state == needs.OK:
+            elif state == connections.OK:
                 if alone:
                     self.connected("claude", "")
                 return
@@ -855,24 +855,24 @@ class App:
                 time.sleep(1)
 
     def keep_room(self) -> None:
-        """When the Mac gets short of memory, the part that he will miss least goes (keeper.py). Sizes are read, the seconds were measured on an M4 Pro."""
-        import keeper
+        """When the Mac gets short of memory, the part that he will miss least goes (model_keeper.py). Sizes are read, the seconds were measured on an M4 Pro."""
+        import model_keeper
         from options import talking
         mouth, ear, local = self.parts.mouth, getattr(self.parts.ears, "whisper", None), self.local
         parts = []
         if mouth and hasattr(mouth, "give_back"):
-            parts += [keeper.Part("her voice", mouth.mb, mouth.used, mouth.give_back, back=3.0, felt=2.0, busy=mouth.in_use),
-                      keeper.Part("her Arabic voice", lambda: 600.0 if mouth.has("ar") and mouth.first == "en" else 0.0, lambda: mouth.used("ar"), lambda: mouth.give_back("ar"),
+            parts += [model_keeper.Part("her voice", mouth.mb, mouth.used, mouth.give_back, back=3.0, felt=2.0, busy=mouth.in_use),
+                      model_keeper.Part("her Arabic voice", lambda: 600.0 if mouth.has("ar") and mouth.first == "en" else 0.0, lambda: mouth.used("ar"), lambda: mouth.give_back("ar"),
                                   back=1.0, felt=1.5, busy=mouth.in_use)]
         if ear and hasattr(ear, "loading") and mouth:
             mouth.others_load = lambda: ear.loading
         if ear and hasattr(ear, "give_back"):
-            parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait) or getattr(ear, "talk", lambda: False)(),
+            parts.append(model_keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait) or getattr(ear, "talk", lambda: False)(),
                                      last=lambda: getattr(ear, "precious", False)))
         if local:
             local.weighed = True                        # it used to leave by itself at every critical moment, also a second after an order: 27 times an hour
-            parts.append(keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
-        self.keeper = keeper.Keeper(parts, log, self.parts.facts and self.parts.facts.note, talking=talking)
+            parts.append(model_keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
+        self.keeper = model_keeper.Keeper(parts, log, self.parts.facts and self.parts.facts.note, talking=talking)
         self.keeper.start()
 
     def watch_local(self) -> None:

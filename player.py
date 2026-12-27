@@ -237,12 +237,12 @@ def where(app: str = "") -> Where:
     """The app he named; else the one in front if it can play; else the one that is making sound."""
     hers = False
     try:
-        import desk
-        hers = desk.active()
+        import virtual_display
+        hers = virtual_display.active()
     except Exception as e:  # her own screen is an extra: without it his screen is the only one
         print(f"[player] own screen: {e}", file=sys.stderr, flush=True)
     if hers and not app:
-        name, pid = desk.current()
+        name, pid = virtual_display.current()
         if pid:
             return Where(A._name(pid) or name, pid, hers=True)
     if app:

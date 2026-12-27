@@ -125,12 +125,12 @@ _ONE_OF = {  # op -> (argument, the values it may have)
 _ANY_OF = {"open": ("name", "url", "path"), "volume": ("to", "by", "mute"), "brightness": ("to", "by"),
            "hide": (), "quit": (), "screenshot": (), "lock": (), "press": ("keys",), "say": ("text",),
            "wait": ("seconds", "app", "text"), "play": ("playlist", "uri"),
-           "push": ("name",), "write": ("text",)}       # a control and a field by their names, as he showed them (watch_me.py)
+           "push": ("name",), "write": ("text",)}       # a control and a field by their names, as he showed them (routine_recorder.py)
 # A control with one of these words on it stays his to press.
 _HIS = re.compile(r"(?i)\b(?:send|reply|post|publish|tweet|share|submit|buy|pay|order|checkout|check out|purchase|subscribe|unsubscribe|donate|transfer|delete|remove|"
                   r"erase|trash|discard|empty|reset|confirm|apply now|hand in|turn in|finish|log ?out|sign ?out|call|accept|agree|install|allow|erase)\b"
                   r"|ارسال|إرسال|أرسل|ارسل|نشر|انشر|شراء|اشتر|ادفع|دفع|طلب|تأكيد|حذف|احذف|مسح|إزالة|تسليم|خروج|اتصال|اتصل|موافق|تثبيت|سماح|مشاركة|تحويل|اشتراك")
-# By name she asks about more of them (by_name.CAREFUL). Those count here too, but for the few that undo nothing and that he may well want in a routine.
+# By name she asks about more of them (button_names.CAREFUL). Those count here too, but for the few that undo nothing and that he may well want in a routine.
 _FINE = {"start", "record", "clear", "answer", "end", "quit", "restart", "format", "like", "love", "react", "heart", "upvote", "downvote", "rate", "follow", "unfollow", "place", "tip", "shut", "leave", "book", "join", "apply", "report",
          "اعجاب", "اعجبني", "لايك", "رد", "انضم", "تسجيل", "انهاء", "مغادره"}
 _BOOKS = re.compile(r"(?i)\bplace (?:my |your |the |an? )?(?:bid|order|bet)\b|^\W*book\b(?=\W*$| (?:now|it|this|a|an|the|my|your|flight|room|ticket|table|appointment)\b)|\bleave (?:group|chat|channel|server|team|page)\b|\breport (?:abuse|spam|junk|user|post|message|account)\b")
@@ -139,9 +139,9 @@ _BOOKS = re.compile(r"(?i)\bplace (?:my |your |the |an? )?(?:bid|order|bet)\b|^\
 def his_to_press(name: str) -> bool:
     """A button that sends, buys, deletes, agrees or ends something: a routine never presses it for him."""
     import ax_tree
-    import by_name
+    import button_names
     plain = ax_tree.norm(name)
-    return bool(_HIS.search(name) or _HIS.search(plain) or _BOOKS.search(name) or any(m[0].lower() not in _FINE for m in by_name.CAREFUL.finditer(plain)))
+    return bool(_HIS.search(name) or _HIS.search(plain) or _BOOKS.search(name) or any(m[0].lower() not in _FINE for m in button_names.CAREFUL.finditer(plain)))
 
 
 # Return and space press whatever button has the focus, and these chords send, delete or paste.

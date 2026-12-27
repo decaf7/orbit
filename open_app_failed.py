@@ -1,4 +1,4 @@
-"""Why an app did not start. Only looked at after it really failed (starting.py: "gone" or "never"): a few small files, about 20 ms, nothing is changed."""
+"""Why an app did not start. Only looked at after it really failed (open_app_wait.py: "gone" or "never"): a few small files, about 20 ms, nothing is changed."""
 from __future__ import annotations
 
 import os

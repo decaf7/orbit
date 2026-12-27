@@ -9,9 +9,9 @@ import math
 
 import Quartz as Q
 
-import carry
+import window_moves
 from face_bones import brush
-from face_limbs import f
+from face_hands import f
 from face_motion import clamp, smooth
 
 HOLD_S = 90.0                    # she lets go of a window by herself after this
@@ -40,7 +40,7 @@ class Reach:
         at = tuple(float(v) for v in m["at"][:4])
         go = m.get("to")
         self.grip = {"at": at, "to": tuple(float(v) for v in go[:2]) if go else at[:2], "t0": now + float(m.get("t0", wall)) - wall, "secs": max(0.05, float(m.get("secs") or 0.05)),
-                     "way": m.get("way") if m.get("way") in carry.WAYS else "go", "wid": int(m.get("wid") or 0), "born": self.grip["born"] if self.grip else now,
+                     "way": m.get("way") if m.get("way") in window_moves.WAYS else "go", "wid": int(m.get("wid") or 0), "born": self.grip["born"] if self.grip else now,
                      "until": now + min(HOLD_S, float(m.get("hold") or 0)), "looked": 0.0, "live": None}
 
     def let_go(self) -> None:
@@ -54,7 +54,7 @@ class Reach:
         if now > max(end + 0.22, g["until"]):
             self.grip = None
             return None
-        x, y = carry.spot(g["way"], g["at"], g["to"], (now - g["t0"]) / g["secs"], area)
+        x, y = window_moves.spot(g["way"], g["at"], g["to"], (now - g["t0"]) / g["secs"], area)
         if now > end + 0.15 and g["wid"]:                  # only held: he may move it himself, and her hands stay on it
             if now - g["looked"] > LOOK_S:
                 g["looked"], g["live"] = now, bounds(g["wid"])
@@ -82,7 +82,7 @@ class Reach:
             self.started = now
         if tip and tip[3] != self.rtl:                         # Arabic: she stands on the left, where nothing is written yet
             self.rtl, self.side = tip[3], 1 if tip[3] else -1
-        come = smooth(clamp((now - self.started) / carry.GRAB))
+        come = smooth(clamp((now - self.started) / window_moves.GRAB))
         m = r * 1.25 + 4
         ax, ay, aw, ah = area
         if tip:

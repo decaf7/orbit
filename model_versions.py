@@ -22,7 +22,7 @@ class Part:
 
 HF = "https://huggingface.co/"
 # The careful listener. The big one hears better, Arabic and English, above all in noise and when somebody else talks (4,678 clips, 27 Dec 2026), so everybody
-# gets it wherever it can live, and is never moved to the small one without being told (second.py). Numbers are GB of memory in the Mac.
+# gets it wherever it can live, and is never moved to the small one without being told (listener.py). Numbers are GB of memory in the Mac.
 BIG_FROM = 11.0                # below this it can't live at all: with her voice and her quick brain she would need 6 GB, and macOS has 3 of the 8
 PLENTY = 20.0                  # below this both are on the disk: the small one listens while macOS itself says that memory is critical
 ENGLISH_SMALL = False          # True: who speaks only English has the small one on every Mac. Off: in the listening test it made a third more mistakes in English too

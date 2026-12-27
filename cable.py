@@ -1,5 +1,5 @@
 """Puts BlackHole on the Mac, the free sound cable that voice messages and her voice in calls need. It comes from its makers, is checked, and macOS
-itself asks for the Mac's password; Orbit never sees it. Used by the card "Let the others hear me" (needs.py) and by the setup, which runs this file by itself
+itself asks for the Mac's password; Orbit never sees it. Used by the card "Let the others hear me" (connections.py) and by the setup, which runs this file by itself
 right at its start: the one question of the Mac comes while somebody still sits there, and not alone in the middle of a long download."""
 from __future__ import annotations
 

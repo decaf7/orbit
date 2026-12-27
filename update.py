@@ -59,7 +59,7 @@ def code(folder: Path = HERE) -> str:
 
 
 # ---- the programs ------------------------------------------------------------------------------------------------------
-PARTS = "overlay|mouth_server|second_server|local_server|mac_mcp|share|crew_mcp|crew_hook"       # none of these is of use without the program that started it
+PARTS = "overlay|mouth_server|listener_server|second_server|local_server|mac_mcp|call_sharing|share|crew_mcp|crew_hook"       # none of these is of use without the program that started it
 OWN = ("orbit-ear", "orbit-hear", "orbit-chat")
 PATIENCE = {"open": 25.0, "after": 5.0, "helper": 6.0}      # seconds. An Orbit that is told to go is gone after four, whatever hangs
 
@@ -147,7 +147,7 @@ def name(p: Proc, where: list[str], made: dict[Path, str]) -> Proc:
         if p.parent == 1 and f'"{f}/mac_mcp.py"' in p.command and " --input-format stream-json " in p.command:
             return p._replace(what="mind", folder=f)            # her own Claude Code, which stayed behind
     # Its folder is gone, but it runs with the Python that setup made for the voice or the ears
-    if (m := re.match(re.escape(str(DATA)) + r"/(?:tts|ears)-venv/bin/python(?: -\S+)* (/.*?)/(?:mouth|second|local)_server\.py(?: |$)", p.command)) and gone(m[1]):
+    if (m := re.match(re.escape(str(DATA)) + r"/(?:tts|ears)-venv/bin/python(?: -\S+)* (/.*?)/(?:mouth|listener|second|local)_server\.py(?: |$)", p.command)) and gone(m[1]):
         return p._replace(what="helper", folder=m[1])
     return p
 
@@ -648,7 +648,7 @@ def check() -> int:
         line(False, "another Orbit is on this Mac: " + ", ".join(f"{a} for {all_[a]}" for a in other) + ". Only one of them should be open", counts=False)
     line(not s.left and len(s.open) < 2, "no old part is running" if not s.left and len(s.open) < 2 else f"still running: {len(s.left)} old parts, {len(s.open)} Orbits")
     parts = [p.command.removeprefix(p.folder + "/native/").split()[0] if p.what == "ears" else p.what for p in s.all.values() if p.what and p not in s.left]
-    twice = [w for w in ("orbit-ear", "orbit-hear", "second_server", "local_server", "mouth_server") if parts.count(w) > max(1, len(s.open) + len(s.others))]
+    twice = [w for w in ("orbit-ear", "orbit-hear", "listener_server", "local_server", "mouth_server") if parts.count(w) > max(1, len(s.open) + len(s.others))]
     line(not twice, "nothing runs twice" if not twice else "running twice: " + ", ".join(twice))
     r = subprocess.run([sys.executable, HERE / "install.py", "--check"], capture_output=True, text=True, env=os.environ | {"ORBIT_HOME": str(DATA)})
     line(r.returncode == 0, "voices and models are whole and in their places" if r.returncode == 0 else "voices and models: missing or damaged: " + ", ".join((r.stdout or r.stderr).split("\n")[:6]).strip(", "))

@@ -3,7 +3,7 @@
     native/orbit-ear   the microphone; macOS removes what the Mac itself plays
     vad.py             is a person speaking right now?
     native/orbit-hear  live words, English and Arabic side by side, on the Neural Engine
-    turn.py            did he finish, or is he only thinking?
+    turn_end.py        did he finish, or is he only thinking?
 
 Nothing here decides what to do about what he said. Every `speech_start` ends in exactly one `turn` or
 `dropped`, and each `dropped` says why.
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-import hearing
+import listener_choice
 import voice_message
 
 SR, BLOCK = 16000, 512            # 32 ms blocks: the speech detector's window
@@ -420,7 +420,7 @@ class Ears:
                  complete=None, detector=None, turn_end=None, hear=None, log=print, known=(), clips=None) -> None:
         """whisper(audio, prefer) -> text: a slower second opinion, asked only when the live words are unsure.
         complete(text, lang) -> bool: this is already a whole simple command, no need to wait for more.
-        names: hers. known: all names worth hearing right (hearing.names()). clips: hearing.Clips or None.
+        names: hers. known: all names worth hearing right (listener_choice.names()). clips: listener_choice.Clips or None.
         detector/turn_end/hear can be replaced in tests."""
         self.emit, self.prefer, self.sys = emit, prefer, sysaudio
         self.whisper, self.complete, self.log = whisper, complete or (lambda t, l: False), log
@@ -467,9 +467,9 @@ class Ears:
     tap_voice = None                                # tap_voice(on): her own voice is needed here, or no longer
 
     def _load_turn(self):
-        import turn
-        if turn.available():
-            return turn.TurnEnd()
+        import turn_end
+        if turn_end.available():
+            return turn_end.TurnEnd()
         self.log("[ears: turn model missing; using pauses only]")
         return None
 
@@ -1007,7 +1007,7 @@ class Ears:
                 # These are its words, so its own certainty counts. (Unsure ones never get here.)
                 first = (text, conf)
                 conf = max(conf, ((u.early[2] if fresh else getattr(self.whisper, "last", None)) or {}).get("conf", 0.5))
-                text, alt = hearing.choose(text, first[1] if live else 0.0, second, self.known)
+                text, alt = listener_choice.choose(text, first[1] if live else 0.0, second, self.known)
                 lang = "ar" if re.search(r"[\u0600-\u06ff]", text) else "en"
                 alt_conf = first[1] if alt and alt == first[0] else 0.0          # how sure the live one was of the reading that lost
                 if text != second:

@@ -16,7 +16,7 @@ import ax_tree
 
 NOTE = lambda kind, **n: None        # noqa: E731 - mac_mcp.py puts its _note here
 pics, _found = [0], [0.0]             # pictures read so far; when the control of this search was found
-coded = [""]                          # the trouble, when the search itself could tell (findkind.why_not)
+coded = [""]                          # the trouble, when the search itself could tell (search_field.why_not)
 
 
 def found() -> None:

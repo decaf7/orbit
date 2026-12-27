@@ -2,7 +2,7 @@
 Heard: only when he tells her to talk to them, until he says so or the call ends.
 
 Seen: her stage windows become visible to screen sharing. Notes, reminders, pins, cards and the menu are other windows: they stay hidden.
-Heard: the Mac's microphone becomes the silent cable for as long as it lasts. A small helper (share.py --bridge) sends his real microphone
+Heard: the Mac's microphone becomes the silent cable for as long as it lasts. A small helper (call_sharing.py --bridge) sends his real microphone
 and her voice into it, and takes her out of his microphone when she speaks from loudspeakers, or the others would hear her twice.
 Whatever happens to the app, the helper sees its input end and gives him his microphone back; voice_message.back() does it again at start."""
 from __future__ import annotations

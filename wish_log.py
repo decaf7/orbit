@@ -2,7 +2,7 @@
 each part took and how much of it was checking, what went wrong, and how full the Mac was before and after. It writes one line for each wish into facts.jsonl and puts the number on the lines that are there already.
 
 Never a word he said: every text is looked up in a closed list, and what is not in it is written as "other".
-Read it: .venv/bin/python -I trail.py [how many | a number like k7f2q]"""
+Read it: .venv/bin/python -I wish_log.py [how many | a number like k7f2q]"""
 from __future__ import annotations
 
 import contextvars

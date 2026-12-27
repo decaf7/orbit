@@ -3,7 +3,7 @@
 She never sees a password or a key. Signing in happens in Claude Code itself, the program its makers publish, in a Terminal window of
 its own (`claude auth login`). All this file does is open that, and ask Claude Code afterwards whether somebody is signed in.
 
-Then she says how her memory works, and the memory itself is made (brain.py).
+Then she says how her memory works, and the memory itself is made (brain_notes.py).
 
 done() is what app.py calls. It is quick when the choice was made before, else it shows the window and waits.
 """
@@ -21,8 +21,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import brain  # noqa: E402
-import needs  # noqa: E402
+import brain_notes  # noqa: E402
+import connections  # noqa: E402
 import options  # noqa: E402
 
 CHOSEN = options.WORKDIR / "account-chosen"
@@ -71,7 +71,7 @@ def open_sign_in(cli: str, console: bool = False) -> Path:
     script = options.WORKDIR / "sign-in.command"
     script.write_text(f"#!/bin/zsh\nclear\n{shlex.quote(cli)} auth login{' --console' if console else ''} && echo && echo 'Done. You can go back to Orbit.'\n")
     script.chmod(0o700)
-    needs._open("-a", "Terminal", str(script))
+    connections._open("-a", "Terminal", str(script))
     return script
 
 
@@ -125,7 +125,7 @@ class Steps:
 
     def __init__(self, find=find_cli, status=account, sign_in=open_sign_in, browse=None, now=time.monotonic, told=None, vault=None) -> None:
         self.find, self.status, self.sign_in, self.now = find, status, sign_in, now
-        self.browse = browse or (lambda url: needs._open(url))
+        self.browse = browse or (lambda url: connections._open(url))
         self.told = TOLD.exists() if told is None else told
         self.vault = vault
         self.state, self.who, self.cli, self.since, self.changing = "looking", Account(), None, 0.0, False
@@ -153,7 +153,7 @@ class Steps:
             self.last()
         elif do in ("vault", "apart"):
             if do == "vault":
-                brain.move(self.vault)
+                brain_notes.move(self.vault)
             ASKED.touch()
             self.state = "ready"
         elif do == "other":
@@ -164,11 +164,11 @@ class Steps:
 
     def on(self) -> None:
         """The account is clear. How her memory works is told once; the setup window may have done it already."""
-        brain.start()
+        brain_notes.start()
         self.last() if self.told else setattr(self, "state", "memory")
 
     def last(self) -> None:
-        self.state = "obsidian" if self.vault and not ASKED.exists() and not brain.moved() else "ready"
+        self.state = "obsidian" if self.vault and not ASKED.exists() and not brain_notes.moved() else "ready"
 
     def check(self) -> None:
         """Called again and again while somebody is signing in."""
@@ -355,7 +355,7 @@ def show() -> bool:
 
 def done() -> bool:
     """True when an account was chosen, now or on an earlier day. With her own settings already here it isn't the first time."""
-    brain.start()
+    brain_notes.start()
     if CHOSEN.exists():
         return True
     if options.SETTINGS.exists() and account(find_cli()).signed_in:      # she has worked on this Mac before

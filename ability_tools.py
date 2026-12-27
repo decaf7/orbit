@@ -1,6 +1,6 @@
 """What she can do beyond pointing and typing: know-how when she needs it, downloads, installs, players, games.
 
-register(mcp, hands) adds them to her tool server; NAMES lists them. The work is in fetch.py, installer.py,
+register(mcp, hands) adds them to her tool server; NAMES lists them. The work is in downloader.py, app_installer.py,
 player.py and games.py, the know-how in abilities/*.md (read only when asked for, so her prompt stays small).
 """
 from __future__ import annotations
@@ -19,9 +19,9 @@ from pathlib import Path
 
 import anyio
 
-import fetch
+import app_installer
+import downloader
 import games
-import installer
 import options
 import player as players
 from actions import norm
@@ -97,10 +97,10 @@ def how_to(topic: str = "") -> str:
 
 # ---- downloads ------------------------------------------------------------------------------------------------------
 def _state(s: dict) -> str:
-    name, got, total = s["name"] or s["url"][:80], fetch.size(s["got"]) if s["got"] else "0", s["total"]
+    name, got, total = s["name"] or s["url"][:80], downloader.size(s["got"]) if s["got"] else "0", s["total"]
     if s["state"] == "done":
         return f"{name}: done, {got}, at {s['path']}" + (f" (careful: {s['note']})" if s["note"] else "")
-    how = f"{got} of {fetch.size(total)}, {s['got'] * 100 // total}%" if total else got
+    how = f"{got} of {downloader.size(total)}, {s['got'] * 100 // total}%" if total else got
     return f"{name}: {s['state']}, {how}" + (f", {s['note']}" if s["note"] else "") + f" (id {s['id']})"
 
 
@@ -114,15 +114,15 @@ def download(url: str, name: str = "", open_after: bool = False, lang: str = "en
     import safety
     if safety.tells(url) and not safety.ask_user(safety.ask_address(url)):
         return "Not downloaded: that address carries something of his, and he did not allow it. Don't fetch it another way."
-    s = fetch.start(url, name, open_after, lang, sha256)
+    s = downloader.start(url, name, open_after, lang, sha256)
     if s["state"] == "failed":
         return f"It didn't work: {s['note']}"
     if s["state"] == "done":
         return f"It is there already. {_state(s)}"
     if not s["name"]:
         return f"Started; the site is slow to answer (id {s['id']}). You will tell the user when it's done."
-    big = f", {fetch.size(s['total'])}" if s["total"] else ""
-    no = " It won't open by itself: that kind of file the user opens." if open_after and Path(s["name"]).suffix.lower() not in fetch.OPENABLE else ""
+    big = f", {downloader.size(s['total'])}" if s["total"] else ""
+    no = " It won't open by itself: that kind of file the user opens." if open_after and Path(s["name"]).suffix.lower() not in downloader.OPENABLE else ""
     return f"Downloading {s['name']}{big} (id {s['id']}). You will tell the user by yourself when it's done.{no}"
 
 
@@ -131,20 +131,20 @@ def downloads(cancel: str = "") -> str:
     paths. cancel: an id, part of the name, or "all", for downloads you started."""
     head = ""
     if cancel:
-        gone = fetch.cancel(cancel)
+        gone = downloader.cancel(cancel)
         head = f"Cancelled: {', '.join(s['name'] or s['url'] for s in gone)}.\n" if gone else "None of mine is called that.\n"
         time.sleep(1.0 if gone else 0)
-    mine = fetch.states()
-    parts, done = fetch.folder_now()
+    mine = downloader.states()
+    parts, done = downloader.folder_now()
     own = {Path(s["part"]).stem for s in mine if s["part"]}
     now = [_state(s) for s in mine if s["state"] in ("running", "installing", "broken off")]
-    now += [f"{n}: in the browser, {fetch.size(g) if g else 'just started'}" + (f" of {fetch.size(t)}, {g * 100 // t}%" if t else "")
+    now += [f"{n}: in the browser, {downloader.size(g) if g else 'just started'}" + (f" of {downloader.size(t)}, {g * 100 // t}%" if t else "")
             for n, g, t in parts if n not in own]
     bad = [_state(s) for s in mine if s["state"] == "failed" and time.time() - s["updated"] < 86400][:3]
-    fresh = [f"{p.name}" + ("" if p.is_dir() else f", {fetch.size(p.stat().st_size)}") + time.strftime(", %a %H:%M", time.localtime(p.stat().st_ctime))
+    fresh = [f"{p.name}" + ("" if p.is_dir() else f", {downloader.size(p.stat().st_size)}") + time.strftime(", %a %H:%M", time.localtime(p.stat().st_ctime))
              for p in done]
     return head + "Now: " + ("; ".join(now) or "nothing") + (f"\nFailed: {'; '.join(bad)}" if bad else "") + \
-        f"\nNewest in {fetch.INTO}: " + ("; ".join(fresh) or "nothing")
+        f"\nNewest in {downloader.INTO}: " + ("; ".join(fresh) or "nothing")
 
 
 def install_app(path: str, name: str = "", replace: bool = False) -> str:
@@ -154,7 +154,7 @@ def install_app(path: str, name: str = "", replace: bool = False) -> str:
     A .pkg is only opened for Dev, because it needs his password. Check that the maker in the answer is the real one."""
     if not options.may_install(name or Path(path).stem):
         return "Nothing was installed: he didn't ask for that. Ask him whether you should install it, and do it only on his yes."
-    return installer.install(path, name, replace)
+    return app_installer.install(path, name, replace)
 
 
 def get_app(name: str, install: bool = False, lang: str = "en") -> str:
@@ -163,11 +163,11 @@ def get_app(name: str, install: bool = False, lang: str = "en") -> str:
     downloaded, checked and put into Applications by itself, and you tell him by yourself when it's done. Don't wait for it, go on with
     whatever he wants; downloads() says how far it is. lang: ar or en, for what you say then."""
     import actions
-    import catalog
+    import app_catalog
     if (t := actions.resolve(name, ("app",))) and _same_app(name, t.name):
         return f"{t.name} is on his Mac already. Open it."
-    c = catalog.find(name)
-    if c["app"] and (installer.APPS / f"{c['app']}.app").exists():
+    c = app_catalog.find(name)
+    if c["app"] and (app_installer.APPS / f"{c['app']}.app").exists():
         return f"{c['name']} is on his Mac already, as “{c['app']}”. Open it."
     about = f"{c['name']} {c['version']}, from {c['site']}: {c['what']}"
     if install and not options.may_install(name):
@@ -175,11 +175,11 @@ def get_app(name: str, install: bool = False, lang: str = "en") -> str:
                 "Only on his yes to exactly that: get_app again with install=true.")
     if not install:
         return f"Not on his Mac. {about}. Say in one short sentence that it isn't there and offer to install it. On his yes: get_app again with install=true."
-    s = fetch.start(c["url"], "" if Path(c["url"].split("?")[0]).suffix.lower() in (".dmg", ".zip", ".pkg") else c["name"], False, lang, c["sha256"],
+    s = downloader.start(c["url"], "" if Path(c["url"].split("?")[0]).suffix.lower() in (".dmg", ".zip", ".pkg") else c["name"], False, lang, c["sha256"],
                     install={"app": c["app"], "name": c["name"]})
     if s["state"] == "failed":
         return f"It didn't work: {s['note']}"
-    big = f", {fetch.size(s['total'])}" if s["total"] else ""
+    big = f", {downloader.size(s['total'])}" if s["total"] else ""
     return (f"{about}. Downloading now{big}, then it installs by itself (id {s['id']})." + (" At the end its installer asks for the user's password." if c["pkg"] else "")
             + " You will tell him by yourself when it's done: one short word now, then go on with other things.")
 
@@ -223,11 +223,11 @@ class Screen:
 
     def __init__(self, opponent: str = "") -> None:
         import mss
-        import desk
+        import virtual_display
         self.sct = getattr(mss, "MSS", mss.mss)()
-        self.desk = desk if desk.active() else None
+        self.desk = virtual_display if virtual_display.active() else None
         if self.desk:
-            self.app, self.pid = desk.current()
+            self.app, self.pid = virtual_display.current()
             url = title = ""
         else:
             from computer import Computer

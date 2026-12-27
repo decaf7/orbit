@@ -2,7 +2,7 @@
 a word is missing ("open", "remind me at five"). orbit.py asks here in the place where the sentence would go to him. While he can be asked, only a sentence that leaves
 nothing open is done here (clear), and whatever does not work out goes to him as before.
 
-Notes are written with the one way she has for them (direct.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
+Notes are written with the one way she has for them (direct_actions.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
 A sentence that leaves anything open (what "this" is, a text she would have to make up) is nobody's here: it gets the usual words about Claude."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import ears
 import instant
 from actions import Step
 
-NOT_NOW = "not possible now: "      # can.BLOCKED: he hears the reason, and nobody looks for another way
+NOT_NOW = "not possible now: "      # can_do.BLOCKED: he hears the reason, and nobody looks for another way
 LEAD = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|please|now|so|and|orbit|can you|could you|would you|will you|i want you to|i need you to|just|طيب|يلا|الحين|ممكن|لو سمحتي?|ابيك|أبيك|ابغاك|أبغاك|[اأ]وربت)[\s,،]+)*")
 TAIL = re.compile(r"(?i)[\s,،]+(?:please|for me|now|orbit|thanks|thank you|لو سمحتي?|الحين|بليز|شكرا)$")
 MANY = {w: n for n, ws in enumerate(("one واحد", "two ثنتين", "three ثلاث", "four اربع أربع", "five خمس"), 1) for w in ws.split()}
@@ -300,9 +300,9 @@ def _why(told: str, ar: bool, writing: bool) -> tuple[bool, str, str]:
 
 
 def _write(a: dict, ar: bool) -> tuple[bool, str, str]:
-    import direct
+    import direct_actions
     text, title, add = a["text"], a.get("title", ""), bool(a.get("add"))
-    ok, told = direct.write_note(text, title, add, show=False)
+    ok, told = direct_actions.write_note(text, title, add, show=False)
     if ok:
         where = (f"في {title}" if ar else f"on your {title}") if add else "في الملاحظات" if ar else "in Notes"
         return True, f"كتبتها {where}: {short(text, ar, 120)}." if ar else f"Written down {where}: {short(text, ar, 120)}.", f"wrote {len(text)} letters into Notes and read them back"
@@ -316,11 +316,11 @@ def _write(a: dict, ar: bool) -> tuple[bool, str, str]:
 
 
 def _read(a: dict, ar: bool) -> tuple[bool, str, str]:
-    import direct
+    import direct_actions
     title = a.get("title", "")
     try:
-        got = direct.read_notes(int(a.get("n") or 1), title)
-    except (OSError, ValueError, direct.subprocess.TimeoutExpired) as e:
+        got = direct_actions.read_notes(int(a.get("n") or 1), title)
+    except (OSError, ValueError, direct_actions.subprocess.TimeoutExpired) as e:
         return _why(str(e), ar, False)
     if not got:
         if title:
@@ -393,7 +393,7 @@ def _leave(a: dict, ar: bool) -> tuple[bool, str, str]:
 
 
 def do(a: dict, ar: bool) -> tuple[bool, str, str]:
-    """For little.tell: (worked, what she says, what the log gets: never a word of what stands in his notes)."""
+    """For quick_answers.tell: (worked, what she says, what the log gets: never a word of what stands in his notes)."""
     import actions
     if actions.screen_locked():
         return _refuse("The screen is locked.", "الشاشة مقفلة.", ar)

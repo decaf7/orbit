@@ -67,7 +67,7 @@ def hide() -> None:
 def pick(n: int) -> tuple[bool, str]:
     """(pressed, what happened). The numbers are used up by it: the page is another one afterwards."""
     import ax_tree
-    import by_name
+    import button_names
     with _lock:
         had = dict(_shown)
         _shown.clear()
@@ -82,7 +82,7 @@ def pick(n: int) -> tuple[bool, str]:
     now = ax_tree._frame(it.el)
     if not now or any(abs(a - b) > 6 for a, b in zip(now, it.frame)):
         return False, f"{what}, but it has moved or gone; nothing was pressed"
-    if by_name.careful(it.label):
+    if button_names.careful(it.label):
         return False, f"{what}; that one needs a careful look first, so nothing was pressed"
     how = ax_tree.activate(it.el, "AX" + it.role)
     if how not in ("pressed", "selected", "focused"):

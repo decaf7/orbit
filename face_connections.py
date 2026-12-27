@@ -1,4 +1,4 @@
-"""The card with which she connects something (needs.py says what): one thing with one clear button, or the list of everything with its real state.
+"""The card with which she connects something (connections.py says what): one thing with one clear button, or the list of everything with its real state.
 A green check is only drawn for the state "ok". It never takes the keyboard, and it is not on a shared screen."""
 from __future__ import annotations
 

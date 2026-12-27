@@ -311,8 +311,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
             return True, f"تمام، بذكرك بعد {long}." if about else f"حطيت مؤقت {long}.", f"set: “{say}” in {m:g} min"
         return True, f"Okay, I'll remind you in {long}." if about else f"Timer's on, {long}.", f"set: “{say}” in {m:g} min"
     if what in ("note", "notes", "files", "file", "leave"):
-        import without
-        return without.do(a, ar)
+        import offline
+        return offline.do(a, ar)
     if what in HIS:
         return HIS[what](a, ar, now, box)
     if what == "at":
@@ -329,7 +329,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         try:
             rows = maclife.events(start.timestamp(), (start + dt.timedelta(1)).timestamp())
         except maclife.Refused as e:
-            return False, e.text("ar" if ar else "en"), f"not possible now: {e}"      # can.BLOCKED: he hears this reason, not "that needs the internet"
+            return False, e.text("ar" if ar else "en"), f"not possible now: {e}"      # can_do.BLOCKED: he hears this reason, not "that needs the internet"
         day = ("بكرة" if late else "اليوم") if ar else "tomorrow" if late else "today"
         if not rows:
             return True, f"ما عندك شي {day}." if ar else f"Nothing on your calendar {day}.", "the calendar is empty"
@@ -457,9 +457,9 @@ def _next_event(a, ar, now, box):
 
 
 def _downloads(a, ar, now, box):
-    import fetch
-    mine = [s for s in fetch.states() if s["state"] in ("running", "installing")]
-    parts, done = fetch.folder_now()
+    import downloader
+    mine = [s for s in downloader.states() if s["state"] in ("running", "installing")]
+    parts, done = downloader.folder_now()
     own = {s["part"].rsplit("/", 1)[-1].rsplit(".", 1)[0] for s in mine if s["part"]}
     rows = [(s["name"] or s["url"].rsplit("/", 1)[-1], s["got"], s["total"]) for s in mine] + [p for p in parts if p[0] not in own]
     if rows:
@@ -470,31 +470,31 @@ def _downloads(a, ar, now, box):
 
 
 def _download_off(a, ar, now, box):
-    import fetch
-    mine = [s for s in fetch.states() if s["state"] in ("running", "installing")]
-    if len(mine) != 1 or fetch.folder_now()[0] and not mine[0]["part"]:
+    import downloader
+    mine = [s for s in downloader.states() if s["state"] in ("running", "installing")]
+    if len(mine) != 1 or downloader.folder_now()[0] and not mine[0]["part"]:
         return False, "", f"nothing cancelled: {len(mine)} of her own downloads run; the browser's own she can't stop from here"
     name = mine[0]["name"] or ("التحميل" if ar else "the download")
-    return (True, f"وقفت {name}." if ar else f"Stopped {name}.", "one download stopped") if fetch.cancel(mine[0]["id"]) else (False, "", "it did not stop")
+    return (True, f"وقفت {name}." if ar else f"Stopped {name}.", "one download stopped") if downloader.cancel(mine[0]["id"]) else (False, "", "it did not stop")
 
 
 def _last_download(a, ar, now, box):
-    import fetch
-    import without
-    done = fetch.folder_now()[1]
-    return without._open({"path": str(done[0])}, ar) if done else (True, "مجلد التنزيلات فاضي." if ar else "There's nothing in Downloads.", "empty")
+    import downloader
+    import offline
+    done = downloader.folder_now()[1]
+    return offline._open({"path": str(done[0])}, ar) if done else (True, "مجلد التنزيلات فاضي." if ar else "There's nothing in Downloads.", "empty")
 
 
 _SHOT = re.compile(r"(?i)screen ?shot|cleanshot|لقطة")
 
 
 def _last_shot(a, ar, now, box):
-    import without
+    import offline
     import CoreFoundation
     from pathlib import Path
     own, his = Path.home() / "Desktop", CoreFoundation.CFPreferencesCopyAppValue("location", "com.apple.screencapture")      # hers lie on the Desktop, his where he told macOS
     shots = [p for d in {own, Path(str(his)).expanduser() if his else own} if d.is_dir() for p in d.iterdir() if _SHOT.match(p.name) and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic", ".tiff", ".pdf")]
-    return without._open({"path": str(max(shots, key=lambda p: p.stat().st_birthtime))}, ar) if shots else (False, "", "no screenshot where they are kept")
+    return offline._open({"path": str(max(shots, key=lambda p: p.stat().st_birthtime))}, ar) if shots else (False, "", "no screenshot where they are kept")
 
 
 def _ip(a, ar, now, box):
@@ -628,10 +628,10 @@ def _number_of(a, ar, now, box):
 def _shortcut(a, ar, now, box):
     """One of his own Shortcuts: only with exactly the name he said, and never one that sounds like sending, paying or deleting."""
     import actions
-    import by_name
+    import button_names
     import maclife
     same = [n for n in maclife.shortcuts() if actions.norm(n) == actions.norm(a["name"])]
-    if len(same) != 1 or by_name.careful(same[0]):
+    if len(same) != 1 or button_names.careful(same[0]):
         return False, "", f"{len(same)} Shortcuts are called exactly “{a['name']}”" if len(same) != 1 else f"“{same[0]}” needs a careful look first"
     try:
         out = maclife.run_shortcut(same[0])

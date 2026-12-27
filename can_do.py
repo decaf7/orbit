@@ -2,8 +2,8 @@
 capabilities.py knows what each order is for and whether she looks afterwards; actions.py knows its parts. Here stands only what neither of them says:
 what macOS must allow, whether it needs the internet, how bad a mistake is, how long it may take. A new order without a line here fails the test.
 
-    can.now(Step("tell", {"what": "weather"}), see)  ->  Answer(ONLINE, "net", "That one needs the internet.", ...)
-    .venv/bin/python -I can.py          the whole list"""
+    can_do.now(Step("tell", {"what": "weather"}), see)  ->  Answer(ONLINE, "net", "That one needs the internet.", ...)
+    .venv/bin/python -I can_do.py       the whole list"""
 from __future__ import annotations
 
 import ast
@@ -23,7 +23,7 @@ from capabilities import BACK, LOOKS, STAYS
 
 YES, LATER, PERMISSION, ONLINE, NO = "available", "temporarily not", "permission missing", "online only", "unsupported"
 
-# order: (permission: a key of needs.py, only where it surely never works without: a browser's tabs and Spotify can also be told by script,
+# order: (permission: a key of connections.py, only where it surely never works without: a browser's tabs and Spotify can also be told by script,
 #         internet: never / always / it depends, a mistake, seconds after which something is wrong)
 # The seconds are a first guess: facts.jsonl has the real ones (kind "step"), take the slowest of a hundred. report.py names what took longer.
 ROWS: dict[str, tuple[str, str, str, float]] = {
@@ -46,7 +46,7 @@ STILL = (("open", "apps", "التطبيقات"), ("window", "windows", "النو
 @dataclass(frozen=True)
 class Answer:
     state: str
-    key: str = ""                # what is in the way; "hands" and "screen" are cards of needs.py
+    key: str = ""                # what is in the way; "hands" and "screen" are cards of connections.py
     en: str = ""
     ar: str = ""
 
@@ -105,9 +105,9 @@ def _parts(fn) -> tuple[str, ...]:
 
 @functools.lru_cache(maxsize=1)
 def all_() -> dict[str, Ability]:
-    import little
+    import quick_answers
     apps = {"tab": tuple(sorted(actions.TABBED)), "page": (*sorted(actions.BROWSERS), "Finder"), "site_tab": tuple(sorted(actions.CHROMIUM | {"Safari"}))}
-    return {op: Ability(op, capabilities.ORDERS[op][0], tuple(dict.fromkeys(_parts(fn) + (_parts(little.tell) if op == "tell" else ()))), *ROWS[op], capabilities.ORDERS[op][1],
+    return {op: Ability(op, capabilities.ORDERS[op][0], tuple(dict.fromkeys(_parts(fn) + (_parts(quick_answers.tell) if op == "tell" else ()))), *ROWS[op], capabilities.ORDERS[op][1],
                         apps.get(op, ())) for op, fn in actions.OPS.items()}
 
 

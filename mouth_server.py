@@ -38,7 +38,7 @@ import mlx.nn as nn
 import numpy as np
 from mlx.utils import tree_flatten
 
-import made_of
+import model_versions
 from mouth import ENGINES, ENGLISH, HOME, MAC_ARABIC, SR, Leveler, Pace, engine_for, fade, longest_allowed, onset, read_frames, send_frame, tail, verdict
 
 PIPE = os.fdopen(os.dup(1), "wb") if __name__ == "__main__" else None      # libraries print to stdout; the pipe must stay clean
@@ -168,7 +168,7 @@ class English:
             from huggingface_hub import hf_hub_download
             from mlx_audio.tts.models.chatterbox_turbo.models.s3tokenizer import S3TokenizerV2
             ear = S3TokenizerV2("speech_tokenizer_v2_25hz")
-            ear.load_weights(list(ear.sanitize(mx.load(hf_hub_download(made_of.CLIP.place, made_of.CLIP.file, revision=made_of.CLIP.version))).items()), strict=False)
+            ear.load_weights(list(ear.sanitize(mx.load(hf_hub_download(model_versions.CLIP.place, model_versions.CLIP.file, revision=model_versions.CLIP.version))).items()), strict=False)
             self.m._s3tokenizer = ear
         return self.m._build_conditionals(path)
 

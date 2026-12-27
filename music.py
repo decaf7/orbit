@@ -60,15 +60,15 @@ def only_music(apps: list[str] | None) -> bool:
 
 
 def _tube(what: str) -> tuple[bool, str]:
-    import direct
-    ok, said = direct.play_video(what)
+    import direct_actions
+    ok, said = direct_actions.play_video(what)
     mark(ok)
     return ok, said
 
 
 def _show(name: str, video: str) -> tuple[bool, str]:
-    import direct
-    bad = direct._open(f"https://www.youtube.com/watch?v={video}")
+    import direct_actions
+    bad = direct_actions._open(f"https://www.youtube.com/watch?v={video}")
     mark(not bad)
     return not bad, bad or f"Opened “{name}” on YouTube; it starts by itself."
 

@@ -14,8 +14,8 @@ import urllib.parse
 from typing import Any
 
 import actions
-import little
 import music
+import quick_answers
 from actions import Step, norm
 
 MAX_CHARS = 140
@@ -360,7 +360,7 @@ _AR_LONG = r"(?P<n>\d{1,4}|نص|ربع|خمس|عشر)? ?(?P<u>ثانيه|ثوا�
 
 
 def _later(st, m, about: str = ""):
-    long = little.minutes(m["n"], m["u"])
+    long = quick_answers.minutes(m["n"], m["u"])
     about = (about or "").strip(" .,")
     if not long or not 0.15 <= long <= 24 * 60 or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless)\b|كل |واذا| لما ", about):
         return None
@@ -420,7 +420,7 @@ def _clear_time(at: str, g: dict, about: str, said: str) -> bool:
     hour = int(at[11:13])
     if not about:
         return bool(re.match(r"wake|صح|قوم", said)) and 4 <= hour <= 11     # "set an alarm for 7" may be tonight
-    return 8 <= hour <= 17 and hour != 12 if g.get("d") or g.get("d2") else at[:10] == little.dt.datetime.now().strftime("%Y-%m-%d")
+    return 8 <= hour <= 17 and hour != 12 if g.get("d") or g.get("d2") else at[:10] == quick_answers.dt.datetime.now().strftime("%Y-%m-%d")
 
 
 def _his_words(step: Step, text: str) -> Step:
@@ -446,7 +446,7 @@ def _at_clock(st, m, wake: bool = False) -> Step | None:
     about = (g.get("w") or "").strip(" .,")
     if st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless|not)\b|كل |واذا| لما |(?:^| )لا ", about):
         return None
-    at = little.at_clock(g["h"], g.get("p") or "", " ".join(filter(None, (g.get("d"), g.get("d2")))), g.get("q") or "", wake)
+    at = quick_answers.at_clock(g["h"], g.get("p") or "", " ".join(filter(None, (g.get("d"), g.get("d2")))), g.get("q") or "", wake)
     if at and not st.away:
         late = bool(about) and m.end("w") < m.end("h")   # the time stands behind the thing
         if not _clear_time(at, {**g, "late": late, "by": m[0][:m.start("w")].split()[-1] if about and not st.ar else ""}, about, m[0]):
@@ -491,10 +491,10 @@ def _ar_agenda(m, st):
 @_rule("ar", r"(?:كم الساعه|الساعه كم)(?: الحين)? (?:في |ب)(?P<c>\S+(?: \S+)?)(?P<c2>)")
 def _time_there(m, st):
     city = re.sub(r" الحين$", "", m["c"] or m["c2"])
-    return st.step("tell", what="city", zone=z, city=city) if not st.opened and (z := little.zone(city)) else None
+    return st.step("tell", what="city", zone=z, city=city) if not st.opened and (z := quick_answers.zone(city)) else None
 
 
-_MONTH = "|".join(sorted(little._MONTHS, key=len, reverse=True))
+_MONTH = "|".join(sorted(quick_answers._MONTHS, key=len, reverse=True))
 _DATE = rf"(?:(?P<m>{_MONTH}) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?|(?:the )?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)? (?:of )?(?P<m2>{_MONTH}))(?:,? (?P<y>20\d\d))?"
 
 
@@ -502,18 +502,18 @@ _DATE = rf"(?:(?P<m>{_MONTH}) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?|(?:the )
 @_rule("ar", rf"كم (?:يوم )?باقي (?:علي |ل|الي |لين )?(?:يوم )?{_DATE}(?P<k>)", rf"(?:وش|اي) يوم (?:يصير |يوافق )?{_DATE}")
 def _that_day(m, st):
     g = {k.lstrip("x"): v for k, v in m.groupdict().items() if v is not None}
-    day = little.day_named(g.get("m") or g.get("m2") or "", g.get("d") or g.get("d2") or "0", g.get("y") or "")
-    return st.step("tell", what="day", day=day, **({"count": True} if "k" in g else {})) if day and not st.opened and (day >= little.dt.datetime.now().strftime("%Y-%m-%d") or "k" not in g) else None
+    day = quick_answers.day_named(g.get("m") or g.get("m2") or "", g.get("d") or g.get("d2") or "0", g.get("y") or "")
+    return st.step("tell", what="day", day=day, **({"count": True} if "k" in g else {})) if day and not st.opened and (day >= quick_answers.dt.datetime.now().strftime("%Y-%m-%d") or "k" not in g) else None
 
 
-_MEASURE = "|".join(sorted((re.escape(u) for u in little.MEASURES), key=len, reverse=True))
+_MEASURE = "|".join(sorted((re.escape(u) for u in quick_answers.MEASURES), key=len, reverse=True))
 _SO_MANY = r"(?P<x>\d{1,7}(?:\.\d{1,4})?)"
 
 
 @_rule("en", rf"(?:(?:what(?:'s| is)|convert|how much is) )?{_SO_MANY} (?:degrees )?(?P<a>{_MEASURE}) (?:in|to|into) (?:degrees )?(?P<b>{_MEASURE})", rf"how many (?P<b>{_MEASURE}) (?:is|are|are in|in) {_SO_MANY} (?:degrees )?(?P<a>{_MEASURE})")
 @_rule("ar", rf"(?:(?:حولي?|كم) )?{_SO_MANY} (?:درجه )?(?P<a>{_MEASURE}) (?:ل|الي |ب|كم |كم يطلع )(?:ال)?(?P<b>{_MEASURE})", rf"كم (?P<b>{_MEASURE}) (?:في |ب|ال)?{_SO_MANY} (?:درجه )?(?P<a>{_MEASURE})")
 def _other_measure(m, st):
-    return st.step("tell", **{"what": "unit", "x": float(m["x"]), "from": m["a"], "to": m["b"]}) if not st.opened and little.turned(float(m["x"]), m["a"], m["b"]) is not None else None
+    return st.step("tell", **{"what": "unit", "x": float(m["x"]), "from": m["a"], "to": m["b"]}) if not st.opened and quick_answers.turned(float(m["x"]), m["a"], m["b"]) is not None else None
 
 
 _NOW = r"(?: (?:right now|now|today|outside|like|out there|please))*"
@@ -966,14 +966,14 @@ _OTHER_PRESS = re.compile(r"\b(?:twice|thrice)\b|\b(?:right|double|triple|long)[
 
 
 def _touch(m, st):
-    """"Click Settings": by its name in the window in front (by_name.py). A key ("press tab") was tried before this."""
-    import by_name
+    """"Click Settings": by its name in the window in front (button_names.py). A key ("press tab") was tried before this."""
+    import button_names
     n = _named(m)
     if _OTHER_PRESS.search(m[0]) or re.split(r"[ +-]", n)[0] in _MODS or n.removesuffix(" key") in {*_KEYS, "enter", "return", "delete", "backspace"}:
         return None
     if _number(re.sub(r"^(?:ال)?(?:number|رقم) ", "", n)) is not None or n in _AR_KEYS or n in _AR_NOT_KEYS:
         return None                                      # a number or a key that was not hers a moment ago is no name of a button either
-    return st.step("touch", name=n) if n and not st.opened and not by_name.careful(n) else None
+    return st.step("touch", name=n) if n and not st.opened and not button_names.careful(n) else None
 
 
 def _where(m, st):
@@ -1001,8 +1001,8 @@ def _numbers_off(m, st):
 @_rule("en", r"(?:(?:click|press|tap|hit|choose|pick|open)(?: on)?(?: the)?(?: button)? )?(?:number )?(?P<n>\d{1,2}|[a-z]+(?:[ -][a-z]+)?)")
 def _pick_number(m, st):
     """Only while numbers stand on the screen; otherwise "press seven" is not hers to guess."""
-    import badges
-    if not badges.active() or m["n"] in _LEVEL or (n := _number(m["n"])) is None or not 0 < n <= badges.MOST:
+    import button_numbers
+    if not button_numbers.active() or m["n"] in _LEVEL or (n := _number(m["n"])) is None or not 0 < n <= button_numbers.MOST:
         return None
     return st.step("pick", n=n)
 
@@ -1358,7 +1358,7 @@ def _jump(m, st):
     long = 1 / 6
     if u := g.get("u"):
         n = _number(g["n"]) if g.get("n") and g["n"] not in _LEVEL else None      # "نص دقيقه" is half of one; 50 is what "half" means for the volume
-        long = little.minutes(str(n) if n is not None else g.get("n") or "", u)
+        long = quick_answers.minutes(str(n) if n is not None else g.get("n") or "", u)
     if st.opened or not long or long > 180:
         return None
     return st.step("player", act="seek_by", value=round(long * 60) * (-1 if g.get("back") else 1))
@@ -1407,7 +1407,7 @@ def _mac_sleeps(m, st):
 
 
 def _while(m) -> float:
-    return little.minutes(m["n"], m["u"]) or 0
+    return quick_answers.minutes(m["n"], m["u"]) or 0
 
 
 @_rule("en", rf"(?:(?:put|send) (?:the |my |this )?(?:mac|computer|laptop|macbook) (?:to|in|into) sleep|sleep (?:the |my |this )?(?:mac|computer|laptop|macbook)|sleep) in {_LONG}", r"(?P<no>cancel (?:the |my )?(?:mac's |mac )?sleep(?: timer)?)")

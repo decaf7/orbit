@@ -1232,7 +1232,7 @@ def player_main(args: list[str]) -> None:
     def render(n: int) -> np.ndarray:
         a = mixer.render(n)
         level.feed(a)
-        for to in list(also.values()):               # to the others on the call (share.py); a lost packet is only a tick of silence there
+        for to in list(also.values()):               # to the others on the call (call_sharing.py); a lost packet is only a tick of silence there
             try:
                 wire.sendto(to[1] + np.asarray(a, np.float32).tobytes(), ("127.0.0.1", to[0]))
             except OSError:
@@ -2248,7 +2248,7 @@ class Mouth:
         return self.engine is not None and lang in self.ready_langs
 
     def give_back(self, lang: str = "") -> None:
-        """The Mac is short of memory (keeper.py). "ar": only that voice; "": all of it. The first sound he makes brings it back."""
+        """The Mac is short of memory (model_keeper.py). "ar": only that voice; "": all of it. The first sound he makes brings it back."""
         with self.lock:
             if self.engine is None or self.in_use():
                 return
@@ -2506,7 +2506,7 @@ class Mouth:
                         with wave.open(str(work / name), "wb") as w:
                             w.setparams((1, 2, SR, 0, "NONE", ""))
                             w.writeframes((np.clip(a, -1, 1) * 32767).astype("<i2").tobytes())
-            subprocess.run([str(HOME / "ears-venv/bin/python"), str(HERE / "second_server.py"), "--check-clips", str(work)], stdout=self._err, stderr=self._err, timeout=300)
+            subprocess.run([str(HOME / "ears-venv/bin/python"), str(HERE / "listener_server.py"), "--check-clips", str(work)], stdout=self._err, stderr=self._err, timeout=300)
             heard = json.loads((work / "heard.json").read_text())
             keep = choose_takes(takes, heard)
             if not keep:

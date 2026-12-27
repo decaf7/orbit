@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import can                                                          # noqa: E402
+import can_do                                                          # noqa: E402
 import capabilities                                                 # noqa: E402
 import facts                                                        # noqa: E402
 import hardware                                                     # noqa: E402
@@ -102,7 +102,7 @@ def page(folder: Path, days: float = 2) -> list[str]:
         for r in by[kind]:
             each[r["what"]].append(r["ms"])
         out += ["", title] + [f"  {k:22} {spread(v, ' ms', 0)}" for k, v in sorted(each.items(), key=lambda kv: -sum(kv[1]))[:14]] + ([] if each else ["  nothing yet"])
-    may = {("step", k): r[3] for k, r in can.ROWS.items()} | {("tool", k): t.most for k, t in capabilities.TOOLS.items()}
+    may = {("step", k): r[3] for k, r in can_do.ROWS.items()} | {("tool", k): t.most for k, t in capabilities.TOOLS.items()}
     late = collections.Counter(r["what"] for kind in ("step", "tool") for r in by[kind] if r["ms"] > 1000 * may.get((kind, r["what"]), 1e9))
     out += ["", "took longer than it should: " + (", ".join(f"{k} {n}x" for k, n in late.most_common(8)) or "nothing")]
     slips = collections.Counter(r["what"] for r in by["slip"])

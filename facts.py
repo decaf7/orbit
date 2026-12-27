@@ -127,7 +127,7 @@ def family(root: int) -> dict[int, tuple[str, float]]:
         more = {p for p, r in rows.items() if r[0] in mine} - mine
         mine |= more
         grew = bool(more)
-    parts = (("mouth_server", "voice"), ("second_server", "second listener"), ("local_server", "local mind"), ("overlay", "picture"), ("mac_mcp", "hands"), ("claude", "mind"))
+    parts = (("mouth_server", "voice"), ("listener_server", "second listener"), ("local_server", "local mind"), ("overlay", "picture"), ("mac_mcp", "hands"), ("claude", "mind"))
     return {p: ("app" if p == root else next((n for k, n in parts if k in rows[p][2]), "other"), rows[p][1]) for p in mine if p in rows}
 
 

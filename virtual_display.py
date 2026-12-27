@@ -346,10 +346,10 @@ def _halted(since: float) -> bool:
 
 def _loads(app: str, window: bool = False) -> bool:
     """It is still on its way: no process yet, or it has not launched yet. window: nor shown its first window."""
-    import starting
+    import open_app_wait
     if not (pid := _pid(app)):
         return True
-    now = starting.look(pid)
+    now = open_app_wait.look(pid)
     return now is not None and (not now[0] or window and not now[1])
 
 

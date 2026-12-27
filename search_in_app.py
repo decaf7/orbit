@@ -14,8 +14,8 @@ import urllib.parse
 from pathlib import Path
 
 import ax_tree
-import findkind
-import starting
+import open_app_wait
+import search_field
 
 A, B, C = "Search field not found: ", "Found the field, but it did not get the keyboard: ", "The field has the keyboard, but the text did not arrive: "
 OTHER = "Another app came to the front while the search field of {} was looked for. Nothing was typed. Bring the right one back, then search again."
@@ -57,11 +57,11 @@ def on_page(el, role: str, T=ax_tree) -> bool:
 
 def _searches(words: str) -> bool:
     """These words mean a search field and nothing more."""
-    return (findkind.kind(words) or ("",))[0] == "search"
+    return (search_field.kind(words) or ("",))[0] == "search"
 
 
 def _named(label: str) -> bool:
-    return bool(findkind._NAMED_SEARCH.search(ax_tree.norm(label)))
+    return bool(search_field._NAMED_SEARCH.search(ax_tree.norm(label)))
 
 
 def is_search(el, role: str, words: str = "", T=ax_tree) -> bool:
@@ -127,7 +127,7 @@ def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float 
     asked = role == "field" and nth <= 0 and _searches(words)
     find = named = lambda: h.ax_tree.choose(h.ax_tree.scan(words, h._pid(), menus=False, want=role)[1], role, nth)[0]
     door = None
-    if asked and not findkind.browser(pid):     # an app that is a page inside may only draw its search field. In a browser findkind knows the ways
+    if asked and not search_field.browser(pid):     # an app that is a page inside may only draw its search field. In a browser search_field knows the ways
         find = lambda: it if (it := named()) is not None and _is_field(it) else door_of(look(h)) or it
         door = _until(find, lambda i: i, 0.6 * timeout, stop)[0]
     left = max(0.5, timeout - (time.monotonic() - began))
@@ -187,7 +187,7 @@ def look(h) -> list:
 
 
 def field_of(h, browser: bool = False):
-    """The field to search in, as findkind knows it. Never the address bar when a page is searched."""
+    """The field to search in, as search_field knows it. Never the address bar when a page is searched."""
     it = h.ax_tree.choose(h.ax_tree.scan("search field", h._pid(), menus=False, want="field")[1], "field")[0]
     return it if it is not None and _is_field(it) and it.visible and it.enabled and (it.page or not browser) else None
 
@@ -263,11 +263,11 @@ def _came(h, ident: str, name: str, text: str, cold: bool, here, stop, t0: float
         over = now - t0 > hold if cold else now - began > patience
         if front is not None and calm and now - front > (8.0 if over and cold else patience):
             return "no"
-        if cold and not up and not starting.going(name):        # nobody follows it any more: it has gone, or it stands behind what he looks at
+        if cold and not up and not open_app_wait.going(name):        # nobody follows it any more: it has gone, or it stands behind what he looks at
             if not _pid(ident):
                 return "gone"
             lost = lost or now
-            if now - lost > starting.GONE:
+            if now - lost > open_app_wait.GONE:
                 return "unseen"
         else:
             lost = None
@@ -364,7 +364,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
     home, desk = h._app_path(app) if app else "", h._desk()
     ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
     name = Path(home).stem if home else ""
-    cold = bool(name and ident) and (not running(ident) or starting.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up. Without a name it is the app in front
+    cold = bool(name and ident) and (not running(ident) or open_app_wait.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up. Without a name it is the app in front
     if app and not ident and not desk:          # it lies where nobody looked (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
         ok, said = h._do_open(app, stop)
         f.lap("open")
@@ -380,7 +380,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
         ok, said = h._do_open(link.format(urllib.parse.quote(text, safe="")), stop)
         f.tried.append("its search link")
         f.lap("open")
-        came = "gone" if not ok and starting.CLOSED in said else _came(h, ident, name, text, cold, here, stop, t0, hold) if ok or cold and starting.going(name) else "unseen"
+        came = "gone" if not ok and open_app_wait.CLOSED in said else _came(h, ident, name, text, cold, here, stop, t0, hold) if ok or cold and open_app_wait.going(name) else "unseen"
         if came == "words":
             f.way = "through its search link"
             f.lap("find")

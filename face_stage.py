@@ -15,7 +15,7 @@ from face_body import color, many
 LEVEL = 1000                               # above menus and full-screen apps
 EVERYWHERE = (NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary
               | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle)
-HER_SCREEN = 0x3A1B                        # vendor id of her private display (desk.py): never live there
+HER_SCREEN = 0x3A1B                        # vendor id of her private display (virtual_display.py): never live there
 
 
 class Nowhere:

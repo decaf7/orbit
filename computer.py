@@ -647,7 +647,7 @@ class Computer:
             self.boards.back()
 
     def _type(self, text: str, abort=None, hand: bool | str = False, way: str = "") -> None:
-        """way: clipboard, batched or single, chosen by insert.py; without it by the length of the text."""
+        """way: clipboard, batched or single, chosen by insert_text.py; without it by the length of the text."""
         self._check(abort)
         if hand and len(text) <= BY_HAND:
             return self.by_hand(text, abort, hand == "quick", hand == "careful")

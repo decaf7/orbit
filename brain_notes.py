@@ -115,9 +115,9 @@ def get_obsidian(say=print) -> None:
     """From its makers, only the exact file Homebrew's public list names, and only when macOS itself trusts the app."""
     import hashlib
 
-    import catalog
-    import installer
-    it = catalog.find("Obsidian")
+    import app_catalog
+    import app_installer
+    it = app_catalog.find("Obsidian")
     if not it["sha256"]:
         raise OSError("the list has no checksum for Obsidian")
     say(f"getting Obsidian {it['version']} from its makers")
@@ -131,7 +131,7 @@ def get_obsidian(say=print) -> None:
                 raise OSError("the download is not the file it should be")
         to = Path("/Applications") if os.access("/Applications", os.W_OK) else Path.home() / "Applications"
         to.mkdir(exist_ok=True)
-        installer.install(str(file), "Obsidian", to=to)
+        app_installer.install(str(file), "Obsidian", to=to)
 
 
 def new_vault(path: Path, running=None) -> Path:

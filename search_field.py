@@ -215,7 +215,7 @@ def _err(el, name: str) -> tuple[int, object]:
     return err, v
 
 
-# ax_tree's codes in the words of the numbers (seek.py)
+# ax_tree's codes in the words of the numbers (search_stats.py)
 WORDS = {"permission": "no permission", "not_ready": "app not ready", "no_window": "app not ready", "timeout": "too slow",
          "not_found": "not found", "hidden": "hidden", "not_accessible": "not accessible", "wrong_window": "wrong window", "ax_failure": "ax failure"}
 

@@ -97,7 +97,7 @@ class Watcher:
             ok = False
         if not ok:
             self.stop()
-            from needs import HANDS
+            from connections import HANDS
             return f"Error: macOS doesn't let me see what he does (System Settings, Privacy & Security, {HANDS[0]})."
         self._work = threading.Thread(target=self._note, daemon=True, name="watch-me-notes")
         self._work.start()

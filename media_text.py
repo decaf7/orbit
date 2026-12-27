@@ -121,7 +121,7 @@ def pieces(x: np.ndarray) -> list[tuple[int, int]]:
 
 
 def listen(x: np.ndarray, lang: str, stop, server: list[str] | None = None) -> str:
-    p = subprocess.Popen(server or [str(EARS), "-u", str(HERE / "second_server.py")], stdin=subprocess.PIPE,
+    p = subprocess.Popen(server or [str(EARS), "-u", str(HERE / "listener_server.py")], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         first = json.loads(p.stdout.readline() or b'{"ev": "error"}')

@@ -29,10 +29,10 @@ from typing import Any, Callable
 import ApplicationServices as AX
 import Quartz
 
-import carry
 import checking
 import keyboards
-import starting
+import open_app_wait
+import window_moves
 from ax_tree import _LETTERS, _attr, _frame
 from options import hurrying
 
@@ -625,7 +625,7 @@ def shortcut(pid: int, *chords: str) -> str:
 
 
 # ---- displays -------------------------------------------------------------------------------------------
-_HER_SCREEN = (0x3A1B, 0x5A4D)  # desk.py's private display: his windows never go there
+_HER_SCREEN = (0x3A1B, 0x5A4D)  # virtual_display.py's private display: his windows never go there
 
 
 def displays() -> list[tuple[float, float, float, float]]:
@@ -770,7 +770,7 @@ def _find_window(app: str, title: str, wait: float, minimized: bool = False):
         return (wins[0], pid, _name(pid)) if wins else None
 
     # One that is still coming up on a slow Mac has its window later: then it is waited for, as every next step does (SLOW_STEP), not given up after these few seconds.
-    while not (got := look()) and (time.monotonic() < end or wait and target and starting.going(target.name) and time.monotonic() < end + SLOW_STEP and not starting.off()):
+    while not (got := look()) and (time.monotonic() < end or wait and target and open_app_wait.going(target.name) and time.monotonic() < end + SLOW_STEP and not open_app_wait.off()):
         time.sleep(0.08)
     return got
 
@@ -821,8 +821,8 @@ def _carry(win, pid: int, fr: tuple, to: tuple, way: str, area: tuple) -> None:
     """Her hands take the window by its upper edge and carry it, in one smooth way. The exact end is set afterwards."""
     if CARRY is None or hurrying() or _still():
         return
-    secs = carry.seconds(way, fr, to)
-    t0 = time.time() + carry.GRAB
+    secs = window_moves.seconds(way, fr, to)
+    t0 = time.time() + window_moves.GRAB
     CARRY({"at": list(fr), "to": list(to[:2]), "t0": t0, "secs": secs, "way": way, "wid": _window_id(win)})
     app = _ax(pid)
     enhanced = _attr(app, "AXEnhancedUserInterface")
@@ -832,7 +832,7 @@ def _carry(win, pid: int, fr: tuple, to: tuple, way: str, area: tuple) -> None:
     slow = 0
     while (p := (time.time() - t0) / secs) < 1.0:
         a = time.perf_counter()
-        x, y = carry.spot(way, fr, to, p, area)
+        x, y = window_moves.spot(way, fr, to, p, area)
         if not _set(win, "AXPosition", AX.AXValueCreate(AX.kAXValueCGPointType, Quartz.CGPoint(x, y))):
             break
         took = time.perf_counter() - a
@@ -929,7 +929,7 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
         wait = max(wait, 4.0)
     got = _find_window(app, title, wait, minimized=op == "restore")
     if not got:
-        if starting.off():
+        if open_app_wait.off():
             return Result(False, "", "cancelled")
         return _no(ar, *NO_WINDOW, detail=f"no window for {op} {app} {title}".strip())
     win, pid, name = got
@@ -1015,10 +1015,10 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
     if _attr(win, "AXMinimized"):
         _set(win, "AXMinimized", False)
     _bring(pid)
-    if op in carry.WAYS or abs(to[2] - fr[2]) < 3 and abs(to[3] - fr[3]) < 3 and math.hypot(to[0] - fr[0], to[1] - fr[1]) > 24:
-        _carry(win, pid, fr, to, op if op in carry.WAYS else "go", screens[here])
+    if op in window_moves.WAYS or abs(to[2] - fr[2]) < 3 and abs(to[3] - fr[3]) < 3 and math.hypot(to[0] - fr[0], to[1] - fr[1]) > 24:
+        _carry(win, pid, fr, to, op if op in window_moves.WAYS else "go", screens[here])
     if _put(win, pid, to):
-        if op not in carry.WAYS:
+        if op not in window_moves.WAYS:
             _keep_place(name, fr)
         _can_undo(lambda: (_bring(pid), _put(win, pid, fr))[1])
         return Result(True, "", where)
@@ -1029,14 +1029,14 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
 Handler = Callable[[dict[str, Any], bool], Result]  # (args, speak Arabic?) -> Result
 
 
-NOT_HERE = "not possible now: "          # the same words as can.BLOCKED: nobody has to look for another way, he hears the reason
+NOT_HERE = "not possible now: "          # the same words as can_do.BLOCKED: nobody has to look for another way, he hears the reason
 
 
 def finds_in(name: str) -> str:
     """The app of this name, when she can search in it by its own link, else ""."""
-    import reach
+    import search_in_app
     t = resolve(name, ("app",))
-    return t.name if t and reach.by_link(t.where) else ""
+    return t.name if t and search_in_app.by_link(t.where) else ""
 
 
 FIND_HOLD = 20.0         # as long as a search keeps his next order waiting. Longer than about 30 s, and he would be told that nothing came of it (orbit.py, _check_owed)
@@ -1046,7 +1046,7 @@ def _find_in(a: dict, ar: bool) -> Result:
     """"Search for a good movie in Stremio": the app's own link, then looked at until the words and what they brought are there. Her mind had to do this
     before, and thought for minutes about a field that isn't there until something is pressed. What can't be seen goes to her mind as before."""
     import ax_tree
-    import reach
+    import search_in_app
     from options import halted
     t, since = resolve(str(a["name"]), ("app",)), time.time()
     if t is None:
@@ -1060,26 +1060,26 @@ def _find_in(a: dict, ar: bool) -> Result:
             time.sleep(s)
             return halted(since)
 
-    class Eyes:                                          # what reach.py needs of her tools when nothing is typed
+    class Eyes:                                          # what search_in_app.py needs of her tools when nothing is typed
         _app_path, _desk, _pid = staticmethod(lambda n: t.where), staticmethod(lambda: ""), staticmethod(lambda: None)
 
         @staticmethod
         def _do_open(link: str, stop) -> tuple[bool, str]:
-            mine = starting.claim(t.name, _pid_of(t))    # the link starts it too, when it is closed
+            mine = open_app_wait.claim(t.name, _pid_of(t))    # the link starts it too, when it is closed
             ok, err = _cmd(["open", link])
             if not ok and not late(err):
-                mine and starting.forget(t.name)
+                mine and open_app_wait.forget(t.name)
                 return False, err
-            if starting.asked(t.name):
-                starting.watch(t.name, lambda: _pid_of(t), front_pid, ar, path=t.where)
+            if open_app_wait.asked(t.name):
+                open_app_wait.watch(t.name, lambda: _pid_of(t), front_pid, ar, path=t.where)
             return True, ""
     Eyes.ax_tree, Eyes._key = ax_tree, staticmethod(lambda key, times, stop: _post_key(key.lower()))
-    f = reach.search(Eyes, str(a["find"]), t.name, Stop, link_only=True, hold=FIND_HOLD)
+    f = search_in_app.search(Eyes, str(a["find"]), t.name, Stop, link_only=True, hold=FIND_HOLD)
     if halted(since):
         return Result(False, "", "cancelled")
     if f.stage == "starting":                            # it has the search and shows it when it is there. A slow start is no failure here either
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f.said, sure=False)
-    if f.stage == "gone":                                # starting.py tells him, and asks whether to try again. Her mind must not open it by itself
+    if f.stage == "gone":                                # open_app_wait.py tells him, and asks whether to try again. Her mind must not open it by itself
         return Result(True, "", f.said, sure=False)
     if f.ok:
         return Result(True, f"هذا اللي طلع في {t.name}." if ar else f"Here's what {t.name} has.", f.said)
@@ -1108,15 +1108,15 @@ def _open(a: dict, ar: bool) -> Result:
         return _no(ar, f"There's no {t.name} folder.", f"ما فيه مجلد {t.name}.")
     running = _pid_of(t) if t.kind == "app" else None
     app = t if t.kind == "app" else Target("app", "Finder", FINDER)
-    follow = lambda **more: starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", **more)
-    if t.kind == "app" and not starting.claim(t.name, running):       # asked twice while it is still coming up: once is enough
+    follow = lambda **more: open_app_wait.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", **more)
+    if t.kind == "app" and not open_app_wait.claim(t.name, running):       # asked twice while it is still coming up: once is enough
         follow()                         # whoever asked first, he wants to know now if it doesn't come
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
     t0, at = time.monotonic(), {}        # for the trace: when macOS took the order, when the process was there
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
     at["took"] = round(time.monotonic() - t0, 2)
     if not ok and not late(err):
-        t.kind == "app" and starting.forget(t.name)
+        t.kind == "app" and open_app_wait.forget(t.name)
         return _no(ar, f"{t.name} wouldn't open.", f"{t.name} ما فتح.", detail=err[:200])
     if t.kind == "site":
         return Result(True, _line("open", ar, t.name), f"sent {t.where} to the browser", sure=False)
@@ -1127,16 +1127,16 @@ def _open(a: dict, ar: bool) -> Result:
             at.setdefault("there", round(time.monotonic() - t0, 2))
         return pid is not None and front_pid() == pid
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
-        if t.kind == "app" and not running and (is_ := starting.look(_pid_of(app))) is not None and not is_[1]:
+        if t.kind == "app" and not running and (is_ := open_app_wait.look(_pid_of(app))) is not None and not is_[1]:
             follow(at={**at, "t0": t0})      # in front, and its first window is still to come: he hears "open" now, and what he asks next waits for the window (_ready)
             return Result(True, _line("open", ar, t.name), f"opened {t.name}, its first window is still to come")
-        starting.done(t.name, "ready")
+        open_app_wait.done(t.name, "ready")
         if FACTS and t.kind == "app" and not running:
             FACTS.note("started", how="ready", s=round(time.monotonic() - t0, 2), **at)
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
     # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
-    # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (starting.py), without holding up what he says next.
-    follow(old=t.kind != "app" or not starting.asked(t.name), at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
+    # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (open_app_wait.py), without holding up what he says next.
+    follow(old=t.kind != "app" or not open_app_wait.asked(t.name), at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
     return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 
@@ -1181,8 +1181,8 @@ def _alive(pid: int) -> bool:
 
 
 def _quit(a: dict, ar: bool) -> Result:
-    if (t := resolve(str(a.get("app") or ""), ("app",))) and starting.going(t.name) and _pid_of(t) is None:      # "close it" before it was even there
-        _wait(lambda: starting.off() or _pid_of(t) is not None, 15.0, 0.15)
+    if (t := resolve(str(a.get("app") or ""), ("app",))) and open_app_wait.going(t.name) and _pid_of(t) is None:      # "close it" before it was even there
+        _wait(lambda: open_app_wait.off() or _pid_of(t) is not None, 15.0, 0.15)
     got = _running(a, ar)
     if isinstance(got, Result):
         return got
@@ -1190,23 +1190,23 @@ def _quit(a: dict, ar: bool) -> Result:
     app = _app(pid)
     if name == "Finder" or pid in (os.getpid(), os.getppid()) or app is None:
         return _no(ar, f"{name or 'That'} has to stay open.", "هذا لازم يبقى مفتوح.")
-    starting.forget(name)
-    there = lambda: all(starting.look(pid) or (False,))     # it has launched and shows a window: then it hears a quit, and one is enough
+    open_app_wait.forget(name)
+    there = lambda: all(open_app_wait.look(pid) or (False,))     # it has launched and shows a window: then it hears a quit, and one is enough
     heard = there()
     app.terminate()  # a polite quit: the app still asks about unsaved work, never forced
-    if _wait(lambda: starting.off() or not _alive(pid), 1.5, 0.05) and not _alive(pid):
+    if _wait(lambda: open_app_wait.off() or not _alive(pid), 1.5, 0.05) and not _alive(pid):
         return Result(True, _line("quit", ar, name), f"quit {name}")
     born = getattr(app, "launchDate", lambda: None)()
     if born is not None and -born.timeIntervalSinceNow() < 40:       # still starting up: it hears a quit only when it is there
         for _ in range(8):
-            if starting.off():                          # he said stop: it is not asked again and again
+            if open_app_wait.off():                          # he said stop: it is not asked again and again
                 break
             if not heard:                               # a second one, while it asks him about unsaved work, would only disturb that
                 heard = there()
                 app.terminate()
-            if _wait(lambda: starting.off() or not _alive(pid), 1.0, 0.05) and not _alive(pid):
+            if _wait(lambda: open_app_wait.off() or not _alive(pid), 1.0, 0.05) and not _alive(pid):
                 return Result(True, _line("quit", ar, name), f"quit {name}")
-    if starting.off():
+    if open_app_wait.off():
         return Result(False, "", "cancelled")
     return _no(ar, f"{name} is still open. It may be asking you something.", f"{name} للحين مفتوح، يمكن يسألك شي.")
 
@@ -1230,7 +1230,7 @@ def _reopen(a: dict, ar: bool) -> Result:
         return _open({"name": a.get("app", "")}, ar)    # it was not open: then open is what he wants
     r = _quit(a, ar)
     if not r.ok:
-        if starting.off() or not _alive(got[0]) or not _wait(lambda: starting.off() or not _alive(got[0]), 4.0, 0.05) or starting.off():
+        if open_app_wait.off() or not _alive(got[0]) or not _wait(lambda: open_app_wait.off() or not _alive(got[0]), 4.0, 0.05) or open_app_wait.off():
             return r
     return _open({"name": got[1]}, ar)
 
@@ -1668,10 +1668,10 @@ def _short(a: dict, ar: bool) -> Result:
         got = _type({"text": a["text"]}, ar)
         return Result(True, "", f"looks for “{a['text']}” on the page in {name}", sure=got.sure) if got.ok else got
     if what == "leave_dialog":                           # Escape only, never a button: it means Cancel everywhere
-        import by_name
+        import button_names
         win = lambda: _attr(_ax(pid), "AXFocusedWindow")          # noqa: E731
         w = win()
-        if by_name.his_question(name) or not _asks_something(w):
+        if button_names.his_question(name) or not _asks_something(w):
             return mind("no dialog that surely takes Escape is in front")
         if not _post_key("escape") or not _wait(lambda: win() != w or not _asks_something(win()), 1.0):
             return mind("Escape did not close it")
@@ -1987,20 +1987,20 @@ def _song(a: dict, ar: bool) -> Result:
 
 
 def _video(a: dict, ar: bool) -> Result:
-    import direct
-    ok, said = direct.play_video(a["what"])
+    import direct_actions
+    ok, said = direct_actions.play_video(a["what"])
     return Result(ok, "", said, sure=False)
 
 
 def _touch(a: dict, ar: bool) -> Result:
-    import by_name
-    ok, sure, what = by_name.press(str(a["name"]))
+    import button_names
+    ok, sure, what = button_names.press(str(a["name"]))
     return Result(ok, "", what, sure)
 
 
 def _click(a: dict, ar: bool) -> Result:
     """Where his own pointer stands. What could send, pay or delete there, and what has no name, goes to her mind: its click asks him first."""
-    import by_name
+    import button_names
     from computer import Computer, HandsOff
     from options import halted
     from takeover import mouse_idle
@@ -2008,7 +2008,7 @@ def _click(a: dict, ar: bool) -> Result:
     if not _wait(lambda: mouse_idle() > 0.15, 1.0):
         return Result(False, "", "nothing was clicked: his hand is still moving the mouse")
     p = where()
-    if why := by_name.not_here(p.x, p.y, how):
+    if why := button_names.not_here(p.x, p.y, how):
         return Result(False, "", f"nothing was clicked: {why}")
     _fingers or _fingers.append(Computer())
 
@@ -2034,8 +2034,8 @@ def _numbers(a: dict, ar: bool) -> Result:              # app.py draws them
 
 
 def _pick(a: dict, ar: bool) -> Result:
-    import badges
-    ok, what = badges.pick(int(a["n"]))
+    import button_numbers
+    ok, what = button_numbers.pick(int(a["n"]))
     return Result(ok, "", what, sure=False)
 
 
@@ -2056,28 +2056,28 @@ def _type(a: dict, ar: bool) -> Result:
 
     class Off:
         is_set = staticmethod(lambda: halted(since))
-    import insert
+    import insert_text
     from computer import _in_terminal
     from options import typing_mode
-    mode, app = typing_mode(), insert.app_of()
+    mode, app = typing_mode(), insert_text.app_of()
     plain = lambda s: "".join(ch for ch in (s or "").casefold() if ch.isalnum())      # noqa: E731
     reads = lambda: ax_tree.ending(el) if long else ax_tree.focused()[2]      # noqa: E731
     arrived = lambda: (now := reads()) is not None and now != was and plain(now).count(t := plain(a["text"])) > plain(was).count(t)      # noqa: E731
     there = False
     try:
-        for way in insert.order(a["text"], el, role, *app, _in_terminal(), not long, long) if mode == "fast" else [mode]:
-            if way == insert.DIRECT:
-                got = "no" if halted(since) else insert.direct(el, a["text"])
+        for way in insert_text.order(a["text"], el, role, *app, _in_terminal(), not long, long) if mode == "fast" else [mode]:
+            if way == insert_text.DIRECT:
+                got = "no" if halted(since) else insert_text.direct(el, a["text"])
                 there = got == "yes" or got == "odd" and arrived()
             else:
                 _fingers[0].run("type", {"text": a["text"], **({"way": way} if mode == "fast" else {"hand": way})}, Off)
                 there = _wait(arrived, 0.8, 0.02)
             if there and mode == "fast":
-                insert.learned(app[0], a["text"], way)
-            if there or way != insert.DIRECT or reads() != was:
+                insert_text.learned(app[0], a["text"], way)
+            if there or way != insert_text.DIRECT or reads() != was:
                 break                                       # it stands there, or it may: once more would write it twice
-        if not there and mode == "fast" and way == insert.BATCH:
-            insert.learned(app[0], a["text"], insert.SINGLE)          # this app seems to miss those: letter by letter the next time
+        if not there and mode == "fast" and way == insert_text.BATCH:
+            insert_text.learned(app[0], a["text"], insert_text.SINGLE)          # this app seems to miss those: letter by letter the next time
     except HandsOff:
         return Result(False, "", "cancelled")
     return Result(True, "", f"typed “{a['text']}”" + ("" if there else " (not seen in the field)"), sure=bool(there))
@@ -2094,9 +2094,9 @@ def _tell(a: dict, ar: bool) -> Result:
         month = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")[now.tm_mon - 1]
         return Result(True, f"اليوم {day}، {now.tm_mday} {month}." if ar else time.strftime("It's %A, %B ", now) + f"{now.tm_mday}.", time.strftime("%Y-%m-%d", now))
     if what != "battery":
-        import little
+        import quick_answers
         try:
-            return Result(*little.tell(a, ar))
+            return Result(*quick_answers.tell(a, ar))
         except Exception as e:  # noqa: BLE001 - no internet, say: her mind may know another way
             return Result(False, "", f"{type(e).__name__}: {e}"[:200])
     from watch import power
@@ -2111,8 +2111,8 @@ def _tell(a: dict, ar: bool) -> Result:
 
 
 def _pane(a: dict, ar: bool) -> Result:
-    import little
-    ok = little.pane(a["name"])
+    import quick_answers
+    ok = quick_answers.pane(a["name"])
     return Result(ok, "", f"the {a['name']} settings are open" if ok else "System Settings did not open", sure=bool(ok and _wait(lambda: _name(front_pid()) == "System Settings", 0.6)))
 
 
@@ -2165,7 +2165,7 @@ _ran_at: float | None = None
 def recent_open(seconds: float = 12.0) -> str:
     """The app opened in the last few seconds that was still starting then, "" if none."""
     name, at = _opened
-    return name if name and (time.monotonic() - at < seconds or starting.going(name)) else ""      # a slow one is "it" until it has come
+    return name if name and (time.monotonic() - at < seconds or open_app_wait.going(name)) else ""      # a slow one is "it" until it has come
 
 
 def since_last() -> float | None:
@@ -2187,9 +2187,9 @@ def _ready(step: Step, ar: bool) -> Result | None:
             return (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid)
         if t and _wait(up, 3.0, 0.08):
             return None
-        if t and starting.going(t.name):                 # "open Chrome and a new tab" on a slow Mac: wait for it, don't hand the whole order to her mind
-            _wait(lambda: starting.off() or up() or not starting.going(t.name), SLOW_STEP, 0.15)
-            if starting.off():
+        if t and open_app_wait.going(t.name):                 # "open Chrome and a new tab" on a slow Mac: wait for it, don't hand the whole order to her mind
+            _wait(lambda: open_app_wait.off() or up() or not open_app_wait.going(t.name), SLOW_STEP, 0.15)
+            if open_app_wait.off():
                 return Result(False, "", "cancelled")
             if _wait(up, 3.0, 0.08):
                 return None
@@ -2217,7 +2217,7 @@ def run(step: Step) -> Result:
         t = resolve(str(step.args["name"])) if "url" not in step.args else None
         # Once it is in front, "it" is simply the front app; only one that is still starting needs a note.
         _opened = (t.name if t and t.kind == "app" and ("not in front yet" in r.detail or "asked to start" in r.detail) else "", _ran_at)
-    elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (together.py) changes nothing about it
+    elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (wish_split.py) changes nothing about it
         _opened = ("", _ran_at)
     if FACTS:
         FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)), **({"check": spent[0]} if spent[0] else {}))

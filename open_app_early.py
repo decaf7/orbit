@@ -15,29 +15,29 @@ FIRST = re.compile(r'^\s*\{\s*"steps"\s*:\s*\[\s*\{\s*"open"\s*:\s*"([^"\\]{2,40
 def _app(name: str) -> str:
     """The real name of the app, or "" when it is not clearly one, or when she works on her own screen."""
     import actions
-    import desk
-    if "://" in name or "/" in name or desk.active():
+    import virtual_display
+    if "://" in name or "/" in name or virtual_display.active():
         return ""
     t = actions.resolve(name, ("app",))
     return t.where if t else ""
 
 
 def _open(where: str) -> None:
-    """Asked for once: if it is on its way already nothing is sent, and the tool call that follows finds the mark and only waits (starting.py)."""
+    """Asked for once: if it is on its way already nothing is sent, and the tool call that follows finds the mark and only waits (open_app_wait.py)."""
     import actions
-    import starting
+    import open_app_wait
     app = actions.Target("app", Path(where).stem, where)
     pid = lambda: actions._pid_of(app)
-    if not starting.claim(app.name, pid()):
+    if not open_app_wait.claim(app.name, pid()):
         return
-    if new := starting.asked(app.name) > 0:             # followed so that the mark goes when it is there, or gone. Claude's tool says how it went, so nobody else does
-        starting.watch(app.name, pid, actions.front_pid, path=where, told=lambda e: None)
+    if new := open_app_wait.asked(app.name) > 0:             # followed so that the mark goes when it is there, or gone. Claude's tool says how it went, so nobody else does
+        open_app_wait.watch(app.name, pid, actions.front_pid, path=where, told=lambda e: None)
     try:
         r = subprocess.run(["open", where] if where.startswith("/") else ["open", "-a", where], capture_output=True, timeout=10)
     except subprocess.TimeoutExpired:                   # the order went out: this Mac only needs long to say so
         return
     if r.returncode and new:
-        starting.forget(app.name)
+        open_app_wait.forget(app.name)
 
 
 class Early:
@@ -137,9 +137,9 @@ def _names() -> dict:
 def _runs(where: str) -> bool:
     """It is open, or was asked for and is on its way. NSWorkspace's own list never changes in this process (no run loop), so its bundle id is asked."""
     import actions
-    import starting
+    import open_app_wait
     name = Path(where).stem
-    return bool(actions._pid_of(actions.Target("app", name, where))) or starting.coming(name)
+    return bool(actions._pid_of(actions.Target("app", name, where))) or open_app_wait.coming(name)
 
 
 def _load(where: str) -> None:

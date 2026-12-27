@@ -1,5 +1,5 @@
 // Her spare mind: Apple's own small language model, which comes with macOS 26 and Apple Intelligence. Without a Claude account she can still talk with
-// somebody. spare.py starts it and writes one line of JSON for each sentence; one line comes back:
+// somebody. spare_mind.py starts it and writes one line of JSON for each sentence; one line comes back:
 //   {"id": 2, "text": "...", "about": "..."}  ->  {"id": 2, "talk": true, "sort": "talk", "text": "..."}       a reply, and whether talking is all it takes
 // It has no tools and reads nothing. When the sentence asks for more than talk, its reply is thrown away. Nothing leaves the Mac.
 import Foundation

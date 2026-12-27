@@ -1,5 +1,5 @@
 """An app Dev named that is not on his Mac: which one it is, and where its maker gives it out. Homebrew's public list is only read here
-(address, checksum, what kind of file); nothing of Homebrew is run. The file is fetched by fetch.py and put in place by installer.py,
+(address, checksum, what kind of file); nothing of Homebrew is run. The file is fetched by downloader.py and put in place by app_installer.py,
 which refuses everything that Apple hasn't checked."""
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _flat(s: str) -> str:
 
 
 def _get(token: str) -> dict | None:
-    from fetch import _opener
+    from downloader import _opener
     try:
         with _opener().open(urllib.request.Request(API.format(token), headers={"User-Agent": "Mozilla/5.0"}), timeout=6) as r:
             return json.load(r)
@@ -87,17 +87,17 @@ def kind(p: Path) -> Path:
         end = ".zip" if head.startswith(b"PK") else ".pkg" if head == b"xar!" else ".dmg" if f.read(4) == b"koly" else ""
     if not end:
         raise Refused("What came is not a kind of file I can install.", "الملف اللي وصل مو نوع أقدر أثبته.")
-    from fetch import free_name
+    from downloader import free_name
     return p.rename(free_name(p.parent, p.name + end))
 
 
 def put_in(path: str, app: str, name: str, install=None, trash=None) -> tuple[str, str]:
     """The last part, in the process of the download: into Applications, and the file she fetched to the Trash. (English, Arabic) to say."""
-    import installer
+    import app_installer
     p = kind(Path(path))
-    said = (install or installer.install)(str(p), app)
+    said = (install or app_installer.install)(str(p), app)
     if p.suffix.lower() == ".pkg":
         return f"{name} is downloaded, and its installer is open. It needs your password, so that part is yours.", f"{name} نزل ومثبته مفتوح قدامك، يحتاج كلمة سرك."
-    (trash or installer._trash)(p)
+    (trash or app_installer._trash)(p)
     odd = " It's the Intel version, so it may run slower." if "Intel version" in said else ""
     return f"{name} is installed.{odd} Want me to open it? The first time, macOS asks if you're sure.", f"{name} تثبت. أفتحه لك؟ أول مرة الماك يسألك إذا أنت متأكد."

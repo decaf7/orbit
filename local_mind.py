@@ -21,7 +21,7 @@ from pathlib import Path
 import actions
 import hardware
 import instant
-import little
+import quick_answers
 from actions import Step
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "localmind"
@@ -35,7 +35,7 @@ MIN_MEMORY = 7.5         # GB in the Mac; under that she leaves it out
 BEFORE = ".before"       # install.py keeps the model before the newest one under this name
 TRUST, TRUSTED = 3 * 86400.0, 10        # after so many seconds beside it, and so many right ideas in one go without a "no", the new one has shown that it works
 IDLE = 1800.0            # seconds without a question: the memory goes back to the Mac
-STUCK = 90.0            # seconds: a start that takes longer than this hangs (as in second.py)
+STUCK = 90.0            # seconds: a start that takes longer than this hangs (as in listener.py)
 WORDS = 18
 SOON = 12.0              # seconds in which "no, not that" is about what she just did
 STRIKES = 2              # wrong this often since she started: that command is Claude's again
@@ -419,13 +419,13 @@ def given(value: str, text: str) -> str:
 def durations(text: str) -> set[float]:
     """Every length of time he named, in minutes."""
     t = " " + instant.norm(text) + " "
-    out = {little.minutes(m[1], m[2]) for m in re.finditer(r"(?=\s([\w.]+)[ -]([^\W\d_]+)\s)", t)}
-    out |= {little.minutes("", u) for u in ("دقيقتين", "ساعتين") if u in t}
+    out = {quick_answers.minutes(m[1], m[2]) for m in re.finditer(r"(?=\s([\w.]+)[ -]([^\W\d_]+)\s)", t)}
+    out |= {quick_answers.minutes("", u) for u in ("دقيقتين", "ساعتين") if u in t}
     out |= {n for rx, n in ((r"half (?:an )?hour|نص ساعه", 30.0), (r"quarter (?:of an )?hour|ربع ساعه", 15.0), (r"\b(?:an|one) hour and a half|hour and a half|ساعه ونص", 90.0), (r"(?:\ban|\bone|\ba) hour(?! and a half)|(?<!نص )(?<!ربع )\bساعه(?! ونص)", 60.0),
                           (r"\ba minute|\bدقيقه", 1.0), (r"half a minute|نص دقيقه", 0.5)) if re.search(rx, t)}
     for word, n in {**instant._ONES, **instant._TENS, **instant._AR_NUM}.items():
         for m in re.finditer(rf"\s{re.escape(word)}\s([^\W\d_]+)", t):
-            out.add(little.minutes(str(n), m[1]))
+            out.add(quick_answers.minutes(str(n), m[1]))
     return {round(x, 3) for x in out if x}
 
 
@@ -518,7 +518,7 @@ _ROOM_LIGHT = re.compile(r"(?:ال)?(?:نور|انوار|لمبه|لمبات|ا�
 
 def carried(kind: str, value: str, text: str, st) -> Step | None:
     """A command with his own words in it, through the same doors as when the quick rules hear it. None: not his words, or not hers to do at once."""
-    import by_name
+    import button_names
     his = given(value, text)
     if len(his) < 2 or not PROOF[kind].search(text) or _torn(kind, his, text):
         return None
@@ -543,7 +543,7 @@ def carried(kind: str, value: str, text: str, st) -> Step | None:
         return st.step("point", name=his) if len(his) <= 40 and len(his.split()) <= 4 and not instant._NO_NAME.fullmatch(plain) else None
     if kind == "type":
         return None if len(his.split()) > 12 or instant._NOT_DICTATED.search(his) or re.search(r"(?i)\s(?:(?:and|then) (?:then )?(?:press|hit|click|send|submit|tap)\b|و(?:اضغطي?|دوسي?|[اأ]?رسلي?ه?ا?)(?!\w))", his) else st.step("type", text=his)
-    if len(his) > 40 or len(his.split()) > 4 or instant._NO_NAME.fullmatch(plain) or by_name.careful(his) or actions.resolve(his):
+    if len(his) > 40 or len(his.split()) > 4 or instant._NO_NAME.fullmatch(plain) or button_names.careful(his) or actions.resolve(his):
         return None
     return st.step("touch", name=his)
 
@@ -1337,7 +1337,7 @@ class LocalMind:
         if self.p and self.p.poll() is None:
             return True
         self.off = fits() or ("" if self.model.is_dir() and self.python.exists() or self.cmd[0] != str(self.python) else "no model here")
-        if not self.off and hardware.pressure() >= 4:         # only getting tight is no reason: without it every small order takes seconds (keeper.py weighs that)
+        if not self.off and hardware.pressure() >= 4:         # only getting tight is no reason: without it every small order takes seconds (model_keeper.py weighs that)
             self.off = "the Mac is short of memory"
         if self.off:
             self.log(f"[local mind] off: {self.off}")

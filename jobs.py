@@ -123,7 +123,7 @@ class Jobs:
         self._timers: dict[str, threading.Timer] = {}
         self._shown: dict[str, float] = {}    # when a progress line was last passed on
         self._closed = False
-        self.his: Callable[[str, str], bool | None] = lambda about, cue: None      # his_words.fits over what he said last; the app puts it in
+        self.his: Callable[[str, str], bool | None] = lambda about, cue: None      # owner_asked.fits over what he said last; the app puts it in
         self._out: queue.Queue = queue.Queue()
         self._load()
         self._speaker = threading.Thread(target=self._speak, daemon=True, name="jobs-events")

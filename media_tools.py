@@ -14,13 +14,13 @@ from pathlib import Path
 import anyio
 from PIL import Image as Picture
 
+import app_choice
 import film
 import followers as lists
 import media_text
 import options
 import pictures
 import tastes
-import toolmap
 
 NAMES = ("pin", "unpin", "transcribe", "taste", "followers", "call_me", "make_picture", "make_video", "video_state", "tell_claude_code", "team_board", "plan", "show_panel", "interpret", "best_tool", "watch_me", "prove")
 PICTURES = {".png", ".jpg", ".jpeg", ".heic", ".gif", ".tiff", ".webp"}
@@ -280,7 +280,7 @@ def best_tool(job: str, choose: str = "") -> str:
     """Which app, site or tool of yours is best for a job on this Mac ("slides", "edit a photo", "دمج pdf"): what is installed, what is
     free, how you drive it, what to take if it fails. Ask it when more than one would do, or something failed. choose: the one Dev always
     wants for that job ("always use Keynote")."""
-    return toolmap.choose(job, choose) if choose else toolmap.advise(job)
+    return app_choice.choose(job, choose) if choose else app_choice.advise(job)
 
 
 _eyes = None
@@ -292,7 +292,7 @@ def watch_me(do: str = "start", name: str = "", say: list[str] | None = None) ->
     do="save" with name and say (2-5 ways he may ask for it, English and Saudi Arabic): from then on it runs at once, without you.
     do="cancel": forget it. Sending, paying and deleting stay his own to do."""
     global _eyes
-    import watch_me as eyes
+    import routine_recorder as eyes
     from routines import Refused, Routines
     if do == "start":
         _eyes = _eyes or eyes.Watcher(lambda text: _ov.send(op="note", key="watch", text=text, kind="info", secs=0.0))
@@ -317,8 +317,8 @@ def prove(checks: list[dict]) -> str:
     """Before you say that work is done: look whether it is true, quick and without a picture. One entry for each thing he asked for:
     {"file": path, "says": words in it, "minutes": changed within} | {"text": words that must be on the screen, "app": name} |
     {"app": name, "window": words in its title} | {"gone": path or words that must not be there any more}."""
-    import proof
-    return proof.prove(checks)[1] if checks else "Error: nothing to check."
+    import check_done
+    return check_done.prove(checks)[1] if checks else "Error: nothing to check."
 
 
 def register(mcp, ov) -> tuple[str, ...]:

@@ -1,4 +1,4 @@
-"""The careful listener's own process (started by second.py, runs in ~/.orbit/ears-venv).
+"""The careful listener's own process (started by listener.py, runs in ~/.orbit/ears-venv).
 
 It has its own process because it needs newer packages than the app, and so that a crash here never takes her
 ears down.
@@ -10,7 +10,7 @@ stdout:  one JSON line per request {"id":n, "text":str, "lang":"en"|"ar", "conf"
          first {"ev":"ready", "ms":int, "mb":int}, or {"ev":"error", "why":str} and the process ends
 It leaves when stdin closes, so it never outlives the app.
 
-second_server.py --check-clips folder    writes down in heard.json what it hears in every clip of the folder, and ends
+listener_server.py --check-clips folder    writes down in heard.json what it hears in every clip of the folder, and ends
 """
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ from pathlib import Path
 
 import numpy as np
 
-import made_of
+import model_versions
 
 SR = 16000
-MODEL = os.environ.get("ORBIT_SECOND_MODEL", made_of.EARS.place)
+MODEL = os.environ.get("ORBIT_SECOND_MODEL", model_versions.EARS.place)
 # Exact versions, so an update on the net can never change how she hears.
-PINNED = {p.place: p.version for p in (made_of.EARS, made_of.EARS_SMALL)}
+PINNED = {p.place: p.version for p in (model_versions.EARS, model_versions.EARS_SMALL)}
 NO_SPEECH = 0.5        # the model ends at once when nobody speaks; its chance of that above this: no words
 QUIET = 0.0010         # softer than this from start to end is an empty room
 LEAN = 0.02            # his language keeps the sentence unless the other one fits better than this

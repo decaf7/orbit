@@ -40,8 +40,8 @@ def mark(event) -> None:
     global _last_post
     Q.CGEventSetIntegerValueField(event, Q.kCGEventSourceUserData, TAG)
     _last_post = time.monotonic()
-    import clash
-    clash.acted(Q.CGEventGetType(event) not in (Q.kCGEventKeyDown, Q.kCGEventKeyUp, Q.kCGEventFlagsChanged))
+    import input_clashes
+    input_clashes.acted(Q.CGEventGetType(event) not in (Q.kCGEventKeyDown, Q.kCGEventKeyUp, Q.kCGEventFlagsChanged))
 
 
 def _program(pid: int) -> str:

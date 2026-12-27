@@ -4,7 +4,7 @@ Every state is looked up at the moment it is shown: Claude Code is asked who is 
 helpers are looked at. Nothing is called "ready" because it was ready once. What can't be known says so ("unknown"), it never says "ready".
 
     n = Needs(show, app); n.open("claude", ask="what he had asked"); n.check(); n.fix("claude"); n.close()
-show(card) draws it (face_needs.py); app has the few things only the running app knows. No window in here, so every way through can be tested."""
+show(card) draws it (face_connections.py); app has the few things only the running app knows. No window in here, so every way through can be tested."""
 from __future__ import annotations
 
 import json

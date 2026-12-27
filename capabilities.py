@@ -31,10 +31,10 @@ ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free mem
 
 
 class Tool(NamedTuple):
-    """One of Claude's tools. Every column is asked by somebody: needs by can.tool before it is tried, mistake and proof by mac_mcp._honest after it, most by report.py."""
-    needs: str               # only what it surely can't work without: permissions (keys of needs.py), "net", "app:This|or that"
+    """One of Claude's tools. Every column is asked by somebody: needs by can_do.tool before it is tried, mistake and proof by mac_mcp._honest after it, most by report.py."""
+    needs: str               # only what it surely can't work without: permissions (keys of connections.py), "net", "app:This|or that"
     mistake: str
-    most: float              # seconds; over it something is wrong. A first guess, like in can.py: facts.jsonl has the real ones (kind "tool")
+    most: float              # seconds; over it something is wrong. A first guess, like in can_do.py: facts.jsonl has the real ones (kind "tool")
     proof: str = ""          # how its answer shows that it worked; "" = it doesn't
 
 
@@ -69,7 +69,7 @@ TOOLS: dict[str, Tool] = {
     "how_to": Tool("", LOOKS, 2), "download": Tool("net", BACK, 15, "she tells him when it is there"), "downloads": Tool("", BACK, 5, "the list afterwards"),
     "install_app": Tool("", BACK, 180, "the maker's signature"), "get_app": Tool("net", BACK, 20, "she tells him when it is there"), "player": Tool("", BACK, 8, "its sound"),
     "play_turn": Tool("hands screen", STAYS, 120, "the squares that changed"), "hold_keys": Tool("hands", STAYS, 65), "react_keys": Tool("hands screen", STAYS, 65),
-    # more_tools.py
+    # media_tools.py
     "pin": Tool("", BACK, 3, FACE), "unpin": Tool("", BACK, 3, FACE), "transcribe": Tool("", LOOKS, 900), "taste": Tool("", STAYS, 3, "it counts them"), "followers": Tool("", LOOKS, 20),
     "call_me": Tool("", BACK, 3, KEPT), "make_picture": Tool("", BACK, 240, "the picture"), "make_video": Tool("", BACK, 15, "she tells him when it is ready"), "video_state": Tool("", LOOKS, 20),
     "tell_claude_code": Tool("", STAYS, 25, "it says who has read it"), "team_board": Tool("", BACK, 10, "the list afterwards"), "plan": Tool("", BACK, 3, FACE), "show_panel": Tool("", BACK, 3, FACE),

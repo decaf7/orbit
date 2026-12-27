@@ -30,7 +30,7 @@ def older_app() -> None:
 
 
 def start() -> None:
-    from background import no_icon
+    from dock_icon import no_icon
     no_icon()
     runpy.run_path(str(HERE / "app.py"), run_name="__main__")
 

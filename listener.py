@@ -8,7 +8,7 @@
 "" and None must stay apart: Ears throws an utterance away on "", but keeps the live words on None. So a
 failure here can never swallow something he said.
 
-The model lives in its own process (second_server.py). When that is missing or keeps dying, the older Whisper
+The model lives in its own process (listener_server.py). When that is missing or keeps dying, the older Whisper
 model takes over inside this process until it is back.
 """
 from __future__ import annotations
@@ -24,18 +24,18 @@ from pathlib import Path
 
 import numpy as np
 
-import made_of
+import model_versions
 
 
 def only_english() -> bool:
     """He told setup that he speaks no Arabic with her (install.NO_ARABIC). Then Arabic is no guess either: single English words came out right in 88 of 100 instead of 84."""
-    return made_of.only_english(Path(os.environ.get("ORBIT_HOME") or HOME))
+    return model_versions.only_english(Path(os.environ.get("ORBIT_HOME") or HOME))
 
 HERE = Path(__file__).resolve().parent
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 VENV = Path.home() / ".orbit" / "ears-venv" / "bin" / "python"
 FALLBACK = "mlx-community/whisper-large-v3-turbo"
-OWNER = ""             # a name to mend after "يا"; other names are mended by hearing.fix_names
+OWNER = ""             # a name to mend after "يا"; other names are mended by listener_choice.fix_names
 START_LIMIT = 90.0     # a start that takes longer than this is stuck
 RETRY = 300.0          # with the old model in charge, try the better one again this often
 
@@ -77,7 +77,7 @@ class Whisper:
 
 
 class Second:
-    SMALL = made_of.EARS_SMALL.place
+    SMALL = model_versions.EARS_SMALL.place
     LASTS = 60.0            # critical for so long without a break, though everything else that is idle has gone: then the small one listens. A peak changes nothing
     STAY, CALM = 1200.0, 60.0       # then it stays for at least this long, and critical must be over for this long: no going to and fro
     EASY = 600.0            # or sooner: so long with real room for the big one
@@ -93,13 +93,13 @@ class Second:
     def _meant(self) -> str:
         """Which one this person should have on this Mac: "big", or why not. Only what lies on the disk counts: nothing is fetched while he talks."""
         import hardware
-        english = made_of.only_english(HOME)
-        if made_of.ears(hardware.this().memory, english)[0] is not made_of.EARS:
-            return "english" if english and made_of.ENGLISH_SMALL else "small mac"
-        return "big" if self._here(made_of.EARS) else "missing"
+        english = model_versions.only_english(HOME)
+        if model_versions.ears(hardware.this().memory, english)[0] is not model_versions.EARS:
+            return "english" if english and model_versions.ENGLISH_SMALL else "small mac"
+        return "big" if self._here(model_versions.EARS) else "missing"
 
     def _small(self) -> bool:
-        return self._here(made_of.EARS_SMALL) and (bool(self.light) or self._meant() != "big")
+        return self._here(model_versions.EARS_SMALL) and (bool(self.light) or self._meant() != "big")
 
     def _env(self) -> dict:
         self._watch()
@@ -128,7 +128,7 @@ class Second:
         self._fine = now if self._bad is None and self._fine is None else None if self._bad is not None else self._fine
         self._room = None if not self.light or m.tight or hardware.fits(3.6) is not True else now if self._room is None else self._room
         if not self.light:
-            if self._bad is not None and now - self._bad >= self.LASTS and self._meant() == "big" and self._here(made_of.EARS_SMALL) and self.nothing_else():
+            if self._bad is not None and now - self._bad >= self.LASTS and self._meant() == "big" and self._here(model_versions.EARS_SMALL) and self.nothing_else():
                 self.light, self._since = "full", now
                 self._stay = min(3600.0, self._stay * 2) if now - self._back < 3600 else self.STAY       # full again so soon: longer this time
         elif self.light == "full" and self._up and not self._on_small and self._bad is None:
@@ -157,7 +157,7 @@ class Second:
 
     def _heard(self, a: dict) -> None:
         """Somebody who wanted no Arabic speaks it after all: from now on he has the listener of both languages, if it is on this Mac."""
-        if a.get("lang") == "ar" and not a.get("unsure") and len(str(a.get("text", "")).split()) >= 2 and made_of.only_english(HOME):
+        if a.get("lang") == "ar" and not a.get("unsure") and len(str(a.get("text", "")).split()) >= 2 and model_versions.only_english(HOME):
             try:
                 (HOME / "voices" / "arabic-spoken").touch()
             except OSError as e:
@@ -173,7 +173,7 @@ class Second:
         self.tell, self._on_small = tell, False
         self.talk, self.nothing_else = talk, nothing_else
         self.limit, self.log, self.retry = limit, log, retry
-        self.command = command or [str(VENV), "-u", str(HERE / "second_server.py")]
+        self.command = command or [str(VENV), "-u", str(HERE / "listener_server.py")]
         self.last: dict = {}                        # the latest answer with its numbers, for the log
         self._make_old = fallback or self._whisper
         self._old, self._old_lock = None, threading.Lock()
@@ -285,7 +285,7 @@ class Second:
                 continue
             good = self.last_start_ok and time.time() - started > 30
             bad = 0 if good else bad + 1
-            if bad == 2 and not self.last_start_ok and not self._on_small and self._here(made_of.EARS_SMALL) and "ORBIT_SECOND_MODEL" not in os.environ:
+            if bad == 2 and not self.last_start_ok and not self._on_small and self._here(model_versions.EARS_SMALL) and "ORBIT_SECOND_MODEL" not in os.environ:
                 self.light, self._since, bad, wait = "broken", time.monotonic(), 0, 0.5       # twice not even ready: the small one is better than none
                 self._stay = min(3600.0, self._stay * 2) if self._since - self._back < 3600 else self.STAY       # and again after the last try: longer this time
             wait = min(wait * 2, 8) if not good else 0.5 if self._hung < 3 else min(900, 60 * 2 ** (self._hung - 3))      # too slow a Mac: 2.6 GB are not loaded for nothing for ever

@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-WIDE, QUALITY = 1000, 62        # about 860 tokens; small print still comes as words (sight.py) or with zoom
+WIDE, QUALITY = 1000, 62        # about 860 tokens; small print still comes as words (window_text.py) or with zoom
 SAME = 0.012                    # less of the picture than this is a clock, a cursor, a blinking dot
 FRESH = 6.0                     # seconds a look is good for
 from ax_tree import PRIVATE as SECRET
@@ -65,7 +65,7 @@ class Eyes:
 
 
 def words_tell(seen: str) -> bool:
-    """Do the words of the app (sight.View) say what happened? Not in a photo, a film, a game, a drawing, a map: there is nothing to read or nothing new."""
+    """Do the words of the app (window_text.View) say what happened? Not in a photo, a film, a game, a drawing, a map: there is nothing to read or nothing new."""
     return seen.count("“") >= 7 and "nothing changed.]" not in seen and "nothing new.]" not in seen
 
 

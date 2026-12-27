@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from hearing import fold, near
+from listener_choice import fold, near
 
 LINK = re.compile(r"/(track|album|artist|playlist)/([A-Za-z0-9]{22})")
 KINDS = {"song": "track", "track": "track", "album": "album", "artist": "artist", "playlist": "playlist"}
@@ -131,9 +131,9 @@ def no_window() -> bool:
 
 def _how() -> str:
     """How far Spotify is: "" (no process), "starting" (its process is there and has not launched yet) or "there"."""
-    import starting
+    import open_app_wait
     p = subprocess.run(["pgrep", "-x", "Spotify"], capture_output=True, text=True, timeout=3).stdout.split()
-    return "" if not p else "starting" if (now := starting.look(int(p[0]))) is not None and not now[0] else "there"
+    return "" if not p else "starting" if (now := open_app_wait.look(int(p[0]))) is not None and not now[0] else "there"
 
 
 SLOWEST = 60.0          # so long a Spotify that is still starting is waited for. On a Mac short of memory the 14 s were over before it had a window, and he got YouTube instead
@@ -145,7 +145,7 @@ def _window() -> None:
 
 def blind() -> bool:
     """Its window is there but gives nothing to read, only an empty shell: so it is after its window was closed and made anew (
-    the right song stood on top of the page, and she waited 9 s for it). Then she reads the page by eye (song_eyes.py)."""
+    the right song stood on top of the page, and she waited 9 s for it). Then she reads the page by eye (spotify_screen.py)."""
     import ApplicationServices as AX
     app = _root()
     if app is None:
@@ -240,8 +240,8 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
                 break
             last = links
         elif not asked.strip() and not links and clock() > see and shell():
-            import song_eyes
-            got = (eyes or song_eyes.play)(query, kind, pick, state, stop)
+            import spotify_screen
+            got = (eyes or spotify_screen.play)(query, kind, pick, state, stop)
             if not got:
                 return False, "Stopped." if stop() else f"Spotify's page shows nothing that surely fits “{query}”, or it did not start. Look at it: its search is open."
             n = state()                                 # next time it needs no search at all

@@ -189,7 +189,7 @@ def kill_tree(proc: subprocess.Popen, grace: float = 1.5) -> None:
 
 # ---- what she knows about herself -------------------------------------------------------------------
 LIFE: set[str] = set()
-for _part in ("draw_tools", "self_tools", "life_tools", "ability_tools", "more_tools"):      # without one of them she works, just without what it adds
+for _part in ("draw_tools", "self_tools", "life_tools", "ability_tools", "media_tools"):      # without one of them she works, just without what it adds
     try:
         LIFE |= set(__import__(_part).NAMES)
     except Exception as e:
@@ -567,7 +567,7 @@ class _Turn:
     loose: int = 0                            # steps on the screen or in files since she last looked at what came of them
     proved: bool = False                      # she was asked once to look
     tries: int = 0
-    again: str = ""                           # why the last of these tries was needed, one of trail.AGAIN
+    again: str = ""                           # why the last of these tries was needed, one of wish_log.AGAIN
     acts: int = 0                             # tool calls so far, and the seconds in which at least one was running: the rest of its time she was thinking
     hands: float = 0.0
     since: float = 0.0
@@ -705,7 +705,7 @@ class Mind:
             return any(time.time() - t.t0 > self.A_WHILE for t in self._turns if not t.stopping)
 
     def lately(self) -> list[dict]:
-        """The last exchanges and the one going on, for his_words.fits."""
+        """The last exchanges and the one going on, for owner_asked.fits."""
         with self._lock:
             return [*self.talk, *({"he": t.he, "she": t.reply, "strange": t.strange} for t in self._turns)]
 
@@ -922,8 +922,8 @@ class Mind:
         if self._proc and not self._hold and not self._eof:
             self._deliver(u, text)
 
-    eyes = None                     # eyes.Eyes: a small picture of his screen with each sentence, when it changed
-    brush = None                    # live_open.Early around live_brush.LiveBrush: her strokes on his screen while she still writes them
+    eyes = None                     # window_picture.Eyes: a small picture of his screen with each sentence, when it changed
+    brush = None                    # open_app_early.Early around live_brush.LiveBrush: her strokes on his screen while she still writes them
 
     def _stop(self, *turns: _Turn) -> None:
         if self.brush and any(t.running for t in turns):

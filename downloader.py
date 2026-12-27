@@ -322,15 +322,15 @@ def work(file: Path, pause=time.sleep) -> None:
             s["state"] = "installing"
             _save(s)
             try:
-                import catalog
-                import installer
+                import app_catalog
+                import app_installer
                 def new() -> set:
-                    return {p for p in installer.APPS.glob("*.app")}
+                    return {p for p in app_installer.APPS.glob("*.app")}
                 before = new()
-                said = catalog.put_in(s["path"], s["install"]["app"], s["install"]["name"]) if not stop.exists() else None
+                said = app_catalog.put_in(s["path"], s["install"]["app"], s["install"]["name"]) if not stop.exists() else None
                 if stop.exists():                       # he called it off while it was being put in: what it brought goes, what was there stays
                     stop.unlink()
-                    left = [p for p in [*(p for p in new() - before if said and p.stem.lower() in (s["install"]["app"].lower(), s["install"]["name"].lower())), final] if p.exists() and not installer._trash(p)]
+                    left = [p for p in [*(p for p in new() - before if said and p.stem.lower() in (s["install"]["app"].lower(), s["install"]["name"].lower())), final] if p.exists() and not app_installer._trash(p)]
                     s |= {"state": "cancelled", "note": f"still there: {', '.join(p.name for p in left)}" if left else ""}
                     return _save(s)
                 s["state"] = "installed"

@@ -16,9 +16,9 @@ from pathlib import Path
 import anyio
 
 import face_brush      # her brush on the see-through layer
+import krita_painting        # Krita
 import live_brush
-import more_tools
-import painting        # Krita
+import media_tools
 import pictures
 import sketch          # curves, SVG paths, shading lines
 from computer import HandsOff
@@ -167,12 +167,12 @@ async def paint(shapes: list[dict], new: bool = False, name: str = "", paper: st
     save = _paper(name, new)
     try:
         if len(shapes) > 400:
-            raise painting.Trouble(f"{len(shapes)} shapes are too many for one call (at most 400). Nothing painted: split it")
-        strokes = painting.strokes_of(shapes, _edge, sketch.hatch)
+            raise krita_painting.Trouble(f"{len(shapes)} shapes are too many for one call (at most 400). Nothing painted: split it")
+        strokes = krita_painting.strokes_of(shapes, _edge, sketch.hatch)
         _core.ov.status("acting", "Painting")
         s = await anyio.to_thread.run_sync(functools.partial(
-            painting.paint, strokes, new, save.stem, paper, save, lambda: gone.is_set() or halted(since)), abandon_on_cancel=True)
-    except (painting.Trouble, ValueError, TypeError, IndexError, KeyError, AttributeError) as e:
+            krita_painting.paint, strokes, new, save.stem, paper, save, lambda: gone.is_set() or halted(since)), abandon_on_cancel=True)
+    except (krita_painting.Trouble, ValueError, TypeError, IndexError, KeyError, AttributeError) as e:
         return f"Error: {e}"
     finally:
         gone.set()
@@ -181,7 +181,7 @@ async def paint(shapes: list[dict], new: bool = False, name: str = "", paper: st
     png, said = save.with_suffix(".png"), f"Painted. Saved: {save} and {save.with_suffix('.png').name}"
     if not look or not png.is_file():
         return said
-    return [said, more_tools.shown(await anyio.to_thread.run_sync(more_tools.small, png))]
+    return [said, media_tools.shown(await anyio.to_thread.run_sync(media_tools.small, png))]
 
 
 _paper_now: list[Path] = []
@@ -298,7 +298,7 @@ async def artist(what: str = "", style: str = "oil painting", on: str = "screen"
     if not drawn:
         return f"A blank {on} lies on his screen, x {box[0] / k:.0f} to {(box[0] + box[2]) / k:.0f}, y {box[1] / k:.0f} to {(box[1] + box[3]) / k:.0f} in screenshot pixels, until cleared. Draw on it with clear_first=false."
     return [f"Painted, he sees it; it stays until cleared (screen_brush with no strokes). Saved: {save}. To keep it as a card he can move: pin(image). Look at it as a critic; if something is wrong, "
-            "one artist(change=...) at most.", more_tools.shown(await anyio.to_thread.run_sync(more_tools.small, save))]
+            "one artist(change=...) at most.", media_tools.shown(await anyio.to_thread.run_sync(media_tools.small, save))]
 
 
 def write_on_screen(text: str, x: float | None = None, y: float | None = None, size: int = 90, style: str = "hand", colors: str = "", seconds: int = 0,

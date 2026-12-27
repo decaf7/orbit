@@ -179,7 +179,7 @@ def described(data: bytes) -> dict:
 
 
 def main() -> None:
-    from background import no_icon
+    from dock_icon import no_icon
     no_icon()                               # else a rocket jumps in his Dock whenever she types
     from Foundation import NSDate, NSRunLoop
     d = _carbon()

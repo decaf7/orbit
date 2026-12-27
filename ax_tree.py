@@ -65,7 +65,7 @@ _woke_at: dict[int, float] = {}       # when an app was first asked: its content
 AX.AXUIElementSetMessagingTimeout(AX.AXUIElementCreateSystemWide(), TIMEOUT)  # for the whole process
 
 
-asked = [0]                   # questions to other apps so far, for the numbers (seek.py): each one waits for the app's answer
+asked = [0]                   # questions to other apps so far, for the numbers (search_stats.py): each one waits for the app's answer
 looked = {"win": True, "seen": 0, "late": False}      # the last scan: was there a window, how many controls did it show, did the time run out
 
 
@@ -442,9 +442,9 @@ def field_name(query: str) -> str | None:
 
 def _fields_first(items: list[Item], query: str) -> None:
     """Asked for a field: one that takes text and has that name beats a button or a caption that says the same."""
-    import findkind
+    import search_field
     name = field_name(query)
-    if not name or findkind.kind(query):        # a search field and an address bar have their own rules
+    if not name or search_field.kind(query):        # a search field and an address bar have their own rules
         return
     bare = lambda t: re.sub(r"\bال", "", norm(t))
     named = []
@@ -547,9 +547,9 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
     """(app name, controls best first). `menus`: also look in the menu bar; `far`: also at what is
     scrolled out of sight and in the app's other windows. Both only when the window itself has no
     exact match, because they take longer. `want`: the role asked for; `seen`: filled with how complete the look was."""
-    import findkind
-    kinded = findkind.kind(query)
-    page = bool(kinded) and kinded[0] == "search" and findkind.browser(pid or front_pid())
+    import search_field
+    kinded = search_field.kind(query)
+    page = bool(kinded) and kinded[0] == "search" and search_field.browser(pid or front_pid())
     if kinded and not (kinded[1] or want == "field"):
         kinded = None            # a bare "search" may be the button that says so: by its words, as before
     elif kinded:
@@ -566,7 +566,7 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
         extra = [w for w in every[:8] if w != win and _attr(w, "AXSubrole") not in ("AXStandardWindow", "AXDialog")]
         found, hollow = [], False
         open_now = ([win] if win is not None else []) + extra[:3]
-        if kinded and (sure := findkind.targeted(kinded[0], open_now, focus, end, page)):
+        if kinded and (sure := search_field.targeted(kinded[0], open_now, focus, end, page)):
             looked.update(win=True, seen=len(sure), late=False)
             return _app_name(pid), sure
         if seen is not None:
@@ -578,10 +578,10 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
             break
         time.sleep(0.08)  # first look at a web app: its content appears a moment after being asked for
     looked.update(win=win is not None, seen=len(found), late=time.monotonic() >= end)
-    tidy = findkind.page_only(_tidy(found, focus), pid, query) if page else _tidy(found, focus)
+    tidy = search_field.page_only(_tidy(found, focus), pid, query) if page else _tidy(found, focus)
     items = _rank(tidy, query)
     if kinded:
-        items = findkind.weigh(*kinded, items, tidy, page)
+        items = search_field.weigh(*kinded, items, tidy, page)
     sure = lambda: any(r.score >= 0.98 and "AX" + r.role in ACTIONABLE for r in items)
     if query and menus and not sure():
         bar = _attr(root, "AXMenuBar")
@@ -597,8 +597,8 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
             seen["cut"] = seen.get("cut", False) or deeper.get("cut", False)
             seen["silent"] = seen.get("silent", 0) + deeper.get("silent", 0)
             seen["late"] = seen.get("late", False) or deeper.get("late", False)
-        tidy = findkind.page_only(_tidy(more, focus), pid, query) if page else _tidy(more, focus)
-        items = (findkind.weigh(*kinded, _rank(tidy, query), tidy, page) if kinded else _rank(tidy, query)) or items
+        tidy = search_field.page_only(_tidy(more, focus), pid, query) if page else _tidy(more, focus)
+        items = (search_field.weigh(*kinded, _rank(tidy, query), tidy, page) if kinded else _rank(tidy, query)) or items
     return _app_name(pid), items
 
 
@@ -1025,9 +1025,9 @@ def context_line() -> str:
         if isinstance(sel, str) and sel.strip():
             parts.append(f"selected text: “{quoted(sel.strip()[:1500])}”")
         try:
-            import desk
-            if desk.active():
-                her = desk.current()[0]
+            import virtual_display
+            if virtual_display.active():
+                her = virtual_display.current()[0]
                 parts.append("own screen: on" + (f" (you are working in {her})" if her else ""))
         except Exception:
             pass

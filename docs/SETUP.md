@@ -4,7 +4,7 @@
 
 `./setup.sh` installs everything and opens Orbit: Python packages, the audio helpers, the voices, the speech models and the app. If it stops halfway, run it again; finished parts are kept. What each step said is in `setup.log`, in Orbit's folder; while an update isn't finished, in `~/.orbit-app.new`.
 
-**After an update,** setup compares what is on your Mac with what this version of Orbit wants (`made_of.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 2.1 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
+**After an update,** setup compares what is on your Mac with what this version of Orbit wants (`model_versions.py` lists every model with its exact version), and gets only what is older, damaged or half finished. A new voice or engine is made beside the old one and takes its place when it is whole. For that moment it needs the space twice: 2.1 GB for the English voice, about 1 GB for each of the others. Then the old one goes. If something goes wrong, the old one is still there.
 
 **An Orbit from before** is no reason to clean up by hand. Setup asks before it closes an open Orbit, and closes it the way its own menu does. Helpers that an Orbit left running when it crashed are ended, but only those that are proven to be Orbit's by their exact path. Then it copies what is yours (settings, memory, notes, routines, reminders) into `~/.orbit/backups`; the newest three copies stay. At the end it looks at everything once more and says of each thing whether it is ok, not ok, or can't be told from outside.
 
@@ -85,7 +85,7 @@ git clone https://github.com/decaf7/orbit && cd orbit
 ```
 .venv/bin/python -c 'import instant; print(instant.match("put Safari on the left", "en", {}))'
                                           what the quick rules make of a sentence. [] or None: they leave it to somebody else
-.venv/bin/python -I can.py                every kind of order: what it needs, and how bad a mistake is
+.venv/bin/python -I can_do.py             every kind of order: what it needs, and how bad a mistake is
 .venv/bin/python -I capabilities.py tab   everything Orbit can do that has "tab" in it, and who does it
 .venv/bin/python -I hardware.py           what Orbit thinks of this Mac
 .venv/bin/python -I timeline.py           your last wishes, step by step, with times. Also puts a text file on the Desktop
@@ -94,4 +94,4 @@ git clone https://github.com/decaf7/orbit && cd orbit
 
 Then try your change by hand, with Orbit open, and write in the pull request on which Mac you did that.
 
-**What Orbit is built from.** `requirements.txt` has the Python packages with their exact versions. `install.py` has those of the two engines (`ROOMS`) and of the picture maker (`PAINTER`), and `made_of.py` every model. Packages that these bring along are not pinned.
+**What Orbit is built from.** `requirements.txt` has the Python packages with their exact versions. `install.py` has those of the two engines (`ROOMS`) and of the picture maker (`PAINTER`), and `model_versions.py` every model. Packages that these bring along are not pinned.

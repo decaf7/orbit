@@ -1,5 +1,5 @@
 """Fetches what Orbit needs besides her own code: voices, listeners and memory search. setup.sh runs it; running it again is safe,
-because what is already there and whole is left alone. What is damaged, half finished or older than this version wants is fetched again (made_of.py).
+because what is already there and whole is left alone. What is damaged, half finished or older than this version wants is fetched again (model_versions.py).
 
 .venv/bin/python install.py            everything
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
@@ -32,8 +32,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hardware  # noqa: E402
 import local_mind  # noqa: E402
-import made_of  # noqa: E402
-from made_of import Part  # noqa: E402
+import model_versions  # noqa: E402
+from model_versions import Part  # noqa: E402
 
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"      # everything here is public. An account left on this Mac is not sent along, and one that ran out would be refused
 WINDOW = os.environ.get("ORBIT_WINDOW") == "1"       # the setup window shows sentences, no progress bars; count() says how far it is
@@ -42,13 +42,13 @@ if WINDOW:
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first download, with and without the Arabic voice
-FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (made_of.TURN, made_of.VAD)}      # file: (where from, its SHA-256)
+FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (model_versions.TURN, model_versions.VAD)}      # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
 TESTED = Path(__file__).with_name("constraints-voice.txt")       # and what comes along with them. Not in recipe(): a finished one is not made again for this
-ENGLISH_ONLY = "--arabic" not in sys.argv and (made_of.only_english(HOME) or "--english" in sys.argv and not (HOME / "voices/saudi/model/t3.safetensors").is_file())
-MODELS = (made_of.CLIP, *made_of.ears(hardware.this().memory, ENGLISH_ONLY), made_of.MEANING)       # second.py chooses the listener the same way
-_brain = made_of.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else made_of.BRAIN       # as local_mind.py chooses: none where it doesn't fit
+ENGLISH_ONLY = "--arabic" not in sys.argv and (model_versions.only_english(HOME) or "--english" in sys.argv and not (HOME / "voices/saudi/model/t3.safetensors").is_file())
+MODELS = (model_versions.CLIP, *model_versions.ears(hardware.this().memory, ENGLISH_ONLY), model_versions.MEANING)       # listener.py chooses the listener the same way
+_brain = model_versions.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else model_versions.BRAIN       # as local_mind.py chooses: none where it doesn't fit
 BRAIN_FROM = _brain.place + _brain.version + "/"
 BRAIN = ("", "", "") if local_mind.fits() else (_brain.file, _brain.sum, Path(_brain.folder).name)         # (file, its SHA-256, folder)
 REFUSED = "refused"               # beside the quick brain: the version that was no good on this Mac, so that it is not fetched again and again
@@ -111,15 +111,15 @@ def say(text: str) -> None:
 
 def plainly(name: str) -> str:
     """For the setup window: what a part is for. Its real name says nothing to somebody who only wants to talk to his Mac."""
-    return {"tts-venv": "the voice engine", "ears-venv": "the listening engine", made_of.EARS.place: "the part that listens", made_of.EARS_SMALL.place: "the light part that listens",
-            made_of.CLIP.place: "the part that shapes the voice", made_of.MEANING.place: "the part that searches the memory"}.get(name, "a small helper") if WINDOW else name
+    return {"tts-venv": "the voice engine", "ears-venv": "the listening engine", model_versions.EARS.place: "the part that listens", model_versions.EARS_SMALL.place: "the light part that listens",
+            model_versions.CLIP.place: "the part that shapes the voice", model_versions.MEANING.place: "the part that searches the memory"}.get(name, "a small helper") if WINDOW else name
 
 
 def in_words(name: str) -> str:
     """For --check: the name of a part, and in brackets what it is. The name comes first, because it says where to look."""
-    what = {"tts-venv": "the voice engine", "ears-venv": "the listening engine", "voices/english/model.safetensors": made_of.ENGLISH.what, "voices/saudi/model/t3.safetensors": made_of.ARABIC.what,
+    what = {"tts-venv": "the voice engine", "ears-venv": "the listening engine", "voices/english/model.safetensors": model_versions.ENGLISH.what, "voices/saudi/model/t3.safetensors": model_versions.ARABIC.what,
             "voices/saudi/ref-ar.wav": "the clip the Arabic voice follows"}
-    what |= {f"{p.folder}/{Path(p.file).name}": p.what for p in (made_of.TURN, made_of.VAD)} | {p.place: p.what for p in MODELS} | {"localmind/" + BRAIN[2]: _brain.what}
+    what |= {f"{p.folder}/{Path(p.file).name}": p.what for p in (model_versions.TURN, model_versions.VAD)} | {p.place: p.what for p in MODELS} | {"localmind/" + BRAIN[2]: _brain.what}
     return f"{name} ({what[name]})" if name in what else name
 
 
@@ -144,14 +144,14 @@ def here_now() -> float:
 
 
 def expect(gone: list[str]) -> None:
-    """What this setup fetches, by the sizes in made_of.py. The engines' Python packages have no size there, so they are not in it."""
+    """What this setup fetches, by the sizes in model_versions.py. The engines' Python packages have no size there, so they are not in it."""
     from huggingface_hub.constants import HF_HUB_CACHE
     COMING.clear()
     COMING.update({p.place: Coming(p.size, Path(HF_HUB_CACHE) / f"models--{p.place.replace('/', '--')}") for p in MODELS if p.place in gone})
     if "voices/english/model.safetensors" in gone:
-        COMING["english"] = Coming(made_of.ENGLISH.size, VOICE.with_name("english.download"))
+        COMING["english"] = Coming(model_versions.ENGLISH.size, VOICE.with_name("english.download"))
     if "voices/saudi/model/t3.safetensors" in gone:
-        COMING["arabic"] = Coming(made_of.ARABIC.size, SAUDI / "download")
+        COMING["arabic"] = Coming(model_versions.ARABIC.size, SAUDI / "download")
     if BRAIN[0] and "localmind/" + BRAIN[2] in gone:
         COMING["brain"] = Coming(_brain.size, HOME / "localmind" / f"{BRAIN[0]}.part")
 
@@ -330,9 +330,9 @@ def ready(folder: Path, version: str, need: tuple[str, ...]) -> bool:
 
 def made_here() -> list[tuple[str, Path, str, tuple[str, ...]]]:
     """The models that are finished on this Mac: (what --check calls it, folder, version, the files it can't do without)."""
-    out = [("voices/english/model.safetensors", VOICE, made_of.ENGLISH.version, made_of.ENGLISH.only)]
+    out = [("voices/english/model.safetensors", VOICE, model_versions.ENGLISH.version, model_versions.ENGLISH.only)]
     if wants_arabic():
-        out.append(("voices/saudi/model/t3.safetensors", SAUDI / "model", made_of.ARABIC.version, ("t3.safetensors", "tokenizer.json")))
+        out.append(("voices/saudi/model/t3.safetensors", SAUDI / "model", model_versions.ARABIC.version, ("t3.safetensors", "tokenizer.json")))
     if BRAIN[0]:
         at = HOME / "localmind" / BRAIN[2]
         out.append(("localmind/" + BRAIN[2], at, version_of(at) if no_good() == BRAIN[1] else BRAIN[1], ("model.safetensors",)))
@@ -381,14 +381,14 @@ def english(python: Path) -> None:
         if (VOICE / "download").is_dir() and not load.exists():         # where an earlier setup began it
             (VOICE / "download").replace(load)
         with coming("english"):
-            source = original(made_of.ENGLISH, load)
+            source = original(model_versions.ENGLISH, load)
         say("preparing the English voice for this Mac" if WINDOW else "making it small")
         with fresh(VOICE) as new:
             subprocess.run([python, "-I", "-c", SMALL, str(Path(__file__).resolve().parent), source, new], check=True)
-            for f in made_of.ENGLISH.only:
+            for f in model_versions.ENGLISH.only:
                 if not (new / f).exists():
                     shutil.copyfile(source / f, new / f)
-            finish(new, made_of.ENGLISH.version)
+            finish(new, model_versions.ENGLISH.version)
     for rest in (load, VOICE / "download", VOICE / "part"):
         shutil.rmtree(rest, ignore_errors=True)
 
@@ -512,12 +512,12 @@ def arabic(python: Path) -> None:
     if not is_ready(SAUDI / "model"):
         say("getting the Arabic voice")
         with coming("arabic"):
-            source = original(made_of.ARABIC, SAUDI / "download")
+            source = original(model_versions.ARABIC, SAUDI / "download")
         say("preparing the Arabic voice for this Mac" if WINDOW else "converting the Arabic voice")
         with fresh(SAUDI / "model") as new:
-            subprocess.run([python, "-I", "-c", CONVERT, source / made_of.ARABIC.file, new / "t3.safetensors"], check=True)
+            subprocess.run([python, "-I", "-c", CONVERT, source / model_versions.ARABIC.file, new / "t3.safetensors"], check=True)
             shutil.copyfile(source / "mtl_tokenizer.json", new / "tokenizer.json")
-            finish(new, made_of.ARABIC.version)
+            finish(new, model_versions.ARABIC.version)
     shutil.rmtree(SAUDI / "download", ignore_errors=True)
 
 
@@ -536,7 +536,7 @@ def pictures() -> None:
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", PAINTER], check=True)
     say("getting the picture model, 16 GB")
     from huggingface_hub import snapshot_download
-    snapshot_download(made_of.PICTURES.place, revision=made_of.PICTURES.version, local_dir=load, allow_patterns=list(made_of.PICTURES.only))
+    snapshot_download(model_versions.PICTURES.place, revision=model_versions.PICTURES.version, local_dir=load, allow_patterns=list(model_versions.PICTURES.only))
     say("preparing the picture maker for this Mac" if WINDOW else "making it small")
     shutil.rmtree(part, ignore_errors=True)
     subprocess.run([python, art / "venv/bin/mflux-save", "--model", load, "--base-model", "flux2-klein-4b", "--quantize", "8", "--path", part], check=True)
@@ -590,8 +590,8 @@ def main() -> None:
     if "--voice-notes" in sys.argv:
         return voice_notes()
     if "--obsidian" in sys.argv:
-        import brain
-        raise SystemExit(not brain.set_up(say))
+        import brain_notes
+        raise SystemExit(not brain_notes.set_up(say))
     if "--pictures" in sys.argv:
         return pictures()
     if "--back" in sys.argv:
@@ -612,8 +612,8 @@ def main() -> None:
             back(folder)
     gone = missing()
     if "--check" not in sys.argv:
-        import brain
-        made = brain.start()
+        import brain_notes
+        made = brain_notes.start()
         say("checking what is already here" if WINDOW else "her memory is ready" if made else "her memory is already here")
     if "--check" in sys.argv:
         print("\n".join(map(in_words, gone)) or "Everything is here: every voice, model and engine, whole and in the right version.")
