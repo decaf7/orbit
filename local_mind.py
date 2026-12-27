@@ -601,6 +601,12 @@ AFTER_WORDS = re.compile(r"volume|mute|unmute|brightness|dark$|light$|timer|tell
 BEFORE_WORDS = re.compile(AFTER_WORDS.pattern + r"|quit |hide |pause$")
 
 
+_SKY = re.compile(r"(?i)\b(?:outside|out there|sky|sun|sunset|winter)\b|(?:^|\s)(?:برا|السما|الشمس|الجو)(?=\s|$)")
+_SCREEN = re.compile(r"(?i)\b(?:screen|display|mac\w*|laptop|monitor|bright(?:ness|en)|see|read|turn|dim)\b|شاش|سطوع|اشوف|أشوف|ارفع|نزل|زيد|خفف|قلل")
+# "the right side of my face", "الجهة الثانية من الشارع": a side of something that is no window
+_SIDE_OF = re.compile(r"(?i)\b(?:left|right|other|top|bottom|upper|lower)(?: hand)?(?: side| half)? of (?!(?:the |my |this |that )?(?:screen|display|monitor|window|desktop|mac|laptop)\b)|(?:جهة|جهه|ناحية|ناحيه|يمين|يسار|طرف)(?: \S+)? من (?!(?:ال)?(?:شاش|نافذ|نافذه|ديسكتوب|ماك))")
+
+
 def _contrary(parts: list[str], text: str, ctx: dict) -> str:
     """Both ways at once ("mute unmute"), or another thing than the one he is in the middle of ("up a bit more" after the volume is no scrolling)."""
     for a, b in (("mute", "unmute"), ("dark", "light"), ("volume up", "volume down"), ("brightness up", "brightness down"), ("play", "pause"), ("next", "previous"), ("zoom in", "zoom out"), ("newtab", "closetab"),
@@ -614,6 +620,10 @@ def _contrary(parts: list[str], text: str, ctx: dict) -> str:
         return "both ways"
     if {"close", "restore", "newwindow"} & set(parts) and OUTDOORS.search(text):
         return "which window?"
+    if any(p.startswith("brightness") for p in parts) and _SKY.search(text) and not _SCREEN.search(text):
+        return "not on the Mac"                          # "it's getting dark outside"
+    if {p.split()[0] for p in parts if p} & {"left", "right", "top", "bottom", "swap"} and _SIDE_OF.search(text):
+        return "not on the Mac"
     last = ([s for s in ctx.get("last_steps") or [] if hasattr(s, "op")] or [None])[-1] if float(ctx.get("last_age") or 0) < 90 else None
     ops = {{"nudge": "window", "volume": "volume", "brightness": "brightness", "scroll": "scroll", "zoom": "zoom"}.get(p.split()[0], "window" if p.split()[0] in WINDOWS else p) for p in parts}
     if ONLY_WAY.match(text) and (not last or ops != {last.op}):
