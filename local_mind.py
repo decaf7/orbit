@@ -388,6 +388,41 @@ def durations(text: str) -> set[float]:
     return {round(x, 3) for x in out if x}
 
 
+_THERE = (r"(?:(?<![^\W_])(?:in|on|at|inside|using|through|via|from|within)\s+(?:the\s+|my\s+|an?\s+)?|(?<![^\W_])(?:في|على|علي|من|داخل)\s+|(?<![^\W_])(?:بال|في ال|ب)(?=\w{3}))")
+_LOOKS_IN = re.compile(r"(?i)" + _THERE + r"(?=(?P<a>[^\W_][\w.']*(?:\s+[^\W_][\w.']*){0,2}))")
+_LOOKS_THROUGH = re.compile(r"(?i)\b(?:search|check|browse)\s+(?:the\s+|my\s+)?(?P<a>[^\W_][\w.']*(?:\s+[^\W_][\w.']*){0,2}?)\s+for\b|\b(?:open|go to|launch)\s+(?:the\s+|my\s+)?(?P<b>[^\W_][\w.']*(?:\s+[^\W_][\w.']*){0,2}?)\s*,?\s+(?:and|then)\b"
+                             r"|(?:افتحي?|روحي?|ادخلي?)\s+(?:على\s+|ل)?(?P<c>[^\W_]+(?:\s+[^\W_]+)??)\s+و(?=\w{3})")
+_THE_WEB = re.compile(r"(?i)(?:web|internet|net|browser|google|online|it|there|here|this|that|me|a|new|another|tab|computer|mac|النت|الانترنت|الإنترنت|انترنت|نت|الويب|المتصفح|متصفح|قوقل|جوجل|غوغل|هنا|هناك|لي|فضلك|جديد)")
+_A_QUESTION = re.compile(r"(?i)\W*(?:how|why|what|when|who|where|which|is|are|can|does|do|كيف|ليش|ليه|وش|متى|مين|وين|هل|طريقة|طريقه)\b")
+_HOMES = {"google": {"Google"}, "youtube": {"YouTube"}, "video": {"YouTube"}, "song": {"Spotify"}}
+_PLAYS = re.compile(r"(?i)sound ?cloud|anghami|deezer|tidal|انغامي|أنغامي|ساوند ?كلاود")
+
+
+def elsewhere(kind: str, his: str, text: str) -> str:
+    """The app or site he wants it looked for in, when this order would take it somewhere else: "search for a good movie in Stremio" went to
+    Google, and the last two words were simply left over. A place inside his own words counts only when it is a name she knows ("in Maps", not
+    "in Jeddah"), and never in a question ("how to post on Instagram" is one for Google)."""
+    own, hers = _HOMES[kind] | {actions.browser_name()}, {w.lower() for w in re.findall(r"[^\W_]+", his)}
+    asks = bool(_A_QUESTION.match(his))
+    for rx in (_LOOKS_THROUGH, _LOOKS_IN):
+        for m in rx.finditer(text):
+            words = next(x for x in m.groups() if x).split()
+            if inside := {w.lower() for w in re.findall(r"[^\W_]+", words[0])} <= hers:
+                if asks:
+                    continue
+            for n in range(len(words), 0, -1):
+                t = actions.resolve(" ".join(words[:n]), ("app", "site"))
+                if t:
+                    if t.name not in own:
+                        return t.name
+                    break
+            else:
+                bare = kind != "song" and m[0].endswith((" ", "\u00a0")) and not _THE_WEB.fullmatch(words[0]) and not AROUND.match(words[0])
+                if not inside and (bare or _PLAYS.match(words[0])):
+                    return words[0]
+    return ""
+
+
 def carried(kind: str, value: str, text: str, st) -> Step | None:
     """A command with his own words in it, through the same doors as when the quick rules hear it. None: not his words, or not hers to do at once."""
     import by_name
@@ -782,6 +817,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
         if m := CARRY.fullmatch(p):
             if any(not BEFORE_WORDS.match(q) and not (m[1] == "song" and q == "open Spotify") for q in parts[:k]) or not read():
                 return None, "not ready for it"
+            if m[1] in _HOMES and elsewhere(m[1], given(m[2], text), text):
+                return None, "in another place"
             st = carried(m[1], m[2], text, instant._State("en", ctx))
             if not st:
                 return None, f"no {m[1]}"

@@ -1384,7 +1384,7 @@ _GOOGLE_DID = re.compile(r"(?!(?:how|what|who|why|when|where|which|whose) |(?:is
 
 
 @_rule("en", r"(?:search|look up|look)(?: on| in)? (?P<w>google|youtube|you tube) for (?P<q>.+)", r"(?P<w>google) (?P<q>.+)",
-       r"(?:search|search for|look up) (?P<q>.+) on (?P<w>google|youtube|you tube)")
+       r"(?:search for|search|look up) (?P<q>.+) on (?P<w>google|youtube|you tube)")
 def _search_en(m, st):
     if m.group(0).startswith("google ") and _GOOGLE_DID.match(m["q"]):
         return None                                      # "Google was founded in 1998" is about the company
