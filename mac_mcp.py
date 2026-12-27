@@ -3278,6 +3278,8 @@ def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0,
         if sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
             last, still, moved, early = now, time.monotonic(), True, False
         elif moved and time.monotonic() - still >= (max(calm, 2.0) if early else calm):
+            if early:
+                _earlier[1] = None              # said once: if she waits again, what she waits for was not there yet
             saw.append(f"The window had changed before this wait and stood still for {time.monotonic() - begun:.1f} s. If what you wait for is missing, wait for its words." if early else
                        f"The window changed and stands still now, after {time.monotonic() - begun:.1f} s.")
             return True
