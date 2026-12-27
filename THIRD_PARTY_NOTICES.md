@@ -16,6 +16,8 @@ Setup downloads Python from [python-build-standalone](https://github.com/astral-
 
 Setup installs BlackHole by Existential Audio unless you switch voice messages off, and Orbit can fetch WhatsApp or Spotify when you ask for it. None of them is included in Orbit; each has its own license.
 
+The Python packages named in `requirements.txt`, `constraints.txt` and `constraints-voice.txt` are downloaded by setup from PyPI. None of them is included in Orbit, and each keeps its own license: most are under MIT, BSD or Apache 2.0, pynput is under the LGPL 3.0.
+
 Setup also downloads ffmpeg through the `imageio-ffmpeg` package. It is a separate program under its own license (GPL).
 
 ## Voices
