@@ -96,6 +96,9 @@ def tools() -> dict[str, str]:
     return out
 
 
+ORDERS["tell"] = (ORDERS["tell"][0] + ", the time in a city, how far off a day is and which weekday, miles in kilometers and the like", ORDERS["tell"][1])
+
+
 def everything() -> list[Can]:
     import actions
     import instant

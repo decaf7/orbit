@@ -172,6 +172,80 @@ def number(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 else f"{x:,.2f}".rstrip("0").rstrip(".")
 
 
+# ---- small answers nobody has to think about: the time in a city, days and dates, a measure in another one ------------------
+_MORE_CITIES = {"riyadh": "Asia/Riyadh", "jeddah": "Asia/Riyadh", "mecca": "Asia/Riyadh", "makkah": "Asia/Riyadh", "medina": "Asia/Riyadh", "dammam": "Asia/Riyadh", "abu dhabi": "Asia/Dubai", "doha": "Asia/Qatar", "san francisco": "America/Los_Angeles",
+                "washington": "America/New_York", "boston": "America/New_York", "miami": "America/New_York", "houston": "America/Chicago", "dallas": "America/Chicago", "seattle": "America/Los_Angeles", "las vegas": "America/Los_Angeles",
+                "beijing": "Asia/Shanghai", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "barcelona": "Europe/Madrid", "milan": "Europe/Rome", "munich": "Europe/Berlin", "frankfurt": "Europe/Berlin", "geneva": "Europe/Zurich",
+                "manchester": "Europe/London", "alexandria": "Africa/Cairo", "marrakech": "Africa/Casablanca", "bali": "Asia/Makassar", "osaka": "Asia/Tokyo", "la": "America/Los_Angeles", "nyc": "America/New_York", "england": "Europe/London", "france": "Europe/Paris", "germany": "Europe/Berlin", "italy": "Europe/Rome", "india": "Asia/Kolkata"}
+_AR_CITIES = {"الرياض": "riyadh", "جده": "jeddah", "مكه": "mecca", "المدينه": "medina", "الدمام": "dammam", "دبي": "dubai", "ابوظبي": "abu dhabi", "ابو ظبي": "abu dhabi", "الدوحه": "doha", "الكويت": "kuwait", "المنامه": "bahrain", "مسقط": "muscat", "القاهره": "cairo", "مصر": "cairo",
+              "بيروت": "beirut", "عمان": "", "بغداد": "baghdad", "دمشق": "damascus", "اسطنبول": "istanbul", "تركيا": "istanbul", "لندن": "london", "باريس": "paris", "برلين": "berlin", "مدريد": "madrid", "برشلونه": "barcelona", "روما": "rome", "ميلان": "milan", "موسكو": "moscow",
+              "نيويورك": "new york", "لوس انجلوس": "los angeles", "واشنطن": "washington", "تورنتو": "toronto", "طوكيو": "tokyo", "اليابان": "tokyo", "بكين": "beijing", "سيدني": "sydney", "سنغافوره": "singapore", "كوالالمبور": "kuala lumpur", "سيول": "seoul", "الهند": "india"}
+_MONTHS = {w: i for i, ws in enumerate(("january jan يناير", "february feb فبراير", "march mar مارس", "april apr ابريل", "may مايو", "june jun يونيو", "july jul يوليو", "august aug اغسطس", "september sep sept سبتمبر", "october oct اكتوبر", "november nov نوفمبر", "december dec ديسمبر"), 1) for w in ws.split()}
+# unit: (what it measures, how many of the base, its word, its Arabic word)
+MEASURES = {w: row for ws, row in ((("kilometers", "kilometer", "kilometres", "km", "كيلومتر", "كيلو متر"), ("way", 1000, "kilometers", "كيلومتر")), (("miles", "mile", "ميل", "اميال"), ("way", 1609.344, "miles", "ميل")), (("meters", "meter", "metres", "متر", "امتار"), ("way", 1, "meters", "متر")),
+         (("feet", "foot", "ft", "قدم", "اقدام"), ("way", .3048, "feet", "قدم")), (("inches", "inch", "انش", "بوصه"), ("way", .0254, "inches", "إنش")), (("centimeters", "centimeter", "centimetres", "cm", "سنتي", "سنتيمتر", "سم"), ("way", .01, "centimeters", "سنتيمتر")),
+         (("kilograms", "kilogram", "kilos", "kilo", "kg", "كيلوغرام", "كيلوجرام"), ("weight", 1, "kilograms", "كيلوغرام")), (("pounds", "pound", "lbs", "رطل", "باوند"), ("weight", .45359237, "pounds", "باوند")), (("grams", "gram", "غرام", "جرام"), ("weight", .001, "grams", "غرام")),
+         (("celsius", "centigrade", "مئويه", "سيليزي"), ("heat", 1, "degrees Celsius", "درجة مئوية")), (("fahrenheit", "فهرنهايت"), ("heat", 0, "degrees Fahrenheit", "درجة فهرنهايت"))) for w in ws}
+_zones: dict = {}
+
+
+def zone(city: str) -> str:
+    """"tokyo" -> "Asia/Tokyo"; "" for a place it doesn't know."""
+    if not _zones:
+        import zoneinfo
+        _zones.update({z.rsplit("/", 1)[-1].replace("_", " ").lower(): z for z in sorted(zoneinfo.available_timezones()) if re.match(r"(?:Asia|Europe|Africa|America|Australia|Pacific|Atlantic)/[^/]+$", z)} | {k.lower(): k for k in ("Japan", "Egypt", "Turkey", "Singapore")} | _MORE_CITIES)
+    return _zones.get(_AR_CITIES.get(city, city), "")
+
+
+def day_named(month: str, day: str, year: str = "", now: dt.datetime | None = None) -> str:
+    """"march", "3" -> the next 3 March, "2027-03-03"; "" when there is no such day."""
+    today = (now or dt.datetime.now()).date()
+    for y in ([int(year)] if year else [today.year, today.year + 1]):
+        try:
+            d = dt.date(y, _MONTHS[month], int(day))
+        except (KeyError, ValueError):
+            return ""
+        if year or d >= today:
+            return d.isoformat()
+    return ""
+
+
+def turned(x: float, a: str, b: str) -> float | None:
+    """x of a in b; None when they measure different things."""
+    (kind, one, *_), (other, two, *_) = MEASURES[a], MEASURES[b]
+    if kind != other or MEASURES[a] == MEASURES[b]:
+        return None
+    return (x * 9 / 5 + 32 if one else (x - 32) * 5 / 9) if kind == "heat" else x * one / two
+
+
+def _there(a, ar, now):
+    import zoneinfo
+    here = dt.datetime.fromtimestamp(now())
+    t = dt.datetime.fromtimestamp(now(), zoneinfo.ZoneInfo(a["zone"])).replace(tzinfo=None)
+    off = (t.date() - here.date()).days
+    day = "" if not off else (" بكرة" if off > 0 else " أمس") if ar else " tomorrow" if off > 0 else " yesterday"
+    clock = spoken(t, ar, t) + day
+    return True, f"الساعة {clock} في {re.sub('ه$', 'ة', a['city'])}." if ar else f"It's {clock} in {a['city'].title() if len(a['city']) > 3 else a['city'].upper()}.", a["zone"]
+
+
+def _day(a, ar, now):
+    d, today = dt.date.fromisoformat(a["day"]), dt.datetime.fromtimestamp(now()).date()
+    n, name = (d - today).days, ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[d.weekday()] if ar else f"{d:%A}"
+    if a.get("count"):
+        if ar:
+            return True, ("اليوم." if not n else "بكرة." if n == 1 else f"باقي {'يومين' if n == 2 else f'{n} أيام' if n < 11 else f'{n} يوم'}، ويصير {name}."), f"{n} days"
+        return True, "That's today." if not n else "That's tomorrow." if n == 1 else f"{n} days, it's a {name}.", f"{n} days"
+    return True, (f"{name}." if d.year == today.year else f"{name}، سنة {d.year}.") if ar else f"A {name}." if d.year == today.year else f"A {name}, in {d.year}.", a["day"]
+
+
+def _unit(a, ar, now):
+    x = turned(a["x"], a["from"], a["to"])
+    return True, f"{number(round(x, 2 if abs(x) < 10 else 1))} {MEASURES[a['to']][3 if ar else 2]}.", f"{a['x']} {a['from']} = {x} {a['to']}"
+
+
+SMALL = {"city": _there, "day": _day, "unit": _unit}
+
+
 def add(text: str, due: float, before: float = 0) -> None:
     import options
     from promises import Promises
@@ -282,6 +356,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         return READINGS[what](a, ar)
     if what == "sum":
         return True, f"{number(a['is'])}." if ar else f"That's {number(a['is'])}.", f"{a.get('of', '')} = {a['is']}"
+    if what in SMALL:
+        return SMALL[what](a, ar, now)
     if what == "coin":
         side = dice.choice((0, 1))
         return True, ("صورة." if side else "كتابة.") if ar else ("Heads." if side else "Tails."), "a coin"

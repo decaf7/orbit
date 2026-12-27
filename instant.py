@@ -483,6 +483,36 @@ def _ar_agenda(m, st):
     return st.step("tell", what="agenda", day="today" if m["d"] == "اليوم" else "tomorrow") if not st.opened else None
 
 
+# ---- small answers: the time in a city, days and dates, one measure in another ----
+@_rule("en", r"what time is it(?: (?:right )?now)? in (?P<c>[a-z]+(?: [a-z]+){0,2}?)(?: (?:right )?now)?|what(?:'s| is) the time(?: (?:right )?now)? in (?P<c2>[a-z]+(?: [a-z]+){0,2}?)(?: (?:right )?now)?")
+@_rule("ar", r"(?:كم الساعه|الساعه كم)(?: الحين)? (?:في |ب)(?P<c>\S+(?: \S+)?)(?P<c2>)")
+def _time_there(m, st):
+    city = re.sub(r" الحين$", "", m["c"] or m["c2"])
+    return st.step("tell", what="city", zone=z, city=city) if not st.opened and (z := little.zone(city)) else None
+
+
+_MONTH = "|".join(sorted(little._MONTHS, key=len, reverse=True))
+_DATE = rf"(?:(?P<m>{_MONTH}) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?|(?:the )?(?P<d2>\d{{1,2}})(?:st|nd|rd|th)? (?:of )?(?P<m2>{_MONTH}))(?:,? (?P<y>20\d\d))?"
+
+
+@_rule("en", rf"how many days (?:(?:are )?(?:left )?(?:until|till|to|before)|(?:are )?left (?:until|till|to)) {_DATE}(?P<k>)", rf"(?:what|which) (?:day|weekday|day of the week) (?:is|falls on) {_DATE}|what day of the week is {_DATE.replace('?P<', '?P<x')}")
+@_rule("ar", rf"كم (?:يوم )?باقي (?:علي |ل|الي |لين )?(?:يوم )?{_DATE}(?P<k>)", rf"(?:وش|اي) يوم (?:يصير |يوافق )?{_DATE}")
+def _that_day(m, st):
+    g = {k.lstrip("x"): v for k, v in m.groupdict().items() if v is not None}
+    day = little.day_named(g.get("m") or g.get("m2") or "", g.get("d") or g.get("d2") or "0", g.get("y") or "")
+    return st.step("tell", what="day", day=day, **({"count": True} if "k" in g else {})) if day and not st.opened and (day >= little.dt.datetime.now().strftime("%Y-%m-%d") or "k" not in g) else None
+
+
+_MEASURE = "|".join(sorted((re.escape(u) for u in little.MEASURES), key=len, reverse=True))
+_SO_MANY = r"(?P<x>\d{1,7}(?:\.\d{1,4})?)"
+
+
+@_rule("en", rf"(?:(?:what(?:'s| is)|convert|how much is) )?{_SO_MANY} (?:degrees )?(?P<a>{_MEASURE}) (?:in|to|into) (?:degrees )?(?P<b>{_MEASURE})", rf"how many (?P<b>{_MEASURE}) (?:is|are|are in|in) {_SO_MANY} (?:degrees )?(?P<a>{_MEASURE})")
+@_rule("ar", rf"(?:(?:حولي?|كم) )?{_SO_MANY} (?:درجه )?(?P<a>{_MEASURE}) (?:ل|الي |ب|كم |كم يطلع )(?:ال)?(?P<b>{_MEASURE})", rf"كم (?P<b>{_MEASURE}) (?:في |ب|ال)?{_SO_MANY} (?:درجه )?(?P<a>{_MEASURE})")
+def _other_measure(m, st):
+    return st.step("tell", **{"what": "unit", "x": float(m["x"]), "from": m["a"], "to": m["b"]}) if not st.opened and little.turned(float(m["x"]), m["a"], m["b"]) is not None else None
+
+
 _NOW = r"(?: (?:right now|now|today|outside|like|out there|please))*"
 
 
