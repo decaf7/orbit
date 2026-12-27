@@ -129,6 +129,16 @@ def no_window() -> bool:
     return app is not None and not AX.AXUIElementCopyAttributeValue(app, "AXWindows", None)[1]
 
 
+def _how() -> str:
+    """How far Spotify is: "" (no process), "starting" (its process is there and has not launched yet) or "there"."""
+    import starting
+    p = subprocess.run(["pgrep", "-x", "Spotify"], capture_output=True, text=True, timeout=3).stdout.split()
+    return "" if not p else "starting" if (now := starting.look(int(p[0]))) is not None and not now[0] else "there"
+
+
+SLOWEST = 60.0          # so long a Spotify that is still starting is waited for. On a Mac short of memory the 14 s were over before it had a window, and he got YouTube instead
+
+
 def _window() -> None:
     subprocess.run(["open", "-g", "-a", "Spotify"], capture_output=True, timeout=8)      # what a click in the Dock does, without coming to the front
 
@@ -191,30 +201,39 @@ def now() -> dict:
     return dict(zip(("state", "track", "artist", "album"), t)) if len(t) >= 4 else {}
 
 
-def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, closed=no_window, window=_window, shell=blind, eyes=None, tell=_tell, state=now, clock=time.monotonic, sleep=time.sleep) -> tuple[bool, str]:
+def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, closed=no_window, window=_window, shell=blind, eyes=None, tell=_tell, state=now, clock=time.monotonic, sleep=time.sleep, how=None) -> tuple[bool, str]:
+    how = how or (_how if look is page else lambda: "there")
     kind = KINDS.get(kind.strip().lower(), "")
     query = " ".join(what.split())
     if not query:
         return False, "Say what to play."
     if old := known(query, kind):
-        ok, said = _start(old["title"], old["kind"], old["id"], old["by"], stop, tell, state, clock, sleep)
+        ok, said = _start(old["title"], old["kind"], old["id"], old["by"], stop, tell, state, clock, sleep, how)
         if ok:
             _keep(old["what"], old["title"], old["kind"], old["id"], old["by"])
             return ok, said
     uri = "spotify:search:" + urllib.parse.quote(query, safe="")
     go = opened or (lambda u: subprocess.run(["open", "-g", u], capture_output=True, timeout=8))
-    if closed():
+    cold = how() != "there"                             # it has to start first
+    if not cold and closed():
         window()
         until = clock() + 4
         while closed() and clock() < until and not stop():
             sleep(0.1)
-    cold = look is page and _root() is None             # it has to start first
     go(uri)
-    end, last, found, again, see = clock() + (14 if cold else 9), [], None, clock() + 2.5, clock() + 0.9
-    while clock() < end:                                # the page fills itself: enough once two looks agree
+    began = clock()
+    end, last, found, again, see, read = began + (14 if cold else 9), [], None, began + 2.5, began + 0.9, False
+    while clock() < min(end, began + SLOWEST):          # the page fills itself: enough once two looks agree
         if stop():
             return False, "Stopped."
         asked, links = look()
+        if cold and not read:
+            if read := bool(asked.strip() or links):
+                end = max(end, clock() + 5)
+            elif (far := how()) != "there":             # it has the search already and shows it when it is up: asking again only gives it more to do
+                again, end = clock() + 3.5, max(end, clock() + 9) if far == "starting" else end
+            if not read and not shell():                # and a window that is only just being filled is empty for a moment too
+                see = clock() + 3
         if "".join(_words(query)) in "".join(_words(asked.replace("+", " "))):
             found = pick(query, kind, links)
             if found and links == last:
@@ -238,7 +257,7 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
         titles = list(dict.fromkeys(f"{t} ({k})" for t, k, _ in last))[:8]
         return False, f"Spotify shows nothing that fits “{query}”" + (f". It shows: {', '.join(titles)}." if titles else ". Its search page did not come up.")
     title, k, ident, by = found
-    ok, said = _start(title, k, ident, by, stop, tell, state, clock, sleep)
+    ok, said = _start(title, k, ident, by, stop, tell, state, clock, sleep, how)
     if ok:
         _keep(query, title, k, ident, by)
     return ok, said
@@ -260,14 +279,21 @@ def anything(stop=lambda: False, tell=_tell, state=now, clock=time.monotonic, sl
     if not (mine := [s for s in _songs() if s.get("kind") == "track"][-20:]):
         return False, "He has no songs of his own here yet: choose one that fits him."
     s = dice(mine)
-    return _start(s["title"], s["kind"], s["id"], s["by"], stop, tell, state, clock, sleep)
+    return _start(s["title"], s["kind"], s["id"], s["by"], stop, tell, state, clock, sleep, _how if state is now else lambda: "there")
 
 
-def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sleep) -> tuple[bool, str]:
+def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sleep, how=lambda: "there") -> tuple[bool, str]:
     before = state()
     tell("on run a\ntell application \"Spotify\" to play track (item 1 of a)\nend run", f"spotify:{k}:{ident}")
     name, end = f"“{title}”" + (f" by {by}" if by and k != "artist" else "") + f" ({'song' if k == 'track' else k})", clock() + (3 if before else 8)      # nothing in it yet: it may still be starting
-    while clock() < end:
+    most, late = clock() + SLOWEST, False
+
+    def more() -> bool:                                 # the time is over: while it is still starting there is more of it, and once more when it has just launched
+        nonlocal end, late
+        was, late = late, clock() < most and how() == "starting"
+        end = clock() + 5 if was or late else end
+        return was or late
+    while clock() < end or more():
         n = state()
         if k == "track" and n.get("track") and not (fold(title) in fold(n["track"]) or len(fold(n["track"])) > 3 and fold(n["track"]) in fold(title) or like(title, n["track"]) > 0.6):
             sleep(0.15)                                 # still the old one, or what came after it: not what he asked for

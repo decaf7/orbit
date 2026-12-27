@@ -120,7 +120,7 @@ def choose(stop=lambda: False, lang: str = "en", has=here, show=None, start=None
 
 
 def _start(title: str, by: str, ident: str, stop) -> tuple[bool, str]:
-    return spotify._start(title, "track", ident, by, stop, spotify._tell, spotify.now, time.monotonic, time.sleep)
+    return spotify._start(title, "track", ident, by, stop, spotify._tell, spotify.now, time.monotonic, time.sleep, spotify._how)
 
 
 def swap(stop=lambda: False, lang: str = "en", on=_on, skip=_next, pick=None, clock=time.monotonic, sleep=time.sleep) -> tuple[bool, str]:
