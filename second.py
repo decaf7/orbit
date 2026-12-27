@@ -44,6 +44,13 @@ def fix_name(text: str, name: str = OWNER) -> str:
     return re.sub(rf"(?<!\w)(?:يا\s+{loose}|ي{bones})(?!\w)", f"يا {name}", text)
 
 
+def owners_name() -> str:
+    """"ديف" on the Mac of somebody who is called that, else "". Not for every name: with this rule "يجد" (he finds) would become "يا جود"."""
+    import options
+    who = options.person()
+    return "ديف" if who.get("owner_ar") == "ديف" or who.get("owner") == "Dev" else ""
+
+
 NOW = ("now",)         # to its writer: look at once whether it can go
 
 
@@ -119,7 +126,7 @@ class Second:
                 a = self._ask(x, prefer, limit)
                 if a is not None:
                     self.last = a
-                    return None if a.get("unsure") else fix_name(a["text"])
+                    return None if a.get("unsure") else fix_name(a["text"], owners_name())
             if self._old is not None:
                 return self._ask_old(x, prefer)
         except Exception as e:                      # his words matter more than this opinion
