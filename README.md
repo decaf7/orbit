@@ -571,7 +571,7 @@ Setup asks its questions first, then works on its own and opens Orbit when it is
   Orbit is ready. From now on, open it like any app.
 ```
 
-**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). Everything of Orbit together takes about 7 GB of memory while you talk, so 24 GB leaves plenty for your other apps and 16 GB should be enough. With less than 16 GB, setup takes a lighter listener. With 16 or 18 GB it gets both, and the lighter one listens while your Mac is nearly full. With less than 12 GB the quick brain is a smaller one, too. By my calculation, Orbit and macOS together fill an 8 GB Mac completely, so expect it to be slow there. So far Orbit has only been tested on an M4 Pro with 24 GB; for the others I calculated it. If you try it on another Mac, please tell me how it goes.
+**Your Mac:** any Mac with an M chip, from the first M1 on, with macOS 26 or later and 15 GB of free space (12 GB without the Arabic voice). Everything of Orbit together takes about 7 GB of memory while you talk, so 24 GB leaves plenty for your other apps and 16 GB should be enough. With 12, 16 or 18 GB setup brings a second, smaller listener. It only listens while macOS says that memory is critical, and Orbit tells you. With 8 GB it is the only one, and the quick brain is a smaller one, too. By my calculation, Orbit and macOS together fill an 8 GB Mac completely, so expect it to be slow there. So far Orbit has only been tested on an M4 Pro with 24 GB; for the others I calculated it. If you try it on another Mac, please tell me how it goes.
 
 **Your Claude account:** for the full Orbit, a paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. Claude is Orbit's brain: it understands what you ask, decides what to do and writes the answers. Orbit itself is free, and its ears, voice and hands run on your Mac. [Without an account](#without-a-claude-account) Orbit still installs, opens and does a good part of it.
 
@@ -599,7 +599,7 @@ The window and `./setup.sh` do the same, in this order. You answer everything at
 | Part | Download | What for |
 |---|---:|---|
 | English voice | 3.0 GB, 2.1 GB stay | Speaking |
-| Careful listener | 2.6 GB, or 0.6 GB for less than 16 GB of memory, or both for 16 and 18 GB | What the live listener is unsure of |
+| Careful listener | 2.6 GB, and 0.6 GB more on a Mac with 12, 16 or 18 GB of memory, which gets a small one too. 0.6 GB alone on a Mac with 8 GB | What the live listener is unsure of |
 | Voice shape | 0.5 GB | Lets the voices sound like Orbit |
 | Quick brain | 0.6 GB, or 0.3 GB for less than 12 GB of memory. None for less than 8 GB | Orders in your own words |
 | Memory search | 0.2 GB | Finding by meaning, not only by word |
@@ -661,7 +661,7 @@ The small AI can be wrong about facts. When something needs Claude, Orbit says s
 | Obsidian | Orbit's memory and brain as notes you can read | **You choose** |
 | Connection to Claude Code | [Working together](#working-with-claude-code) | **You choose** |
 
-The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 or 8.3 GB on your Mac. With less than 16 GB of memory it is about 2 GB less, with 16 or 18 GB about half a GB more. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
+The download is about 8 GB, or 10 GB with the Arabic voice, and takes about 7.2 or 8.3 GB on your Mac. With 8 GB of memory it is about 2 GB less, with 12, 16 or 18 GB about half a GB more. If something stops, run `setup.sh` again and it continues. You can add what you left out at any time: `./setup.sh --arabic`, `--pictures`, `--obsidian`, `--voice-notes` or `--claude`.
 
 **The first time Orbit opens:**
 

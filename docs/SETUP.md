@@ -24,7 +24,7 @@ cd ~/.orbit-app                                  or the folder you installed fro
 
 - **Space:** about 8 GB to download and 7.2 GB in place, or 10 GB and 8.3 GB with the Arabic voice. The installer asks for 12 or 15 GB free, because the voices are converted on your Mac and the originals are deleted afterwards.
 - **Without the Arabic voice:** `./setup.sh --english`. Orbit still understands Arabic, and speaks it with the Mac's own voice, Majed. `./setup.sh --arabic` adds the better voice later.
-- **A Mac with less than 16 GB of memory** gets a lighter listener, about 2 GB less to download.
+- **A Mac with 8 GB of memory** gets a smaller listener, about 2 GB less to download. It hears less well, above all Arabic and in a noisy room, and Orbit tells you so once. **With 12, 16 or 18 GB** both are there: the big one listens, and the small one only while macOS itself says that memory is critical. Orbit tells you when that happens and when it is over.
 - **Pictures from a description:** `./setup.sh --pictures` gets FLUX.2 klein 4B (16 GB to download, 30 GB free while installing, 9 GB in place).
 - **Claude Code and Orbit together:** `./setup.sh --claude` adds Orbit to your own Claude Code settings. `.venv/bin/python connect.py --remove` takes it out.
 - **What is missing?** `.venv/bin/python install.py --check` looks at the files. For everything else, say *"check yourself"* or choose *Check my setup* in the menu.
