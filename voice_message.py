@@ -46,7 +46,6 @@ def set_input(dev: int) -> bool:
 
 
 def uid(dev: int) -> str:
-    from Foundation import NSString
     import objc
     ref, size = ctypes.c_void_p(0), ctypes.c_uint32(8)
     if _ca.AudioObjectGetPropertyData(dev, ctypes.byref(_at("uid ")), 0, None, ctypes.byref(size), ctypes.byref(ref)) or not ref.value:

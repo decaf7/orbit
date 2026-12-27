@@ -704,7 +704,7 @@ def replace_selection(text: str) -> str:
 def _kit(op: str, a: dict) -> Any:
     """Runs only in a process of its own. Everything except "ask" needs a permission that is already there."""
     import objc
-    from Foundation import NSURL, NSDate, NSRunLoop
+    from Foundation import NSDate, NSRunLoop
     for name in ("EventKit", "Contacts"):
         objc.loadBundle(name, {}, bundle_path=f"/System/Library/Frameworks/{name}.framework", scan_classes=False)
     block = lambda *types: {"callable": {"retval": {"type": b"v"}, "arguments": {i: {"type": t} for i, t in enumerate((b"^v", *types))}}}

@@ -6,7 +6,6 @@ again; the overlay knows them and adds only what is missing (face_brush.Brushwor
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from pathlib import Path

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import Quartz
-from AppKit import NSEvent, NSButton, NSFont, NSFontAttributeName, NSPanel, NSTextField, NSTrackingArea, NSView
+from AppKit import NSEvent, NSButton, NSFont, NSFontAttributeName, NSPanel, NSTextField, NSView
 from Foundation import NSMakeRect, NSString
 
 from face_body import SAT_COLOR, color, let_go

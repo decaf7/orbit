@@ -12,7 +12,7 @@ import math
 import Quartz as Q
 from Foundation import NSArray
 
-from face_motion import Glide, Spring, approach, clamp, smooth
+from face_motion import Glide, Spring, approach, clamp
 from orb import CANVAS, IDX, Orb
 
 RADIUS = 24.0              # at size 1.0

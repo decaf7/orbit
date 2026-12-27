@@ -663,7 +663,7 @@ class Computer:
         saved = pasteboard_save(pb)
         if saved is None:  # can't be put back afterwards, so his clipboard is left alone
             return self._write(text, abort)
-        from Foundation import NSData, NSString
+        from Foundation import NSData
         utf8 = text.encode()
         mine = pasteboard_put(pb, [{"public.utf8-plain-text": NSData.dataWithBytes_length_(utf8, len(utf8)),
                                     **{t: NSData.data() for t in PASSING}}])

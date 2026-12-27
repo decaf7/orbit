@@ -113,7 +113,6 @@ class Reach:
         if len(what) == 4:
             x, y, rgb, _ = what
             px, py = (x - body.at[0]) / r, (y - body.at[1]) / r
-            hx, hy = -self.side * 0.50, -0.866                       # which way the stick leans from its tip
             # as one holds a pen: it leans back towards her, along her first finger, and the hand follows below it
             lean = (-self.side * 0.50, 0.60, 0.62)
             tip_ = (px, py, 0.02)

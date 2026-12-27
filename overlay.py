@@ -37,7 +37,7 @@ from face import BUSY, Face
 from face_cards import CARD_W, JobsCard
 from face_needs import NeedCard
 from face_notes import NoteCard
-from face_controls import BAR_H, BAR_W, NONACTIVATING, Bar, Menu, Target, symbol
+from face_controls import BAR_H, BAR_W, NONACTIVATING, Bar, Menu, Target
 from face_menu import Sheet
 from face_pins import Pins
 from face_talk import TalkCard

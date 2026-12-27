@@ -13,7 +13,6 @@ import Quartz as Q
 
 import face_bones
 from face_flesh import Flesh
-from face_body import color
 from face_motion import Spring, approach, clamp, smooth
 
 #        seconds; "talk" stays as long as she speaks

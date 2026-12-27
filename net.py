@@ -5,7 +5,6 @@ import os
 import queue
 import socket
 import threading
-import time
 
 HOST, PORT = "api.anthropic.com", 443
 NUMBER = ("17.253.144.10", 443)          # Apple's own front door by its number: reached without looking up a name

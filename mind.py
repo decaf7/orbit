@@ -114,8 +114,8 @@ def find_cli() -> str:
 def own_login() -> dict[str, str]:
     """This process's environment without what would make Claude Code use a key or think it was started by another one."""
     env = os.environ.copy()
-    for theirs in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
-        env.pop(theirs, None)
+    for name in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+        env.pop(name, None)
     return env
 
 

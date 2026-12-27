@@ -16,7 +16,7 @@ from Foundation import NSMakeRect
 from face_body import color, many
 from face_cards import CardPanel, Flat
 from face_controls import symbol
-from face_motion import Spring, clamp, is_rtl, smooth
+from face_motion import Spring, clamp, is_rtl
 from face_stage import rect_up
 
 TEXT_W, NOTES, GAP, SIZE = 200.0, 3, 6.0, 12.0
@@ -416,7 +416,6 @@ class NoteCard:
             lay.setStartPoint_((0.5, 1.0 if self.up else 0.0))
             lay.setEndPoint_((0.5, 0.0 if self.up else 1.0))
         q = self.seen.value
-        W, H = self.words.bounds().size.width, self.words.bounds().size.height
         cy = -(y + h / 2) if self.up else y + h / 2
         k = 1.0 if self.still else 0.94 + 0.06 * q
         self.words.setPosition_((x + w / 2 - bx, cy - by + (0 if self.still else (1 - q) * (6 if self.up else -6))))

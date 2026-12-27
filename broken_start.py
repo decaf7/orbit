@@ -5,7 +5,6 @@ import os
 import platform
 import plistlib
 import subprocess
-import time
 from pathlib import Path
 
 REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
