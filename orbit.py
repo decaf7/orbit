@@ -695,7 +695,7 @@ class Orbit:
         steps = self.p.begun(e["text"], e["lang"], ctx)
         if len(steps) > len(did) and steps[:len(did)] == did:
             self.ahead = dict([*((u, x) for u, x in self.ahead.items() if u != e["utt"]), (e["utt"], (steps, ctx))][-4:])      # he may be in his next sentence before this one is read
-            self.hands.put((steps[len(did):], "", self.now(), self.drops))
+            self.hands.put((steps[len(did):], "", self.now(), self.drops, time.monotonic()))
 
     def _listening(self, utt: int, t: float) -> None:
         """He tells something long and takes a breath in the middle of a sentence: show him she is with him."""
@@ -1027,7 +1027,7 @@ class Orbit:
             elif now and not rest:
                 d = Decision("instant", d.text, steps=now, why="several at once")
             elif now:                                   # the part she knows happens now; her mind only gets what is left
-                self.hands.put((now, "", self.now(), self.drops))
+                self.hands.put((now, "", self.now(), self.drops, time.monotonic()))
                 self.given = self.now(), [*done, *now]
                 d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
                 d.why = "part of it at once"
@@ -1239,11 +1239,11 @@ class Orbit:
         if inside:
             self._drop_work()
             d = replace(d, kind="redirect", steps=None, note=note + "You were working in it, so that work has stopped. If he wants something else as well, do that; if not, one short sentence.]")
-            self.hands.put(([step], "", t, self.drops))
+            self.hands.put(([step], "", t, self.drops, time.monotonic()))
             self.p.left and self.p.left.end()
             self._ask(d.text, note=d.note, t=t)
         else:
-            self.hands.put(([step], "", t, self.drops))
+            self.hands.put(([step], "", t, self.drops, time.monotonic()))
             self.do_steer(replace(d, kind="steer", note=note + "Go on with the task he gave you, without that app. No words about this: he sees it.]"), t)
         self._gesture("nod")
         return True
@@ -1486,13 +1486,15 @@ class Orbit:
         if self.roams and self.p.halt:                  # a window that moves until he says something: this is something
             self.p.halt()
         self.ask_text, self.ask_end = d.text, t
-        self.hands.put((d.steps, d.text, t, self.drops))
+        self.hands.put((d.steps, d.text, t, self.drops, time.monotonic()))
 
     def _hands(self) -> None:
         """Simple actions run here, in order, so a slow app never freezes the conversation."""
         while True:
             steps, text, t0, *of = self.hands.get()
             mine, wish = of[0] if of else self.drops, self.p.trail.of("said", t0) if self.p.trail else ""
+            if wish and len(of) > 1:
+                self.p.trail.cost(wish, {"line": time.monotonic() - of[1]})       # the orders before this one were still being done
             self.handling, self.roams = text, any(getattr(st, "op", "") == "window" and st.args.get("op") == "roam" or getattr(st, "op", "") == "scroll" and st.args.get("glide") for st in steps)
             def act(st):
                 if mine != self.drops:                  # he said stop, or something else, after the step before this one

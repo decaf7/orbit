@@ -1981,17 +1981,30 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         if _front_name() == name and ax_tree.window_frame():
             return True, f"{name} is already in front."  # opening it again would only make it flash
         args = ["open", "-a", name]
+        import actions
+        import starting
+        there = lambda: actions.running(name)
+        if not there():
+            if 0 < starting.asked(name) < 15:           # her quick lane asked for it a moment ago and it is still coming up: only wait for it
+                args = ["true"]
+            else:
+                starting.share(name)
     r = subprocess.run(args, capture_output=True, text=True, timeout=15)
     if r.returncode != 0:
+        if not is_url and not path.startswith("/"):
+            starting.share(name, False)
         return False, f"Couldn't open {t}: {(r.stderr.strip().splitlines() or ['no app by that name'])[-1][:140]}"
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if (not name or _front_name() == name) and ax_tree.window_frame():
+            if not is_url and not path.startswith("/"):
+                starting.share(name, False)
             return True, f"Opened {t}" + (f" in {name}." if name and name != t else ".")
         if stop.wait(0.05):
             raise HandsOff("stopped")
     if _front_name() != name and not is_url:
-        return False, f"{t} was asked to start and macOS took the order, but it is not in front yet: this Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
+        seen = "" if path.startswith("/") else " Its process is running." if there() else " Its process is not there yet."
+        return False, f"{t} was asked to start and macOS took the order, but it is not in front yet.{seen} This Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
     return _front_name() == name, f"Opened {t}, but no window of it came to the front."
 
 

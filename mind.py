@@ -571,6 +571,8 @@ class _Turn:
     acts: int = 0                             # tool calls so far, and the seconds in which at least one was running: the rest of its time she was thinking
     hands: float = 0.0
     since: float = 0.0
+    theirs: dict[str, float] = field(default_factory=dict)  # a tool of Claude's own that runs (the web, files, the shell), since when; and what they took together
+    own: float = 0.0
     size: int = 0                             # tokens of its largest request
     doing: str = ""                           # the tool that runs, "do_steps:wait" when that is what its last step does
     reply: str = ""
@@ -956,6 +958,8 @@ class Mind:
         """A tool has answered, or (one = "") none of them will any more."""
         had = bool(turn.tools)
         turn.tools.discard(one) if one else turn.tools.clear()
+        for k in [one] if one else list(turn.theirs):
+            turn.own += time.time() - turn.theirs.pop(k) if k in turn.theirs else 0.0
         if had and not turn.tools:
             turn.hands += time.time() - turn.since
 
@@ -1030,6 +1034,8 @@ class Mind:
                 turn.acted = True
                 turn.since, turn.acts = turn.since if turn.tools else time.time(), turn.acts + 1
                 turn.tools.add(b.get("id", ""))
+                if not b.get("name", "").startswith("mcp__mac__"):
+                    turn.theirs[b.get("id", "")] = time.time()
                 name, given = b.get("name", "").removeprefix("mcp__mac__"), b.get("input") or {}
                 rows = given.get("steps") if isinstance(given.get("steps"), list) else []
                 turn.doing = name + (":wait" if rows and isinstance(rows[-1], dict) and "wait" in rows[-1] else "")
@@ -1137,7 +1143,7 @@ class Mind:
     def _cost(self, turn: _Turn, took: float) -> dict:
         """What this turn took, for the numbers of the wish. read: tokens that were in the cache, new: those that were not; size: the largest single request."""
         n, read, new, wrote = turn.used
-        return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "tools": turn.acts, "tries": turn.tries, **({"again": turn.again} if turn.tries else {})}
+        return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "own": turn.own, "tools": turn.acts, "tries": turn.tries, **({"again": turn.again} if turn.tries else {})}
 
     def _push(self, turn: _Turn, **ev) -> None:
         if not turn.stopping:

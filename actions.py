@@ -999,7 +999,7 @@ def _open(a: dict, ar: bool) -> Result:
     if t.kind == "folder" and not os.path.isdir(where):
         return _no(ar, f"There's no {t.name} folder.", f"ما فيه مجلد {t.name}.")
     running = _pid_of(t) if t.kind == "app" else None
-    if t.kind == "app" and not running and starting.going(t.name) and starting.age(t.name) < 15:       # asked twice while it is still coming up: once is enough. Later the order may have been lost
+    if t.kind == "app" and not running and 0 < starting.asked(t.name) < 15:       # asked twice while it is still coming up: once is enough. Later the order may have been lost
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
     t0, at = time.monotonic(), {}        # for the trace: when macOS took the order, when the process was there
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none

@@ -26,7 +26,7 @@ MODELS = ("opus", "sonnet", "haiku", "fable")
 _SRC = Path(__file__).with_name("local_mind.py")
 REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
            "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
-COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "tools", "tries")       # seconds: local, mind, hands (of these the time in which a tool ran)
+COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "own", "line", "tools", "tries")       # seconds: local, mind, hands (of these the time in which a tool ran), own (of these the tools that are Claude's, not hers), line (waited for the orders before it)
 AGAIN = {"went quiet", "ended", "settings", "signed out", "too long", "error"}       # why her mind had to be asked a second time: silent too long, its program was gone, ...
 ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # not simply done or failed: he went on speaking, wanted something else, she was closed ...
 FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),

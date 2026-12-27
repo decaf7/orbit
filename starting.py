@@ -4,8 +4,11 @@
 A slow start is no failure: a Mac that is short of memory can need half a minute for a browser. Only "gone" and "never" are, and only those are told."""
 from __future__ import annotations
 
+import hashlib
+import os
 import threading
 import time
+from pathlib import Path
 from typing import Callable
 
 LONGEST = 60.0          # seconds until an app of which nothing was seen counts as not started
@@ -17,6 +20,32 @@ tell: Callable[[dict], None] = lambda e: None        # app.py puts her core here
 _lock, _going = threading.Lock(), {}                 # name -> when it was asked
 _trace: dict[str, dict] = {}                         # name -> numbers for the trace: when macOS took the order, when the process was there, which wish it was
 _where: dict[str, tuple[str, float]] = {}            # name -> (its place on the disk, when it was asked by the clock on the wall): to find out why, if it fails
+
+
+def _mark(name: str) -> Path:
+    """Her tools run in another process: an empty file for each app that is on its way tells the other one. Its age is all that is read."""
+    return Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "starting" / hashlib.sha256(name.encode()).hexdigest()[:16]
+
+
+def share(name: str, on: bool = True) -> None:
+    try:
+        m = _mark(name)
+        if on:
+            m.parent.mkdir(parents=True, exist_ok=True)
+            m.touch()
+        else:
+            m.unlink(missing_ok=True)
+    except OSError:
+        pass                                         # then the other process only does what it always did
+
+
+def asked(name: str) -> float:
+    """Seconds since either of her two processes asked for it; 0 when it isn't on its way, or so long ago that the order may have been lost."""
+    try:
+        secs = time.time() - _mark(name).stat().st_mtime
+    except OSError:
+        secs = 0.0
+    return max(age(name), secs if 0 < secs < LONGEST else 0.0)
 
 
 def going(name: str) -> bool:
@@ -39,6 +68,7 @@ def _reason(state: str, path: str, since: float) -> str:
 
 
 def done(name: str, state: str, ar: bool = False) -> None:
+    share(name, False)
     with _lock:
         t, (path, since), at = _going.pop(name, None), _where.pop(name, ("", 0.0)), _trace.pop(name, {})
     if t is not None:
@@ -60,6 +90,7 @@ off: Callable[[], bool] = lambda: False              # he said stop to what her 
 
 def forget(name: str) -> None:
     """He closes it himself: that it goes away is no news then."""
+    share(name, False)
     with _lock:
         _going.pop(name, None)
         _where.pop(name, None)
@@ -74,6 +105,7 @@ def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | No
         _going[name] = now()
         _where[name] = (path, time.time())
         _trace[name] = at = dict(at or {})
+    share(name)
 
     def follow() -> None:
         seen, lost, t0 = 0.0, 0.0, now()
