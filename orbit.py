@@ -919,45 +919,9 @@ class Orbit:
             without.over()                              # he went on with something else: a "yes" later belongs to that
         if d.kind != "ignore":
             self._to_both(text)
-        by = ""
-        if done:
-            wrong = self.half[1]["left"] if self.half and self.now() - self.half[0] < 20 else []
-            if d.kind == "instant" and list(d.steps)[:len(done)] == done:
-                d.steps = list(d.steps)[len(done):]     # the rest of it; nothing left is fine, he has seen it
-            elif d.kind != "ignore":
-                d.note = (d.note + "\n" if d.note else "") + ("[While he was still speaking your hands already did this: "
-                          + ", ".join(" ".join(str(x) for x in (st.op, *(v for k, v in st.args.items() if k in ("op", "name", "app", "dir")))) for st in done if st not in wrong)
-                          + ". Don't do it again; do only the rest.]") * any(st not in wrong for st in done)
-                if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
-                    d = Decision("ask", text, note=d.note)
-        if self.unsure and (d.kind != "ignore" or d.why == "he is only nodding along"):          # "Did you say “close Google”?", and his yes may come before she has said all of it
-            (t, what, steps), self.unsure = self.unsure, None
-            if self.now() - t < SURE_FOR and self._agrees(text, what):
-                d = Decision("instant", what, steps=steps, why="he said yes")
-            elif self.now() - t < SURE_FOR and d.kind != "instant" and unfinished.NO.match(text):
-                d = Decision("hush", text, ack="ok")
-        if d.kind == "ask" and not typed and len(text.split()) <= 5 and (mended := next((rx.sub(w, text) for rx, w in MISHEARD if rx.match(text)), "")):
-            d2 = decide(mended, lang, s, named, over_her, conf, self._match)
-            if d2.kind == "instant" and all(x.op == "open" for x in d2.steps) and TOLD.match(text):
-                d.note = (d.note + "\n" if d.note else "") + f"[He may also have said: “{mended.strip()}”. If it reads as something he tells you, do nothing on the Mac.]"
-            elif d2.kind == "instant" and all(x.op == "open" for x in d2.steps):      # "hoping Spotify": seen at once, and undone with a word
-                self.log(f"[orbit] taken for “{mended}”")
-                text, d, alt = mended, d2, ""
-            elif d2.kind == "instant" and alt and alt_conf >= HEARD_WELL and hearing.fold(alt) == hearing.fold(mended):       # the other listener heard exactly that: no guess any more
-                self.log(f"[orbit] both readings weighed: “{alt}”")
-                text, d, alt = alt, d2, ""
-            elif d2.kind == "instant" and self._may_close(text, d2.steps, s.ctx):       # "clause Google", "plus Google"
-                d, alt = Decision("sure", " ".join(re.sub(r"[.!?]+", "", mended).split()), steps=d2.steps, why="heard roughly: she asks first"), ""
-        if alt and d.why == "already quiet" and not typed and lang == "ar" and self.lang == "en" and alt_conf >= HEARD_WELL and not re.search(r"[\u0621-\u064a]", alt):
-            d2 = decide(alt, "en", s, named, over_her, conf, self._match)          # "khalas" and "close it" sound alike, and there is nothing to be quiet about: she asks
-            if d2.kind == "instant":
-                lang, d, alt = "en", Decision("sure", " ".join(re.sub(r"[.!?]+", "", alt).split()), steps=d2.steps, why="heard two ways: she asks first"), ""
-        if alt and d.kind in ("ask", "extend", "steer", "aside"):
-            # The other reading is a plain control word or command: nobody says "mute yourself till I tell you" by chance.
-            alt_lang = "ar" if re.search(r"[\u0621-\u064a]", alt) else "en"
-            d2 = decide(alt, alt_lang, s, named, over_her, conf, self._match)
-            if d2.kind in ("pause", "stop_work", "hush") or d2.kind == "instant" and alt_lang == "en" != lang:
-                text, lang, d, alt = alt, alt_lang, d2, ""
+        d = self._already_done(d, text, done)
+        d = self._his_yes(d, text)
+        d, text, lang, alt = self._other_reading(d, text, lang, alt, alt_conf, conf, s, named, over_her, typed)
         if (self._among() and self.in_call and not typed and not named and d.kind in ("steer", "redirect", "extend") and self.busy_id and self.p.side
                 and not tasky(text) and d.kind == "steer" and not DO_IT.search(text) and len(text.split()) > 1):
             d = Decision("aside", text, note="[Perhaps he said this to the others on the call. If it isn't clearly for you: only <silent/>.]")      # else talk with other people becomes orders
@@ -965,15 +929,7 @@ class Orbit:
             d.note = (d.note + "\n" if d.note else "") + f"[He only asks whether you can. Say yes in {'Arabic' if self.lang == 'ar' else 'English'}, the language you speak now, without a sample; you change only when he tells you to.]"
         if d.kind in ("ask", "aside", "steer", "extend") and self.p.aloud and (on := quick.voice(text)) is not None:
             d = Decision("voice", "on" if on else "off")            # at once: in her mind it takes 4 seconds and two tools
-        between = self.p.between and not typed and self.p.between()
-        if between and DONE_BETWEEN.search(text):
-            self.p.between(False)
-            d, between = Decision("hush", ack="ok", why="no more interpreting"), False
-        elif between and d.kind not in ("stop_work", "hush", "pause") and not d.why.startswith("too unsure"):
-            self.p.between(True)
-            arabic = bool(re.search(r"[\u0621-\u064a]", text))
-            self.lang = "en" if arabic else "ar"
-            d = Decision("steer" if self.busy_id else "ask", text, note=BETWEEN[self.lang])
+        d, between = self._interpreting(d, text, typed)
         if self.film and not (typed or named or between or s.paused) and self._from_the_film(d, s):
             d = Decision("ignore", why="something is playing, and nobody called her")
         if self.film and (typed or named) and ALOUD.search(text) and self.p.mouth:
@@ -983,23 +939,7 @@ class Orbit:
             d.note = (d.note + "\n" if d.note else "") + f"[Not heard clearly. It may also have been: “{alt[:200]}”]"
         elif conf < ROUGH and not typed and d.kind in ("ask", "extend", "redirect", "steer", "aside"):
             d.note = (d.note + "\n" if d.note else "") + "[Heard only roughly.]"
-        if d.kind == "ignore" and d.why.startswith("too unsure") and not s.media:
-            self.unheard = [t for t in self.unheard if self.now() - t < UNHEARD] + [self.now()]
-            if len(self.unheard) >= 2:                  # nobody says things to a silent room twice: he means her
-                d = Decision("ask", text)
-        if d.kind != "ignore":
-            self.unheard = []
-        if d.why == "nothing to stop" and self._jobs_running():
-            d = Decision("stop_work", ack="stopped")    # the only thing still going is a job: then he means that
-        if typed and d.kind == "ignore":
-            if d.why in ("nothing to stop", "already quiet", "already going on"):
-                d = Decision("hush", ack="ok", why=d.why)
-            else:
-                d = Decision("aside" if s.busy else "ask", text)
-        if self.mate[0] and self.mate[0] == self.busy_id and not between and not s.paused and not (self.in_call and d.kind == "ignore"):
-            d = self._with_claude(d, text)
-        elif self.offer:
-            self.offer = None
+        d = self._meant_for_her(d, text, s, typed, between)
         if self.p.local_heard and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
@@ -1008,53 +948,10 @@ class Orbit:
         elif d.kind == "ask" and not d.steps and self.p.act and conf >= ROUGH and not (self.offline or self.alone or d.note or done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()) \
                 and (steps := without.orders(d.text, clear=True)):      # a note, a line on a list, a file by its name: complete as he said it, so nobody has to think about it
             d = Decision("instant", d.text, steps=steps, why="done on this Mac")
-        self.local_s = 0.0
-        here = ""                                       # why the quick brain left it to Claude: her log and her numbers must be able to say it
-        away = "after her question" if s.asked and not self.offline else "paused" if s.paused else "something plays" if self.film else \
-            "not alone" if between or self.mate[0] or self._among() else "part of the talk" if whole or plain or d.ack not in ("", "on_it", "ok") else ""
-        beside = bool(self.busy_id) and d.kind in ("steer", "aside") and not alt and conf >= ROUGH and len(text.split()) <= 6 and not PRONOUN.search(text)
-        if self.p.local and (d.kind == "ask" and not self.busy_id or beside):
-            if away and not (beside and away == "part of the talk"):
-                here = away
-            elif steps := self._here(d.text, alt, bool(d.note) and not beside, s.ctx):
-                if not beside or all(_beside(x, d.text, bool(s.ctx.get("sound"))) for x in steps):       # a short plain order while she works at something else: it need not wait for that
-                    d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
-                else:
-                    here = "she is busy"
-            else:
-                here = str(getattr(getattr(self.p.local, "__self__", None), "why", "") or "") or "not sure"
-        elif self.p.local and self.busy_id and d.kind in ("ask", "steer", "aside"):
-            here = "she is busy"
+        d, here = self._quick_brain(d, s, text, alt, conf, whole, plain, between)
         if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()):
-            now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
-            if done and now[:len(done)] == done:        # she began with it while he was still speaking
-                now = now[len(done):]                       # `whole` is a text: it stays the empty one it is here
-                if not rest:
-                    d = Decision("instant", d.text, steps=now, why="several at once")
-            elif done:
-                now = []
-            if d.kind == "instant":
-                pass
-            elif now and not rest:
-                d = Decision("instant", d.text, steps=now, why="several at once")
-            elif now:                                   # the part she knows happens now; her mind only gets what is left
-                self.hands.put((now, "", self.now(), self.drops, time.monotonic()))
-                self.given = self.now(), [*done, *now]
-                d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
-                d.why = "part of it at once"
-        if self.p.facts and d.kind in ("instant", "ask"):       # who answered him, so that the way a wish takes is judged by what really happens
-            by = ("spare" if self.offline or self.alone else "claude") if d.kind == "ask" else "local" if d.why == "understood on this Mac" else "rules"
-        if self.p.trail and d.kind in ("instant", "ask", "extend", "redirect", "aside"):      # "steer" is a word for the task that runs: it counts there
-            by = by if d.kind in ("instant", "ask") else "rules" if d.kind == "redirect" and d.steps else "spare" if self.offline or self.alone else "claude"
-            wish = self.p.trail.begin(t_end, typed, self.lang)
-            self.p.trail.took(wish, by, here if by == "claude" and not d.why else d.why)
-            self.p.trail.sure(wish, conf)
-            self.p.trail.cost(wish, {"local": self.local_s})
-            self.p.trail.tie(wish, "said", t_end)
-            if self.p.facts and d.kind in ("instant", "ask"):      # with its number: one that never gets its line (she was killed, the Mac went off) can be seen
-                self.p.facts.note("who", by=by, id=wish)
-        elif by and self.p.facts:
-            self.p.facts.note("who", by=by)
+            d = self._in_parts(d, s, done)
+        self._count_wish(d, here, conf, t_end, typed)
         self.took, self.let = d.kind, LET_GO.get(d.kind, "stopped")
         if d.kind != "ignore":
             self.unsounded = ("", 0.0)
@@ -1066,42 +963,8 @@ class Orbit:
             self.p.slips.heard(text, self.ask_text if self.now() - self.ask_end < 180 else "")
         mine = typed or self.talker in (0, utt)         # False: he is already in his next sentence, so go on listening
         if d.kind == "ignore":
-            if d.why == "paused" and not s.media:
-                self._say_why_quiet(text, lang)
-            if mine:
-                self._show("heard", "", True)
-            self._go_on_after(utt, words=True)
-            return self._release() if mine else None
-        if whole:
-            self.cut = Cut(self.now(), rest=whole)
-            if self.follow:
-                self.busy_id, self.follow = self.follow, 0
-            elif not self.p.mind.busy():                # else only its first words had waited: the work itself goes on
-                self._idle()
-        held, self.held = self.held, []
-        ready = {h.mind for h in held if h.whole and h.mind}
-        held = [h for h in held if h.whole or h.mind not in ready]      # its words are in `whole` already: never twice
-        for h in held if d.kind not in ("steer", "aside", "yes") else ():
-            h.whole and h.mind and self._over("mind", h.mind, True, "not heard")      # the answer was finished, only he spoke first
-        if mine and not typed:
-            self.talker = 0
-        if self.p.halt and (d.kind == "hush" and not self.busy_id or self.roams and d.kind in ("ask", "redirect", "extend", "stop_work", "pause")):
-            self.p.halt()                               # she knows of no work: then nothing may be moving either
-        if d.kind in ("hush", "stop_work"):             # quiet also counts for the words she was about to say
-            if held and self.busy_id and not whole:
-                self.cut = self.cut or Cut(self.now(), mind=self.busy_id)
-                self.muted.add(self.busy_id)
-            self.muted |= self.side_ids                 # an answer still on its way is stopped as well
-            if d.kind == "hush":
-                talker, self.talker = self.talker, 0    # muted words only get written down; they need not wait for him
-                for h in held:
-                    if not h.whole:
-                        self._safe(h.fn)
-                self.talker = talker
-        elif d.kind in ("steer", "aside", "instant", "yes"):   # the running task's words are still wanted
-            for h in held:
-                if not h.whole:
-                    self._safe(h.fn)
+            return self._not_for_her(d, s, text, lang, utt, mine)
+        self._what_waited(d, whole, mine, typed)
         self._show("heard", text, True)
         self.talked_t = self.now()
         self._language(text, lang, conf)
@@ -1139,6 +1002,191 @@ class Orbit:
         if self.ducked:
             self.ducked = 0
             self.p.mouth.duck(False)
+
+    def _already_done(self, d, text: str, done: list) -> Decision:
+        """Her hands began while he was still speaking: only the rest of it is left, or the mind is told."""
+        if done:
+            wrong = self.half[1]["left"] if self.half and self.now() - self.half[0] < 20 else []
+            if d.kind == "instant" and list(d.steps)[:len(done)] == done:
+                d.steps = list(d.steps)[len(done):]     # the rest of it; nothing left is fine, he has seen it
+            elif d.kind != "ignore":
+                d.note = (d.note + "\n" if d.note else "") + ("[While he was still speaking your hands already did this: "
+                          + ", ".join(" ".join(str(x) for x in (st.op, *(v for k, v in st.args.items() if k in ("op", "name", "app", "dir")))) for st in done if st not in wrong)
+                          + ". Don't do it again; do only the rest.]") * any(st not in wrong for st in done)
+                if d.kind == "instant":                 # the words turned out differently: the mind sorts it out
+                    d = Decision("ask", text, note=d.note)
+        return d
+
+    def _his_yes(self, d, text: str) -> Decision:
+        """"Did you say “close Google”?", and his answer."""
+        if self.unsure and (d.kind != "ignore" or d.why == "he is only nodding along"):          # "Did you say “close Google”?", and his yes may come before she has said all of it
+            (t, what, steps), self.unsure = self.unsure, None
+            if self.now() - t < SURE_FOR and self._agrees(text, what):
+                d = Decision("instant", what, steps=steps, why="he said yes")
+            elif self.now() - t < SURE_FOR and d.kind != "instant" and unfinished.NO.match(text):
+                d = Decision("hush", text, ack="ok")
+        return d
+
+    def _other_reading(self, d, text: str, lang: str, alt: str, alt_conf: float, conf: float, s, named: bool, over_her: bool, typed: bool) -> tuple:
+        """What he may have said instead: a word that is often misheard, or what the other listener understood."""
+        if d.kind == "ask" and not typed and len(text.split()) <= 5 and (mended := next((rx.sub(w, text) for rx, w in MISHEARD if rx.match(text)), "")):
+            d2 = decide(mended, lang, s, named, over_her, conf, self._match)
+            if d2.kind == "instant" and all(x.op == "open" for x in d2.steps) and TOLD.match(text):
+                d.note = (d.note + "\n" if d.note else "") + f"[He may also have said: “{mended.strip()}”. If it reads as something he tells you, do nothing on the Mac.]"
+            elif d2.kind == "instant" and all(x.op == "open" for x in d2.steps):      # "hoping Spotify": seen at once, and undone with a word
+                self.log(f"[orbit] taken for “{mended}”")
+                text, d, alt = mended, d2, ""
+            elif d2.kind == "instant" and alt and alt_conf >= HEARD_WELL and hearing.fold(alt) == hearing.fold(mended):       # the other listener heard exactly that: no guess any more
+                self.log(f"[orbit] both readings weighed: “{alt}”")
+                text, d, alt = alt, d2, ""
+            elif d2.kind == "instant" and self._may_close(text, d2.steps, s.ctx):       # "clause Google", "plus Google"
+                d, alt = Decision("sure", " ".join(re.sub(r"[.!?]+", "", mended).split()), steps=d2.steps, why="heard roughly: she asks first"), ""
+        if alt and d.why == "already quiet" and not typed and lang == "ar" and self.lang == "en" and alt_conf >= HEARD_WELL and not re.search(r"[\u0621-\u064a]", alt):
+            d2 = decide(alt, "en", s, named, over_her, conf, self._match)          # "khalas" and "close it" sound alike, and there is nothing to be quiet about: she asks
+            if d2.kind == "instant":
+                lang, d, alt = "en", Decision("sure", " ".join(re.sub(r"[.!?]+", "", alt).split()), steps=d2.steps, why="heard two ways: she asks first"), ""
+        if alt and d.kind in ("ask", "extend", "steer", "aside"):
+            # The other reading is a plain control word or command: nobody says "mute yourself till I tell you" by chance.
+            alt_lang = "ar" if re.search(r"[\u0621-\u064a]", alt) else "en"
+            d2 = decide(alt, alt_lang, s, named, over_her, conf, self._match)
+            if d2.kind in ("pause", "stop_work", "hush") or d2.kind == "instant" and alt_lang == "en" != lang:
+                text, lang, d, alt = alt, alt_lang, d2, ""
+        return d, text, lang, alt
+
+    def _interpreting(self, d, text: str, typed: bool) -> tuple:
+        """She interprets between two people: every sentence goes on in the other language, until he ends it."""
+        between = self.p.between and not typed and self.p.between()
+        if between and DONE_BETWEEN.search(text):
+            self.p.between(False)
+            d, between = Decision("hush", ack="ok", why="no more interpreting"), False
+        elif between and d.kind not in ("stop_work", "hush", "pause") and not d.why.startswith("too unsure"):
+            self.p.between(True)
+            arabic = bool(re.search(r"[\u0621-\u064a]", text))
+            self.lang = "en" if arabic else "ar"
+            d = Decision("steer" if self.busy_id else "ask", text, note=BETWEEN[self.lang])
+        return d, between
+
+    def _meant_for_her(self, d, text: str, s, typed: bool, between: bool) -> Decision:
+        """Said twice into a silent room, typed, or in the middle of work with Claude Code: then it is for her after all."""
+        if d.kind == "ignore" and d.why.startswith("too unsure") and not s.media:
+            self.unheard = [t for t in self.unheard if self.now() - t < UNHEARD] + [self.now()]
+            if len(self.unheard) >= 2:                  # nobody says things to a silent room twice: he means her
+                d = Decision("ask", text)
+        if d.kind != "ignore":
+            self.unheard = []
+        if d.why == "nothing to stop" and self._jobs_running():
+            d = Decision("stop_work", ack="stopped")    # the only thing still going is a job: then he means that
+        if typed and d.kind == "ignore":
+            if d.why in ("nothing to stop", "already quiet", "already going on"):
+                d = Decision("hush", ack="ok", why=d.why)
+            else:
+                d = Decision("aside" if s.busy else "ask", text)
+        if self.mate[0] and self.mate[0] == self.busy_id and not between and not s.paused and not (self.in_call and d.kind == "ignore"):
+            d = self._with_claude(d, text)
+        elif self.offer:
+            self.offer = None
+        return d
+
+    def _quick_brain(self, d, s, text: str, alt: str, conf: float, whole: str, plain: str, between: bool) -> tuple:
+        """The small model on this Mac, when the sentence is one it may answer. Also gives back why it was left to Claude."""
+        self.local_s = 0.0
+        here = ""                                       # why the quick brain left it to Claude: her log and her numbers must be able to say it
+        away = "after her question" if s.asked and not self.offline else "paused" if s.paused else "something plays" if self.film else \
+            "not alone" if between or self.mate[0] or self._among() else "part of the talk" if whole or plain or d.ack not in ("", "on_it", "ok") else ""
+        beside = bool(self.busy_id) and d.kind in ("steer", "aside") and not alt and conf >= ROUGH and len(text.split()) <= 6 and not PRONOUN.search(text)
+        if self.p.local and (d.kind == "ask" and not self.busy_id or beside):
+            if away and not (beside and away == "part of the talk"):
+                here = away
+            elif steps := self._here(d.text, alt, bool(d.note) and not beside, s.ctx):
+                if not beside or all(_beside(x, d.text, bool(s.ctx.get("sound"))) for x in steps):       # a short plain order while she works at something else: it need not wait for that
+                    d = Decision("instant", d.text, steps=steps, why="understood on this Mac")
+                else:
+                    here = "she is busy"
+            else:
+                here = str(getattr(getattr(self.p.local, "__self__", None), "why", "") or "") or "not sure"
+        elif self.p.local and self.busy_id and d.kind in ("ask", "steer", "aside"):
+            here = "she is busy"
+        return d, here
+
+    def _in_parts(self, d, s, done: list) -> Decision:
+        """Several things in one sentence: what she knows happens now, and her mind only gets what is left."""
+        now, rest = together.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
+        if done and now[:len(done)] == done:        # she began with it while he was still speaking
+            now = now[len(done):]                       # `whole` is a text: it stays the empty one it is here
+            if not rest:
+                d = Decision("instant", d.text, steps=now, why="several at once")
+        elif done:
+            now = []
+        if d.kind == "instant":
+            pass
+        elif now and not rest:
+            d = Decision("instant", d.text, steps=now, why="several at once")
+        elif now:                                   # the part she knows happens now; her mind only gets what is left
+            self.hands.put((now, "", self.now(), self.drops, time.monotonic()))
+            self.given = self.now(), [*done, *now]
+            d.note = f"[Your hands are doing this part right now: {together.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
+            d.why = "part of it at once"
+        return d
+
+    def _count_wish(self, d, here: str, conf: float, t_end: float, typed: bool) -> None:
+        """Which way this wish takes, for her numbers."""
+        by = ""
+        if self.p.facts and d.kind in ("instant", "ask"):       # who answered him, so that the way a wish takes is judged by what really happens
+            by = ("spare" if self.offline or self.alone else "claude") if d.kind == "ask" else "local" if d.why == "understood on this Mac" else "rules"
+        if self.p.trail and d.kind in ("instant", "ask", "extend", "redirect", "aside"):      # "steer" is a word for the task that runs: it counts there
+            by = by if d.kind in ("instant", "ask") else "rules" if d.kind == "redirect" and d.steps else "spare" if self.offline or self.alone else "claude"
+            wish = self.p.trail.begin(t_end, typed, self.lang)
+            self.p.trail.took(wish, by, here if by == "claude" and not d.why else d.why)
+            self.p.trail.sure(wish, conf)
+            self.p.trail.cost(wish, {"local": self.local_s})
+            self.p.trail.tie(wish, "said", t_end)
+            if self.p.facts and d.kind in ("instant", "ask"):      # with its number: one that never gets its line (she was killed, the Mac went off) can be seen
+                self.p.facts.note("who", by=by, id=wish)
+        elif by and self.p.facts:
+            self.p.facts.note("who", by=by)
+
+    def _not_for_her(self, d, s, text: str, lang: str, utt: int, mine: bool) -> None:
+        """Nothing for her to do: she goes on where she was."""
+        if d.why == "paused" and not s.media:
+            self._say_why_quiet(text, lang)
+        if mine:
+            self._show("heard", "", True)
+        self._go_on_after(utt, words=True)
+        if mine:
+            self._release()
+
+    def _what_waited(self, d, whole: str, mine: bool, typed: bool) -> None:
+        """Words of hers that waited until he had finished: said now, written down only, or dropped."""
+        if whole:
+            self.cut = Cut(self.now(), rest=whole)
+            if self.follow:
+                self.busy_id, self.follow = self.follow, 0
+            elif not self.p.mind.busy():                # else only its first words had waited: the work itself goes on
+                self._idle()
+        held, self.held = self.held, []
+        ready = {h.mind for h in held if h.whole and h.mind}
+        held = [h for h in held if h.whole or h.mind not in ready]      # its words are in `whole` already: never twice
+        for h in held if d.kind not in ("steer", "aside", "yes") else ():
+            h.whole and h.mind and self._over("mind", h.mind, True, "not heard")      # the answer was finished, only he spoke first
+        if mine and not typed:
+            self.talker = 0
+        if self.p.halt and (d.kind == "hush" and not self.busy_id or self.roams and d.kind in ("ask", "redirect", "extend", "stop_work", "pause")):
+            self.p.halt()                               # she knows of no work: then nothing may be moving either
+        if d.kind in ("hush", "stop_work"):             # quiet also counts for the words she was about to say
+            if held and self.busy_id and not whole:
+                self.cut = self.cut or Cut(self.now(), mind=self.busy_id)
+                self.muted.add(self.busy_id)
+            self.muted |= self.side_ids                 # an answer still on its way is stopped as well
+            if d.kind == "hush":
+                talker, self.talker = self.talker, 0    # muted words only get written down; they need not wait for him
+                for h in held:
+                    if not h.whole:
+                        self._safe(h.fn)
+                self.talker = talker
+        elif d.kind in ("steer", "aside", "instant", "yes"):   # the running task's words are still wanted
+            for h in held:
+                if not h.whole:
+                    self._safe(h.fn)
 
     def _agrees(self, text: str, what: str) -> bool:
         """A plain yes to "did you say …?", or the very words again with it."""
