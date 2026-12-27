@@ -197,6 +197,22 @@ ALIASES = {
     "Freeform": "free form, فري فورم",
     "Unzip - RAR ZIP 7Z Unarchiver": "unarchiver",
 }
+_AMAZONS = {"SA": "sa", "AE": "ae", "EG": "eg", "TR": "com.tr", "GB": "co.uk", "IE": "ie", "DE": "de", "AT": "de", "FR": "fr", "IT": "it", "ES": "es", "NL": "nl", "BE": "com.be", "SE": "se", "PL": "pl",
+            "CA": "ca", "MX": "com.mx", "BR": "com.br", "IN": "in", "JP": "co.jp", "SG": "sg", "AU": "com.au", "ZA": "co.za"}
+_LIVES = {"Asia/Riyadh": "SA", "Asia/Dubai": "AE", "Africa/Cairo": "EG"}
+
+
+def _amazon() -> str:
+    """The shop of the country this Mac is in. The time zone goes before the region: many people here keep the region on United States."""
+    try:
+        from Foundation import NSLocale, NSTimeZone
+        land = _LIVES.get(str(NSTimeZone.localTimeZone().name())) or str(NSLocale.currentLocale().objectForKey_("kCFLocaleCountryCodeKey") or "")
+    except Exception:  # noqa: BLE001 - then the one for everybody else
+        land = ""
+    return "https://www.amazon." + _AMAZONS.get(land, "com")
+
+
+AMAZON = _amazon()
 SITES = {
     "YouTube": ("https://www.youtube.com", "youtube, you tube, u tube, yt, يوتيوب, اليوتيوب, اليوتوب, يوتوب"),
     "Google": ("https://www.google.com", "google, قوقل, جوجل, غوغل"),
@@ -213,7 +229,7 @@ SITES = {
     "Shahid": ("https://shahid.mbc.net", "shahid, شاهد"),
     "Twitch": ("https://www.twitch.tv", "twitch, تويتش"),
     "Kick": ("https://kick.com", "kick, kick.com, كيك"),
-    "Amazon": ("https://www.amazon.sa", "amazon, امازون"),
+    "Amazon": (AMAZON, "amazon, امازون"),
     "Noon": ("https://www.noon.com", "noon.com, موقع نون"),
     "Wikipedia": ("https://www.wikipedia.org", "wikipedia, ويكيبيديا"),
     "Google Maps": ("https://maps.google.com", "google maps, gmaps, g maps, قوقل ماب, قوقل مابس, خرايط قوقل"),
@@ -231,7 +247,7 @@ SITES = {
 SEARCH_AT = {"Wikipedia": "https://en.wikipedia.org/w/index.php?search=", "GitHub": "https://github.com/search?q=", "Pinterest": "https://www.pinterest.com/search/pins/?q=",
              "Google Maps": "https://www.google.com/maps/search/", "Netflix": "https://www.netflix.com/search?q=", "LinkedIn": "https://www.linkedin.com/search/results/all/?keywords=",
              "Twitch": "https://www.twitch.tv/search?term=",
-             "Amazon": "https://www.amazon.sa/s?k="}         # the shop turns scripts away: this one was not tried
+             "Amazon": AMAZON + "/s?k="}         # the shop turns scripts away: this one was not tried
 FOLDERS = {
     "Downloads": ("~/Downloads", "downloads, download, التنزيلات, تنزيلات, التحميلات, الداونلود, الداونلودز"),
     "Documents": ("~/Documents", "documents, المستندات, مستندات, الدوكيومنتس"),
@@ -1370,7 +1386,7 @@ def _tab(a: dict, ar: bool) -> Result:
 
 
 # ---- one site's tab, by its name ("close the Twitch", "go to the YouTube tab") ---------------------------------
-_ALSO_AT = {"X": ("twitter.com",), "Amazon": ("amazon.com", "amazon.ae"), "Google Maps": ("google.com/maps",), "Noon": ("noon.com",)}
+_ALSO_AT = {"X": ("twitter.com",), "Amazon": ("amazon.com", *(f"amazon.{x}" for x in _AMAZONS.values())), "Google Maps": ("google.com/maps",), "Noon": ("noon.com",)}
 _ONLY_AT = {"Google", "GitHub"}                 # mail.google.com is Gmail, not Google
 
 
