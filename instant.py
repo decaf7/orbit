@@ -748,6 +748,12 @@ def _close_tab(m, st):
     return st.on_front("tab", act="close") if st.in_browser() or st.front in actions.TABBED else None
 
 
+@_rule("en", r"(?:close|shut) (?:all |every )?(?:of )?(?:the |my )?other (?:browser )?tabs?", r"(?:close|shut) (?:all|every)(?: of)?(?: the| my)? tabs? (?:but|except)(?: for)? this(?: one| tab)?")
+@_rule("ar", r"(?:سكر|قفل|غلق)ي? (?:باقي|بقيه) (?:ال)?(?:تبويبات|تابات)", r"(?:سكر|قفل|غلق)ي? (?:كل )?(?:ال)?(?:تبويبات|تابات) (?:الثانيه|الباقيه|الاخري)")
+def _other_tabs(m, st):
+    return st.on_front("tab", act="others") if st.in_browser() else None
+
+
 @_rule("en", r"(?P<v>close|shut|go to|go back to|switch to|switch back to|jump to|show me|show|bring up|focus on)(?: the| my| that)? (?P<n>.+?) (?:browser )?(?:tab|page)")
 def _site_tab(m, st):
     name = _site(m["n"], True)
@@ -875,7 +881,7 @@ def _zoom_reset(m, st):
        r"(?P<e>find) (?:in|on) (?:the |this )?page")
 def _edit(m, st):
     what = {"select": "select_all"}.get(m["e"], m["e"])
-    if what in ("undo", "redo") and m.groupdict().get("o") and st.last and st.last.op not in ("edit", "press"):
+    if what in ("undo", "redo") and m.groupdict().get("o") and st.last and st.last.op not in ("edit", "press") and st.last.args.get("what") != "delete_word":
         return None  # after she moved a window "undo that" is about the window (_take_back), not the user's writing
     if t := m.groupdict().get("t"):
         n = 2 if t == "twice" else _number(t.split()[0])
@@ -985,7 +991,13 @@ _MODS = {"command": "cmd", "cmd": "cmd", "control": "ctrl", "ctrl": "ctrl", "shi
 # only shortcuts that open, move or edit; Return, delete, quit and send are left to Claude
 _CHORDS = {f"cmd+{k}" for k in "acvzfstnwrlgop0123456789-=[],"} | {
     "cmd+shift+z", "cmd+shift+t", "cmd+shift+n", "cmd+shift+[", "cmd+shift+]", "ctrl+tab", "ctrl+shift+tab", "cmd+up", "cmd+down",
-    "shift+tab", "cmd+left", "cmd+right", "cmd+`"}
+    "shift+tab", "cmd+left", "cmd+right", "cmd+`", "cmd+k"}
+_TERMINALS = {"Terminal", "iTerm", "iTerm2", "Warp", "Ghostty", "kitty", "Alacritty", "WezTerm"}
+
+
+def _harmless(chord: str, st) -> bool:
+    """Command K opens a search or a link field, but in a terminal it wipes what is on the screen."""
+    return chord in _CHORDS and not (chord == "cmd+k" and st.front in _TERMINALS)
 
 
 @_rule("en", r"(?:show|show me|put|turn on|give me)(?: me)? (?:the )?(?:numbers|button numbers)(?: on(?: (?:the |all the |every )?(?:buttons?|screen|page|everything))?)?|number (?:the |all the |every )?buttons?|numbers on")
@@ -1013,6 +1025,7 @@ _rule("ar", r"(?:(?:اضغط|اختار|افتح|دوس)(?:ي)?(?: علي)? )?(?
 
 
 @_rule("en", r"(?:press|hit|push|tap)(?: the)? (?P<k>.+?)(?: (?:key|button))?(?: (?P<t>once|twice|\w+ times))?")
+@_rule("en", r"(?:do |do a |use )?(?P<k>(?:command|cmd)(?: |\+| \+ )k)(?P<t>)")
 def _press(m, st):
     times = {"once": 1, "twice": 2}.get(m["t"] or "once") or _number(m["t"].split()[0])
     words = re.sub(r"\s*\+\s*", " ", m["k"]).split()
@@ -1023,7 +1036,7 @@ def _press(m, st):
     chord = "+".join([m_ for m_ in ("cmd", "ctrl", "alt", "shift") if m_ in mods] + [_KEYS.get(key, key)])
     if key in ("home", "end") and " key" not in m.group(0):
         return None  # more likely a button with that name on the page
-    if not times or times > 20 or (chord not in _CHORDS if mods else key not in _KEYS) or st.opened:
+    if not times or times > 20 or (not _harmless(chord, st) if mods else key not in _KEYS) or st.opened:
         return None
     return st.step("press", keys=chord, **({"n": times} if times > 1 else {}))
 
@@ -1050,11 +1063,18 @@ for _what, _en, _ar, _only in (
         ("bookmark", rf"(?:bookmark|favorite) (?:this|the)(?: current)? {_PAGE}|bookmark this|(?:add|save) (?:this|the)(?: current)? {_PAGE} (?:to|in) (?:my |the )?(?:bookmarks|favou?rites)", rf"(?:احفظ|اضف|ضيف|حط)(?:ي)? {_AR_THIS} ?(?:ال)?(?:صفحه|موقع) (?:في |ب|علي )(?:ال)?(?:مفضله|مفضلات|مفضلتي)", None),
         ("duplicate_tab", r"duplicate (?:this|the)(?: current)? tab", rf"(?:كرر|انسخ|ضاعف)ي? {_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.BROWSERS),
         ("tab_to_window", r"(?:move|put|open) (?:this|the)(?: current)? tab (?:in|into|to) (?:a |its own |an own )?(?:new |separate |own )?window", rf"(?:انقل|حط|ود|افتح)ي? {_AR_THIS} ?(?:ال)?(?:تاب|تبويب) (?:في |ل|الي |ب)(?:نافذه|شباك) (?:جديده?|لحاله?|لوحده?)", actions.BROWSERS),
+        ("pin_tab", r"pin (?:(?:this|the)(?: current)? )?tab", rf"ثبتي? {_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.CHROMIUM | {"Safari"}),
+        ("unpin_tab", r"unpin (?:(?:this|the)(?: current)? )?tab", rf"(?:فك|الغ|شيل)ي? تثبيت {_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.CHROMIUM | {"Safari"}),
+        ("mute_tab", r"(?:mute|silence) (?:the sound of )?(?:(?:this|the)(?: current)? )?tab", rf"(?:اكتم|اسكت|سكت)ي? (?:صوت )?{_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.CHROMIUM | {"Safari"}),
+        ("unmute_tab", r"unmute (?:(?:this|the)(?: current)? )?tab", rf"(?:(?:رجع|شغل|افتح)ي? صوت|(?:فك|الغ|شيل)ي? كتم) {_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.CHROMIUM | {"Safari"}),
+        ("reader_on", r"(?:(?:turn on|switch on|open|show|start|use|enter|enable)(?: the)?|(?:go|switch) (?:in)?to) reader(?: mode| view)?|(?:turn|switch) reader (?:mode |view )?on|reader (?:mode|view)(?: on)?", r"(?:(?:شغل|افتح|حط|فعل)ي? )?وضع (?:القراءه|القار[ئي])", {"Safari"}),
+        ("reader_off", r"(?:turn off|switch off|close|hide|exit|leave|disable)(?: the)? reader(?: mode| view)?|(?:turn|switch) reader (?:mode |view )?off|reader (?:mode|view) off", r"(?:(?:طف|سكر|قفل|الغ)ي?|اطلعي? من) وضع (?:القراءه|القار[ئي])", {"Safari"}),
         ("print", r"print (?:this|the)(?: current)?(?: (?:page|document|file|email|note|pdf|sheet|web page|article))?(?: out)?|print (?:this|it) out", rf"اطبعي?(?: لي)? {_AR_THIS} ?(?:ال)?(?:صفحه|ملف|مستند|ورقه|ملاحظه)", None),
         ("history", r"(?:show|open)(?: me)? (?:my |the )?(?:browser |browsing |web |search )?history", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:سجل|هستوري)(?: (?:ال)?(?:تصفح|متصفح|المواقع))?", actions.BROWSERS),
         ("bookmarks", r"(?:show|open)(?: me)? (?:my |the )?(?:bookmarks|favou?rites)", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:مفضله|مفضلات|مفضلتي)", actions.BROWSERS),
         ("new_line", r"(?:(?:start|insert|add|make|begin|go to) (?:a |the )?)?(?:new|next) line", r"(?:(?:انزل|ابد|حط|روح)(?:ي)? (?:ل|علي |ب)?)?سطر (?:جديد|ثاني)", None),
         ("cut", r"cut (?:this|the)(?: (?:selected |highlighted )?(?:text|part|sentence|paragraph|line)| selection)?", r"قصي? (?:هال|هذا ال|ال)(?:نص|كلام|جمله|سطر|محدد)", None),
+        ("delete_word", r"(?:delete|erase|remove|backspace|scratch) (?:(?:the |my )?last word(?: i (?:just )?(?:typed|wrote))?|(?:the )?word i just (?:typed|wrote))", r"(?:امسح|احذف|شيل)(?:ي)?(?: لي)? (?:اخر كلمه|الكلمه الاخيره)(?: (?:اللي )?كتبتها)?", None),
         ("paste_plain", r"paste (?:it |this |that )?(?:without|with no) (?:the |any )?(?:formatting|format|style|styles)|paste (?:it |this |that )?as (?:plain|normal) text", r"(?:الصق|لصق)(?:ي|يه|ه|يها)? (?:بدون|من غير|بلا) (?:ال)?(?:تنسيق|فورمات)|(?:الصق|لصق)(?:ي|يه|ه)? كنص عادي", None),
         ("next_field", r"(?:(?:go|jump|move|skip) to )?(?:the )?next (?:field|text field|text box|input)", r"(?:(?:روح|انتقل|نط)(?:ي)? (?:لل|علي ال|الي ال))?(?:خانه|حقل|خانة) (?:التاليه?|اللي بعدها?|الجايه?)|(?:الخانه|الحقل) (?:التاليه?|اللي بعدها?|الجايه?)", None),
         ("previous_field", r"(?:(?:go|jump|move)(?: back)? to )?(?:the )?previous (?:field|text field|text box|input)", r"(?:(?:ارجع|روح)(?:ي)? لل|ال)(?:خانه|حقل) (?:السابقه?|اللي قبلها?)", None),
@@ -1113,7 +1133,7 @@ def _his_apps(m, st):
 
 # the letters in "كوماند سي" as they are said, only those that can't be two ("بي" is B and P)
 _AR_MODS = {"كوماند": "cmd", "كومند": "cmd", "كنترول": "ctrl", "كونترول": "ctrl", "شفت": "shift", "اوبشن": "alt", "خيار": "alt"}
-_AR_LETTERS = {"اي": "a", "ايه": "a", "سي": "c", "في": "v", "اكس": "x", "زد": "z", "زي": "z", "اس": "s", "تي": "t", "ان": "n", "دبليو": "w", "ار": "r", "اف": "f", "ال": "l", "او": "o", "التبويب": "tab", "زائد": "=", "ناقص": "-"}
+_AR_LETTERS = {"اي": "a", "ايه": "a", "سي": "c", "كي": "k", "كيه": "k", "في": "v", "اكس": "x", "زد": "z", "زي": "z", "اس": "s", "تي": "t", "ان": "n", "دبليو": "w", "ار": "r", "اف": "f", "ال": "l", "او": "o", "التبويب": "tab", "زائد": "=", "ناقص": "-"}
 
 
 @_rule("ar", rf"(?:(?:اضغط|دوس|كبس|سو|انقر)ي?(?: علي| ع)?(?: زر)? )?(?P<k>(?:{'|'.join(_AR_MODS)})(?: (?:و|مع |و ?ال)?\S+){{1,3}})")
@@ -1121,7 +1141,7 @@ def _ar_chord(m, st):
     words = [w for w in m["k"].replace("+", " ").split() if w not in ("و", "مع")]
     mods, key = [_AR_MODS.get(w.removeprefix("و")) for w in words[:-1]], words[-1]
     chord = "+".join([x for x in ("cmd", "ctrl", "alt", "shift") if x in mods] + [_AR_LETTERS.get(key, key)])
-    return st.step("press", keys=chord) if all(mods) and mods and chord in _CHORDS and not st.opened else None
+    return st.step("press", keys=chord) if all(mods) and mods and _harmless(chord, st) and not st.opened else None
 
 
 # ---- how it is now ----
@@ -1682,6 +1702,14 @@ def _close(m, st):
     return st.on_front("tab", act="close") if _tab_just_made(st) else None
 
 
+@_rule("en", r"(?:close|shut) (?:all|every)(?: of)?(?: the| my)?(?: open)? windows? (?:of|in|from) (?P<n>.+)", r"(?:close|shut) (?:all|every)(?: of)?(?: the| my)? (?P<n>.+?)(?:'s?)? windows?")
+@_rule("ar", r"(?:سكر|قفل|غلق)ي? (?:كل|جميع) (?:ال)?(?:نوافذ|شبابيك) (?:تطبيق |برنامج )?(?P<n>.+)", r"(?:سكر|قفل|غلق)ي? (?:نوافذ|شبابيك) (?:تطبيق |برنامج )?(?P<n>.+) (?:كلها|كلهم)")
+def _close_all(m, st):
+    """Only of an app that is named: every window of the Mac is too much to lose."""
+    app = _app(m["n"])
+    return st.window("close_all", app) if app and not st.opened else None
+
+
 @_rule("en", r"(?:quit|exit|close|close down|kill|shut) (?P<n>.+)")
 def _quit(m, st):
     if re.fullmatch(r"(?:the |this |that |my |current )*window|it|this|that", m["n"]) and not m.group(0).startswith(("kill", "shut")):
@@ -1718,12 +1746,12 @@ def _ar_restart_app(m, st):
     return st.step("reopen", app=app) if app and not st.opened else None
 
 
-@_rule("en", r"(?:show me (?:the |my )?|show (?:the |my )|go to (?:the |my )?)desktop", r"hide (?:everything|all(?: the)? (?:windows|apps))")
+@_rule("en", r"(?:show me (?:the |my )?|show (?:the |my )|go to (?:the |my )?)desktop", r"hide (?:everything|all(?: the)? (?:windows|apps))", r"minimi[sz]e (?:all|every)(?: of)?(?: the| my)?(?: open)? windows?")
 def _desktop(m, st):
     return st.step("desktop") if not st.opened else None
 
 
-@_rule("ar", r"(?:وريني|ورني|اعرض|اعرضي|طلع|طلعي)(?: لي)? سطح المكتب", r"(?:خف|خفي|اخف|اخفي) (?:كل شي|كل النوافذ|كل التطبيقات)")
+@_rule("ar", r"(?:وريني|ورني|اعرض|اعرضي|طلع|طلعي)(?: لي)? سطح المكتب", r"(?:خف|خفي|اخف|اخفي) (?:كل شي|كل النوافذ|كل التطبيقات)", r"(?:صغر|نزل)ي? (?:لي )?(?:كل|جميع) (?:النوافذ|الشبابيك)(?: المفتوحه)?")
 def _ar_desktop(m, st):
     return st.step("desktop") if not st.opened else None
 
@@ -2301,6 +2329,19 @@ _THIS_PAGE = r"(?:this|the) (?:page|site|website|web page|tab|video|article)"
 @_rule("ar", r"انسخي?(?: لي)? (?:رابط|لينك|عنوان) (?:هال|هذي ال|هذا ال|ال)(?:صفحه|موقع|فيديو|مقطع|مقال)", r"(?P<say>وش|ايش) (?:رابط|عنوان) (?:هال|هذي ال|هذا ال|ال)(?:صفحه|موقع)")
 def _page_link(m, st):
     return st.step("tell", what="page_link", **({} if m.groupdict().get("say") else {"copy": True})) if st.front in actions.CHROMIUM | {"Safari"} and not st.opened else None
+
+
+@_rule("en", r"copy (?:me )?(?:the )?link", rf"(?P<say>read)(?: me)?(?: out)? (?:(?:the |this )?(?:(?:page|site)(?:'s)? )?(?:link|url|web address)|(?:the |this )?(?:page|site)(?:'s)? address|the address (?:of|for) {_THIS_PAGE})(?: out)?(?: loud)?")
+@_rule("ar", r"انسخي?(?: لي)? (?:الرابط|اللينك)", r"(?P<say>اقر(?:ي|اي|ا)?)(?: لي)? (?:الرابط|اللينك|(?:رابط|لينك|عنوان) (?:هال|هذي ال|هذا ال|ال)(?:صفحه|موقع))")
+def _the_link(m, st):
+    """No page is named, so she says which link she copied: it could have been one in a message."""
+    return st.step("tell", what="page_link", **({} if m.groupdict().get("say") else {"copy": True, "bare": True})) if st.front in actions.CHROMIUM | {"Safari"} and not st.opened else None
+
+
+@_rule("en", r"(?:clear|empty|wipe|erase)(?: out)? (?:my |the )?clipboard", r"(?:clear|erase|delete|remove|wipe) (?:what's|what is|everything|whatever's|whatever is) (?:on|in) (?:my |the )?clipboard")
+@_rule("ar", r"(?:امسح|فض|فرغ|نظف)ي? (?:لي )?(?:ال)?(?:حافظه|كليب ?بورد)", r"(?:امسح|شيل|احذف)ي? (?:اللي|كل شي) (?:في |ب)(?:ال)?(?:حافظه|كليب ?بورد)")
+def _clear_clipboard(m, st):
+    return st.step("tell", what="clipboard_off") if not st.opened else None
 
 
 @_rule("en", r"(?:run|start|use|launch) (?:my |the )?shortcut (?:called |named )?(?P<n>.+)", r"run (?:my |the )(?P<n>.+?) shortcut")

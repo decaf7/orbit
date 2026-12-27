@@ -5,6 +5,7 @@ says no within half a second, and Claude does it the careful way."""
 from __future__ import annotations
 
 import re
+import time
 
 PRESSABLE = {"Button", "Link", "CheckBox", "RadioButton", "Tab", "PopUpButton", "MenuButton"}
 CAREFUL = re.compile(
@@ -89,6 +90,34 @@ def find(name: str, budget: float = 0.45):
     return one[0] if len(one) == 1 else None
 
 
+TELLS = {"CheckBox", "RadioButton", "Switch"}           # these say themselves whether they are on; a button or a link may rightly look the same afterwards
+
+
+def state(it):
+    """On or off as the control itself says it; None when it has no such thing."""
+    import ax_tree
+    v = ax_tree._attr(it.el, "AXValue") if it.role in TELLS else None
+    return v if isinstance(v, (bool, int, float)) else None
+
+
+def seen(it, how: str, was) -> bool | None:
+    """Did the press do something? None = it can't be known, False = the control stands as before."""
+    if how == "focused":
+        return True                                     # activate() has read that already
+    if was is None:
+        return None
+    end = time.monotonic() + 0.4                         # a page changes its boxes a moment after the press
+    while True:
+        now = state(it)
+        if now is None:
+            return None                                 # it was drawn anew
+        if now != was or it.role == "RadioButton" and now:
+            return True
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.02)
+
+
 def press(name: str) -> tuple[bool, bool, str]:
     """(done, sure of it, what happened)"""
     import ax_tree
@@ -97,10 +126,13 @@ def press(name: str) -> tuple[bool, bool, str]:
     it = find(name)
     if it is None:
         return False, False, f"there is not exactly one visible control called “{name}”"
+    was = state(it)
     how = ax_tree.press_item(it)
     if how not in ("pressed", "selected", "focused"):
         return False, False, f"“{it.label}” can't be pressed directly ({how}); nothing was pressed"
-    return True, False, f"{how} {it.role} “{it.label}”"
+    if (did := seen(it, how, was)) is False:
+        return False, True, f"“{it.label}” was pressed, but it stands as before"
+    return True, bool(did), f"{how} {it.role} “{it.label}”"
 
 
 def ring(name: str) -> dict | None:

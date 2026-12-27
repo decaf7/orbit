@@ -603,13 +603,26 @@ def clip(text: str) -> bool:
     return bool(board.setString_forType_(text, NSPasteboardTypeString)) and board.stringForType_(NSPasteboardTypeString) == text
 
 
+def _clipboard_off(a, ar, now, box):
+    from AppKit import NSPasteboard
+    board = NSPasteboard.generalPasteboard()
+    had = bool(board.types())
+    had and board.clearContents()
+    if board.types():
+        return False, "", "the clipboard still holds something"
+    if not had:
+        return True, "الحافظة فاضية أصلا." if ar else "The clipboard's already empty.", "nothing was on the clipboard"
+    return True, "فضيت الحافظة." if ar else "The clipboard's empty now.", "the clipboard was cleared"
+
+
 def _page_link(a, ar, now, box):
     import urllib.parse
     import maclife
     if not (url := maclife.front_page()):
         return False, "", "the browser in front does not give the address of its page"
     if a.get("copy"):
-        return (True, "نسخت الرابط." if ar else "Link's copied.", "the address of the page is on the clipboard") if clip(url) else (False, "", "the clipboard did not take it")
+        told = ("نسخت رابط هالصفحة." if ar else "The link of this page is copied.") if a.get("bare") else "نسخت الرابط." if ar else "Link's copied."
+        return (True, told, "the address of the page is on the clipboard") if clip(url) else (False, "", "the clipboard did not take it")
     u = urllib.parse.urlsplit(url)
     host, path = (u.hostname or "").removeprefix("www."), u.path.rstrip("/")
     return True, host + (path if len(path) <= 25 else "") + ".", "the address of the page in front"
@@ -752,7 +765,7 @@ def _list_of(a, ar, now, box):
 
 
 HIS = {"hungry": _hungry, "stay_up": _stay_up, "sleep_in": _sleep_in, "stopwatch": _stopwatch, "apps": _his_apps, "left": _left, "last_shot": _last_shot, "ip": _ip, "online": _online, "reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
-       "uptime": _uptime, "open_now": _open_now, "have": _have, "page_link": _page_link, "number_of": _number_of, "list_of": _list_of, "shortcut": _shortcut}
+       "uptime": _uptime, "open_now": _open_now, "have": _have, "clipboard_off": _clipboard_off, "page_link": _page_link, "number_of": _number_of, "list_of": _list_of, "shortcut": _shortcut}
 
 
 def pane(name: str) -> bool:

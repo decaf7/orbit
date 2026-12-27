@@ -64,27 +64,30 @@ def hide() -> None:
         _shown.clear()
 
 
-def pick(n: int) -> tuple[bool, str]:
-    """(pressed, what happened). The numbers are gone afterwards, because the page may have changed."""
+def pick(n: int) -> tuple[bool, bool, str]:
+    """(done, sure of it, what happened). The numbers are gone afterwards, because the page may have changed."""
     import ax_tree
     import button_names
     with _lock:
         had = dict(_shown)
         _shown.clear()
     if not had or time.monotonic() > had["until"]:
-        return False, "no numbers are showing any more"
+        return False, False, "no numbers are showing any more"
     it = had["items"].get(n)
     if it is None:
-        return False, f"there is no number {n}; the last one was {len(had['items'])}"
+        return False, False, f"there is no number {n}; the last one was {len(had['items'])}"
     what = f"number {n} was the {it.role} “{it.label}”"
     if ax_tree.front_pid() != had["pid"]:
-        return False, f"{what}, but another app is in front now; nothing was pressed"
+        return False, False, f"{what}, but another app is in front now; nothing was pressed"
     now = ax_tree._frame(it.el)
     if not now or any(abs(a - b) > 6 for a, b in zip(now, it.frame)):
-        return False, f"{what}, but it has moved or gone; nothing was pressed"
+        return False, False, f"{what}, but it has moved or gone; nothing was pressed"
     if button_names.careful(it.label):
-        return False, f"{what}; that one needs a careful look first, so nothing was pressed"
+        return False, False, f"{what}; that one needs a careful look first, so nothing was pressed"
+    was = button_names.state(it)
     how = ax_tree.activate(it.el, "AX" + it.role)
     if how not in ("pressed", "selected", "focused"):
-        return False, f"{what}; it can't be pressed directly ({how}), so nothing was pressed"
-    return True, f"{how} {what}"
+        return False, False, f"{what}; it can't be pressed directly ({how}), so nothing was pressed"
+    if (did := button_names.seen(it, how, was)) is False:
+        return False, True, f"{what}; it was pressed, but it stands as before"
+    return True, bool(did), f"{how} {what}"

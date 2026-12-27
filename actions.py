@@ -1287,9 +1287,30 @@ def _two_windows(op: str, ar: bool) -> Result:
     return Result(True, "", f"{op}: {' and '.join(_name(pid) for pid, _, _ in rows)}")
 
 
+def _close_all(app: str, ar: bool) -> Result:
+    """Every window of one app by its own close button. Stops at the first that asks something; of a browser nothing is closed, because each window may hold many tabs."""
+    t = resolve(app, ("app",))
+    if t is None or (pid := _pid_of(t)) is None:
+        return _no(ar, f"{app} isn't open.", f"{app} مو مفتوح.")
+    wins = _app_windows(pid)
+    if not wins:
+        return _no(ar, *NO_WINDOW, detail=f"{t.name} shows no window")
+    if t.name in BROWSERS and len(wins) > 1:
+        return _no(ar, f"{t.name} has {len(wins)} windows open. All of them?", f"{t.name} فيه {len(wins)} نوافذ. كلها؟", detail=f"{len(wins)} windows, nothing closed")
+    for i, win in enumerate(wins):
+        button = _attr(win, "AXCloseButton")
+        if button is None or not _press(button):
+            return _no(ar, "One of the windows can't be closed.", "فيه نافذة ما تتسكر.", detail=f"closed {i} of {len(wins)} windows of {t.name}")
+        if not _wait(lambda w=win: _attr(w, "AXRole") is None or w not in _app_windows(pid), 1.5):          # a full Mac takes a moment
+            return _no(ar, "One of them is asking you something before it closes.", "وحدة منها تسألك شي قبل ما تتسكر.", detail=f"closed {i} of {len(wins)} windows of {t.name}")
+    return Result(True, "", f"closed {len(wins)} windows of {t.name}; windows on another desktop are not seen")
+
+
 def _window_step(a: dict, ar: bool) -> Result:
     if a["op"] in ("pair", "swap"):
         return _two_windows(a["op"], ar)
+    if a["op"] == "close_all":
+        return _close_all(a["app"], ar)
     kw = {k: v for k, v in a.items() if k not in ("op", "app", "title", "lang")}
     return window(a["op"], a.get("app", ""), a.get("title", ""), lang="ar" if ar else "en", **kw)
 
@@ -1330,6 +1351,8 @@ def _tab(a: dict, ar: bool) -> Result:
     if pid is None or name not in TABBED:
         return _no(ar, "There are no tabs in front.", "ما فيه تبويبات قدامك.", detail=f"front app is {name}")
     scripted = name in CHROMIUM or name == "Safari"
+    if act == "others":
+        return _other_tabs(name, ar) if scripted else Result(False, "", f"{name} can't be asked for its tabs")
     if act == "new":
         done = shortcut(pid, "cmd+t")
     elif act == "reopen":
@@ -1405,6 +1428,25 @@ def _tabs_of(app: str) -> list[tuple[str, int, bool, str]]:
                    f'end repeat\nend try\nend repeat\nreturn r\nend tell')
     rows = [line.split(" ", 3) for line in out.splitlines()] if ok else []
     return [(w, int(k), on == "true", url) for w, k, on, url in (r for r in rows if len(r) == 4) if k.isdigit() and w.isdigit()]
+
+
+def _other_tabs(app: str, ar: bool) -> Result:
+    """All tabs of the front window but the one showing. With several of them nothing is closed: the user says so first."""
+    ok, front = _osa(f'tell application "{app}" to return id of front window')
+    rows = [t for t in _tabs_of(app) if ok and t[0] == front.strip()]
+    others = [t for t in rows if not t[2]]
+    if len(rows) - len(others) != 1:
+        return Result(False, "", f"{app} did not say which tab is showing; nothing was closed")
+    if not others:
+        return _no(ar, "This is the only tab.", "ما فيه إلا هالتبويب.")
+    if len(others) > 1:
+        return _no(ar, f"There are {len(others)} other tabs. Close all of them?", f"فيه {len(others)} تبويبات ثانية. أسكرها كلها؟", detail=f"{len(others)} other tabs, nothing closed")
+    w, k, _, url = others[0]
+    tab, want = f"tab {k} of window id {w}", url.replace("\\", "\\\\").replace('"', '\\"')
+    ok, out = _osa(f'tell application "{app}"\nif URL of {tab} is not "{want}" then return "moved"\nclose {tab}\nend tell')
+    if ok and out != "moved" and _wait(lambda: sum(t[0] == w for t in _tabs_of(app)) == len(rows) - 1, 1.0, 0.1):
+        return Result(True, "", f"closed the other tab in {app}")
+    return _no(ar, "The other tab is still there. It may be asking you something.", "التبويب الثاني للحين موجود، يمكن يسألك شي.", detail=out[:200])
 
 
 def _site_tab(a: dict, ar: bool) -> Result:
@@ -1499,6 +1541,47 @@ def _glide(roll, speed: float, most: float = 90.0) -> None:
         time.sleep(1 / 90)
 
 
+BARS_S = 0.05               # seconds: looking for the scroll bars may not hold the order up longer
+
+
+def _bars(pid: int, x: float, y: float, across: bool) -> tuple[list, bool]:
+    """(the scroll bars that tell how far the thing at this point is scrolled, the innermost first; is it a web page?). No bars where the app has none to read."""
+    end, bars, web = time.monotonic() + BARS_S, [], False
+    try:
+        err, el = AX.AXUIElementCopyElementAtPosition(_ax(pid), x, y, None)
+        for _ in range(40):
+            if err or el is None or time.monotonic() > end:
+                break
+            role = _attr(el, "AXRole")
+            web = web or role == "AXWebArea"
+            if role == "AXScrollArea":
+                bar = _attr(el, "AXHorizontalScrollBar" if across else "AXVerticalScrollBar")
+                if bar is not None and isinstance(_attr(bar, "AXValue"), (int, float)):
+                    bars.append(bar)
+            el = _attr(el, "AXParent")
+    except Exception:  # noqa: BLE001 - looking is never worth a broken order
+        return [], web
+    return bars, web
+
+
+def _scrolled(bars: list, was: list, web: bool, a: dict, name: str, ar: bool) -> Result:
+    """Did a bar move? At the end nothing moves and nothing is wrong. In a web page a part of it can scroll that has no bar to read, so a still bar says nothing there."""
+    where = f"scrolled {a['dir']} in {name}"
+    if not bars:
+        return Result(True, "", where, sure=False)      # not sure: nothing here tells whether it moved
+    now = lambda: [_attr(b, "AXValue") for b in bars]          # noqa: E731
+    ahead = a["dir"] in ("down", "right")
+    ended = all(v >= 0.999 if ahead else v <= 0.001 for v in was)
+    if _wait(lambda: now() != was, 0.1 if ended else 0.4 if web else 0.8, 0.02):
+        return Result(True, "", where, sure=all(v is not None for v in now()))
+    if web:
+        return Result(True, "", where, sure=False)
+    if not ended:
+        return _no(ar, "It didn't move.", "ما تحركت.", detail=f"{where}, but its scroll bar stands where it was")
+    says = {"down": ("That's already the bottom.", "هذا آخرها."), "up": ("That's already the top.", "هذا أولها.")}.get(a["dir"], ("That's as far as it goes.", "هذا آخر حد."))
+    return Result(True, says[ar], f"nothing to scroll: {name} is at the end already")
+
+
 def _scroll(a: dict, ar: bool) -> Result:
     pid = front_pid()
     win = _attr(_ax(pid), "AXFocusedWindow") if pid else None
@@ -1508,6 +1591,8 @@ def _scroll(a: dict, ar: bool) -> Result:
     p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
     inside = fr[0] <= p.x < fr[0] + fr[2] and fr[1] <= p.y < fr[1] + fr[3]
     sign, across = -1 if a["dir"] in ("down", "right") else 1, a["dir"] in ("left", "right")
+    bars, web = ([], False) if a.get("glide") else _bars(pid, *((p.x, p.y) if inside else (fr[0] + fr[2] / 2, fr[1] + fr[3] / 2)), across)
+    was = [_attr(b, "AXValue") for b in bars]
     if a.get("glide"):
         _glide(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside, across), {"slow": 170.0, "fast": 900.0}.get(a["glide"], 380.0))
         return Result(True, "", f"scrolled {a['dir']} in {_name(pid)} until he said stop", sure=False)
@@ -1516,11 +1601,11 @@ def _scroll(a: dict, ar: bool) -> Result:
     else:
         total = max(30.0, float(a.get("pages", 0.6)) * fr[2 if across else 3] * PAGE)
         _ease(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside, across), total, min(0.7, 0.25 + total / 2500))
-        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)      # not sure: nobody looked whether it moved
+        return _scrolled(bars, was, web, a, _name(pid), ar)
     for dy in steps:
         _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, dy, inside, across)
         time.sleep(pause)
-    return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)
+    return _scrolled(bars, was, web, a, _name(pid), ar)
 
 
 def _zoom(a: dict, ar: bool) -> Result:
@@ -1566,7 +1651,7 @@ def _press_keys(a: dict, ar: bool) -> Result:
 
 # ---- one shortcut --------------------------------------------------------------------------------------------------
 # what: ({browser: its chord, "": everybody else's}, the apps it is for). Only where the chord surely means this: cmd+P prints in Preview and is something else in an editor.
-# Anything unsure goes to Claude. Nothing here deletes, sends, or answers a dialog.
+# Anything unsure goes to Claude. Nothing here sends or answers a dialog, and the only thing deleted is the last word of a field she can read.
 _PAPER = {"Preview", "TextEdit", "Pages", "Numbers", "Keynote", "Notes", "Mail", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
 _DOCS = {"TextEdit", "Pages", "Numbers", "Keynote", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
 _WRITES = {"TextEdit", "Notes", "Pages", "Mail", "Microsoft Word", "WhatsApp", "Discord", "Slack"}         # shift+return is a new line here, and never "send"
@@ -1574,6 +1659,11 @@ SHORT = {"private": ({"Firefox": "cmd+shift+p", "": "cmd+shift+n"}, BROWSERS), "
          "bookmarks": ({"Firefox": "cmd+shift+o", "": "cmd+alt+b"}, BROWSERS), "print": ({"": "cmd+p"}, BROWSERS | _PAPER), "new_folder": ({"": "cmd+shift+n"}, {"Finder"}),
          "new_note": ({"": "cmd+n"}, {"Notes"}), "new_document": ({"": "cmd+n"}, _DOCS)}
 _TAB_MENU = {"duplicate_tab": "Duplicate Tab", "tab_to_window": "Move Tab to New Window"}      # no keys for these; in a browser of another language Claude does it
+# what: (the menu's name while it is off, its name while it is on). Safari changes the name, Chrome keeps it and puts a tick beside it; Chrome mutes the whole site.
+_PIN, _MUTE, _READER = (("Pin Tab",), ("Unpin Tab",)), (("Mute This Tab", "Mute Tab", "Mute Site"), ("Unmute This Tab", "Unmute Tab", "Unmute Site")), (("Show Reader",), ("Hide Reader",))
+_SWITCH = {"pin_tab": (_PIN, True, "It's already pinned.", "مثبت من أول."), "unpin_tab": (_PIN, False, "It isn't pinned.", "مو مثبت أصلا."),
+           "mute_tab": (_MUTE, True, "It's already muted.", "مكتوم من أول."), "unmute_tab": (_MUTE, False, "It isn't muted.", "مو مكتوم أصلا."),
+           "reader_on": (_READER, True, "The reader's already open.", "وضع القراءة شغال من أول."), "reader_off": (_READER, False, "The reader isn't open.", "وضع القراءة مو شغال أصلا.")}
 _FIELDS = {"AXTextField", "AXComboBox", "AXSecureTextField"}
 
 
@@ -1600,15 +1690,50 @@ def _spotlight_on() -> bool:
     return bool(row.get("enabled", 1)) and (held is None or [int(x) for x in held[1:]] == [49, 1048576])
 
 
-def _menu_named(pid: int, title: str):
-    """The menu item of this name if it can be chosen now, else None. The Apple menu is left out."""
+def _menu_named(pid: int, *titles: str):
+    """The menu item with one of these names if it can be chosen now, else None. The Apple menu is left out."""
     bar = _attr(_ax(pid), "AXMenuBar")
     for top in list(_attr(bar, "AXChildren") or [])[1:] if bar is not None else []:
         for menu in _attr(top, "AXChildren") or []:
             for item in _attr(menu, "AXChildren") or []:
-                if _attr(item, "AXTitle") == title:
+                if _attr(item, "AXTitle") in titles:
                     return item if _attr(item, "AXEnabled") else None
     return None
+
+
+def _switch(what: str, pid: int, name: str, ar: bool) -> Result:
+    """Something the browser has one menu item for, on or off. The item itself says how it is now."""
+    (off, on), want, already, already_ar = _SWITCH[what]
+    item = _menu_named(pid, *off, *on) if name in CHROMIUM | {"Safari"} else None
+    if item is None:
+        return Result(False, "", f"{name} does not offer “{off[0]}” now")
+
+    def state() -> bool | None:
+        title = _attr(item, "AXTitle")
+        return None if title not in off + on else title in on or bool(_attr(item, "AXMenuItemMarkChar"))
+    if state() is want:
+        return Result(True, already_ar if ar else already, "it was so already")
+    if not _press(item):
+        return Result(False, "", f"the menu item in {name} did not react")
+    # an app looks at its menu at most once a second, so the new state can come that late
+    return Result(True, "", f"{what} in {name}", sure=bool(_wait(lambda: state() is want, 1.6, 0.2)))
+
+
+def _delete_word(pid: int, name: str, ar: bool) -> Result:
+    """Option+Delete, only with the cursor behind the last word of a text she can read: anywhere else it would take another word."""
+    import ax_tree
+    import insert_text
+    from computer import _in_terminal
+    el, role, was = ax_tree.focused(pid)
+    if role not in ax_tree.FIELDS or not (was or "").strip() or _in_terminal():
+        return Result(False, "", f"no text she can read has the keys in {name} ({role or 'nothing'}); nothing was deleted")
+    if insert_text._range(el) != (insert_text.units(was), 0):
+        return Result(False, "", "the cursor is not behind the last word; nothing was deleted")
+    if not _bring(pid) or not _post_key("alt+delete"):
+        return Result(False, "", "the key did not go out")
+    if not _wait(lambda: (now := ax_tree.focused(pid)[2]) is not None and now != was and was.startswith(now), 0.6, 0.02):
+        return _no(ar, "The last word is still there.", "آخر كلمة للحين موجودة.", detail=f"Option+Delete changed nothing in {name}")
+    return Result(True, "", f"deleted the last word in {name}")
 
 
 def _asks_something(win) -> bool:
@@ -1652,6 +1777,8 @@ def _short(a: dict, ar: bool) -> Result:
         if not shortcut(pid, "cmd+x"):
             return mind("the key did not go out")
         return Result(True, "", f"cut in {name}") if _wait(lambda: _copied() != had, 0.8, 0.03) else _no(ar, "Nothing was cut. Is something selected?", "ما انقص شي، فيه شي محدد؟", detail="the clipboard did not change")
+    if what in _SWITCH:
+        return _switch(what, pid, name, ar)
     if title := _TAB_MENU.get(what):
         had = _tabs_of(name) if name in CHROMIUM | {"Safari"} else []
         item = _menu_named(pid, title) if had else None
@@ -1682,6 +1809,8 @@ def _short(a: dict, ar: bool) -> Result:
             if item and item[1] and _press(item[0]):
                 return Result(True, "", f"pasted without its looks in {name}", sure=False)
         return mind(f"{name} has no menu for pasting without the looks")
+    if what == "delete_word":
+        return _delete_word(pid, name, ar)
     role = _focused_role(pid)
     if what in ("next_field", "previous_field"):
         if role not in _FIELDS:
@@ -2035,8 +2164,8 @@ def _numbers(a: dict, ar: bool) -> Result:              # app.py draws them
 
 def _pick(a: dict, ar: bool) -> Result:
     import button_numbers
-    ok, what = button_numbers.pick(int(a["n"]))
-    return Result(ok, "", what, sure=False)
+    ok, sure, what = button_numbers.pick(int(a["n"]))
+    return Result(ok, "", what, sure)
 
 
 _fingers: list = []

@@ -15,8 +15,8 @@ if str(HERE) not in sys.path:
 # What each order is for, and whether she looks afterwards if it really happened. A new order without a line here fails the test.
 ORDERS = {
     "open": ("open an app, a site or a folder", True), "quit": ("quit an app", True), "reopen": ("quit an app and open it again", True), "hide": ("hide an app", True),
-    "short": ("one shortcut: duplicate a tab or give it its own window, find a word on the page, leave a dialog, the previous app, the next window, all windows, a private window, bookmark or print a page, history, bookmarks, cut, paste without its looks, a new line, the next field, a new folder in the Finder, a new note or document, Spotlight, emoji, a screenshot of one window or a part", False),
-    "desktop": ("clear the desktop", True), "window": ("move, resize, two next to each other or swapped, minimize, full screen, close a window", True), "tab": ("new, close, next, last or closed tab", True),
+    "short": ("one shortcut: duplicate a tab, pin or mute it or give it its own window, Safari's reader, find a word on the page, leave a dialog, the previous app, the next window, all windows, a private window, bookmark or print a page, history, bookmarks, cut, paste without its looks, delete the last word, a new line, the next field, a new folder in the Finder, a new note or document, Spotlight, emoji, a screenshot of one window or a part", False),
+    "desktop": ("clear the desktop", True), "window": ("move, resize, two next to each other or swapped, minimize, full screen, close a window", True), "tab": ("new, close, the other tabs, next, last or closed tab", True),
     "site_tab": ("close or show the tab of one site", True), "page": ("back, forward, reload", True), "scroll": ("scroll", False), "zoom": ("zoom, text size", False),
     "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False), "click": ("click, right click or double click where the pointer stands", False),
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
@@ -27,7 +27,7 @@ ORDERS = {
 LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs the user
 
 
-ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard, which app this is, the address in the network, whether he is online, how much of a video or song is left, his newest screenshot, her background jobs, which apps he has and which take the most memory, a stopwatch, the Mac kept awake or asleep in a while", ORDERS["tell"][1])
+ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard and clearing it, which app this is, the address in the network, whether he is online, how much of a video or song is left, his newest screenshot, her background jobs, which apps he has and which take the most memory, a stopwatch, the Mac kept awake or asleep in a while", ORDERS["tell"][1])
 
 
 class Tool(NamedTuple):

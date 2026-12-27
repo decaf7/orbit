@@ -11,13 +11,17 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 **Windows, pages and tabs, without Claude**
 
 - "Put Safari and Notes side by side."
-- When an order lacks its most important word, she asks at once: "Orbit, open" gets "Open what?", and your answer completes it. Before, that only worked without internet.
+- When an order lacks its most important word, she asks at once: "open" gets "Open what?", and your answer completes it. Before, that only worked without internet.
 - "Duplicate this tab", "open a private window", "find the word price on this page", "scroll right", and a right-click or double-click where the pointer is.
+- "Close the other tabs" (with several of them Orbit asks first), "pin this tab", "mute this tab", and "reader mode" in Safari.
+- "Close all windows of Notes" stops when one of them asks something, and with several browser windows Orbit asks first. "Minimize all windows" clears the screen.
+- "Delete the last word", only behind the last word of a text Orbit can read, and "press Command K", except in a terminal.
 - More shortcuts by name: history, bookmarks, Spotlight, emoji, a new folder in Finder, a screenshot of one window or a part.
 
 **Your Mac, without Claude**
 
 - "What is eating my memory?", "which apps are open?", "what's on my clipboard?", "what is left of this video?"
+- "Clear the clipboard", "copy the link" and "read me the link".
 - "Keep my Mac awake for an hour", "sleep in 20 minutes", "turn the screen off", and a stopwatch.
 - The time in another city, the days until a date, sums and conversions.
 
@@ -82,6 +86,7 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 - After a search you hear what was found, not the names of buttons.
 - An amount that arrives wrong, 1050 instead of 10.50, no longer counts as typed.
 - "Reply" is pressed once.
+- After scrolling, Orbit looks at the scroll bar where the app has one, and says when nothing moved or the page was at its end. A box or a tab that is pressed by its name or its number is read again too.
 
 **Understanding**
 

@@ -124,13 +124,13 @@ Each of them in many wordings, in English and Arabic, and several in one sentenc
 | Area | Commands |
 |---|---|
 | **Apps** | Open, quit, reopen or hide an app; open a site or a folder; search inside some apps; the previous app; Spotlight; a new folder in Finder; clear the desktop |
-| **Windows** | Move left or right, two side by side or swapped, resize, minimize, full screen, close |
-| **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; duplicate a tab; a private window; bookmark or print; back, forward, reload |
+| **Windows** | Move left or right, two side by side or swapped, resize, minimize one or all, full screen, close one or all of an app |
+| **Browser** | New, close, next, last and reopened tabs; close or show the tab of one site; close the other tabs; duplicate, pin or mute a tab; Safari's reader; a private window; bookmark or print; back, forward, reload |
 | **On the page** | Scroll, zoom, find a word, history and bookmarks, click something by its name, right-click or double-click where the pointer is, show numbers and click one, point at something |
-| **Text and keys** | Type what you say, press a key, a new line, the next field, emoji, copy, cut, paste (also without its looks), undo, redo, save, select all |
+| **Text and keys** | Type what you say, press a key, delete the last word, a new line, the next field, emoji, copy, cut, paste (also without its looks), undo, redo, save, select all |
 | **Sound and screen** | Volume, mute, brightness, dark or light mode, a screenshot of the screen, one window or a part, lock the screen, turn the screen off, put the Mac to sleep, now or in a while, or keep it awake |
 | **Music and video** | Play, pause, next, previous; a song by name, one she picks, or "another one", on Spotify or, without it, on YouTube; a video by name; skip ahead or back in a video, its speed, subtitles, skip the intro; shuffle, one song over and over |
-| **Little things** | Weather, the link of the page, how many tabs are open, your newest screenshot, how loud and how bright it is, timers, a stopwatch and reminders, sums and conversions, what song is on and how much of it is left, free space and memory, which apps are open and what takes the most memory, Wi-Fi, the address in your network, what is on the clipboard, your downloads and Orbit's running jobs, your Shortcuts, your next meeting, a phone number |
+| **Little things** | Weather, the link of the page, read or copied, how many tabs are open, your newest screenshot, how loud and how bright it is, timers, a stopwatch and reminders, sums and conversions, what song is on and how much of it is left, free space and memory, which apps are open and what takes the most memory, Wi-Fi, the address in your network, what is on the clipboard, and clearing it, your downloads and Orbit's running jobs, your Shortcuts, your next meeting, a phone number |
 | **Notes and files** | Write a note, add to a list, read it back; find or open a file by its name |
 | **Small questions** | Time, also in another city, date, how many days until a day and which weekday it is, battery |
 | **System Settings** | Opens the page you name |
