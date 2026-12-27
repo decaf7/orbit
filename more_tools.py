@@ -13,7 +13,6 @@ from pathlib import Path
 
 import anyio
 from PIL import Image as Picture
-from mcp.server.mcpserver import Image
 
 import film
 import followers as lists
@@ -66,7 +65,7 @@ async def transcribe(source: str, save_as: str = "", lang: str = "en", look: int
     head = text[:6000] + (f"\n… the rest is in the file ({len(text)} letters)." if len(text) > 6000 else "")
     out_ = [f"{said}\nSaved: {out}\n\n{head}"]
     for t, data in pics:
-        out_ += [f"At {media_text.clock(t)}:", Image(data=data, format="jpeg")]
+        out_ += [f"At {media_text.clock(t)}:", shown(data)]
     return out_ if pics else out_[0]
 
 
@@ -111,6 +110,12 @@ def small(path: Path) -> bytes:
     return out.getvalue()
 
 
+def shown(jpeg: bytes):
+    """A picture the way a tool hands it to Claude."""
+    from mcp.server.mcpserver import Image      # not at the top: the app reads NAMES from this file, and the server's package takes a quarter of a second
+    return Image(data=jpeg, format="jpeg")
+
+
 async def make_picture(about: str, shape: str = "wide", change: str = "", save_as: str = "") -> list | str:
     """Make a finished picture from a description, on this Mac, free and without internet: a realistic photo look, a painting,
     a poster. For drawing by hand in front of him use artist. about: in English, rich and concrete: what, where, light, colours,
@@ -127,7 +132,7 @@ async def make_picture(about: str, shape: str = "wide", change: str = "", save_a
         gone.set()
     _ov.send(op="pin", text="", image=str(out), title="Picture")
     return [f"Saved: {out}. He sees it on a card. Look at it as a critic: if hands, faces or writing came out wrong, say so or make it again once.",
-            Image(data=small(out), format="jpeg")]
+            shown(small(out))]
 
 
 def make_video(title: str, scenes: list[dict], shape: str = "wide", lang: str = "en", style: str = "", music: str = "", captions: bool = True) -> str:
@@ -161,7 +166,7 @@ def video_state(title: str = "", look: bool = False) -> list | str:
                                       .get(s.get("state"), "broke off; make_video again goes on")))
     done = next((film.state(f)["file"] for f in every if film.state(f).get("state") == "done"), "")
     if look and done:
-        return ["\n".join(lines), Image(data=film.sheet(Path(done), Path(done).with_name("moments.jpg")).read_bytes(), format="jpeg")]
+        return ["\n".join(lines), shown(film.sheet(Path(done), Path(done).with_name("moments.jpg")).read_bytes())]
     return "\n".join(lines)
 
 

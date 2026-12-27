@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 import anyio
-from mcp.server.mcpserver import Image
 
 import face_brush      # her brush on the see-through layer
 import live_brush
@@ -182,7 +181,7 @@ async def paint(shapes: list[dict], new: bool = False, name: str = "", paper: st
     png, said = save.with_suffix(".png"), f"Painted. Saved: {save} and {save.with_suffix('.png').name}"
     if not look or not png.is_file():
         return said
-    return [said, Image(data=await anyio.to_thread.run_sync(more_tools.small, png), format="jpeg")]
+    return [said, more_tools.shown(await anyio.to_thread.run_sync(more_tools.small, png))]
 
 
 _paper_now: list[Path] = []
@@ -299,7 +298,7 @@ async def artist(what: str = "", style: str = "oil painting", on: str = "screen"
     if not drawn:
         return f"A blank {on} lies on his screen, x {box[0] / k:.0f} to {(box[0] + box[2]) / k:.0f}, y {box[1] / k:.0f} to {(box[1] + box[3]) / k:.0f} in screenshot pixels, until cleared. Draw on it with clear_first=false."
     return [f"Painted, he sees it; it stays until cleared (screen_brush with no strokes). Saved: {save}. To keep it as a card he can move: pin(image). Look at it as a critic; if something is wrong, "
-            "one artist(change=...) at most.", Image(data=await anyio.to_thread.run_sync(more_tools.small, save), format="jpeg")]
+            "one artist(change=...) at most.", more_tools.shown(await anyio.to_thread.run_sync(more_tools.small, save))]
 
 
 def write_on_screen(text: str, x: float | None = None, y: float | None = None, size: int = 90, style: str = "hand", colors: str = "", seconds: int = 0,
