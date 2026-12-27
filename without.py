@@ -1,12 +1,15 @@
-"""What she does with the things on this Mac while Claude can't be asked (no internet, or nobody signed in): notes. Only then: orbit.py asks here in the
+"""What she does with the things on this Mac while Claude can't be asked (no internet, or nobody signed in): notes, and finding a file by its name. Only then: orbit.py asks here in the
 place where the sentence would go to Claude, so nothing in here can change what happens while he is there.
 
 Notes are written with the one way she has for them (direct.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
 A sentence that leaves anything open (what "this" is, a text she would have to make up) is nobody's here: it gets the usual words about Claude."""
 from __future__ import annotations
 
+import os
 import re
+import time
 
+import ears
 import instant
 from actions import Step
 
@@ -79,11 +82,80 @@ def note(text: str) -> Step | None:
     return None
 
 
+# ---- a file by its name --------------------------------------------------------------------------------------------------
+KINDS = {"file": "", "files": "", "pdf": "pdf", "picture": "image", "photo": "image", "image": "image", "video": "video", "movie": "video", "recording": "audio", "document": "document", "doc": "document",
+         "presentation": "presentation", "slides": "presentation", "spreadsheet": "spreadsheet", "folder": "folder", "ملف": "", "صوره": "image", "مستند": "document", "مجلد": "folder", "فيديو": "video", "عرض": "presentation"}
+_KIND = r"(?P<k>file|pdf|picture|photo|image|video|movie|recording|document|doc|presentation|slides|spreadsheet|folder)"
+_AR_KIND = r"(?P<k>ملف|صور[ةه]|مستند|مجلد|فيديو|عرض)"
+_FIND = r"(?:find(?: me)?|look for|search for|locate|where(?:'s|’s| is| are))"
+_HERE = r"(?: (?:on|in) (?:my|this|the) (?:mac|computer|laptop))?"
+FINDS = [re.compile(r, re.I) for r in (
+    rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my |a |an )?{_KIND} (?:called|named) (?P<n>.+?){_HERE}",
+    rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my ){_KIND} (?P<n>\S.*?){_HERE}",
+    rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my )(?P<n>\S.*?) {_KIND}{_HERE}",
+    rf"(?P<v>{_FIND}) (?:the |my )?(?P<n>\S.*?) (?:on|in) (?:my|this|the) (?:mac|computer|laptop)",
+    rf"(?P<v>(?:دوري?|[اأ]بحثي?|لقي)(?: لي)?(?: على| عن)?|وين|[اأ]?فتحي?(?: لي)?) (?:ال)?{_AR_KIND} (?:[اإ]سمه[اا]? |باسم )?(?P<n>.+?)(?: (?:في|على|ب) ?(?:ال)?(?:ماك|جهاز|كمبيوتر))?")]
+# With one of these it is no name of a file, or only Claude knows which one it is.
+NO_NAME = re.compile(r"(?i)\b(?:and|then|that|which|with|from|about|for|in|on|at|to|of|who|i|he|she|you|if|or|it|this|these|those|new|next|previous|other|another|same|first|second|third|online|internet|web|youtube|google|menu|tab|"
+                     r"button|size|icon|name|phone|keys?|current|selected|good|best|some|any|is|are|was|were)\b|(?:^|\s)(?:و\S+|اللي|الي|في|من|عن|على|هذا|هذي|هذه|جديد[ةه]?|الثاني[ةه]?|الأول[ىه]?|الاول[ىه]?|اليوتيوب|النت)(?=\s|$)")
+NEWEST = re.compile(r"(?i)^(?:last|latest|newest|most recent)$|^(?:[اآ]خر|الأخير[ةه]?|الاخير[ةه]?)$")
+RUNS = {".app", ".pkg", ".mpkg", ".sh", ".py", ".scpt", ".applescript", ".exe", ".dmg", ".action", ".webloc", ".prefpane", ".saver", ".plugin", ".shortcut"}       # with safety.OPENS: shown in the Finder, never started from a name she only heard
+SHOWN, ANSWER_FOR = 3, 45.0          # how many she names; seconds she waits for "the second one"
+offered: dict = {"t": -1e9, "paths": []}
+now = time.monotonic
+
+
+def find(text: str) -> Step | None:
+    said = plain(text).rstrip("?؟! .")
+    for rx in FINDS:
+        if m := rx.fullmatch(said):
+            g = m.groupdict()
+            name = re.sub(r"(?i)^(?:called|named|my|the) ", "", g["n"].strip(" \"“”«»'"))
+            kind = KINDS[(g.get("k") or "file").lower().replace("صورة", "صوره")]
+            if NEWEST.match(name):
+                name = ""
+            elif NO_NAME.search(name) or len(name.split()) > 5 or not re.search(r"\w\w", name):
+                return None
+            if not name and not kind:
+                return None
+            return _step(text, "files", name=re.sub(r"(?<!\S)ال(?=\S{3})", "", name), kind=kind, open=int(bool(re.match(r"(?i)open|[اأ]?فتح", g["v"]))))
+    return None
+
+
+_ORDER = {w: i for i, ws in enumerate(("first one 1 1st الاول الاولى اول", "second two 2 2nd الثاني الثانيه ثاني", "third three 3 3rd الثالث الثالثه ثالث")) for w in ws.split()}
+_PICK = re.compile(r"(?:(?:open|i want|i mean|show me|take|it s|its|no|yes|yeah|افتحي?|ابي|ابغي|ابغا) )*(?:the |number |رقم )?(?P<w>\S+)(?: one| file| واحد)?")
+_YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|do|go ahead|open|it|that one|that|this one|ايه|اي|نعم|ايوه|اوكي|تمام|يلا|افتحيه|افتحيها|افتحه|افتحها|افتحي)(?: (?:yes|sure|please|do it|do|open|it|that one|go ahead|افتحيه|افتحيها))*")
+_NO = re.compile(r"(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ها)?|no|nope|nah|none|none of them|neither|never ?mind|forget it|no thanks|no thank you|not now|leave it|لا|لا شكرا|ولا واحد|ولا شي|خلاص|انسي|بلاش|مو الحين)")
+
+
+def answer(text: str) -> list[Step] | None:
+    """His answer to the question she just asked. Without one, or when he says something else: None, and the sentence goes its usual way."""
+    paths = offered["paths"] if now() - offered["t"] < ANSWER_FOR else []
+    said = " ".join(ears.norm(plain(text)))
+    if not paths or not said:
+        return None
+    if _NO.fullmatch(said):
+        return [_step(text, "leave")]
+    if _YES.fullmatch(said) and len(paths) == 1:
+        return [_step(text, "file", path=paths[0])]
+    if said in ("last", "the last", "the last one", "last one", "الاخير", "الاخيره", "اخر واحد"):
+        return [_step(text, "file", path=paths[-1])]
+    if (m := _PICK.fullmatch(said)) and (i := _ORDER.get(m["w"], 99)) < len(paths):
+        return [_step(text, "file", path=paths[i])]
+    words = [w for w in said.split() if w not in ("open", "the", "one", "file", "called", "in", "from", "my", "folder", "please", "افتحي", "افتح", "اللي", "الي", "في", "ملف")]
+    fits = [p for p in paths if words and all(w in ears.norm(p.replace("_", " ").replace("/", " ").replace("-", " ").replace(".", " ")) for w in words)]
+    return [_step(text, "file", path=fits[0])] if len(fits) == 1 else None
+
+
+def over() -> None:
+    offered.update(t=-1e9, paths=[])
+
+
 def orders(text: str) -> list[Step] | None:
     """The step for a sentence that would now go to Claude, or None."""
     if not text or "\n" in text.strip() or instant.TAKES_BACK.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text):
         return None
-    step = note(text)
+    step = note(text) or find(text)
     return [step] if step else None
 
 
@@ -144,9 +216,64 @@ def _read(a: dict, ar: bool) -> tuple[bool, str, str]:
     return True, " ".join(f"{w}: {one(x, 110).rstrip('.')}." for w, x in zip(order, got)), f"read {len(got)} notes"
 
 
+def _where(path: str, ar: bool) -> str:
+    folder = os.path.dirname(path)
+    known = {"Downloads": "التنزيلات", "Desktop": "سطح المكتب", "Documents": "المستندات"}
+    name = "" if folder == os.path.expanduser("~") else os.path.basename(folder)
+    return (f" في {known.get(name, name)}" if ar else f" in {name}") if name else ""
+
+
+def _files(a: dict, ar: bool) -> tuple[bool, str, str]:
+    import maclife
+    name, kind = a.get("name", ""), a.get("kind", "")
+    try:
+        got = [f["path"] for f in maclife.find_files(name, kind, 0 if name else 90)]
+    except maclife.Refused as e:
+        return _refuse(str(e), e.ar, ar)
+    if name:                                    # what is called exactly so comes before what only has it in its name
+        got.sort(key=lambda p: ears.norm(os.path.splitext(os.path.basename(p))[0]) != ears.norm(name))
+    if not got:
+        return True, "ما لقيت ملف بهالاسم على الماك." if ar else "I found nothing by that name on this Mac.", "no file"
+    if a.get("open") and (len(got) == 1 or not name):
+        return _open({"path": got[0]}, ar)
+    offered.update(t=now(), paths=got[:SHOWN])
+    each = [os.path.basename(p) + _where(p, ar) for p in got[:SHOWN]]
+    if len(got) == 1:
+        return True, f"لقيت {each[0]}. أفتحه؟" if ar else f"I found {each[0]}. Open it?", "1 file"
+    more = len(got) - len(each)
+    head = (f"لقيت {len(got)}، أحدثها: " if more else "لقيت: ") if ar else f"I found {'at least ' if len(got) >= 15 else ''}{len(got)}" + (", first: " if more else ": ")
+    return True, head + ("، " if ar else ", ").join(each) + (". أي واحد؟" if ar else ". Which one?"), f"{len(got)} files"
+
+
+def _open(a: dict, ar: bool) -> tuple[bool, str, str]:
+    import maclife
+    import safety
+    path = a["path"]
+    over()
+    name, end = os.path.basename(path), os.path.splitext(path)[1].lower()
+    if not os.path.exists(path):
+        return _refuse(f"{name} isn't there any more.", f"{name} ما عاد موجود.", ar)
+    starts = end in RUNS or end in safety.OPENS or not end and os.path.isfile(path) and os.access(path, os.X_OK)
+    try:
+        maclife._run(["open", *(["-R"] if starts else []), path])
+    except maclife.Refused:
+        return _refuse(f"{name} wouldn't open.", f"{name} ما فتح.", ar)
+    if starts:
+        return True, f"{name} يشتغل كبرنامج، فوريتك إياه في الفايندر بس." if ar else f"{name} is something that runs, so I only show it in the Finder.", "shown in the Finder"
+    return True, f"أفتح لك {name}." if ar else f"Opening {name}.", "sent to macOS to open"
+
+
+def _leave(a: dict, ar: bool) -> tuple[bool, str, str]:
+    over()
+    return True, "تمام." if ar else "Okay.", "he wants none"
+
+
 def do(a: dict, ar: bool) -> tuple[bool, str, str]:
     """For little.tell: (worked, what she says, what the log gets: never a word of what stands in his notes)."""
     import actions
     if actions.screen_locked():
         return _refuse("The screen is locked.", "الشاشة مقفلة.", ar)
-    return {"note": _write, "notes": _read}[a["what"]](a, ar)
+    return DO[a["what"]](a, ar)
+
+
+DO = {"note": _write, "notes": _read, "files": _files, "file": _open, "leave": _leave}

@@ -146,7 +146,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         if ar:
             return True, f"تمام، بذكرك بعد {long}." if about else f"حطيت مؤقت {long}.", f"set: “{say}” in {m:g} min"
         return True, f"Okay, I'll remind you in {long}." if about else f"Timer's on, {long}.", f"set: “{say}” in {m:g} min"
-    if what in ("note", "notes"):
+    if what in ("note", "notes", "files", "file", "leave"):
         import without
         return without.do(a, ar)
     if what == "at":
