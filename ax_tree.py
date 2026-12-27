@@ -229,7 +229,9 @@ def front_pid() -> int:
                 return int(pid)
     # An app that is still starting doesn't answer Accessibility. NSWorkspace then goes on naming the app that was in front when this process
     # began (43 s of waiting for an app that had long been there); the window server always knows whose window is on top.
-    return _top_pid() or int(NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier())
+    # While macOS moves to another desktop it answers nothing for a quarter of a second, and the window on top is still the one he is leaving: seen on the real screen on 27 December.
+    top = _top_pid()
+    return top if top and _active(top) else _active_pid() or top or int(NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier())
 
 
 _hers: dict[int, bool] = {}
@@ -245,6 +247,20 @@ def _herself(pid: int) -> bool:
             return False
         _hers[pid] = bool(re.search(r"(?:^|[ /])overlay\.py\b", said))
     return _hers[pid]
+
+
+def _active(pid: int) -> bool:
+    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)        # made anew, so its answer is fresh without a run loop
+    return bool(app is not None and app.isActive())
+
+
+def _active_pid() -> int:
+    """The app macOS calls active, among those that have a window anywhere, also on another desktop. 0: none, or herself."""
+    import Quartz
+    with objc.autorelease_pool():
+        everywhere = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListExcludeDesktopElements, 0) or []
+        pids = dict.fromkeys(int(w["kCGWindowOwnerPID"]) for w in everywhere if w.get("kCGWindowLayer") == 0)
+        return next((p for p in pids if _active(p) and not _herself(p)), 0)
 
 
 def _top_pid() -> int:
