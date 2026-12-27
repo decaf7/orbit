@@ -120,43 +120,43 @@ LATER = re.compile(r"(?i)\b(?:as soon as|if|when|whenever|once|after|before|unti
 ASKS = re.compile(r"(?i)^\W*(?:(?:so|and|but|hey|okay|ok|wait|orbit)\W+)*(?:why|how (?!much|low|dark|bright)|who|where|did|does|was|were|should|which|have you|are you|is (?!my|the (?:mac|battery))|what(?!'?s? (?:time|day|is|the|my|'s)\b)|لي[هش]|كيف|مين|وين|متى|هل)\b")
 HER = re.compile(r"(?i)\b(?:yourself|your|you'?re|youre|u r)\b|نفسك|صوتك|يدك|يدينك|شكلك|مكانك|وجهك|لونك|حجمك")                       # "mute yourself", "رجعي مكانك": that is about her
 # Work that only Claude can do. Together with an order, all of it is Claude's: half a wish is no help.
-CLAUDES = re.compile(r"(?i)\btell me (?:about|more|why)\b|\b(?:send|write|search|find|text (?:my|him|her|\w+ that)|reply|call|draw|delete|remind|message (?:my|him|her)|post|buy|type|click|press|explain|translate|summari[sz]e)\b|ارسل|أرسل|اكتب|أكتب|ابحث|دوري|ردي|كلمي|ارسم|احذف|امسح|قولي|اضغط|ترجم|لخص|اقري")
+CLAUDES = re.compile(r"(?i)\btell me (?:about|more|why)\b|\b(?:send|write|search|find|text (?:my|him|her|\w+ that)|reply|call|draw|delete|remind|message (?:my|him|her)|post|buy|type|click|press|explain|translate|summari[sz]e)\b|ارسل|أرسل|اكتب|أكتب|ابحث|دوري|ردي|كلمي|ارسم|احذف|امسح|قولي|اضغط|ترجم|لخص|اقري|انشري|اشتري|ادفعي|وافقي|حولي (?:ال)?(?:فلوس|مبلغ)")
 TALKS = re.compile(r"(?i)\bcan you (?:still )?(?:see|hear|listen|feel|tell|believe|talk|speak|imagine)|\bI(?:'?m| am) (?:gonna|going to|about to|just)|\bI (?:just|already|was|almost|used|will|had|have)\b|(?:^|\s)(?:شو|وش|ايش|إيش|ليش|ليه|كيف|مين|وين|يعني|راح|كنت|كان|كانت)(?:\s|$)")
 # The words an order must have. The model may know better what he means, but he has to have said something of it.
 PROOF = {k: re.compile("(?i)" + v) for k, v in {
-    "volume": r"\b(?:sound|volume|loud\w*|quiet\w*|hear|noise|noisy|ears?|audio|turn (?:it|this|that) (?:up|down)|crank|soft\w*)\b|صوت|سمع|عالي|واطي|وطي|قصر|علي(?:ه|ها)|طول|اذني",
+    "volume": r"\b(?:sound|volume|loud\w*|quiet\w*|hear|noise|noisy|ears?|audio|turn (?:it|this|that) (?:up|down)|crank|soft\w*)\b|صوت|سمع|عالي|واطي|وطي|قصر|علي(?:ه|ها)|(?<!على )(?<!علي )طول|اذني",
     "mute": r"\b(?:un)?mute|sound|silen\w*|audio|quiet|صوت|ميوت|اكتم|كتم|صامت|سكت",
     "brightness": r"\bbright\w*|\bdim\w*|\bdark\w*|\bscreen|\blight|\bdisplay|\beyes?\b|سطوع|اضاء|إضاء|شاش|نور|ظلام|مظلم",
     "dark": r"\bdark|\bblack|\bnight|دارك|داكن|غامق|ليلي|اسود|أسود", "light": r"\blight|\bwhite|\bdark mode|لايت|فاتح|ابيض|أبيض|نهاري",
-    "play": r"\b(?:play|resume|unpause|continue|start|go on)\b.*|كمل|شغل", "pause": r"\b(?:pause|stop|hold|freeze)\b|وقف|بوز|pause|سكت",
-    "next": r"\b(?:next|skip|another|change|different|bored|hate)\b|التالي|بعده|غير|سكب|نكست|طوف|ملي", "previous": r"\b(?:previous|last|before|again|back)\b|السابق|قبل|رجع|ارجع",
+    "play": r"\b(?:play|resume|unpause|continue|start|go on)\b.*|كمل|(?<!ال)(?<!من )(?<!في )(?<!حفظي )شغل", "pause": r"\b(?:pause|stop|hold|freeze)\b|وقف|بوز|pause|سكت",
+    "next": r"\b(?:next|skip|another|change|different|bored|hate)\b|التالي|بعده|(?<!ص)غير|سكب|نكست|طوف|(?<!ك)ملي", "previous": r"\b(?:previous|last|before|again|back)\b|السابق|قبل|رجع|ارجع",
     "scroll": r"\b(?:scroll\w*|down|up|top|bottom|below|lower|higher|end|beginning|further)\b|تحت|فوق|نزل|انزل|اطلع|طلع|صفح|سكرول|اخر|لاول|بداي",
-    "zoom": r"\bzoom\w*|\btext|\bletters?|\bfont|\bpage|\bread\b|(?:^|\s|ال)زوم|الخط|خط\b|الكلام|صفح|^\W*(?:قربي|بعدي)\W*$",
+    "zoom": r"\bzoom\w*|\btext|\bletters?|\bfont|\bpage\b|\bread\b|(?:^|\s|ال)زوم|الخط|خط\b|الكلام|صفح|^\W*(?:قربي|بعدي)\W*$",
     "newtab": r"\btab|تبويب|تاب", "reopentab": r"^(?=.*(?:\btab|تبويب|تاب))(?=.*(?:\bback\b|\bre-?open|\brestore|\bclosed|\bundo|رجع|استرجع|سكرت|قفلت))", "nexttab": r"\btab|تبويب|تاب", "previoustab": r"\btab|تبويب|تاب",
-    "reload": r"\b(?:re)?load|\brefresh|ريفرش|تحديث|حدث|تحميل", "back": r"\bback\b|\bprevious|ارجع|رجع|ورا|السابق", "forward": r"\bforward|قدام|بعدها",
-    "copy": r"\bcop(?:y|ied)|انسخ|نسخ|كوبي", "paste": r"\bpaste|الصق|لصق|بيست", "undo": r"\bundo|\btake back|تراجع|الغ", "redo": r"\bredo|اعيد|أعيد", "save": r"\bsave|احفظ|حفظ|سيف", "selectall": r"\bselect|\bhighlight|\bcopy|حدد|ظلل|انسخ",
-    "screenshot": r"\bscreen ?shot|\bcapture|\bpicture|\bgrab|صوري|سكرين ?شوت|screenshot|لقط|صوره|صورة", "lock": r"\block|قفل|اقفل|لوك|لوق",
+    "reload": r"\b(?:re)?load|\brefresh|ريفرش|تحديث|حدث|تحميل", "back": r"\bback\b|\bprevious|ارجع|رجع|(?<!\w)(?:ال|لل?)?ورا(?!\w)|السابق", "forward": r"\bforward|قدام|بعدها",
+    "copy": r"\bcop(?:y|ied)|انسخ|نسخ|كوبي", "paste": r"\bpaste|الصق|لصق|بيست", "undo": r"\bundo\b|\btake back|تراجع|(?<!\w)و?الغ(?:ي(?:ه|ها)?|ا|اء|ه)?(?!\w)", "redo": r"\bredo|[اأ]عيد(?!ي? (?:تشغيل|تحميل))", "save": r"\bsave|احفظ|حفظ|سيف", "selectall": r"\bselect|\bhighlight|\bcopy|حدد|ظلل|انسخ",
+    "screenshot": r"\bscreen ?shot|\bcapture|\bpicture|\bgrab|صوري|سكرين ?شوت|screenshot|لقط|صوره|صورة", "lock": r"\block|قفل|اقفل|(?<!\w)(?:ال)?لو[كق](?!\w)",
     "close": r"\bwindow|\bthis|\bthat|\bit\b|نافذ|شباك|هذ|سكرها|سكريها|سكره|سكريه|قفليها|قفلها", "left": r"\bleft\b|\bother side|\bopposite|يسار|الثاني", "right": r"\bright\b(?! now| here| there| away)|\bother side|\bopposite|يمين|الثاني",
     "top": r"\btop\b|\bupper half|فوق", "bottom": r"\bbottom\b|\blower half|تحت", "center": r"\bcent(?:er|re)|\bmiddle|وسط|النص", "fullscreen": r"\bfull|\bwhole|\bcover|\bfill|\bentire|فل|ملء|تملى|تملي|ملي|كامل|كل",
     "exit_fullscreen": r"\bfull|\bnormal window|فل|ملء|كامل", "maximize": r"\bmaxim|\bbig\w*|\blarge|كبر", "minimize": r"\bminimi|\bdock|\bhide|\bput (?:it|this) (?:down|away)|صغر|دوك|نزل", "next_display": r"\bscreen|\bmonitor|\bdisplay|شاش",
     "restore": r"\bwindow|نافذ",
-    "song": r"\b(?:play\w*|(?:put|throw) on|listen|hear|song|music|track|album|spotify)\b|شغل|حط|اغني|أغني|سمع|موسيق", "video": r"\b(?:videos?|youtube|watch|clips?)\b|مقطع|مقاطع|فيديو|يوتيوب",
-    "google": r"\b(?:search\w*|google|look (?:up|for)|find)\b|ابحث|بحث|دور|قوقل|جوجل", "youtube": r"\byoutube|يوتيوب",
+    "song": r"\b(?:play\w*|(?:put|throw) on|listen|hear|song|music|track|album|spotify)\b|(?<!ال)(?<!من )(?<!في )(?<!حفظي )شغل|حط|اغني|أغني|سمع|موسيق", "video": r"\b(?:videos?|youtube|watch|clips?)\b|مقطع|مقاطع|فيديو|يوتيوب",
+    "google": r"\b(?:search\w*|google|look (?:up|for)|find)\b|ابحث|بحث|(?<!ال)دور|قوقل|جوجل", "youtube": r"\byoutube|يوتيوب",
     "press": r"\b(?:open|click|press|tap|hit|go|choose|select|pick|take me)\b|فتح|اضغط|ضغط|دوس|اختار|روح|ادخل|كبس", "type": r"\b(?:type|write)\b|[اأت]كتب",
     "timer": r"\b(?:timer|countdown|remind|alert|tell me|wake)\b|مؤقت|موقت|تايمر|ذكر|نبه", "settings": r"\b(?:settings?|preferences)\b|اعداد|إعداد|ضبط",
     "restart": r"\b(?:restart|relaunch|re-?open|again)\b|شغلي?ه? من جديد|اعيد|أعيد|ريستارت|رستر", "wifi": r"\bwi-?fi\b|واي ?فاي", "numbers": r"\bnumbers?\b|ارقام|أرقام|رقمي",
     "topleft": r"(?=.*(?:top|upper|فوق))(?=.*(?:left|يسار))", "topright": r"(?=.*(?:top|upper|فوق))(?=.*(?:right|يمين))", "bottomleft": r"(?=.*(?:bottom|lower|تحت))(?=.*(?:left|يسار))", "bottomright": r"(?=.*(?:bottom|lower|تحت))(?=.*(?:right|يمين))",
     "bigger": r"\b(?:bigger|larger|wider|grow|enlarge|expand)\b|كبر|اكبر|أكبر|وسع", "smaller": r"\b(?:smaller|shrink|narrower)\b|صغر|اصغر|أصغر", "nudge": r"\b(?:left|right|up|down)\b|يمين|يسار|فوق|تحت|ارفع|نزل",
     "shake": r"\bshak|\bjiggle|هز|رج", "wiggle": r"\bwiggl|\bjiggl|هز", "bounce": r"\bbounc|\bjump|نطط", "circle": r"\bcircle|\bspin|\bround|لف|دور|دائر|داير", "roam": r"\b(?:keep|non ?stop|around|moving)\b|حرك|استمر|كمل",
-    "takeback": r"\b(?:back|undo|revert|reverse|was|before|cancel)\b|رجع|الغ|تراجع|زي ما|مثل ما|قبل", "lasttab": r"\blast tab|اخر (?:تاب|تبويب)|آخر (?:تاب|تبويب)", "her": r"\byour?\b|surprise|ذوقك|كيفك|بالك|مزاجك|تحبي|المفضل",
-    "key": r"\b(?:press|hit|push|key|button|tap)\b|اضغط|دوس|زر|كبس", "pick": r"\d|\bnumber|رقم", "desktop": r"\bdesktop|\bhide (?:everything|all)|\bminimi[sz]e (?:everything|all)|سطح المكتب|كل شي|كل النوافذ", "newwindow": r"\bwindow|نافذ", "addressbar": r"address|url|عنوان|الرابط", "findbar": r"\bfind\b|search|ابحث|بحث|دور",
+    "takeback": r"\b(?:back|undo|revert|reverse|was|before|cancel)\b|رجع|الغ|تراجع|زي ما|مثل ما|(?<!\w)قبل", "lasttab": r"\blast tab|اخر (?:تاب|تبويب)|آخر (?:تاب|تبويب)", "her": r"\byour?\b|surprise|ذوقك|كيفك|بالك|مزاجك|تحبي|المفضل",
+    "key": r"\b(?:press|hit|push|key|button|tap)\b|اضغط|دوس|زر|كبس", "pick": r"\d|\bnumber|رقم", "desktop": r"\bdesktop|\bhide (?:everything|all)|\bminimi[sz]e (?:everything|all)|سطح المكتب|كل شي|كل النوافذ", "newwindow": r"\bwindow|نافذ", "addressbar": r"address|url|عنوان|الرابط", "findbar": r"\bfind\b|search|ابحث|بحث|(?<!ال)دور",
     "another": r"\b(?:another|other|different|else|change|switch)\b|ثاني|غير|بدل", "coin": r"\b(?:flip|toss)\b|\bheads or tails|عمل[ةه]|قرع[ةه]", "dice": r"\bdic?e\b|نرد|زهر", "subtitles": r"subtitle|caption|ترجم|سبتايتل", "skip": r"\b(?:intro|opening|recap|ads?|advert\w*|commercials?)\b|مقدم|انترو|اعلان|إعلان",
-    "sleep": r"\b(?:mac\w*|computer|laptop|machine)\b|ماك|جهاز|لابتوب|كمبيوتر", "check": r"set ?up|missing|connected|install|ناقص|جاهز|الاعداد|الربط", "where": r"\bwhere|\bfind\b|\bpoint\b|\bshow\b|وين|فين",
-    "calc": r"\d|plus|minus|times|divided|percent|زائد|ناقص|ضرب|تقسيم|بالمي[ةه]|في", "weather": r"weather|rain|hot|cold|temperature|outside|الجو|طقس|حر|برد", "seek": r"\b(?:skip|jump|go|back|forward|rewind|ahead|move)\b|قدم|رجع|ارجع|طوف|نط",
-    "speed": r"\bspeed|\bfaster|\bslower|\d ?x\b|سرع", "showtab": r"\btab|تاب|تبويب", "closetab": r"\btab|\bpage|تبويب|تاب|صفح"}.items()}
+    "sleep": r"\b(?:mac\w*|computer|laptop|machine)\b|ماك|جهاز|لابتوب|كمبيوتر", "check": r"set ?up|missing|connected|install|ناقص|جاهز|الاعداد|الربط", "where": r"\bwhere|\bfind\b|\bpoint\b|\bshow\b|(?<!\w)و?[وف]ين",
+    "calc": r"\d|plus|minus|times|divided|percent|زائد|ناقص|ضرب|تقسيم|بالمي[ةه]|(?<!\w)في(?!\w)", "weather": r"weather|\brain|\bhot\b|\bcold\b|temperature|outside|الجو(?!\w)|طقس|(?<!\w)(?:ال)?(?:حرار|بارد|(?:حر|برد)(?!\w))", "seek": r"\b(?:skip|jump|go|back|forward|rewind|ahead|move)\b|قدم|رجع|ارجع|طوف|نط",
+    "speed": r"\bspeed|\bfaster|\bslower|\d ?x\b|سرع", "showtab": r"\btab|تاب|تبويب", "closetab": r"\btab|\bpage\b|تبويب|تاب|صفح"}.items()}
 # Which way he meant: what he must have said for it, and what speaks against it.
 WAYS = {k: (re.compile("(?i)" + a), re.compile("(?i)" + b) if b else None) for k, (a, b) in {
-    "quit": (r"\b(?:clos\w*|quit\w*|kill\w*|shut\w*|exit|end|done|finished|rid|stop|off|no more|(?:don'?t|do not) (?:need|want)|can go|terminate)\b|سكر|قفل|طف|غلق|خلصت|(?:ما|مو) (?:عاد )?(?:ابي|ابغى|احتاج)|طلع(?:ي|ني|يني)? (?:من|برا)(?!\w)|شيل|فكي|فكني|وخر|close|quit", ""),
+    "quit": (r"\b(?:clos\w*|quit\w*|kill\w*|shut\w*|exit|end|done|finished|rid|stop|off|no more|(?:don'?t|do not) (?:need|want)(?! (?:any\w+|him|her|them|people|my \w+) to)|can go|terminate)\b|سكر|قفل|طف|غلق|خلصت|(?:ما|مو) (?:عاد )?(?:ابي|ابغى|احتاج)|طلع(?:ي|ني|يني)? (?:من|برا)(?!\w)|شيل|فكي|فكني|وخر|close|quit", ""),
     "open": (r"\bhave\b(?=.*\bup\b)|\b(?:open\w*|launch|start|show|go|going|switch|need|want|wanna|get|give|let|let's|bring|pull|put|load|take|jump|back|fire|pop|hop|use|run\w*|see|look|throw|please)\b|فتح|شغل|ابي|ابغ|وري|وريني|طلع|روح|نروح|ود|جيب|(?:هاتي?|عطيني)(?=\s+\S+(?:\s+(?:الحين|بسرع[ةه]|لو سمحتي?|شوي))?\W*$)|خل|ادخل|دخل|احتاج|حول|رجع|ارجع|اشوف|اوبن|أوبن|open", ""),
     "volume up": (r"\b(?:up|louder|raise|hear|quiet|low|more|increase|crank|pump|boost|bump)\b|رفع|زيد|علي|طول|كبر|واطي|ضعيف|قصير|سمع", r"\btoo loud|\bdown\b|\blower\b|\bquieter|\bless\b|قصري|نزل|وطي\b|خفف|اخفض|عالي|مرتفع"),
     "volume down": (r"نقص|\b(?:down|lower|drop|knock|cut|loud|quieter|soft\w*|less|reduce|hurts?|hurting|ringing|deaf\w*|blasting)\b|قصر|نزل|وطي|خفف|اخفض|عالي|مرتفع|قوي|مزعج|توجع", r"\blouder|\bturn (?:it|this|that) up|\braise|too quiet|رفع|زيد|واطي|ضعيف|قصير"),
@@ -168,7 +168,7 @@ ENDS = {0: re.compile(r"(?i)all the way down|\b(?:zero|off|silent|nothing|lowest
 WINDOWS = {"left", "right", "top", "bottom", "center", "fullscreen", "exit_fullscreen", "maximize", "minimize", "next_display", "restore", "topleft", "topright", "bottomleft", "bottomright", "bigger", "smaller", "nudge", "shake", "wiggle", "bounce", "circle", "roam"}
 A_WINDOW = re.compile(r"(?i)\bwindow|\bfull ?screen|\b(?:other|second|external|whole|entire) (?:screen|monitor|display)|\bmonitor|\bdock\b|\bmaximi|\bminimi|نافذ|شباك|فل سكرين|full screen|الشاشه|الشاشة")
 MOVED = {"open", "window"}
-_CLOSING = r"\b(?:close|closing|quit|kill|shut|exit|end|done|finished|rid|stop|off|no more|(?:don'?t|do not) (?:need|want)|can go|terminate|dismiss|ditch|lose|bye|goodbye|leave)\b|سكر|قفل|طف|غلق|خلصت|طلع(?:ي|ني|يني)? (?:من|برا)(?!\w)|شيل|فك|(?:ما|مو) (?:عاد )?(?:ابي|ابغى|احتاج)"
+_CLOSING = r"\b(?:close|closing|quit|kill|shut|exit|(?<!the )end|done|finished|rid|stop|off|no more|(?:don'?t|do not) (?:need|want)(?! (?:any\w+|him|her|them|people|my \w+) to)|can go|terminate|dismiss|ditch|lose|bye|goodbye|leave)\b|سكر|قفل|طف|غلق|خلصت|طلع(?:ي|ني|يني)? (?:من|برا)(?!\w)|شيل|فك|(?:ما|مو) (?:عاد )?(?:ابي|ابغى|احتاج)"
 _HIDING = r"\b(?:hid\w*|tuck|away|out of (?:sight|(?:my|the) way)|put down)\b|اخف|أخف|خف|خبي|وخر|بعدي"
 _OPENING = r"\b(?:re-?)?open\b|\blaunch|\bstart\b|\bbring\b|\bback up\b|فتح|شغل|رجع|طلع(?!(?:ي|ني|يني)? (?:من|برا)(?!\w))"
 _DARK, _LIGHT = r"dark|black|night|دارك|داكن|غامق|ليلي|[اأ]سود|سودا|مظلم", r"light|white|bright|لايت|فاتح|[اأ]بيض|بيضا|نهاري"
@@ -181,7 +181,7 @@ TURNS = {k: (re.compile("(?i)" + a), re.compile("(?i)" + b) if b else None) for 
     "close": (_CLOSING, r"\bnew window|\b(?:shake|call|take) (?:it|this|that) off"), "hide": (_HIDING, ""), "mute": ("", _SOUND_ON + r"|^\W*(?:[اأ]?سكتي?|[اأ]نطمي?)\W*$"),        # "اسكتي" alone is said to her
     "save": ("", r"\bsave (?:me|us|him|her|them|money|time)\b"), "restore": (r"\brestore|\bback\b|\bnormal|\bbring\b|\bbefore\b|رجع|طلع|عادي|زي ما|مثل ما", ""),
     "next_display": (r"\b(?:move|put|send|throw|toss|drag|shift|push|bring|chuck|get|other|second|next|external|another|big)\b|(?<!\w)ودي?|حط|انقل|حرك|جيب|الثاني", ""),
-    "song any": (r"\b(?:play\w*|put on|start|hear|listen|want|need|give|some|music please)\b|شغل|حط|سمع|[اأ]ب[يغ]|ودي", ""), "unmute": (_SOUND_ON, r"\b(?:turn|switch) (?:it|the \w+) off"),
+    "song any": (r"\b(?:play\w*|put on|start|hear|listen|want|need|give|some|music please)\b|(?<!ال)(?<!من )(?<!في )(?<!حفظي )شغل|حط|سمع|[اأ]ب[يغ]|ودي", ""), "unmute": (_SOUND_ON, r"\b(?:turn|switch) (?:it|the \w+) off"),
     "dark": (rf"(?:{_DARK})\w*\W+(?:{_LOOKS})\b|(?:{_SET}).*(?<!\w)(?:ال)?(?:{_DARK})(?!\w)|(?:{_OFF}).*(?:\blight\b|فاتح|نهاري)|(?:دارك|داكن|غامق|ليلي)|^\W*dark\W*(?:please\W*)?$", rf"(?:{_OFF}).*(?:{_DARK})|\b(?:dark|night) (?:\w+ )?off\b"),
     "light": (rf"\b(?:light|white|bright)\W+(?:{_LOOKS})\b|(?:{_SET}).*(?<!\w)(?:ال)?(?:{_LIGHT})(?!\w)|(?:{_OFF}).*(?:{_DARK})|(?:{_DARK}).*\boff\b|لايت|فاتح|نهاري|^\W*light\W*(?:please\W*)?$", rf"\b(?:turn|switch|put) (?:on|off) (?:the |a |my )?lights?(?! {_LOOKS[:4]})|\blights\b|(?:{_OFF}).*\blight (?:{_LOOKS})"),
     "zoom in": (r"\binn?\b|bigger|larger|enlarge|closer|small|tiny|can'?t (?:read|see)|magnif|قرب|كبر|صغير", r"\bzoom\w* (?:it |this |the page )?(?:back )?out|smaller|\btoo (?:big|large|huge)|\bhuge\b|(?<!\w)[اأ]?بعد[يه]?|صغري?(?:ها|ه)?(?!\w)"),
@@ -191,7 +191,14 @@ TURNS = {k: (re.compile("(?i)" + a), re.compile("(?i)" + b) if b else None) for 
     "scroll down": (r"\bdown\b|lower|below|further|more|keep|next (?:page|screen)|تحت|نزل|انزل|كمل", r"\bup\b|\bhigher\b|فوق|اطلع|ارفع"),
     "scroll top": (r"\btop\b|beginning|start|\bfirst\b|all the way up|فوق|[اأ]ول|بداي|[اأ]على", r"\bbottom\b|\bend\b|تحت|[اأآ]خر|نهاي"),
     "scroll bottom": (r"\bbottom\b|\bend\b|\blast\b|all the way down|تحت|[اأآ]خر|نهاي|[اأ]سفل", r"\btop\b|beginning|فوق|بداي"),
-    "fullscreen": ("", r"(?:شيل|الغ|اطلع|سكر|وقف)\w* |\b(?:exit|leave|out of|quit|stop|end|no|not|off|normal|smaller)\b|اطلع|الغ|صغر|سكر|شيل"),
+    "scroll on": (r"\bkeep|\bcontinue|\bcarry on|\bgo(?:ing)? on\b|\bnon ?stop|كمل|استمر|خليك", ""),
+    "wifi off": ("", r"\b(?:went|goes|going|is|was|been|keeps?) (?:\w+ )?off\b|طافي|طفى"), "wifi on": ("", r"\b(?:came|comes|is|was|been) (?:back )?on\b|شغال|اشتغل"),
+    "sleep mac": (r"\bsleep\b|\bnap\b|\brest\b|(?<!\w)و?(?:ت|ي)?نا?[وي]?م(?:ي?(?:ه|ها)?)(?!\w)|سكون|سليب", ""),
+    "seek": (r"\b(?:skip|jump|rewind|fast|forward|ahead|back)\b|\b(?:second|sec|minute|min|hour)s?\b|قدم|تقدم|رجع|ارجع|طوف|نط|ثاني[ةه]|ثواني|دقيق|دقاي|دقائ", ""),
+    "nudge up": (r"\b(?:up|higher|top)\b|فوق|ارفع|طلع", ""), "nudge down": (r"\b(?:down|lower|bottom)\b|تحت|نزل", ""), "nudge left": (r"\bleft\b|يسار", r"\bfrom the left\b.*\bright\b"), "nudge right": (r"\bright\b|يمين", r"\bfrom the right\b.*\bleft\b"),
+    "left": ("", r"\bfrom the left\b.*\bright\b|\b(?:top|upper|bottom|lower)\W+left\b|(?:فوق|تحت)\W+(?:على |ال)*يسار|يسار\W+(?:فوق|تحت)"),
+    "right": ("", r"\bfrom the right\b.*\bleft\b|\b(?:top|upper|bottom|lower)\W+right\b|(?:فوق|تحت)\W+(?:على |ال)*يمين|يمين\W+(?:فوق|تحت)"),
+    "fullscreen": ("", r"(?:شيل|الغ|اطلع|سكر|وقف)\w* |\b(?:close|shut|exit|leave|out of|quit|stop|end|no|not|off|normal|smaller)\b|اطلع|الغ|صغر|سكر|شيل"),
     "exit_fullscreen": (r"\b(?:exit|leave|out of|quit|stop|end|no|no more|off|normal|smaller|undo|close|cancel)\b|اطلع|الغ|صغر|رجع|سكر|شيل|اخرج", ""),
     "maximize": ("", r"\bminimi|small|صغر"), "minimize": ("", r"\bmaximi|\bbig|\blarge|كبر|\bshrink|صغر.* شوي"),      # "a bit smaller" is no minimizing
     "newtab": (r"\b(?:new|open|another|add|fresh|extra|more|start|blank)\b|جديد|فتح|ثاني|ضيف", r"\b(?:clos\w*|shut|kill|re-?open)\b|سكر|قفل|\bon my tab"),
@@ -218,8 +225,8 @@ _VERB = {k: re.compile(rf"(?i)(?:{v})\W+(?:{_SMALL}\W+)*(\S+)") for k, v in {
     "lock": r"\block\b|(?<!\w)[اأ]?قفل[يه]?(?!\w)", "close": r"\b(?:close|shut|kill|end|rid of|done with|finished with)\b|(?<!\w)(?:سكري?|[اأ]?قفلي?)(?!\w)", "mute": r"\b(?:mute|silence|hush|quiet)\b|(?<!\w)(?:[اأ]كتمي?|سكتي?)(?!\w)",
     "unmute": r"\bunmute\b", "save": r"\bsave\b|(?<!\w)[اأ]?حفظي?(?!\w)", "selectall": r"\b(?:select|highlight|copy)\b|(?<!\w)(?:حددي?|ظللي?|انسخي?)(?!\w)", "copy": r"\bcopy\b|(?<!\w)انسخي?(?!\w)", "paste": r"\bpaste\b",
     "screenshot": r"\b(?:picture|photo|capture|grab|shot|screenshot)\b|(?<!\w)صوري?(?!\w)", "play": r"\b(?:play|resume|continue|start)\b|(?<!\w)(?:شغلي?|كملي?)(?!\w)", "pause": r"\b(?:pause|stop|hold|freeze)\b|(?<!\w)وقفي?(?!\w)",
-    "next": r"\bnext\b", "previous": r"\bprevious\b", "back": r"\bback\b", "undo": r"\bundo\b", "closetab": r"\b(?:close|shut|kill)\b", "newwindow": r"\bnew window\b", "brightness": r"\b(?:dim|brighten)\b"}.items()}
-_PLACE = re.compile(r"(?i)\b(?:at|in|of|from) (?:the|my|our|his|her|their|a|an) (?!same\b|way\b|moment\b|(?:background|foreground|dark|meantime|back|very|current|previous|last|top|bottom|upper|lower|left|right|other|next|first|whole)\b)([\w']+)")
+    "next": r"\bnext\b", "previous": r"\bprevious\b", "back": r"\bback\b", "undo": r"\bundo\b|(?<!\w)و?[اأ]?لغي?(?=\s+ال(?!لي))", "closetab": r"\b(?:close|shut|kill)\b", "newwindow": r"\bnew window\b", "brightness": r"\b(?:dim|brighten)\b"}.items()}
+_PLACE = re.compile(r"(?i)\b(?:at|in|of|from|on|onto|to|into|under|behind) (?:the|my|our|his|her|their|a|an) (?!same\b|way\b|moment\b|(?:background|foreground|dark|meantime|back|very|current|previous|last|top|bottom|upper|lower|left|right|other|next|first|whole|max\w*|min\w*|point|start|web|internet|second|third|fourth|fifth|one|two|size|usual|normal|regular|original)\b)([\w']+)")
 # "The brightness of the sun is incredible", "it is dark outside": how something is. Only a complaint says what he wants with it.
 _IS = re.compile(r"(?i)\b(?:is|are|was|were|has|have|had|sounds|looks|cost|earn)\b(?!.*\b(?:too|so|very|way|really|loud\w*|quiet\w*|soft|low|high|dark|bright|dim|small|tiny|big|huge|slow|stuck|frozen|hurt\w*|blind\w*|killing|annoying|boring|done|finished|over|up|down|open|full|fine|enough)\b)")
 ONE_LEFT = re.compile(r"(?i)\b(?:next|that|this|other|last) one\b|^\W*(?:and |now )*one more\b|الثاني[ةه]?|هذي بعد|هذا بعد")
@@ -246,6 +253,7 @@ def _odd(kind: str, piece: str) -> bool:
 def says(p: str, text: str, goes_on: bool = False) -> bool:
     """One part of his sentence asks for this and not for its opposite, about something on the Mac, and does not only tell how things are.
     goes_on: it is what was done a moment ago, so he needn't name it again."""
+    p = p.replace("scroll slow ", "scroll ")
     words = p.split()
     way = TURNS.get(p) or TURNS.get(" ".join(words[:2])) or TURNS.get(words[0])
     if not way and words[0] not in _VERB:
@@ -278,7 +286,7 @@ def _against(p: str, text: str) -> bool:
     opens, closes, hides = (bool(re.search("(?i)" + x, near)) for x in (_OPENING, _CLOSING, _HIDING))
     return {"open": (closes or hides) and not opens, "quit": opens and not closes or hides and not closes, "hide": opens and not hides}[m[1]]
 TELLS = {"time": re.compile(r"(?i)time|clock|الساع|وقت"), "date": re.compile(r"(?i)\b(?:what|which) day\b|\bdate\b|تاريخ|(?:وش|ايش|كم|اي) اليوم|اليوم (?:وش|ايش|كم)"), "battery": re.compile(r"(?i)batter|charg|juice|plug|power|بطاري|شحن|شاحن"),
-         "weather": re.compile(r"(?i)weather|outside|\b(?:hot|cold)\b|temperature|degrees|الجو|جو\b|طقس|حر|برد|برا"), "rain": re.compile(r"(?i)\brain|umbrella|مطر|تمطر|يمطر"),
+         "weather": re.compile(r"(?i)weather|outside|\b(?:hot|cold)\b|temperature|degrees|(?<!\w)(?:ال)?(?:جو|حر|حار|برد|برا)(?!\w)|طقس|حرار|بارد"), "rain": re.compile(r"(?i)\brain|umbrella|مطر|تمطر|يمطر"),
          "song": re.compile(r"(?i)\bsong|playing|singing|sings|track|اغني|أغني|يغني|شغال"), "space": re.compile(r"(?i)space|storage|room|مساح|تخزين|ذاكر")}
 
 
@@ -473,11 +481,31 @@ def there(site: str, his: str, step: Step | None) -> Step | None:
     return Step("open", {**step.args, "name": site, "url": url}) if url else None
 
 
+_SMALL_WORD = r"(?:the|an?|my|your|his|her|our|to|for|of|on|in|at|from|with|about|and|me|please|now|اللي|في|على|علي|عن|من|لي|يلا|طيب|[اأ]وكي|تكفين|بليز|الحين)"
+_ONLY_SMALL, _CUT = re.compile(rf"(?i)(?:{_SMALL_WORD}\W*)+"), re.compile(r"(?i)\b(?:the|an?|my|your|his|our|of|and)$|(?:^|\s)(?:اللي|في|على|عن|من)$")
+
+
+def _torn(kind: str, his: str, text: str) -> bool:
+    """The word for the order itself was taken into the name ("song: play nice"), or only a piece of the name came back ("song: a walk in the")."""
+    if (at := text.lower().rfind(his.lower())) < 0:
+        return False
+    before, after = text[:at], text[at + len(his):]
+    return bool(_ONLY_SMALL.fullmatch(his) or _CUT.search(his) and re.match(r"\s+\w", after) or kind != "calc" and not PROOF[kind].search(before + " " + after)
+                or not SOFT.sub("", before.strip()).strip(" ,.،") and (SOFT.match(his) or OPENS.match(his)))
+
+
+_HERE = (r"(?:mac|macbook|computer|laptop|disk|files?|folders?|documents?|downloads|desktop|e?mails?|inbox|messages|chats?|contacts|photos|page|tab|text|sheet|calendar)")
+_IN_HERE = re.compile(rf"(?i)\b(?:on|in|through|inside) (?:my|the|this) {_HERE}\b|\b(?:search|check|look through|go through) (?:my|the|this) {_HERE}\b|\bthe (?:file|folder|document)s?\b|"
+                      r"(?:^|\s)(?:في |ب)(?:ال|هال)?(?:ماك|جهاز|كمبيوتر|ملفات|مجلد|صفح[ةه]|[اإ]يميل|رسايل|رسائل|صور|مستند)\w*|(?:^|\s)(?:ال)?(?:ملف|مجلد)\s")
+
+
 def carried(kind: str, value: str, text: str, st) -> Step | None:
     """A command with his own words in it, through the same doors as when the quick rules hear it. None: not his words, or not hers to do at once."""
     import by_name
     his = given(value, text)
-    if len(his) < 2 or not PROOF[kind].search(text):
+    if len(his) < 2 or not PROOF[kind].search(text) or _torn(kind, his, text):
+        return None
+    if kind in ("google", "youtube") and _IN_HERE.search(text) and not re.search(r"(?i)\bgoogle|youtube|\bweb\b|internet|online|قوقل|جوجل|يوتيوب|النت", text) and not _A_QUESTION.match(his):
         return None
     plain = instant.norm(his)
     if kind == "song":
@@ -495,7 +523,7 @@ def carried(kind: str, value: str, text: str, st) -> Step | None:
     if kind == "where":
         return st.step("point", name=his) if len(his) <= 40 and len(his.split()) <= 4 and not instant._NO_NAME.fullmatch(plain) else None
     if kind == "type":
-        return None if len(his.split()) > 12 or instant._NOT_DICTATED.search(his) else st.step("type", text=his)
+        return None if len(his.split()) > 12 or instant._NOT_DICTATED.search(his) or re.search(r"(?i)\s(?:(?:and|then) (?:then )?(?:press|hit|click|send|submit|tap)\b|و(?:اضغطي?|دوسي?|[اأ]?رسلي?ه?ا?)(?!\w))", his) else st.step("type", text=his)
     if len(his) > 40 or len(his.split()) > 4 or instant._NO_NAME.fullmatch(plain) or by_name.careful(his) or actions.resolve(his):
         return None
     return st.step("touch", name=his)
@@ -522,10 +550,18 @@ def _tells(rest: str) -> bool:
     return bool(k and tail) and not AFTER_NAME.match(tail) and (DONE.match(tail) is not None or not OPENS.match(tail)) and len(_pieces(rest)) < 2
 
 
+_COMPARED = re.compile(r"(?i)^\W*(?:(?:the|a|this|that|is|are|was|much|even|way|so|lot|\w+) ){0,2}(?:louder|quieter|brighter|darker|bigger|smaller|higher|lower|more|less|better|worse|faster|slower) than (?!this|that|it|now|before|usual)|^\W*[اأ](?:على|كثر|قل|حلى|حسن|كبر|صغر|سرع|بط[أا]) من (?!كذا|كذه|هذا|هالشي|الحين|قبل)|"
+                       r"^\W*(?:(?:much|way|a lot|so|that's|it's) )*(?:better|nicer|perfect|great)(?: (?:now|already|like this|this way))?\W*$")
+
+_SOMEONE = re.compile(r"^\W*(?:جار(?:ي|نا|تي)|ولدي|بنتي|زوجتي|زوجي|عمي|عمتي|خالي|خالتي|جدي|جدتي|مديري|المدير|ال[اأ]ستاذ|الدكتور)\s+\w")      # "my neighbour raised his voice"
+
+
 def _no_order(text: str) -> bool:
     """A no, talk about somebody else, or a sentence that does not begin like an order (an app's name begins one too: "Safari, please")."""
     text = re.sub(r"(?i)\bnever ?mind\b|\b(?:the way|how|like) (?:they|it|things) (?:was|were)(?: before)?\b", "back", text)
     if NOT.search(text) or instant.TO_SOMEBODY.match(text) or OTHERS.search(text) or AS_IT_IS.search(text):
+        return True
+    if _COMPARED.match(text) or _SOMEONE.match(text):
         return True
     rest = SOFT.sub("", text.strip()).strip(" ,.!?،؟")
     if WHY.match(rest) and (last := SOFT.sub("", re.split(r"[,،.!]\s+", rest)[-1].strip())) != rest:
@@ -556,7 +592,7 @@ def _why_first(text: str) -> tuple[str, str] | None:
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     cuts = [m.span() for m in re.finditer(r"\s*[,،.;!]+\s+", text)][-1:]
     if arabic and not cuts:
-        cuts = [(m.start(), m.start()) for m in re.finditer(rf"(?<=\s)(?:و)?{_HER_VERB}(?=\s|$)", text)][:1]
+        cuts = [(m.start(), m.start()) for m in re.finditer(rf"(?<=\s)(?<!من )(?<!في )(?<!عن )(?<!كل )(?:و)?{_HER_VERB}(?=\s|$)", text)][:1]
     if not cuts:
         return None
     why, order = text[:cuts[0][0]].strip(), text[cuts[0][1]:].strip()
@@ -579,7 +615,7 @@ OPENS_EN = re.compile(r"(?i)^\W*(?:open|launch|start|close|quit|kill|exit|hide|p
 
 def because(text: str, ctx: dict) -> list[Step] | None:
     """The order at the end of a sentence that begins with the reason for it, when the quick rules know that order whole and nothing else in it is a wish."""
-    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text) or instant.TAKES_BACK.search(instant._bare(text)):
+    if instant.ONCE_THAT.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text) or instant.TAKES_BACK.search(instant._bare(text)) or _NOT_NOW.search(text):
         return None
     arabic = bool(re.search(r"[\u0621-\u064a]", text))
     text = re.sub(r"(?<=\s)(خلصت|انهيت|عندي|من|في|عن|كل) شغلي(?=\s)", r"\1 الشغل", " " + text).strip()      # "my work", no "play"
@@ -669,11 +705,32 @@ def _other_thing(kind: str, text: str) -> bool:
     return kind in ("another song", "next", "previous") and bool(_THAT.search(text))
 
 
+# What he names, and which commands are about it. "Turn the sound down" is no scrolling, "undo that last change" no song.
+_THINGS = {k: re.compile("(?i)" + v) for k, v in {
+    "tab": r"\btabs?\b|(?<!\w)(?:ال|لل|ل)?(?:تاب|تبويب)", "window": r"\bwindows?\b|نافذ|نوافذ|شباك|ويندو", "sound": r"\b(?:sound|volume|audio|loud\w*|quiet\w*|hear|un-?mute|mute)\b|صوت", "light": r"\bbright\w*|\bblinding|\bdim\w*|\bdark\w*|\bglare|سطوع|[اإ]ضاء[ةه]|(?<!\w)(?:ال)?نور|ظلام|مظلم", "text": r"\b(?:text|font|letters?|words?)\b|(?<!\w)(?:ال)?(?:خط|كلام)(?!\w)",
+    "wifi": r"\bwi-?fi\b|واي ?فاي", "subtitles": r"\b(?:subtitles?|captions?)\b|(?:ال)?ترجم[ةه](?!\w)", "song": r"\b(?:songs?|music|tracks?|tunes?|videos?|movie|episode|show|podcast|playlist|intro)\b|[اأ]غني|[اأ]غاني|موسيق|مقطع|فيديو|حلق[ةه]|فيلم|فلم",
+    "page": r"\bpages?\b|\bscroll\w*|\bzoom\w*|صفح|سكرول|(?<!\w)(?:ال)?زوم", "typed": r"\b(?:undo|redo|typed|wrote)\b|\b(?:change|edit|typo)\b(?=\W*$)|كتبت", "timer": r"\btimer\b|تايمر|مؤقت"}.items()}
+_ABOUT_IT = {**dict.fromkeys(("next", "previous", "another", "song", "her", "seek", "skip"), {"song"}), **dict.fromkeys(("play", "pause", "volume", "mute", "unmute"), {"song", "sound"}), **dict.fromkeys(("scroll", "back", "forward"), {"page"}), "zoom": {"page", "text"}, "reload": {"page", "tab"},
+             "brightness": {"light"}, "close": {"window"}, "nudge": {"window"}, "undo": {"typed"}, "redo": {"typed"}}
+_WHOSE_TAB = re.compile(r"(?i)\b(?:the|my|this|that|(?<!\w)ال) ?(?P<a>[\w.]+) tab\b|(?:^|\s)(?:تبويب|تاب) (?:ال)?(?P<b>[\w.]+)")
+
+
+def _named_other(parts: list[str], text: str) -> bool:
+    """One of these commands is about a thing he did not name, and he named another one that none of them is about."""
+    named = {k for k, rx in _THINGS.items() if rx.search(text)}
+    about = [_ABOUT_IT.get(p.split()[0], set()) for p in parts if p.strip() and ":" not in p]
+    left = named - {"text"} - set().union(*about) - {k for k in named if any(k in p for p in parts)}
+    return bool(left) and any(a and not a & named for a in about)
+
+
 # A verb and a name are not yet an order. When, unless, except, instead: LATER knows only some of them.
 _NUM = r"(?:\d{1,2}(?::\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty)"
 _AT = re.compile(rf"(?i)\bat (?:{_NUM}|night)\b|\b(?:by|in) (?:{_NUM}|noon|midnight)\b(?! (?:tabs?|windows?|apps?))")
 _NOT_NOW = re.compile(r"(?i)\b(?:on|next|this|every) (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year|time)\b|\b(?:during|(?<!for a )(?<!a little )while(?! i (?:read|eat|write|cook|watch|listen|look)\b)|unless|except|apart from|other than|instead of|rather than|in case|whether|how to)\b|"
                       r"\bfor (?:prayers?|the meeting|the call)\b|\b(?:all|every\w*|any\w*)(?: \w+)? but\b|\b(?:show|tell|teach) me (?:how|when)\b(?! (?:much|many|long|hot|cold|is|the|it|full)\b)|"
+                      r"\b(?:assuming|otherwise|provided|suppos(?:e|ing)|depending|as long as|eventually|sooner or later|at some point|some ?day|one day|first thing|from now on|starting (?:from|on|next|tomorrow|today)|on my (?:signal|mark|word|count|go)|(?:at|on|in|during) the next (?!tab|page|window|song|track|screen|monitor|display)\w+|the last thing i|far from|"
+                      r"no (?:need|reason|point)|better not|hold off|refuse|avoid|rather (?:not|you|we)|supposed to)\b|"
+                      r"(?:^|\s)(?:عقب|[اأ]?ستني|لين|المر[ةه] الجاي[ةه]|[اأ]?فرضي|بشرط|حسب|(?:ما له|مال[هة]|ما في[هة]?|بدون) داعي|(?:مو|موب|مهوب|ما هو) لازم|من اليوم ورايح|(?:[اآأ]خر|نص|طول) الليل)(?=\s|$|[،,.؟!])|"
                       r"(?:^|\s)(?:[اإ]لا (?!ربع|ثلث)|(?<!الماك )(?<!الجهاز )(?<!اللابتوب )الليل[ةه]|الساع[ةه] (?!الحين)\S|يوم ال|وقت ال|[اأ]ثناء|قبل|بدل ال?\w+ ?$)")
 # He takes it back, or puts another name in its place, after he began: "quit Spotify... no, Discord".
 _TAKES_BACK = re.compile(r"(?i)\w\W*[,.…!;]\s*(?:no(?! more\b)|nope|wait|actually|sorry|(?:just )?kidding|forget it)\b|\w\W+(?:i mean|i meant|no wait|wait no|(?:actually )?forget (?:it|that)|scratch that|never ?mind)\b|\bleave (?:it|them|this|that)\b|"
@@ -749,6 +806,22 @@ def _meant(name: str, text: str) -> bool:
     return not there
 
 
+_NOT_THIS = re.compile(r"(?i)(?:\b(?:not|except|instead of|rather than|these|those)|(?:^|\s)(?:مو|موب|مهوب|بدال|بدل|[اإ]لا))\s+(?:the |my )?(?:ال|ل)?$")
+_STAYS = re.compile(r"(?i)(?:\b(?:keep|leave)|(?:^|\s)و?خلي)\s+(?:the |my )?$")
+_COMES_FROM, _BESIDE_IT = re.compile(r"(?i)\bfrom\s+(?:the |my )?$"), re.compile(r"(?i)\bnext to\s+(?:the |my )?$")
+
+
+def _set_aside(verb: str, name: str, text: str, alone: bool) -> bool:
+    """Wherever this app stands in his sentence, it is the one he does not mean."""
+    words, hits = list(re.finditer(r"[\w'.]+", text)), []
+    for n in (3, 2, 1):
+        for i in range(len(words) - n + 1):
+            if _same(text[words[i].start():words[i + n - 1].end()].rstrip("."), name):
+                before = text[:words[i].start()]
+                hits.append(bool(_NOT_THIS.search(before) or verb in ("quit", "hide", "restart", "minimize") and _STAYS.search(before) or verb == "open" and (_COMES_FROM.search(before) or alone and _BESIDE_IT.search(before))))
+    return bool(hits) and all(hits)
+
+
 _NEXT_WHAT = re.compile(r"(?i)\b(?:next|previous) (?!songs?\b|tracks?\b|one\b|tunes?\b|video\b|episode\b|please\b|thing\b|now\b|again\b|music\b|short\b|reel\b|clip\b|and\b|then\b|in\b|on\b|for\b)\w+")
 _HAS_A_FAULT = re.compile(r"(?i)^(?:'s)?\s+(?:is |has |was )?(?:just |been |all |totally |completely )*(?:frozen|froze|freezes|freezing|crash\w*|hangs?|hanging|hung|stuck|stopped|stops|died|dead|broke|broken|acting|not (?:responding|working)|slow|laggy|lagging)\b.*\bit\b")
 _LESS = re.compile(r"(?i)\b(?:minus|negative) \w+|(?<!\S)-\d|(?<!\w)(?:سالب|ناقص)(?!\w)")
@@ -770,6 +843,13 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "not his number"                          # "in minus five minutes"
     if any(p.startswith("press") for p in parts) and _OPENS.search(text) and not _ON_IT.search(text):
         return "an app she doesn't know"                # "open sef ari" is no button by that name: her mind knows what he means
+    if any(CARRY.fullmatch(p) for p in parts):
+        mine = text                                      # without his own words: a song may be called "Next Friday"
+        for p in out.strip().strip(".").split(", "):
+            if (m := CARRY.fullmatch(" ".join(p.split()))) and (his := given(m[2], text)):
+                mine = mine.replace(his, " ", 1)
+        if _NOT_NOW.search(mine):
+            return "not now, or not all of it"
     acts = [p for p in parts if not CARRY.fullmatch(p) and not TIMER.fullmatch(p) and not p.startswith("tell ")]
     if not acts:
         return ""
@@ -781,7 +861,7 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "taken back"
     if why := instant.not_hers(text):
         return why
-    if ELSEWHERE.search(text):
+    if ELSEWHERE.search(text) or "close" in acts and re.match(r"(?i)\W*(?:excuse me|pardon)\b", text):
         return "not on the Mac"
     for m in _MADE_TO.finditer(text):
         w = m["n"] or m["a"]
@@ -812,8 +892,16 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
         return "which one?"                              # "the game is over, close it"
     if any(p.startswith("open ") and (t := actions.resolve(p[5:])) and _something_in(t.name, text) for p in acts):
         return "something in it"
+    if any((m := re.fullmatch(r"(open|quit|hide|restart|minimize) (.+)", p)) and _set_aside(m[1], m[2], text, len(parts) == 1) for p in acts):
+        return "not that one"
+    if any(re.search(rf"(?i)\bnot (?:the |my |this )?(?:whole )?{w}\b|(?:^|\s)(?:مو|موب) (?:ال|هال)?(?:{ar})", text) for p, w, ar in (("close", "window", "نافذ|شباك"), ("closetab", "tab", "تبويب|تاب")) if p in acts):
+        return "not that one"                           # "close this tab, not the window"
     if any((m := re.fullmatch(r"(?:quit|hide|restart) (.+)", p)) and not _meant(m[1], text) for p in acts):
         return "something in it"
+    if _named_other(acts, text):
+        return "something else"
+    if "closetab" in acts and any(actions.resolve(m["a"] or m["b"]) for m in _WHOSE_TAB.finditer(text)):
+        return "not that tab"                           # "close the Spotify tab" is not the one in front
     if "lock" in acts and _TABS.search(text):
         return "something else"                         # "close all the tabs": the Arabic word for it is the one for locking, too
     return ""
@@ -937,8 +1025,8 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
         if p.startswith("tell ") and not ((rx := TELLS.get(p[5:].removesuffix(" tomorrow"))) and rx.search(text)):
             return None, "not in his words"
         if m := LEVEL.fullmatch(p):
-            n = int(m[2])
-            if n > 100 or not (n in numbers(text) or n in ENDS and ENDS[n].search(text) and not MUCH["little"].search(text)):
+            n, says_it = int(m[2]), re.sub(r"(?i)\bfull ?screen", " ", text)
+            if n > 100 or not (n in numbers(says_it) or n in ENDS and ENDS[n].search(says_it) and not MUCH["little"].search(text)):
                 return None, "not his number"
             said.append(f"{m[1]} {n}")
         elif m := TIMER.fullmatch(p):
@@ -993,11 +1081,11 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
                 return None, "not his app"
             said.append(f"{'go to' if m[1] == 'showtab' else 'close'} the {m[2]} tab")
         elif p in SAY:
-            if p.startswith("subtitles ") and bool(re.search(r"(?i)\boff\b|remove|hide|lose|no more|without|طف|سكر|شيل|اخف", text)) != (p == "subtitles off"):
+            if p.startswith("subtitles ") and bool(re.search(r"(?i)\boff\b|remove|hide|lose|no more|without|\b(?:rid of|stop|disable|kill)\W+(?:the |these |those |my )*(?:sub|cap)|طف|سكر|شيل|اخف|(?:الغي?|وقفي?)\s+(?:ال|هال)?ترجم", text)) != (p == "subtitles off"):
                 return None, "the other way"
             if (much := MUCH.get(p.split()[-1])) and not much.search(text):
                 p = p.rsplit(" ", 1)[0]                     # the size was its own idea: the plain one then
-            if p.startswith("wifi ") and bool(re.search(r"(?i)\boff\b|\bkill|disable|disconnect|طف|سكر|قفل|افصل", text)) != (p == "wifi off"):
+            if p.startswith("wifi ") and bool(re.search(r"(?i)\boff\b|\bkill|disable|disconnect|\b(?:shut|cut|stop)\W+(?:down |off )?(?:the |my )?wi-?fi|طف|سكر|قفل|افصل|(?:الغي?|وقفي?)\s+(?:ال)?واي", text)) != (p == "wifi off"):
                 return None, "the other way"
             said.append(SAY[p].replace("{it}", "it" if app else "the window"))
         elif m := AGAIN.fullmatch(p):

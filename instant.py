@@ -1085,7 +1085,7 @@ def _ar_swap_it(m, st):
     return st.step("song", what="", swap=True) if st.tune and not st.opened else None
 
 
-@_rule("en", rf"(?:go back to|play|put on)(?: the)? (?:last|previous|one before)(?: {_MUSIC})?(?: again)?")
+@_rule("en", rf"(?:go back to|play|put on)(?: the)? (?:last|previous|one before)(?: {_MUSIC})?(?: again)?", r"(?:go back to|play|put on)(?: the)? (?:song|track) (?:right |just )?before(?: (?:this|that)(?: one| song)?)?")
 def _song_before(m, st):
     return st.step("media", act="previous") if not st.opened and (st.tune or re.search(_MUSIC, m[0])) else None
 
@@ -1106,6 +1106,8 @@ def _song(st, what: str, sure: bool, kind: str = "", only: bool = False):
     what = what.strip()
     if re.search(r"\b(?:youtube|video|movie|film|show|series|episode|netflix|twitch|game|trailer|clip|stream|apple music|soundcloud|anghami|stremio|podcast)\b|يوتيوب|مقطع|فيديو|فلم|فيلم|مسلسل|حلقه|انغامي", what):
         return None
+    if re.match(r"(?:before|after) (?:this|that)\b", what) or re.search(r"\S when (?:the|my|our|i|we|they|he|she|you)\b", what):
+        return None                                     # "the song after this one", "some jazz when the guests arrive": no name, and not now
     if re.match(r"(?:about|for when|that (?:you|makes|fits)|you |عن |تناسب|تحبين|انت[يى]? |من ذوقك|علي ذوقك|علي كيفك|حلوه?$|حزين|رايق|هادي|حماسي)", what):
         return None                                     # what it should be like, not what it is called: searched as a name it cost 9 seconds and found nothing
     where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})      # "open YouTube and play X" means there; "open Discord and play X" is two things
@@ -1918,9 +1920,9 @@ def _once(clauses: list[str]) -> list[str]:
     """"Close, close Notes" is said twice and meant once. Only for opening and closing:
     "scroll down, scroll down" is meant twice."""
     out: list[str] = []
-    if len(clauses) == 2 and (_DONE_WITH.fullmatch(clauses[0]) and _SAME_AGAIN.fullmatch(clauses[1])
+    if len(clauses) >= 2 and (_DONE_WITH.fullmatch(clauses[0]) and _SAME_AGAIN.fullmatch(clauses[1])
                               or (m := re.match(r"(close|quit|skip|hide|minimize) .", clauses[0])) and re.fullmatch(m[1] + r" (?:it|this|that)", clauses[1])):
-        return clauses[:1]                              # "I'm done with Discord, close it" is one wish: the second would close the window behind it
+        return clauses[:1] + _once(clauses[2:])         # "I'm done with Discord, close it" is one wish: the second would close the window behind it
     for i, c in enumerate(clauses):
         if re.match(r"(?:open|close|quit|افتح|افتحي|سكر|سكري|قفل|قفلي)\b", c):
             if c in out or " " not in c and i + 1 < len(clauses) and clauses[i + 1].startswith(c + " "):
@@ -2047,13 +2049,21 @@ _TO_A_ROLE = re.compile(r"(?i)^\W*(?:(?:hey|hi|excuse me|sorry|pardon|يا|لو 
 _READ_OUT = re.compile(r"(?i)\b(?:chorus|lyrics?|verse|refrain|slogan|headline|sign|poster|proverb|saying|poem|label|t-?shirt)\b(?: \w+){0,3} (?:goes|go|says?|said|reads?|is|are|was)\b|\b(?:it|song|line) goes\s*(?:like\b|[,:])|(?:^|\s)(?:كلمات|الكورس|اللافت[ةه]|القصيد[ةه])(?=\s)")
 
 
+# Another helper in the room is called: "hey Google, turn it up", "يا سيري افتحي سفاري". "Okay, Google cheap flights" is hers.
+_ANOTHER_HELPER = re.compile(r"(?i)^\W*(?:hey\W+(?:google|siri|alexa|cortana|bixby)|(?:ok|okay) google\s*,|(?:hey\W+)?(?:siri|alexa|cortana|bixby)\b|يا (?:سيري|قوقل|جوجل|[اأ]ليكسا)|(?:سيري|[اأ]ليكسا)(?!\w))")
+
+
+# Said all the time, and no order in it.
+_SAYING = re.compile(r"(?i)^\W*(?:(?:and|now|so|okay|ok|oh)\W+)*(?:the bottom line\b|copy that\W+(?:over|roger)\b|play (?:nice|fair|ball)\b(?=\W*$| with)|up next\b\W+\w|(?:move|turn) over\b|step back\b|back to you\b|now playing\b|back in (?:my|the) days?\b|previously\b|hit me\b|light\W+camera\b|lock and load\b|stop it\W+(?:that|you|it) \w|give (?:it|this|that|them) back to\b)")
+
+
 def not_hers(text: str) -> str:
     """Why nothing in this sentence is an order to her for now, whatever verb stands in it. Her mind hears it and decides."""
-    return "later" if _FIRST_WAIT.search(text) else "somebody else" if _TO_A_ROLE.match(text) else "read out" if _READ_OUT.search(text) else ""
+    return "later" if _FIRST_WAIT.search(text) else "somebody else" if _TO_A_ROLE.match(text) or _ANOTHER_HELPER.match(text) else "read out" if _READ_OUT.search(text) else "a saying" if _SAYING.match(text) else ""
 
 
 # Things with a sound or a light of their own that are not this Mac.
-_NOT_THE_MAC = re.compile(r"(?i)\b(?:tv|telly|television|radio|alarm clock|lamps?|kitchen|bedroom|living room|bathroom|upstairs|downstairs)\b|(?:^|\s)(?:و|ب|ل)?(?:ال|لل)?(?:تلفزيون|تلفاز|راديو|مطبخ|صال[ةه]|لمب[ةه])(?=\s|$|[،,.؟!])")
+_NOT_THE_MAC = re.compile(r"(?i)\b(?:pass me|the remote|tv|telly|television|radio|alarm clock|lamps?|kitchen|bedroom|living room|bathroom|upstairs|downstairs)\b|(?:^|\s)(?:و|ب|ل)?(?:ال|لل)?(?:تلفزيون|تلفاز|راديو|مطبخ|صال[ةه]|لمب[ةه])(?=\s|$|[،,.؟!])")
 _ABOUT_LIGHT = re.compile(r"(?i)\b(?:bright\w*|dark|dim|display|glare|blinding|screen)\b")
 _ABOUT_SOUND = re.compile(r"(?i)\b(?:loud\w*|quiet\w*|hear|sound|volume|music|song|noise|noisy|audio)\b")
 _IT_UP = re.compile(r"(?i)\b(?:turn|bring|crank|put|take) it (?:up|down)\b|\b(?:turn|bring|crank) (?:up|down) it\b")
