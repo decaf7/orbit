@@ -219,7 +219,7 @@ _SMALL = (r"(?:the|this|that|these|those|my|our|a|an|all|of|whole|entire|current
           r"ال|هذا|هذي|هذه|كل|لي|لنا|علي|على|لل|حق|حقت|حقي|ل|في|من|اللي|whatever(?:'?s| is)?|what(?:'?s| is))")
 _AT_REST = (r"(?:it|that|this|one|now|please|pls|for|me(?! from)|again|too|quickly|quick|real|right|here|there|to|on|in|at|with|and|so|while|because|before|then|as|i|i'?m|okay|ok|orbit|everything|if|"
             r"a|an|لو|سمحتي?|الحين|بليز|تكفين|طيب|يلا|بسرع[ةه]|شوي|وال\w+|كله?ا?|عشان|لاني|اذا|بعد|مر[ةه]|كمان|زياد[ةه]|[اأ]كثر|[اأ]بطلع|هنا|خلاص|دقيق[ةه])")
-_ON_MAC = (r"screens?|displays?|monitor|mac\w*|computer|laptop|machine|device|desktop|windows?|widow|apps?|application|program|tabs?|pages?|browser|sound|volume|audio|music|songs?|songes|tracks?|videos?|movies?|film|show|episode|podcast|speakers?|noise|media|playback|playing|"
+_ON_MAC = (r"subtitles?|captions?|ترجم[ةه]|screens?|displays?|monitor|mac\w*|computer|laptop|machine|device|desktop|windows?|widow|apps?|application|program|tabs?|pages?|browser|sound|volume|audio|music|songs?|songes|tracks?|videos?|movies?|film|show|episode|podcast|speakers?|noise|media|playback|playing|"
            r"text|words?|letters?|font|files?|documents?|doc|work|changes?|notes?|brightness|lights?|mode|theme|dock|corner|side|half|top|bottom|middle|left|right|end|beginning|numbers?|buttons?|selection|selected|line|paragraph|sentence|link|picture|image|"
            r"شاش[ةه]?ا?|ماك|جهاز|كمبيوتر|لابتوب|صوت|موسيق\w*|[اأ]غاني|[اأ]غني[ةه]?ا?|مقطع|فيديو|فلم|فيلم|حلق[ةه]|ناف[ذد][ةه]|نوافذ|شباك|ويندو|تاب|تبويب|صفح[ةه]|تطبيق|برنامج|نص|كلام|خط|ملف|مستند|شغل|شغال[ةه]?|تعديل|سويته|كتبته|محدد|سطوع|[اإ]ضاء[ةه]|نور|وضع|شي|كتم|ميوت")
 _MAC_WORD = re.compile(rf"(?i)(?:و|ب|ل|لل|ف|ه)?(?:ال|ل)?(?:{_ON_MAC})(?:ي|ه|ها|ك|'s)?")
