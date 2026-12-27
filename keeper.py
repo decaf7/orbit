@@ -55,11 +55,15 @@ def level(m: hardware.Memory, grown: float) -> int:
 
 def choose(parts: list[Part], how: int, now: float) -> list[Part]:
     """Whom to let go, in this order, until enough is free."""
-    able = []
+    able, held = [], []
     for p in parts:
-        mb = p.mb()
-        if mb >= 50 and not p.busy() and now - p.used() >= REST[how] * p.often:
-            able.append((mb / max(0.01, p.cost(now)), mb, p))
+        mb, idle = p.mb(), now - p.used()
+        if mb >= 50 and not p.busy() and idle >= REST[how]:
+            (able if idle >= REST[how] * p.often else held).append((mb / max(0.01, p.cost(now)), mb, p))
+    # A part that is only held back because it came back too soon has its turn soon. Until then nothing goes whose return costs him more than twice as much:
+    # on a full Mac the quick brain stayed and her voice went in its place, and his first word after a pause waited 2 s for it.
+    most = 2 * min((p.back * p.felt for _, _, p in held), default=float("inf"))
+    able = [a for a in able if a[2].back * a[2].felt <= most]
     out, got = [], 0.0
     for _, mb, p in sorted(able, key=lambda a: -a[0]):
         if got >= WANT[how]:
