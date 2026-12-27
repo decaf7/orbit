@@ -566,15 +566,15 @@ class App:
 
     # ---- what she can know at a glance --------------------------------------------------------------
     def look(self) -> str:
-        """One line about his screen, so "this", "here" and "it" mean something. Must stay under ~50 ms."""
+        """Which apps are on his screen. Must stay under ~50 ms. The window's title, the page and the time stand in ax_tree.context_line, which goes
+        along with every sentence too: only there a private window stays private, and a title can't look like a note of hers."""
         import actions
         wins = [w for w in actions.windows() if not w.get("minimized")]
         front = next((w for w in wins if w.get("front")), None)
         if not front:
             return ""
         others = list(dict.fromkeys(w["app"] for w in wins if w["app"] != front["app"]))[:5]
-        return (f"[On his screen: {front['app']}, “{(front.get('title') or '')[:90]}”"
-                + (f"; also open: {', '.join(others)}" if others else "") + f". {time.strftime('%A %H:%M')}.]")
+        return f"[On his screen: {front['app']}" + (f"; also open: {', '.join(others)}" if others else "") + ".]"
 
     def media(self) -> bool:
         import actions

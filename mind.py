@@ -808,7 +808,7 @@ class Mind:
         t = threading.Thread(target=read, daemon=True)
         t.start()
         t.join(0.15)
-        return box[0] if box else time.strftime("[local time: %a %d %b %Y %H:%M]")
+        return box[0] if box and box[0] else time.strftime("[local time: %a %d %b %Y %H:%M]")
 
     # ---- the process ----
     def _command(self) -> list[str]:
