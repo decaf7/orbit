@@ -431,6 +431,9 @@ def follow(text: str, lang: str, ctx: dict, match) -> list | None:
 
 
 
+_JUST_MORE = re.compile(r"(?:(?:and|just|no|a|one|some|little|bit|once) )*(?:more|another one|another|again|less)(?: please| time)*|كمان(?: (?:شوي|واحد|واحده|وحده))?|اكثر|زياده|غيره|غيرها")
+
+
 def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool = False, conf: float = 1.0,
            match=None) -> Decision:
     """`match` is instant.match (or None)."""
@@ -475,6 +478,8 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     nodding = bool(_made_of([w for w in words if not LAUGH.match(w)], NOD) or _made_of(raw.split(), NOD) or all(LAUGH.match(w) for w in words)) and not (
         s.asked and s.spoke_ago < 90)
 
+    if s.spoke_ago < s.ctx.get("last_age", 0) and _JUST_MORE.fullmatch(said):          # she has told him something since: he wants more of that, not of the volume before it
+        s.ctx = {**s.ctx, "last_steps": []}
     # A film or song is on and she is silent: these words are for the player.
     if s.media and match and not talking and not s.busy and (said in STOP or said == "pause" or words in (["وقف"], ["وقفي"])):
         if st := match("pause the music", lang, s.ctx) or match("pause", lang, s.ctx):

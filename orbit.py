@@ -2140,6 +2140,8 @@ class Orbit:
             if not self.acting:
                 self.work_t = self.now()
                 self._sound("start")
+            if not self.acting or self.steps and getattr(self.steps[-1], "op", "") == "mind":
+                self.steps, self.steps_t = [Step("mind", {})], self.now()       # from here on "undo that" and "more" mean what her mind does, not the volume from before
             self.acting, self.owed = True, None
             given = e.get("input") or {}
             if (tool := str(e.get("name")).rsplit("__", 1)[-1]) in ("screen_brush", "artist", "write_on_screen", "annotate"):
