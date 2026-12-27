@@ -48,7 +48,7 @@ _HEARD = [(re.compile(p), r) for p, r in (
 HUMS = re.compile(r"(?i)(?:(?:[ue]+[hrm]+|[ae]+r*h+m*|h*m+|mhm+|ا?[هح]?م{2,}|[اآأ]+ه+م*|[اإ]ه+م+|ه+م{2,}|يعني|like|you know)\s*)+")
 _NAME = r"(?:hey |hi |ok |okay |yo )?(?:orbit|orbits|orbet|orbitt|or bit)|(?:يا )?(?:اوربت|اوربيت|اوربيته|اوربتي)"
 _LEAD = re.compile(
-    r"(?:" + _NAME + r"|ok|okay|okey|so|um+|uh+|hmm+|er|well|alright|all right|right|now|just|also|please|pls|hey|yeah|yes|yep"
+    r"(?:" + _NAME + r"|ok|okay|okey|so|um+|uh+|hmm+|er|well|alright|all right|right(?! (?:mouse )?(?:click|tap|button))|now|just|also|please|pls|hey|yeah|yes|yep"
     r"|and|then|and then|quickly|real quick|go ahead and|(?:can|could|would|will) you|can we|let'?s|let us|kindly"
     r"|i (?:want|need|would like) (?:you )?to|i'?d like (?:you )?to|i wanna|you can|maybe|be a dear and"
     r"|لو سمحتي?|من فضلك|ممكن|تقدر(?:ي|ين)?|اب(?:غا|ي)ك(?: ان)?|ابغي|ابي|ودي|طيب|طب|اوكي?|اوكيه|يلا|يالله|بس|الحين|الان"
@@ -877,13 +877,19 @@ def _named(m, op):
     return n if 1 < len(n) <= 40 and len(n.split()) <= 4 and re.search(r"[a-z\u0621-\u064a]{2}", n, re.I) and not _NO_NAME.fullmatch(n) else ""
 
 
+# Not one plain press: the other button, twice, held down, keys together. Taken for a plain press it opens what he only wanted a menu for.
+_OTHER_PRESS = re.compile(r"\b(?:twice|thrice)\b|\b(?:right|double|triple|long)[ -]?(?:click|tap|press)|(?:^|\s)(?:ب?ال)?(?:يمين|ايمن|كليك|دبل|مرتين|مرتان|مرات|نقرتين|ضغطتين|كليكين|مطول\w*|باستمرار|كوماند|كومند|كنترول|كونترول|شفت|اوبشن)(?=\s|$)")
+
+
 def _touch(m, st):
     """"Click Settings": by its name in the window in front (by_name.py). A key ("press tab") was tried before this."""
     import by_name
     n = _named(m, "touch")
+    if _OTHER_PRESS.search(m[0]) or re.split(r"[ +-]", n)[0] in _MODS or n.removesuffix(" key") in {*_KEYS, "enter", "return", "delete", "backspace"}:
+        return None
     if _number(re.sub(r"^(?:ال)?(?:number|رقم) ", "", n)) is not None or n in _AR_KEYS or n in _AR_NOT_KEYS:
         return None                                      # a number or a key that was not hers a moment ago is no name of a button either
-    return st.step("touch", name=n) if n and not st.opened and not by_name.careful(n) and n not in _KEYS and n not in ("enter", "return", "delete", "backspace") and n.split()[0] not in _MODS else None
+    return st.step("touch", name=n) if n and not st.opened and not by_name.careful(n) else None
 
 
 def _where(m, st):
