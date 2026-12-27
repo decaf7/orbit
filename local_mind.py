@@ -396,6 +396,8 @@ _THE_WEB = re.compile(r"(?i)(?:web|internet|net|browser|google|online|it|there|h
 _A_QUESTION = re.compile(r"(?i)\W*(?:how|why|what|when|who|where|which|is|are|can|does|do|كيف|ليش|ليه|وش|متى|مين|وين|هل|طريقة|طريقه)\b")
 _HOMES = {"google": {"Google"}, "youtube": {"YouTube"}, "video": {"YouTube"}, "song": {"Spotify"}}
 _PLAYS = re.compile(r"(?i)sound ?cloud|anghami|deezer|tidal|انغامي|أنغامي|ساوند ?كلاود")
+_SHOPS = re.compile(r"(?i)noon|نون")                     # by itself the word is a time of day; "on noon" is the shop
+_TAIL = re.compile(r"(?i)\s+(?P<how>in|on|at|for|from|near|under|within|في|من|على|تحت|قريب من)\s+(?P<what>(?:(?:the|my|an?)\s+)?[^\W_][\w.'%$-]*(?:\s+[^\W_][\w.'%$-]*){0,2}?)(?:[\s,،]*(?:please|pls|for me|now|لو سمحتي?|من فضلك|بليز|تكفين|الحين))*\W*")
 
 
 def elsewhere(kind: str, his: str, text: str) -> str:
@@ -421,6 +423,21 @@ def elsewhere(kind: str, his: str, text: str) -> str:
                 if not inside and (bare or _PLAYS.match(words[0])):
                     return words[0]
     return ""
+
+
+def whole(p: str, text: str) -> str:
+    """The model likes to leave the end of a search away: "iphone price in Saudi Arabia" was looked up as "iphone price". His words go back in,
+    unless they say where to look."""
+    m = CARRY.fullmatch(p)
+    if not m or m[1] not in ("google", "youtube") or not (his := given(m[2], text)) or (at := text.lower().rfind(his.lower())) < 0:
+        return p
+    t = _TAIL.fullmatch(text[at + len(his):])
+    if not t or re.search(r"(?i)\b(?:and|then|or)\b|(?:^|\s)و\w{3}", t["what"]):
+        return p
+    words = re.sub(r"(?i)^(?:the|my|an?)\s+", "", t["what"]).split()
+    if _THE_WEB.fullmatch(words[0]) or _SHOPS.fullmatch(words[0]) or any(actions.resolve(" ".join(words[:n]), ("app", "site")) for n in range(1, len(words) + 1)):
+        return p
+    return f"{m[1]}: {his} {t['how']} {t['what']}"
 
 
 def carried(kind: str, value: str, text: str, st) -> Step | None:
@@ -764,7 +781,7 @@ def _judge(out: str, text: str, lang: str, ctx: dict, proof: str = "") -> tuple[
         return None, "its own no"
     if len(text.split()) > WORDS:
         return None, "long"
-    parts = [" ".join(p.split()) for p in out.split(", ")]
+    parts = [whole(" ".join(p.split()), text) for p in out.split(", ")]
     if not all(parts):
         return None, "no such command"
     bags = [m for p in parts if (m := CARRY.fullmatch(p))]
