@@ -1,7 +1,7 @@
 """Small films on this Mac: scenes with pictures or clips, Orbit's voice, moving shots, captions and music, put together into one file.
 
 Runs as a program of its own (film.py FOLDER), so "stop" ends all of it and Orbit can go on talking. FOLDER holds plan.json; every
-picture and every spoken line is kept there, so a change to one scene makes only that scene again."""
+spoken line is kept there, so a change to one scene speaks only that scene again."""
 from __future__ import annotations
 
 import hashlib
@@ -18,7 +18,6 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 FILMS = Path.home() / "Movies" / "Orbit"
 SIZE = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080)}
-DRAWN = {"wide": "film", "tall": "reel", "square": "square"}
 MOVES = ("in", "out", "left", "right", "up", "still")
 FPS, SR, CROSS = 30, 48000, 0.5
 LEAD, TAIL = 0.45, 0.7          # seconds of quiet before and after the words of a scene
@@ -42,7 +41,7 @@ def check(plan: dict) -> dict:
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= MOST:
         raise Trouble(f"a film needs 1 to {MOST} scenes")
     out = {"title": str(plan.get("title") or "film")[:60], "shape": plan.get("shape") or "wide", "lang": "ar" if plan.get("lang") == "ar" else "en",
-           "style": str(plan.get("style") or ""), "music": str(plan.get("music") or ""), "captions": plan.get("captions", True) is not False, "scenes": []}
+           "music": str(plan.get("music") or ""), "captions": plan.get("captions", True) is not False, "scenes": []}
     if out["shape"] not in SIZE:
         raise Trouble(f"shape is one of {', '.join(SIZE)}")
     if out["music"] and not Path(out["music"]).expanduser().is_file():
@@ -50,11 +49,13 @@ def check(plan: dict) -> dict:
     for i, s in enumerate(scenes, 1):
         if not isinstance(s, dict):
             raise Trouble(f"scene {i} is not a scene")
-        known = {k: s[k] for k in ("show", "file", "color", "say", "title", "motion", "seconds") if s.get(k) not in (None, "")}
+        known = {k: s[k] for k in ("file", "color", "say", "title", "motion", "seconds") if s.get(k) not in (None, "")}
+        if s.get("show") and not (s.get("file") or s.get("color")):
+            raise Trouble(f"scene {i}: I can't make pictures. Give one of the user's own as file, or a color")
         if odd := set(s) - {"show", "file", "color", "say", "title", "motion", "seconds"}:
             raise Trouble(f"scene {i}: I don't know {', '.join(sorted(odd))}")
-        if not any(k in known for k in ("show", "file", "color")):
-            raise Trouble(f"scene {i} shows nothing: give show, file or color")
+        if not any(k in known for k in ("file", "color")):
+            raise Trouble(f"scene {i} shows nothing: give file or color")
         if "file" in known:
             f = Path(known["file"]).expanduser()
             if not f.is_file() or f.suffix.lower() not in CLIPS | PICTURES:
@@ -79,7 +80,7 @@ def guess(plan: dict) -> float:
 def work_time(plan: dict) -> float:
     """Seconds it will take to make, roughly, from measured times."""
     said = any(s.get("say") for s in plan["scenes"])
-    return 23 * sum("show" in s for s in plan["scenes"]) + (15 if said else 0) + 1.6 * guess(plan) + 5
+    return (15 if said else 0) + 1.6 * guess(plan) + 5
 
 
 _since = [time.time()]
@@ -376,8 +377,6 @@ def mix(total: float, voice: list[tuple[float, np.ndarray]], music: Path | None)
 # ---- the whole -------------------------------------------------------------------------------------------------------
 def build(folder: Path) -> Path:
     import soundfile as sf
-    import pictures
-    from options import talking
     plan = check(json.loads((folder / "plan.json").read_text()))
     art, lang, size = folder / "art", plan["lang"], SIZE[plan["shape"]]
     art.mkdir(exist_ok=True)
@@ -393,20 +392,6 @@ def build(folder: Path) -> Path:
     if lines:
         step(folder, "speaking the words", 0.02)
         speak(lines)
-    draw = [s for s in scenes if "show" in s and "file" not in s]
-    for i, s in enumerate(draw):
-        s["art"] = art / f"{name_of(plan['style'], s['show'], plan['shape'])}.png"
-        if not s["art"].exists():
-            step(folder, f"making picture {i + 1} of {len(draw)}", 0.1 + 0.6 * i / len(draw))
-            about = f"{s['show']}. {plan['style']}".strip() + ", no text, no signature, no watermark"
-            try:
-                made = pictures.make(about, DRAWN[plan["shape"]], save_as=str(s["art"]), stop=ask_stop, talk=talking)
-            except pictures.Trouble as e:
-                if _stop[0]:
-                    raise Stopped from None
-                raise Trouble(str(e)) from None
-            if made != s["art"]:
-                os.replace(made, s["art"])
     t, voice, plans = 0.0, [], []
     for i, s in enumerate(scenes):
         a = sf.read(s["voice"], dtype="float32")[0] if s.get("voice") else None
@@ -451,7 +436,7 @@ def render(folder: Path, plans: list[dict], size: tuple[int, int], total: float,
                 p = plans[i]
                 if i not in shots:
                     s = p["s"]
-                    src = Path(s["file"]) if "file" in s else s.get("art")
+                    src = Path(s["file"]) if "file" in s else None
                     shots[i] = Shot(s, src, size, p["sec"] + CROSS)
                 view = shots[i].at(t - p["from"])
                 k = min(1.0, (t - p["from"]) / CROSS)

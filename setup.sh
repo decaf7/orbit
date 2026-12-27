@@ -2,7 +2,6 @@
 # Installs Orbit and opens it. Safe to run again: what is already there is kept.
 #   ./setup.sh                 everything; asks its questions first, then works on its own
 #   ./setup.sh --voice-notes   the same, with voice messages for WhatsApp and other chat apps
-#   ./setup.sh --pictures      the same, and Orbit can make pictures from a description (16 GB more to download)
 #   ./setup.sh --claude        the same, and lets Claude Code and Orbit work together
 #   ./setup.sh --english       without the Arabic voice, 2 GB less to download
 #   ./setup.sh --arabic        with the Arabic voice, also later
@@ -19,17 +18,16 @@ export PYTHONNOUSERSITE=1 PIP_USER=0
 here=${0:A:h}
 log=$here/setup.log
 data=${ORBIT_HOME:-$HOME/.orbit}
-notes=0 team=0 art=0 brain=0 voice= look=0 sign=0 account=0 taken=0 without= window=${ORBIT_WINDOW:-0}
+notes=0 team=0 brain=0 voice= look=0 sign=0 account=0 taken=0 without= window=${ORBIT_WINDOW:-0}
 for a; do case $a in
   --voice-notes) notes=1 ;;
   --claude) team=1 ;;
-  --pictures) art=1 ;;
   --obsidian) brain=1 ;;
   --look) look=1 ;;
   --sign-in) sign=1 ;;
   --account) account=1 ;;
   --english|--arabic) voice=$a ;;
-  *) print -u2 -- "Unknown option: $a. Known: --voice-notes, --claude, --pictures, --obsidian, --english, --arabic"; exit 2 ;;
+  *) print -u2 -- "Unknown option: $a. Known: --voice-notes, --claude, --obsidian, --english, --arabic"; exit 2 ;;
 esac; done
 person=0; [[ -t 0 && -t 1 ]] && person=1             # is somebody there to answer?
 if (( person )); then b=$'\e[1m' d=$'\e[2m' g=$'\e[32m' r=$'\e[31m' c=$'\e[35m' n=$'\e[0m'; else b= d= g= r= c= n=; fi
@@ -190,10 +188,6 @@ fi
 if (( person && ! brain )) && [[ ! -L ${voices:h}/learned.md ]]; then
   asks_for "Keep Orbit's memory and brain in Obsidian, as notes you can read? It is free, and I'll install it if it is missing." && brain=1
 fi
-if (( person && ! art )) && [[ ! -d ${voices:h}/art/klein-4b-8bit ]]; then
-  asks_for "Should Orbit also make pictures from a description? That is 16 GB more to download, and 9 GB stay." && art=1
-fi
-(( art )) && [[ ! -d ${voices:h}/art/klein-4b-8bit ]] && size=$(( size + 16 ))
 
 # ---- the one thing that needs the Mac's password: asked now, while somebody is here ----
 (( notes )) && now "Voice messages"
@@ -233,8 +227,6 @@ fi
 step "Orbit app" "$here/.venv/bin/python" -I "$here/update.py" app
 taken=0 app=$(tail -1 "$log")
 if (( ! window )) && [[ $(tail -2 "$log" | head -1) == changed ]]; then print -- "  ${c}!${n} This is a new Orbit.app, and macOS gives a new app no permissions. It asks again for the microphone, the screen and the keys."; fi
-(( art )) && now "Picture maker"
-if (( art )); then "$here/.venv/bin/python" "$here/install.py" --pictures || later "The picture maker is not complete." "Continue later with ./setup.sh --pictures"; fi
 if (( ! team )) && "$python" -I "$here/update.py" stray; then team=1; fi         # Claude Code still calls an Orbit whose folder is gone: it gets this one
 has_claude || team=0
 (( team )) && now "Connection to Claude Code"

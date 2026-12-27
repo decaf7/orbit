@@ -5,9 +5,8 @@ what is already there and whole is left alone, what is damaged, half finished or
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
 .venv/bin/python install.py --arabic   with it, also when it was left out before
 .venv/bin/python install.py --check    changes nothing: names each voice, model and engine that is missing, damaged or in another version than this Orbit wants.
-                                       Not looked at: the Python packages, ffmpeg, the helpers, Orbit.app and the picture maker
+                                       Not looked at: the Python packages, ffmpeg, the helpers and Orbit.app
 .venv/bin/python install.py --back     the quick brain before the newest one, while it is still kept
-.venv/bin/python install.py --pictures     also makes pictures from a description: 16 GB more to download, 9 GB kept
 .venv/bin/python install.py --obsidian     keeps her memory and brain in Obsidian; gets Obsidian and makes a vault if they are missing
 .venv/bin/python install.py --voice-notes    only sets up voice messages for WhatsApp and other chat apps
 """
@@ -72,7 +71,6 @@ mx.save_safetensors(str(target / "model.safetensors"), w)
 config = json.loads((source / "config.json").read_text())
 (target / "config.json").write_text(json.dumps(config | {"quantization": {"group_size": 64, "bits": 8}}))"""
 VOICE = HOME / "voices/english"
-PAINTER, SPACE_PICTURES = "mflux==0.25.0", 30
 SAUDI = HOME / "voices/saudi"
 NO_ARABIC = HOME / "voices/english-only"         # left here when Arabic was not wanted
 CONVERT = """import sys, mlx.core as mx
@@ -521,30 +519,6 @@ def arabic(python: Path) -> None:
     shutil.rmtree(SAUDI / "download", ignore_errors=True)
 
 
-def pictures() -> None:
-    """The picture maker: FLUX.2 klein 4B from its makers, turned into 8 bits a number on this Mac, as pictures.py uses it."""
-    import pictures as P
-    if P.ready():
-        return say("the picture maker is already here")
-    art, load, part = HOME / "art", HOME / "art/download", HOME / "art/part"
-    if (free := shutil.disk_usage(HOME).free / 1e9) < SPACE_PICTURES:
-        raise SystemExit(f"The picture maker needs {SPACE_PICTURES} GB while installing and keeps 9; {free:.0f} GB are free.")
-    python = art / "venv/bin/python"
-    if not (art / "venv/bin/mflux-generate-flux2").exists():
-        say("preparing the picture maker")
-        venv.create(art / "venv", with_pip=True, clear=True)
-        subprocess.run([python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", PAINTER], check=True)
-    say("getting the picture model, 16 GB")
-    from huggingface_hub import snapshot_download
-    snapshot_download(model_versions.PICTURES.place, revision=model_versions.PICTURES.version, local_dir=load, allow_patterns=list(model_versions.PICTURES.only))
-    say("preparing the picture maker for this Mac" if WINDOW else "making it small")
-    shutil.rmtree(part, ignore_errors=True)
-    subprocess.run([python, art / "venv/bin/mflux-save", "--model", load, "--base-model", "flux2-klein-4b", "--quantize", "8", "--path", part], check=True)
-    part.replace(art / P.MODEL)
-    shutil.rmtree(load, ignore_errors=True)
-    say("the picture maker is ready")
-
-
 def has_cable() -> bool:
     """Is there a silent sound cable that voice_message.py can use?"""
     from voice_message import cable
@@ -592,8 +566,6 @@ def main() -> None:
     if "--obsidian" in sys.argv:
         import brain_notes
         raise SystemExit(not brain_notes.set_up(say))
-    if "--pictures" in sys.argv:
-        return pictures()
     if "--back" in sys.argv:
         if not BRAIN[2] or not go_back(HOME / "localmind" / BRAIN[2]):
             raise SystemExit("There is no earlier quick brain on this Mac: it goes when the new one has worked for some days.")

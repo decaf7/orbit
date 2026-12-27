@@ -1,5 +1,5 @@
 # The same for the engines in tts-venv and ears-venv (install.py, ROOMS). The listener takes them from the voice, so one list is enough.
-# mlx-audio, mlx-lm and soundfile stand in ROOMS; the picture maker needs older ones and is not in here.
+# mlx-audio, mlx-lm and soundfile stand in ROOMS.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0

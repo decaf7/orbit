@@ -26,4 +26,4 @@ Setup also downloads ffmpeg through the `imageio-ffmpeg` package. It is a separa
 
 ## Models
 
-No model weights are in this repository. The quick brain, a file of Orbit's own release, is a changed version of [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), © Alibaba Cloud, under Apache 2.0: trained further for Orbit's commands and stored with fewer bits. Its license is inside the download. `install.py` downloads all other models from their publishers under their own licenses. In particular, the memory search model is covered by the Gemma terms of use. The optional picture model, FLUX.2 klein 4B, is under Apache 2.0.
+No model weights are in this repository. The quick brain, a file of Orbit's own release, is a changed version of [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B), © Alibaba Cloud, under Apache 2.0: trained further for Orbit's commands and stored with fewer bits. Its license is inside the download. `install.py` downloads all other models from their publishers under their own licenses. In particular, the memory search model is covered by the Gemma terms of use.

@@ -188,13 +188,11 @@ Orbit.app
 
 | File | What it is for |
 |---|---|
-| `artist.py` | How a painter gets from a picture in the head to the canvas: big soft shapes first, then the forms, then edges, eyes and light. |
 | `sketch.py` | Lines for the pencil: smooth curves, SVG paths and hatching, as plain points in screenshot pixels. |
 | `handwriting.py` | Her handwriting: words set in a pen font, each letter split along its own middle line into the strokes a hand would make, in the order it would make them (Arabic from the right, dots after the word). |
 | `live_brush.py` | Her brush touches the screen while she is still thinking of the next stroke. |
 | `krita_painting.py` | Painting in Krita with its own brushes: her strokes go to the small add-on (krita_addon) that paints them while you watch. |
-| `pictures.py` | Pictures made on this Mac from a description (FLUX.2 klein), in a program of their own: nothing is loaded until one is asked for. |
-| `picture_run.py` * | Runs the picture maker (with its own Python) in small steps. |
+| `paper.py` | Her own sheet of paper and her cards, with words in her handwriting. |
 | `film.py` | Small films on this Mac: scenes with pictures or clips, her voice, moving shots, captions and music, put together into one file. |
 
 ## Her face (own process)

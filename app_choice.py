@@ -17,19 +17,16 @@ FREE, HIS = "free", "free with his account"
 # job: (words, [(name, how to know it is here, price, how she drives it, why)]), best first.
 # app:Name, cmd:name, tool:name (one of hers), file:path, web:address
 JOBS: dict[str, tuple[str, list[tuple[str, str, str, str, str]]]] = {
-    "realistic picture or poster": ("picture image photo poster logo realistic generate صورة بوستر شعار", [
-        ("make_picture (FLUX)", "file:~/.orbit/art/klein-4b-8bit", FREE, "make_picture", "on this Mac, 20 seconds, nothing leaves it"),
-        ("Krita", "app:Krita", FREE, "paint", "when it should look painted")]),
-    "drawing or painting": ("draw paint sketch watercolor cartoon رسم ارسم لوحة", [
+    "drawing or painting": ("picture poster صورة بوستر draw paint sketch watercolor cartoon رسم ارسم لوحة", [
+        ("screen_brush", "tool:screen_brush", FREE, "screen_brush", "by hand on his screen, stroke by stroke"),
         ("Krita", "app:Krita", FREE, "paint", "24 brushes and layers, he watches it grow"),
         ("Excalidraw", "web:https://excalidraw.com", FREE, "pencil", "quick sketches and diagrams")]),
     "photo editing": ("edit photo crop background remove retouch resize تعديل صورة خلفية", [
-        ("make_picture with change", "file:~/.orbit/art/klein-4b-8bit", FREE, "make_picture", "change what is in it by words"),
         ("sips and Preview", "cmd:sips", FREE, "Bash", "size, format, crop, turn: at once"),
         ("Krita", "app:Krita", FREE, "do_steps", "layers and exact work"),
         ("Photopea", "web:https://www.photopea.com", FREE, "browser", "opens Photoshop files")]),
     "video": ("video film clip reel edit cut captions فيديو مقطع مونتاج", [
-        ("make_video", "tool:make_video", FREE, "make_video", "script, pictures, her voice and captions in one go"),
+        ("make_video", "tool:make_video", FREE, "make_video", "his pictures and clips, her voice and captions in one go"),
         ("ffmpeg", "cmd:ffmpeg", FREE, "Bash", "cut, join, convert, sound out of a video"),
         ("iMovie", "app:iMovie", FREE, "do_steps", "when he wants to edit by hand"),
         ("CapCut", "app:CapCut", "free, extras cost money", "do_steps", "effects for social media")]),

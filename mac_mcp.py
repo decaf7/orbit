@@ -804,7 +804,7 @@ place = Place()
 EVERYDAY = {"do_steps", "play_song", "play_video", "open_page", "write_note", "open_chat", "screenshot", "zoom", "elements", "read_screen", "press", "press_text", "click", "type_text", "key", "scroll", "wait", "window",
             "how_to", "remember", "search_memory", "remind_me", "from_now_on", "start_background_job", "find_files", "player", "annotate", "screen_brush", "gesture", "contact", "weather", "tell_claude_code", "prove",
             # looking one of these up costs a whole turn (2-3 s)
-            "artist", "paint", "make_picture", "change_my_look", "move_orb", "my_voice", "tell_me_when", "transcribe", "get_app", "downloads",
+            "sheet_of_paper", "paint", "change_my_look", "move_orb", "my_voice", "tell_me_when", "transcribe", "get_app", "downloads",
             # most of the look-ups
             "voice_note", "read_form", "fill_form"}
 
@@ -2296,7 +2296,7 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
         finally:
             open_app_wait.off = was
         if r is not None and not r.ok and stop.is_set():
-            raise HandsOff("stopped")
+            raise HandsOff(f"{v} {ASKED_TO_CLOSE}")
         return (False, "Say which app.") if r is None else (r.ok, r.say)
     if verb == "key":
         said = _key(str(v), int(o.get("repeat") or 1), stop)
@@ -2352,6 +2352,9 @@ def _key(keys: str, repeat: int, stop: Stop) -> str:
 
 def _name(verb: str, v) -> str:
     return f"{verb} {v}"[:60] if v not in (None, "") else verb
+
+
+ASKED_TO_CLOSE = "was asked to close before the stop, so it may be gone by now: look before you say whether it is closed."
 
 
 def _run_steps(steps: list, screenshot_after: bool, stop: Stop) -> list:
@@ -2507,7 +2510,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = No
                         else run()
             except HandsOff as e:
                 if stop.is_set():
-                    return ["Called off." + (f" Done before that: {'; '.join(done)}" if done else "")]
+                    return ["Called off." + (f" Done before that: {'; '.join(done)}" if done else "") + (f" {e}" if ASKED_TO_CLOSE in str(e) else "")]
                 ok, said = False, str(e)
             except (ActionError, ValueError, TypeError, OSError, subprocess.SubprocessError) as e:
                 ok, said = False, str(e)
@@ -3134,7 +3137,7 @@ def confirm_with_user(action: str) -> str:
     return ("denied", "allowed")[yes]
 
 
-import draw_tools  # noqa: E402  the pencil, Krita, marks, her brush, whole pictures, handwriting
+import draw_tools  # noqa: E402  the pencil, Krita, marks, her brush, her sheet of paper, handwriting
 draw_tools.register(mcp, sys.modules[__name__])
 import self_tools  # noqa: E402  her memory, the user's rules, reminders, her voice and look, jobs
 self_tools.register(mcp, sys.modules[__name__])

@@ -19,7 +19,7 @@
 ## Features
 
 - **Simple orders at once.** 34 kinds of orders are done on your Mac, without Claude: apps, windows, tabs, music, notes, files, timers and more.
-- **Real work in real apps.** For the rest, Claude uses Orbit's 89 tools. She reads the buttons and fields of an app, clicks, types, and checks whether it worked.
+- **Real work in real apps.** For the rest, Claude uses Orbit's 88 tools. She reads the buttons and fields of an app, clicks, types, and checks whether it worked.
 - **A conversation.** Say several things in one sentence, interrupt her, correct her, or just talk.
 - **English and Arabic** side by side, with an English and a Saudi voice made on your Mac.
 - **Hears you over your music.** What your Mac plays is taken out of the microphone.

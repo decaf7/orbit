@@ -38,25 +38,25 @@ struct Need: Equatable { var chip = "", macos = 0, claude = false, account = fal
 
 /// What somebody chose. Written down when the work starts, so that the window still knows it after it was closed.
 struct Choices: Equatable {
-    var arabic = false, pictures = false, brain = false, notes = true, team = true
+    var arabic = false, brain = false, notes = true, team = true
     var args: [String] {
-        [arabic ? "--arabic" : "--english"] + (pictures ? ["--pictures"] : []) + (brain ? ["--obsidian"] : []) + (notes ? ["--voice-notes"] : []) + (team ? ["--claude"] : [])
+        [arabic ? "--arabic" : "--english"] + (brain ? ["--obsidian"] : []) + (notes ? ["--voice-notes"] : []) + (team ? ["--claude"] : [])
     }
     /// GB that have to be free. What an earlier try fetched is already on the disk.
-    func space(here: Int) -> Int { max(1, (arabic ? 15 : 12) - here) + (pictures ? 30 : 0) }
-    var download: Int { (arabic ? 10 : 8) + (pictures ? 16 : 0) }
+    func space(here: Int) -> Int { max(1, (arabic ? 15 : 12) - here) }
+    var download: Int { arabic ? 10 : 8 }
     func saved(finished: Bool) -> String { ([finished ? "finished" : "unfinished"] + args).joined(separator: "\n") + "\n" }
     static func read(_ text: String) -> (was: Choices, finished: Bool)? {
         let all = text.split(separator: "\n").map(String.init)
         guard let first = all.first, ["finished", "unfinished"].contains(first) else { return nil }
-        return (Choices(arabic: all.contains("--arabic"), pictures: all.contains("--pictures"), brain: all.contains("--obsidian"),
+        return (Choices(arabic: all.contains("--arabic"), brain: all.contains("--obsidian"),
                         notes: all.contains("--voice-notes"), team: all.contains("--claude")), first == "finished")
     }
 }
 
 /// The steps of setup.sh in their order, by the names it gives them, and what the window calls them.
 let names = [("Python", "Python"), ("Claude Code", "Claude Code"), ("Voice messages", "Voice messages"), ("Python packages", "The parts I'm built from"), ("Sound and video tool (ffmpeg)", "Sound and video"),
-             ("Microphone and speech helpers", "Microphone"), ("A first try of the new code", "A first try"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"), ("Picture maker", "Pictures"),
+             ("Microphone and speech helpers", "Microphone"), ("A first try of the new code", "A first try"), ("Voices and speech models", "My voice and my hearing"), ("Orbit app", "The Orbit app"),
              ("Connection to Claude Code", "Working with Claude Code"), ("Memory and brain in Obsidian", "My memory in Obsidian")]
 
 struct Step: Identifiable, Equatable {
@@ -75,7 +75,7 @@ struct Story: Equatable {
 
     init() {}
     init(_ c: Choices, claude: Bool) {
-        let out = [claude ? "Claude Code" : "", c.pictures ? "" : "Picture maker", c.team ? "" : "Connection to Claude Code", c.brain ? "" : "Memory and brain in Obsidian", c.notes ? "" : "Voice messages"]
+        let out = [claude ? "Claude Code" : "", c.team ? "" : "Connection to Claude Code", c.brain ? "" : "Memory and brain in Obsidian", c.notes ? "" : "Voice messages"]
         steps = names.filter { !out.contains($0.0) }.map { Step(name: $0.0) }
     }
 
@@ -750,8 +750,7 @@ struct Pages: View {
                 choice("Arabic voice", "A natural Saudi voice. 2 GB more. Without it I speak Arabic with the Mac's own voice.", $s.pick.arabic); Rule()
                 choice("My memory in Obsidian", s.need.obsidian ? "As notes in your own vault, for you to read and change." : "As notes for you to read and change. I install Obsidian, which is free.", $s.pick.brain); Rule()
                 choice("Work with Claude Code", "It can ask me to open, click and test things on your screen.", $s.pick.team); Rule()
-                choice("Voice messages", "In WhatsApp, in my voice, and heard in your calls. Your Mac asks for its password once, right at the start.", $s.pick.notes); Rule()
-                choice("Make pictures", "From your description. 16 GB more to download; 9 GB stay on your Mac.", $s.pick.pictures)
+                choice("Voice messages", "In WhatsApp, in my voice, and heard in your calls. Your Mac asks for its password once, right at the start.", $s.pick.notes)
             }
         case .work: VStack(spacing: 14) { Sheet { steps.padding(.vertical, 10) }; remember }
         case .ready: VStack(spacing: 12) { left; say; allow }
@@ -918,7 +917,7 @@ struct Pages: View {
             HStack(spacing: 4) { warning("There is no internet, and I need it now."); Button("Open Wi-Fi settings") { Way.wifi.open() }.buttonStyle(Quiet()) }
         } else if s.short {
             HStack(spacing: 4) {
-                warning("I need \(need) GB of free space; \(s.need.free) GB are free." + (s.pick.pictures && s.need.free >= need - 30 ? " Without pictures it fits." : ""))
+                warning("I need \(need) GB of free space; \(s.need.free) GB are free.")
                 Button("Open Storage") { Way.storage.open() }.buttonStyle(Quiet())
             }
         } else {

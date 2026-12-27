@@ -1,11 +1,10 @@
-"""The tools she draws with: the pencil in any app, Krita, marks and a brush on the see-through layer, whole pictures, handwriting.
+"""The tools she draws with: the pencil in any app, Krita, marks and a brush on the see-through layer, her sheet of paper, handwriting.
 
 register(mcp, core) adds them to her tool server. NAMES lists them for other files.
 """
 from __future__ import annotations
 
 import functools
-import json
 import math
 import os
 import re
@@ -19,13 +18,12 @@ import face_brush      # her brush on the see-through layer
 import krita_painting
 import live_brush
 import media_tools
-import pictures
 import sketch          # curves, SVG paths, shading lines
 from computer import HandsOff
 from options import halted
 from overlay_client import shapes_to_logical
 
-NAMES = ("pencil", "paint", "annotate", "screen_brush", "artist", "write_on_screen")
+NAMES = ("pencil", "paint", "annotate", "screen_brush", "sheet_of_paper", "write_on_screen")
 _core = None            # the running tool server with its hands, its eyes and its overlay; looked up at each use, so that there is only one of each
 
 CLOSED = ("circle", "ellipse", "rectangle", "triangle", "diamond", "path")      # shapes with an inside
@@ -217,8 +215,8 @@ def annotate(shapes: list[dict], seconds: int = 20, clear_first: bool = True) ->
 
 def screen_brush(strokes: list[dict], seconds: int = 0, clear_first: bool = True) -> str:
     """Paint over his screen with a real brush: old oil paint, bristles and dry edges, straight on what is there, above every app; he can
-    click through it. Never paint a background, canvas or frame unless he asks. It appears stroke by stroke, in your order. For "draw on my screen", a doodle, a flourish, colour over what he is looking at. (Words: write_on_screen. Pointing at things: annotate.)
-    strokes, 20 to 60 of them, each: points [[x, y], ...] in screenshot pixels, 4 to 15 well placed ones, it makes the curve; a third number per
+    click through it. Never paint a background, canvas or frame unless he asks. It appears stroke by stroke, in your order. For every "draw ..." on his screen: a person, an animal, a flower, a doodle, colour over what he is looking at. (Words: write_on_screen. Pointing at things: annotate.)
+    strokes, 20 to 60 of them, up to 100 for a face or an animal, each: points [[x, y], ...] in screenshot pixels, 4 to 15 well placed ones, it makes the curve; a third number per
     point is the pressure 0 to 1 (thin to full width), without it the stroke starts and ends thin. Or d, an SVG path at x, y with scale.
     color #rrggbb or a name; width in pixels (14); opacity 0 to 1; kind: brush (thick oil), ink (fine dark lines), chalk (dry, grainy), soft (thin glaze).
     smooth=false keeps corners, closed=true joins the ends, taper=false keeps the width. Big areas first, in several strokes of slightly
@@ -246,48 +244,22 @@ def screen_brush(strokes: list[dict], seconds: int = 0, clear_first: bool = True
     return f"Sent {len(out)} strokes to his screen" + (f"; they go after {seconds} s." if seconds else "; they stay until cleared.")
 
 
-_LAST_ART = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "art" / "last"
-
-
-async def artist(what: str = "", style: str = "oil painting", on: str = "screen", words: str = "", change: str = "", scene: bool = False, wide: bool = False,
-                 x: float | None = None, y: float | None = None, high: float | None = None) -> list | str:
-    """Your best hand: a face, a person, an animal, a flower, a car, anything that should look real or beautiful, painted on his screen
-    stroke by stroke like a real artist. For every "draw ..." on his screen except quick doodles and marks (screen_brush, annotate). You
-    picture it first (about 15 s), then paint for about half a minute, so first say in a few words of your own what you are going for.
-    what: English, rich and concrete: who or what, age, pose, look, light, colours, what makes it special; "head and shoulders" for a face. A
-    person he knows is a made-up face: tell him so. style: oil painting, watercolour, pencil drawing, ink, pastel, anime, manga ...
-    on: screen (straight on what he sees), page (your own sheet of paper), card (a greeting card). Page or card when he asks for one.
-    words: written on the page or card in your handwriting, English or Arabic, a line or two in good, personal words. what empty with page or card: a
-    blank one to write on, or to draw on with screen_brush (clear_first=false). change: only what should be different in your last picture ("kohl and longer
-    lashes"); it is painted again in its place. scene=true: a landscape or a room, painted to the edges. wide=true: lying, not standing.
-    x, y, high: place and height in screenshot pixels; left out, it stands large in the middle. Saved in Pictures/Orbit."""
-    import artist as art
+async def sheet_of_paper(words: str = "", card: bool = False, wide: bool = False, x: float | None = None, y: float | None = None, high: float | None = None) -> str:
+    """Lay your own sheet of paper on his screen, or with card=true a folded greeting card, and write on it by hand. Only when he asks for a page or a card.
+    words: a line or two in good, personal words, English or Arabic; empty = a blank one. Then draw on it with screen_brush(clear_first=false),
+    inside the place this gives back. wide=true: lying, not standing. x, y, high: place and height in screenshot pixels; left out, it is large
+    and in the middle. Saved in Pictures/Orbit with its words."""
+    import paper
     gone, since, k = threading.Event(), time.time(), _core.comp.logical_w / _core.comp.shot_w
-    if on not in ("screen", "page", "card"):
-        return "Error: on is screen, page or card."
-    if on == "screen" and not (what.strip() or change.strip()):
-        return "Error: say what to draw."
-    last = {}
-    if change.strip():
-        try:
-            last = json.loads((_LAST_ART / "job.json").read_text())
-        except (OSError, ValueError):
-            return "Error: there is no earlier picture of yours to change. Draw it new with what."
-        on, words, wide, scene = last["on"], words or last["said"], last["wide"], last["scene"]
-        what = what or last["what"]
-    stop = lambda: gone.is_set() or halted(since) or touched_stop.is_set()      # noqa: E731
-    touched_stop = _core.Stop(_core._called_off.get())
-    box, spot, texts = art.layout(on, wide, bool(what.strip()), words.strip(), (_core.comp.logical_w, _core.comp.logical_h), None if x is None or y is None else (x * k, y * k), high and high * k)
-    box = last.get("box") or box
-    drawn = bool(what.strip())
-    save = pictures.where("", what or words or f"blank {on}")
-    _core.ov.status("acting", "Picturing it" if drawn else "Getting the paper")
+    called_off, on = _core.Stop(_core._called_off.get()), "card" if card else "page"
+    stop = lambda: gone.is_set() or halted(since) or called_off.is_set()      # noqa: E731
+    box, texts = paper.layout(on, wide, words.strip(), (_core.comp.logical_w, _core.comp.logical_h), None if x is None or y is None else (x * k, y * k), high and high * k)
+    save = _saved_as(words or f"blank {on}")
+    _core.ov.status("acting", "Getting the paper")
     try:
         got = await anyio.to_thread.run_sync(functools.partial(
-            art.run, {"box": box, "spot": spot, "words": texts, "on": on, "scene": scene, "wide": wide, "said": words, "what": what, "scale": 2.0, "save": str(save)},
-            art.wish(what, style, scene) if drawn and not change.strip() else change.strip() and f"{change.strip()}. Keep everything else exactly the same, on the same plain white background.",
-            _LAST_ART, bool(change.strip()), _core.ov, stop), abandon_on_cancel=True)
-    except (pictures.Trouble, OSError, ValueError) as e:
+            paper.run, {"box": box, "words": texts, "on": on, "scale": 2.0, "save": str(save)}, _core.ov, stop), abandon_on_cancel=True)
+    except (OSError, ValueError) as e:
         _core.ov.clear()
         return f"Error: {e}"
     finally:
@@ -295,10 +267,18 @@ async def artist(what: str = "", style: str = "oil painting", on: str = "screen"
     if got == "stopped":
         _core.ov.clear()
         raise HandsOff("called off")
-    if not drawn:
-        return f"A blank {on} lies on his screen, x {box[0] / k:.0f} to {(box[0] + box[2]) / k:.0f}, y {box[1] / k:.0f} to {(box[1] + box[3]) / k:.0f} in screenshot pixels, until cleared. Draw on it with clear_first=false."
-    return [f"Painted, he sees it; it stays until cleared (screen_brush with no strokes). Saved: {save}. To keep it as a card he can move: pin(image). Look at it as a critic; if something is wrong, "
-            "one artist(change=...) at most.", media_tools.shown(await anyio.to_thread.run_sync(media_tools.small, save))]
+    return (f"The {on} lies on his screen, x {box[0] / k:.0f} to {(box[0] + box[2]) / k:.0f}, y {box[1] / k:.0f} to {(box[1] + box[3]) / k:.0f} in screenshot pixels, "
+            f"until cleared. Draw on it with screen_brush(clear_first=false). Saved: {save}")
+
+
+def _saved_as(words: str) -> Path:
+    """A new file in Pictures/Orbit, never over one that is already there."""
+    base = Path.home() / "Pictures" / "Orbit" / f"{('-'.join(re.findall(r'[\w]+', words)[:5]) or 'page')[:60]}.png"
+    base.parent.mkdir(parents=True, exist_ok=True)
+    out, n = base, 2
+    while out.exists():
+        out, n = base.with_name(f"{base.stem} {n}.png"), n + 1
+    return out
 
 
 def write_on_screen(text: str, x: float | None = None, y: float | None = None, size: int = 90, style: str = "hand", colors: str = "", seconds: int = 0,

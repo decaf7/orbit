@@ -19,10 +19,9 @@ import film
 import followers as lists
 import media_text
 import options
-import pictures
 import tastes
 
-NAMES = ("pin", "unpin", "transcribe", "taste", "followers", "call_me", "make_picture", "make_video", "video_state", "tell_claude_code", "team_board", "plan", "show_panel", "interpret", "best_tool", "watch_me", "prove")
+NAMES = ("pin", "unpin", "transcribe", "taste", "followers", "call_me", "make_video", "video_state", "tell_claude_code", "team_board", "plan", "show_panel", "interpret", "best_tool", "watch_me", "prove")
 PICTURES = {".png", ".jpg", ".jpeg", ".heic", ".gif", ".tiff", ".webp"}
 _ov = None
 
@@ -117,36 +116,15 @@ def shown(jpeg: bytes):
     return Image(data=jpeg, format="jpeg")
 
 
-async def make_picture(about: str, shape: str = "wide", change: str = "", save_as: str = "") -> list | str:
-    """Make a finished picture from a description, on this Mac, free and without internet: a realistic photo look, a painting,
-    a poster. For drawing by hand in front of him use artist. about: in English, rich and concrete: what, where, light, colours,
-    mood, camera or medium ("watercolour, wet edges, white paper showing"). shape: wide, tall, square. change: the path of a
-    picture to alter; then about says only what changes. It goes to Pictures/Orbit unless save_as. It shows him the result.
-    First say in a few words that you start. Never a real person made to look real in a scene that did not happen, no nudity."""
-    gone, since = threading.Event(), time.time()
-    try:
-        out = await anyio.to_thread.run_sync(functools.partial(
-            pictures.make, about, shape, change, save_as, lambda: gone.is_set() or options.halted(since), options.talking), abandon_on_cancel=True)
-    except pictures.Trouble as e:
-        return f"Error: {e}"
-    finally:
-        gone.set()
-    _ov.send(op="pin", text="", image=str(out), title="Picture")
-    return [f"Saved: {out}. He sees it on a card. Look at it as a critic: if hands, faces or writing came out wrong, say so or make it again once.",
-            shown(small(out))]
-
-
-def make_video(title: str, scenes: list[dict], shape: str = "wide", lang: str = "en", style: str = "", music: str = "", captions: bool = True) -> str:
-    """Make a video on this Mac: pictures or clips that move, your own voice, captions, music, soft cuts. It runs by itself (about
-    half a minute per new picture), you go on talking, and you tell him by yourself when it is ready; it opens then. First tell him
+def make_video(title: str, scenes: list[dict], shape: str = "wide", lang: str = "en", music: str = "", captions: bool = True) -> str:
+    """Make a video on this Mac: his pictures and clips that move, or plain colours with big words, your own voice, captions, music, soft cuts. It runs by itself, you go on talking, and you tell him by yourself when it is ready; it opens then. First tell him
     the plan in two or three sentences and let him say yes, unless he said just do it.
-    scenes, 1 to 24, each: show (a new picture, described in English as for make_picture) or file (his picture or video) or color
-    "#rrggbb"; say (what your voice says, one or two sentences), title (big words on the picture), motion (in, out, left, right,
+    scenes, 1 to 24, each: file (his picture or video) or color "#rrggbb"; say (what your voice says, one or two sentences), title (big words on the picture), motion (in, out, left, right,
     up, still), seconds (only for a scene without words). shape: wide (YouTube, TV), tall (Snap, TikTok, reels), square. lang: ar or
-    en. style: the look all pictures share. music: a sound file. The same title again with changed scenes makes only what changed.
+    en. music: a sound file. The same title again with changed scenes makes only what changed.
     how_to("make a video") before the first one."""
     try:
-        folder, plan = film.start({"title": title, "scenes": scenes, "shape": shape, "lang": lang, "style": style, "music": music, "captions": captions})
+        folder, plan = film.start({"title": title, "scenes": scenes, "shape": shape, "lang": lang, "music": music, "captions": captions})
     except film.Trouble as e:
         return f"Error: {e}"
     return f"Started. About {film.guess(plan):.0f} s long, ready in about {max(1, round(film.work_time(plan) / 60))} min. It goes to {folder}. Don't wait for it."

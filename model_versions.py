@@ -62,5 +62,3 @@ _RELEASE = "https://github.com/decaf7/orbit/releases/download/"
 BRAIN = Part("quick brain", _RELEASE, "v0.3.1", "quick-brain.tar", "9c0ff308ea574c06b6220ae87b54547d72aebe0dcebaced717be9d6086a81cec", 0.6, 0.6, "trained for her commands", "localmind/model")
 BRAIN_SMALL = Part("quick brain, small", _RELEASE, "v0.3.1", "quick-brain-small.tar", "3b2d783d5d02c6f3492b777ab8f1622608ec9294e064100bd90859fc902b0c58", 0.3, 0.3,
                    "half of it, a little less sure of itself", "localmind/model-small")
-PICTURES = Part("picture maker", "black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294", "", "", 16, 0, "only when he wants it; made small on this Mac", "art/klein-4b-8bit",
-                ("text_encoder/*", "transformer/*", "vae/*", "tokenizer/*", "scheduler/*", "*.json"))

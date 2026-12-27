@@ -25,7 +25,7 @@ flowchart TB
 1. **She listens.** Your words appear while you talk. What your Mac plays is taken out first. When she isn't sure, a second, more careful listener hears the same sentence. If the two disagree, she may ask: *"Did you say close Google?"*
 2. **She waits for you to finish.** She checks the melody of your voice after 0.2, 0.35, 0.5 and 0.75 seconds of silence. A pause to think is not the end of a sentence.
 3. **She decides who does it.** Simple orders are done on your Mac. Everything else, and everything unclear, goes to Claude. Several wishes in one sentence are taken apart.
-4. **She works.** Claude uses Orbit's 89 tools in the apps you already have. Touch the mouse, and she lets go.
+4. **She works.** Claude uses Orbit's 88 tools in the apps you already have. Touch the mouse, and she lets go.
 5. **She checks.** After opening, moving, playing or typing something, she looks whether it happened, and says so if it didn't. Some things can't be checked, like scrolling or pressing a key. Then she doesn't claim more than she knows.
 6. **She answers.** She starts to speak while the rest of the answer is still being written.
 

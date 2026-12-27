@@ -708,8 +708,15 @@ class Host:
         self.face.marks.paint(m.get("strokes") or [], now, float(m.get("seconds") or 0), m.get("clear", True), str(m.get("live") or ""))
 
     def op_picture(self, m, now):
-        """What artist.py has painted so far, straight from its files."""
+        """What paper.py has made so far, straight from its files."""
         self.face.marks.picture(m.get("items") or [], now, bool(m.get("first")), bool(m.get("last")))
+        if m.get("first") or m.get("last"):              # a sheet that nobody saw: this line in the log says where it was lost
+            sheet, stage = getattr(self.face.marks.brush, "canvas", None), self.stages[0]
+            what = "its beginning never came" if sheet is None else (
+                f"{sheet.came} parts, {sheet.lost} lost {sheet.why}, wiped {sheet.left is not None}, "
+                f"on the layer {None not in (sheet.layer.superlayer(), self.face.marks.layer.superlayer())}")
+            log(f"sheet {'begins' if m.get('first') else 'sent'}: {what}, window visible {bool(stage.window.isVisible())}, "
+                f"on this desktop {bool(stage.window.isOnActiveSpace())}, displays {len(self.stages)}")
 
     def op_write(self, m, now):
         self.face.marks.write({k: m[k] for k in ("text", "x", "y", "size", "colors", "font", "wide") if m.get(k) is not None}, now, float(m.get("seconds") or 0), bool(m.get("clear", True)))

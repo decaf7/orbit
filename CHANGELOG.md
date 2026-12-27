@@ -2,6 +2,20 @@
 
 What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
 
+## 0.3.2
+
+### Changed
+
+- She draws everything by hand now, stroke by stroke. The picture maker, an extra download of 16 GB, is gone: it filled the graphics chip for about 15 seconds a picture. If you had it, you can put the folder `~/.orbit/art` in the Trash and get 9 GB back.
+- A page and a greeting card in her handwriting stay, as a tool of their own.
+- Videos use your own pictures and clips, or colours with big words.
+
+### Fixed
+
+- "Open home" presses the Home button of the page at once.
+- "Close the whole Google", "close all of Chrome" and the like close the app at once.
+- When you touched the mouse while an app was closing, she could say it was still open although it had closed.
+
 ## 0.3.1
 
 Everything since version 0.3.0. Every time and every amount of memory here was measured on one Mac, an M4 Pro with 24 GB, each change by itself. Don't add them up. How the whole version compares is under [Performance and limits](docs/PERFORMANCE.md#speed-and-memory). This version has not run on a real Mac with 8, 12, 16 or 18 GB.

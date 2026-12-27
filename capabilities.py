@@ -54,7 +54,7 @@ TOOLS: dict[str, Tool] = {
     "change_my_look": Tool("", BACK, 3, FACE), "move_text_box": Tool("", BACK, 3, FACE),
     # drawing
     "pencil": Tool("hands", STAYS, 300), "paint": Tool("app:Krita", BACK, 600, "the saved picture"), "annotate": Tool("", BACK, 5, FACE), "screen_brush": Tool("", BACK, 120, FACE),
-    "artist": Tool("", BACK, 300, "the saved picture"), "write_on_screen": Tool("", BACK, 60, FACE),
+    "sheet_of_paper": Tool("", BACK, 60, FACE), "write_on_screen": Tool("", BACK, 60, FACE),
     # her voice in an app, and other minds
     "voice_note": Tool("", BACK, 120, "the buttons of the recorder"), "start_background_job": Tool("net", BACK, 12, "its report"), "list_background_jobs": Tool("", LOOKS, 12),
     "cancel_background_job": Tool("", STAYS, 12, "the list of jobs"),
@@ -71,7 +71,7 @@ TOOLS: dict[str, Tool] = {
     "play_turn": Tool("hands screen", STAYS, 120, "the squares that changed"), "hold_keys": Tool("hands", STAYS, 65), "react_keys": Tool("hands screen", STAYS, 65),
     # media_tools.py
     "pin": Tool("", BACK, 3, FACE), "unpin": Tool("", BACK, 3, FACE), "transcribe": Tool("", LOOKS, 900), "taste": Tool("", STAYS, 3, "it counts them"), "followers": Tool("", LOOKS, 20),
-    "call_me": Tool("", BACK, 3, KEPT), "make_picture": Tool("", BACK, 240, "the picture"), "make_video": Tool("", BACK, 15, "she tells him when it is ready"), "video_state": Tool("", LOOKS, 20),
+    "call_me": Tool("", BACK, 3, KEPT), "make_video": Tool("", BACK, 15, "she tells him when it is ready"), "video_state": Tool("", LOOKS, 20),
     "tell_claude_code": Tool("", STAYS, 25, "it says who has read it"), "team_board": Tool("", BACK, 10, "the list afterwards"), "plan": Tool("", BACK, 3, FACE), "show_panel": Tool("", BACK, 3, FACE),
     "interpret": Tool("", BACK, 2, KEPT), "best_tool": Tool("", BACK, 3, KEPT), "watch_me": Tool("", BACK, 5, "the steps it saw"), "prove": Tool("", LOOKS, 8)}
 

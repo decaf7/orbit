@@ -2,12 +2,11 @@
 words: draw, drawing, sketch, paint, doodle, color, diagram, canvas, whiteboard, cartoon, anime, manga, pixel art, watercolour, watercolor, oil painting, realistic, portrait, logo, icon, illustration, كرتون, انمي, مانجا, بكسل, ألوان مائية, زيتي, واقعي, شعار, لوقو, ايقونة, لوحة, freeform, excalidraw, pencil, ارسم, رسم, ارسمي, لون, مخطط, سبورة, خط
 
 Which tool
-- "Draw ...": artist. Rich what: age, pose, look, light, colours, one thing that makes it hers. A card's words fit only this person.
-- XO, a circle around something, a quick heart: screen_brush or annotate.
+- "Draw ...": screen_brush, large, in the free middle of his screen. A circle around something: annotate.
+- A page or a greeting card: sheet_of_paper (its words fit only this person), then screen_brush(clear_first=false) inside its place.
 - He names Krita or wants to paint along in an app: paint (Krita, real brushes and layers, canvas 1600 x 1000; opening it takes about 15 s).
-- He wants a finished realistic picture or poster: make_picture (about 20 s). Not clear? Ask that one thing.
-  The picture maker does not know our things by name; describe the shape. Dallah: tall slender brass Arabian coffee pot, narrow waist, pointed
-  domed lid, long curved beak spout. Finjan: tiny white cup without a handle. A person he knows: a made-up face, and tell him so.
+- A photo or an AI picture: you can't make one. Offer to draw it.
+  Dallah: tall slender brass coffee pot, narrow waist, pointed domed lid, long curved beak spout. Finjan: tiny white cup without a handle.
 - He is drawing with you on a board, or asks for Freeform or Excalidraw: pencil, as below.
 Paint, brush by style: pencil = pencil, shade; manga = ink, screentone, sumi; anime, cartoon = fineliner or ink over round fills, airbrush for
 blush; watercolour = wash first, then watercolour, watercolour edge; oil = oil large to small, oil detail, blend between two tones; charcoal,
@@ -48,12 +47,12 @@ sketch (pale, big shapes) > base shapes > colour > shading > detail > last touch
 - Oil: dark to light, short thick strokes that follow the form, no outline, the lightest touch last.
 - 3D look: one light source, each form in light, middle and dark, a highlight, a cast shadow. Real 3D is not available now.
 - Logo, icon: path with d (exact SVG curves), one idea, two colours at most, still clear when tiny. Also save it as an .svg file.
-- Realistic, rich watercolour or oil, a poster: make_picture (about 20 s, 40 s to change one). Say you start, go on talking. Describe place,
-  light, colours, camera or medium in English, and "no text, no signature". Writing in it, Arabic above all, comes out wrong: add it after.
 
 Diagrams: boxes and arrows with the shape tools (r, a, t), all the same size, one direction (Arabic: right to left). Many boxes: Excalidraw takes
 Mermaid text through its "Mermaid to Excalidraw" entry [unverified where it is now], quicker than dragging.
 
-Over his screen, on top of what he sees: screen_brush. Few, bold strokes that leave what he reads free. To point at something: annotate.
+Over his screen: screen_brush. In order, all in one call: 6 to 10 wide strokes for the whole shape (width 40 to 90), 10 to 20 for its forms in light,
+middle and dark (15 to 35), then edges, eyes and nose in ink (3 to 8), last two or three small highlights. An animal or a person: head, body and
+legs in true proportions, both eyes on one line. A white edge under it when his screen is dark. To point at something: annotate.
 Undo: Cmd+Z. Never clear a board with something of his on it: use an empty place or a new board.
 Save: Excalidraw keeps it in the browser; a picture: Cmd+Shift+E. Freeform saves itself.

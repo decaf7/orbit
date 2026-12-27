@@ -11,7 +11,7 @@ How Orbit gets onto your Mac, what she needs, how to update her and how to work 
 | **Mac** | Apple silicon, M1 or newer. Intel Macs don't work |
 | **macOS** | 26 or later |
 | **Memory** | Tested with 24 GB. 16 GB should be enough by my calculation. With 8 GB, Orbit and macOS fill the Mac completely, so expect it to be slow |
-| **Free space** | 12 GB, or 15 GB with the Arabic voice. About 7.2 or 8.3 GB stay. The picture maker needs 30 GB while it installs |
+| **Free space** | 12 GB, or 15 GB with the Arabic voice. About 7.2 or 8.3 GB stay. |
 | **Download** | About 8 GB, or 10 GB with the Arabic voice |
 | **Claude** | A paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. What Orbit asks counts towards your own limit |
 | **From Terminal** | Also Apple's Command Line Tools. The setup window doesn't need them |
@@ -75,7 +75,6 @@ About 8 GB, or 10 GB with the Arabic voice. About 7.2 or 8.3 GB stay. The instal
 | Memory search | 0.2 GB | Finding by meaning, not only by word |
 | Speech detector, end of sentence | under 0.1 GB | When you speak, and when you are finished |
 | Arabic voice, if you want it | 2.1 GB | The Saudi voice |
-| Picture maker, if you want it | 16 GB, 9 GB stay | Pictures from a description, and the painted things on your screen |
 
 The live listener is part of macOS. If its files for a language are missing, macOS gets them from Apple.
 
@@ -100,7 +99,6 @@ Control of your Mac has a different name in every macOS: **Accessibility** in ma
 | `./setup.sh --obsidian` | Memory and brain in Obsidian |
 | `./setup.sh --voice-notes` | The sound cable for voice messages and calls |
 | `./setup.sh --claude` | Connects Claude Code |
-| `./setup.sh --pictures` | The picture maker |
 | `./run.sh` | Starts Orbit and shows what she is doing |
 | `.venv/bin/python install.py --back` | Brings the quick brain from before back |
 | `./uninstall.sh` | Takes Orbit off your Mac, into the Trash |
@@ -123,8 +121,6 @@ Tell Orbit something, and she writes the note. Change the note, and she follows 
 **Without Obsidian,** setup makes `~/.orbit/learned.md`, the note Orbit remembers with, and `~/.orbit/memory`, the folder her search works in. They start empty. What is sent and what is kept: [PRIVACY.md](PRIVACY.md).
 
 **Claude Code and Orbit together.** `./setup.sh --claude` adds Orbit to your own Claude Code settings. `.venv/bin/python connect.py --remove` takes her out.
-
-**Pictures from a description** use FLUX.2 klein 4B. Setup asks for 30 GB of free space for it. Doodles, marks and handwriting work without it.
 
 **Without the quick brain:** put `"local_mind": false` in `~/.orbit/settings.json`.
 
@@ -192,7 +188,7 @@ Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your 
 None of these changes anything. Start with the first one.
 
 - *"Check yourself"*, or *Check my setup* in the menu: permissions, accounts and apps.
-- `.venv/bin/python install.py --check`: every voice, model and engine, with its version and checksum. It names what is missing, damaged or too old. It doesn't look at the Python packages, ffmpeg, the microphone helpers, the app and the picture maker.
+- `.venv/bin/python install.py --check`: every voice, model and engine, with its version and checksum. It names what is missing, damaged or too old. It doesn't look at the Python packages, ffmpeg, the microphone helpers, and the app.
 - `.venv/bin/python update.py check`: the same, and also the app, your settings, your memory, whether an old part is still running, and whether voice and quick brain really answer. For those two, quit Orbit first.
 - `~/.orbit/python/bin/python3 update.py look`: what of Orbit is on this Mac.
 
@@ -208,7 +204,6 @@ On 24 December 2026, on a Mac with an M4 Pro and macOS 27.3, `./setup.sh` ran fr
 
 - **With the Arabic voice:** about 5 minutes on a fast connection, 7.6 GB in place.
 - **English only, connected to Claude Code:** the voice engine then spoke both languages, Arabic with the Mac's own voice.
-- **The picture maker:** 6 minutes, and it made a picture.
 - **The smaller English voice:** its sound was compared with the original, sample by sample, in eight sentences. It is identical.
 
 **On 25 December 2026,** on the same Mac, for version 0.3.0: all of Orbit's own tests (they are not in this repository), and 149 real requests answered by Claude with pretend apps. The setup window was tried from its first page to its last with a pretend installation: no internet, stop and go on, a part that was left out, no Terminal. The real installation also ran from start to finish in an empty home folder, with real downloads and both voices, but without the window itself, the sound cable, pictures and Obsidian. That was before version 0.3.1.
@@ -247,4 +242,4 @@ git clone https://github.com/decaf7/orbit && cd orbit
 
 Then try your change by hand, with Orbit open, and write in the pull request on which Mac you did that.
 
-**What Orbit is built from.** `requirements.txt` has the Python packages with their exact versions. `install.py` has those of the two engines (`ROOMS`) and of the picture maker (`PAINTER`), and `model_versions.py` every model. `constraints.txt` and `constraints-voice.txt` have the exact versions of the packages that these bring along.
+**What Orbit is built from.** `requirements.txt` has the Python packages with their exact versions. `install.py` has those of the two engines (`ROOMS`), and `model_versions.py` every model. `constraints.txt` and `constraints-voice.txt` have the exact versions of the packages that these bring along.

@@ -179,7 +179,7 @@ def _look_up(tab: np.ndarray, row: np.ndarray, col: np.ndarray) -> np.ndarray:
 # how each kind lays its paint: soft edge, ragged edge, how dry at the start and at the end, how much paper shows, how thick, how uneven the colour
 LAY = {"brush": (0.10, 0.20, 0.05, 0.62, 0.55, 1.00, 0.36), "ink": (0.12, 0.15, -0.10, 0.42, 0.40, 0.30, 0.14),
        "chalk": (0.25, 0.22, 0.12, 0.40, 1.50, 0.35, 0.16), "soft": (1.00, 0.10, -0.05, 0.25, 0.80, 0.25, 0.14),
-       "oil": (0.30, 0.16, -0.10, 0.35, 0.40, 0.60, 0.22), "blend": (0.60, 0.10, -0.20, 0.15, 0.30, 0.28, 0.09), "fine": (0.45, 0.05, -0.35, 0.00, 0.20, 0.10, 0.03)}   # the last three: artist.py
+       "oil": (0.30, 0.16, -0.10, 0.35, 0.40, 0.60, 0.22), "blend": (0.60, 0.10, -0.20, 0.15, 0.30, 0.28, 0.09), "fine": (0.45, 0.05, -0.35, 0.00, 0.20, 0.10, 0.03)}   # the last two are finer
 
 
 def paint(stroke: dict, scale: float = 2.0, seed: int = 0) -> tuple[np.ndarray, float, float, float]:
@@ -303,7 +303,8 @@ class Sheet:
         self.joining, self.joined, self.under = [], None, None
         self.lift = 0.0
         self.next_t, self.secs, self.ends, self.left = 0.0, 0.0, None, None
-        self.fed = 0.0                                # artist.py: when the last strokes came
+        self.fed = 0.0                                # paper.py: when the last part came
+        self.came, self.lost, self.why = 0, 0, ""     # paper.py: parts that came, parts that couldn't be shown, the last reason
         self.open = False                             # more strokes follow (live_brush.py)
         self.coming, self.last = 0, None              # writing that is still being prepared; where the brush was last
 
@@ -358,7 +359,7 @@ class Brushwork:
         self._hire()
 
     def picture(self, some: list, now: float, area: tuple, scale: float, first: bool = False, last: bool = False) -> None:
-        """Strokes that artist.py has already painted, a few together, while it paints the next ones."""
+        """Parts that paper.py has already made: the sheet, then its words."""
         if first:
             self.clear(now)
             self.canvas = self._new(area, scale)
@@ -377,9 +378,10 @@ class Brushwork:
                     with open(b["file"], "rb") as f:
                         raw = np.frombuffer(f.read(), np.uint8)
                     st.made = (_image(raw.reshape(h, w, 4)), *b["at"])
-                except (OSError, ValueError):
-                    st.failed = True
+                except (OSError, ValueError) as e:
+                    st.failed, sheet.lost, sheet.why = True, sheet.lost + 1, f"{type(e).__name__} {e}"
             self.jobs.put(load)
+            sheet.came += 1
             sheet.wait.append(st)
         if last:
             sheet.open = False

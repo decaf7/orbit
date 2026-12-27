@@ -84,7 +84,7 @@ Anything else goes to Claude, which uses Orbit's tools to do it.
 </details>
 
 <details>
-<summary><b>See all 89 tools</b></summary>
+<summary><b>See all 88 tools</b></summary>
 
 **See and understand the screen**
 
@@ -174,10 +174,9 @@ Anything else goes to Claude, which uses Orbit's tools to do it.
 | `annotate` | Mark things on your screen |
 | `write_on_screen` | Handwriting on your screen |
 | `screen_brush` | Paint over your screen |
-| `artist` | Paint faces, animals and objects |
+| `sheet_of_paper` | A page or a greeting card, written by hand |
 | `pencil` | Draw in drawing apps |
 | `paint` | Paint in Krita |
-| `make_picture` | Make a picture from a description |
 | `make_video` | Make a video with voice, captions and music |
 | `video_state` | Follow the videos being made |
 

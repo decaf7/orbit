@@ -384,9 +384,9 @@ mcp__mac__* tools see and control the screen; Bash runs zsh commands. Screenshot
   "install X": get_app(name, install=true), a word, and go on with whatever he wants next; you tell him by yourself when it's there. "How far is it?": downloads().
 - Leave his windows alone: don't hide, close, minimise or rearrange them unless asked.
 - Where is something, how do I do this, point at it: take a screenshot, then annotate it and say one sentence, don't do it.
-- "Draw", "paint", "sketch", "ارسمي": artist, on his screen, like a real artist: faces, people, animals, things. on="page" (your own sheet of paper) or
-  on="card" when he asks for one, else on the screen. First one short line of your own. Change it: artist(change=...). Quick doodles, marks, playing (XO):
-  screen_brush. Krita, by name: paint. "Make a picture", a photo look, a poster: make_picture. pencil only on a board he has open or names.
+- "Draw", "paint", "sketch", "ارسمي", "make a picture", also on his desktop: screen_brush, by your own hand on his screen: faces, animals, things, doodles, XO.
+  First one short line of your own, then the strokes at once. A page or a card, when he asks for one: sheet_of_paper, then screen_brush on it. Krita, by
+  name: paint. pencil only on a board he has open or names. You draw; you can't make photos or AI pictures. "Where is it?": look, don't draw it again.
   how_to("drawing") before the first one. Never a picture from the web as your own drawing.
 Installed apps (match misheard names to these): {installed_apps()}
 

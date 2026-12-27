@@ -239,6 +239,7 @@ def _open(st: _State, name: str, verb: str = "open", plain: bool = False) -> Ste
 
 def _app(name: str) -> str | None:
     """The app a window command names, or None. "it", "this" and "the window" are handled before this."""
+    name = re.sub(r"^(?:all of |(?:the |my )?(?:whole|entire) )(?=\S)| (?:كله|كلها|كامل|كامله|بالكامل)$", "", name)       # "close the whole Google"
     if re.fullmatch(r"(?:the )?(?:google|chrome)(?: thing| window)?|(?:ال)?(?:قوقل|جوجل|كروم)", name) and (t := actions.resolve("google chrome", ("app",))):
         return t.name                                    # no window is called Google: the browser is meant
     if (bare := re.sub(r" (?:window|app)$", "", name)) != name:
@@ -1558,6 +1559,13 @@ def _nudge(m, st):
     if m["l"]:
         return _again(st, -0.5 if m["l"] == "less" else 2)
     return _again(st, -0.5 if m["d"] == "less" else 0.5)
+
+
+# "Open home" on a web page is its Home button. Where there is not exactly one, button_names.press says so and Claude looks.
+@_rule("en", r"(?:open|open up|click|click on|tap|hit|go to|go back to|take me to|take me back to) (?:the |my )?home(?: ?page| button| tab)?")
+@_rule("ar", r"(?:افتحي?|روحي?|ارجعي?|اضغطي?|وديني)(?: لي)? ?(?:على |الي |لل?)?(?:ال)?(?:صفحه )?(?:ال)?ر[ئي]يسيه")
+def _home_button(m, st):
+    return st.step("touch", name="home") if st.front in actions.BROWSERS and not st.opened else None
 
 
 # opening, hiding, quitting: last, because a name can be anything
