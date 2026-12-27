@@ -82,6 +82,11 @@ def page(folder: Path, days: float = 2) -> list[str]:
         kinds = collections.Counter(r.get("type", "older") for r in wish)
         out.append("what he wanted: " + ", ".join(f"{name} {kinds[k]}" for k, name in (("order", "a quick order"), ("task", "a task"), ("talk", "an answer")) if kinds[k]))
         out.append(f"  checking that it worked {spread([r['check'] for r in wish if r.get('check')])}")
+        for k, name in (("intent_ms", "seeing what kind of sentence it is"), ("choose_ms", "the quick rules looking for a step"), ("plan_ms", "taking a sentence apart into orders"), ("focus_ms", "bringing an app to the front")):
+            if v := [r[k] for r in wish if k in r]:
+                out.append(f"  {name} {spread(v, ' ms', 0 if k == 'focus_ms' else 2)}")
+        if v := [r["recover"] for r in wish if "recover" in r]:
+            out.append(f"  from a step that failed to the end {spread(v)}")
         # an order that was cut short by the next one says nothing about how long she takes, and it is no failure
         whole, other = [r for r in wish if not r.get("end")], collections.Counter(r["end"] for r in wish if r.get("end"))
         for k, name in (("order", "quick orders"), ("task", "tasks"), ("talk", "answers")):

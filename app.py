@@ -283,6 +283,8 @@ class App:
         glance = window_text.Glance()
         self.parts.glance = glance.start
         self.parts.live = lambda text, always=False: "" if window_text.about(text) and not always else glance.text(always or bool(window_text.DO_HERE.search(text)))
+        import offline
+        self.parts.fills = lambda text: offline.filled(text, glance.text())
         import voice_message
         voice_message.back()                    # after a crash while she spoke into an app, the user gets their microphone back
         from mistakes import Slips

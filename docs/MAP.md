@@ -67,7 +67,7 @@ Orbit.app
 | `instant_moves.py` | Two things nobody should wait for, not even while her hands are busy: a move of her own hands, and taking her drawing off your screen. |
 | `promises.py` | What she promised to tell you at a time: kept in a file until she has really said it. |
 | `unfinished.py` | The task she is in the middle of, on disk: after a crash, a restart or a lost connection she knows what it was and how far she got. |
-| `offline.py` | What still works while Claude can't be asked: notes, finding a file by its name, asking back when a word is missing. |
+| `offline.py` | What still works while Claude can't be asked: notes, finding a file by its name. Also asks back when a word is missing. |
 | `quick_answers.py` | Little answers and jobs that need no thinking: weather, timers, reminders, sums, what is playing, Wi-Fi, free space. |
 | `night.py` | Late in the evening she is softer: the orb dimmer, the voice lower and calmer. |
 | `turn_end.py` | Have you finished, or are you only pausing to think? |

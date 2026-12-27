@@ -13,6 +13,7 @@ situation can be replayed in a test. The main kinds:
     steer      something more for the running task; it goes on
     redirect   a change of mind: stop what's running, do this instead
     aside      small talk or a question while she works: answered at once, the work goes on
+    asks       a word is missing, and nothing says which: one short question (orbit.py decides this one)
 """
 from __future__ import annotations
 

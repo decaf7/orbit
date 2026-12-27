@@ -76,7 +76,7 @@ def _step(r: dict, t0: float) -> str:
                                       ["its process never came"] if r.get("how") == "never" else []) \
             + [f"{what} after {_s(r[key])}" for key, what in (("launched", "it said that it is up"), ("window", "its first window")) if key in r]
     else:
-        bits = [f"{a} {b}" for a, b in r.items() if a not in HIDE | {"n", "s", "fail", "seen", "check"}] + ([f"of it checking {_s(r['check'] / 1000)}"] if r.get("check") else []) + (["seen in the field"] if r.get("seen") else ["NOT seen in the field"] if k == "type" else [])
+        bits = [f"{a} {b}" for a, b in r.items() if a not in HIDE | {"n", "s", "fail", "seen", "check", "focus_ms"}] + ([f"of it checking {_s(r['check'] / 1000)}"] if r.get("check") else []) + ([f"of it bringing the app to the front {_s(r['focus_ms'] / 1000)}"] if r.get("focus_ms") else []) + (["seen in the field"] if r.get("seen") else ["NOT seen in the field"] if k == "type" else [])
     if r.get("ok") == 0 or r.get("fail"):
         bits.append("FAILED" + (f": {r['fail']}" if r.get("fail") else ""))
     return f"      +{max(0.0, r['t'] - t0 - ms / 1000):6.1f}  {name:28} {_s(ms / 1000):>7}   {', '.join(bits)}"
@@ -91,6 +91,9 @@ def wish(r: dict, all_: list[dict], words: str = "") -> list[str]:
                + (f"; he added something {r['also']}x" if r.get("also") else ""))
     parts = [f"{name} {_s(r[k])}" for k, name in (("hear", "understanding his words"), ("local", "small model"), ("think", "until Claude's first word"), ("voice", "her voice starting"), ("first", "FIRST WORD AFTER")) if r.get(k) is not None]
     parts and out.append("      " + ", ".join(parts))
+    small = [f"{name} {r[k]:.{n}f} ms" for k, name, n in (("intent_ms", "kind of sentence", 2), ("choose_ms", "quick rules", 2), ("plan_ms", "taking it apart", 2), ("focus_ms", "bringing an app to the front", 0)) if r.get(k)]
+    small += [f"another way after a step that failed {_s(r['recover'])}"] if r.get("recover") else []
+    small and out.append("      " + ", ".join(small))
     if r.get("calls"):
         out.append(f"      Claude: {r['calls']} requests, {_s(r.get('mind', 0))} in all, of that {_s(r.get('hands', 0))} tools; read {(r.get('read', 0) + r.get('new', 0)) / 1000:.0f}k tokens "
                    f"({r.get('new', 0) / 1000:.1f}k of them new), wrote {r.get('wrote', 0)}" + (f"; HAD TO BE ASKED AGAIN {r['tries']}x" + (f" ({r['again']})" if r.get("again") else "") if r.get("tries") else ""))

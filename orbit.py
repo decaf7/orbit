@@ -188,6 +188,7 @@ ORDER = re.compile(r"(?i)^(?:(?:(?:hey )?orbit|please|okay|ok|and|now|then|so|ca
 RARER = re.compile(r"(?i)^\W*(?:(?:hey|orbit|please|okay|ok|and|now|then|so|can you|could you)[ ,]+)*(?:minimi[sz]e|maximi[sz]e|resize|hide|mute|unmute|zoom|skip|press|select|drag|rotate|duplicate|print|pin|share|lock|bring|enter|undo|redo)\s+\S")
 AT_HOME = re.compile(r"(?i)\b(?:door|curtains?|blinds?|fridge|oven|car|mouth|eyes|bottle|box|tap|light in|kitchen)\b|الباب|الستار|الثلاجة|الفرن|السيارة|فمك|عيونك|العلبة|المطبخ")
 SURE_FOR = 12.0
+TALKED = 180.0          # what was said within these seconds may be the word an order lacks ("open" after "I need Safari")
 HEARD_WELL = 0.7        # the second listener was this sure of its reading
 # The yes to that question and nothing else: "yeah I know" or "okay see you later" is said to somebody else.
 SURE_YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|correct|right|exactly|absolutely|of course|that'?s right|i did|do it|go ahead|please|close it|"
@@ -289,7 +290,7 @@ NO_VOICE = re.compile(r"\b(?:mute|quiet(?:ly)?|silent(?:ly)?|silence|(?:do ?n'?t
 # The user wants something else while she works with Claude Code: she asks which comes first. Neither gets lost.
 OFFER = {"en": "I'm working with Claude right now. Stop that and do yours first, or right after?", "ar": "أشتغل مع كلود الحين. أوقفه وأسوي طلبك أول، ولا بعده على طول؟"}
 OFFER_FOR = 25.0
-LET_GO = {"extend": "went on", "redirect": "changed", "ask": "next wish", "instant": "next wish", "swap": "changed"}       # what a sentence did to the turn before it, for the numbers
+LET_GO = {"extend": "went on", "redirect": "changed", "ask": "next wish", "instant": "next wish", "asks": "next wish", "swap": "changed"}       # what a sentence did to the turn before it, for the numbers
 TALKING = 150.0          # this long after the last line their talk stays on the screen
 _PRE = r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|just|orbit|no|and|then|well|oh|i said) )*"
 SWAP = re.compile(rf"{_PRE}(?:yes|yeah|yep|yup|sure|ok|okay|please|go ahead|do it(?: now)?|now|right now|do (?:mine|my thing|that|this)(?: (?:first|now))?|(?:mine|me|my thing) first|first"
@@ -339,6 +340,7 @@ class Parts:
     running: object = None           # (name) -> bool: this app is open
     front: object = None             # () -> str: file name of the front app, for "close it" and "full screen"
     media: object = None             # () -> bool: the Mac is playing something
+    fills: object = None             # (sentence) -> bool: something on the screen may be the word it lacks (offline.filled)
     changed: object = None           # () -> None: asleep, awake, no microphone: the menu has to show it
     work: object = None              # (on, quiet): close her ears, and with quiet her voice too; the job goes on
     texting: object = None           # () -> bool: the user has chosen text instead of her voice
@@ -465,6 +467,7 @@ class Orbit:
         self.quick = 0                                  # quick actions since her last little word about one
         self.kept = 0                                   # the turn in which she made a promise true
         self.may_rest = 0                               # a turn that was told to stay silent when nothing is left to do
+        self.rules_s, self.small = 0.0, {}              # seconds the quick rules took for this sentence; its small steps, for the numbers
         self.asks = 0                                   # how many of her last replies in a row ended with a question
         self.handling = ""                              # the quick action or routine being done right now
         if parts.act:
@@ -913,8 +916,11 @@ class Orbit:
         done, then = self.ahead.pop(utt, ([], {})) if utt else ([], {})
         if done:
             s.ctx = then                                # read the sentence as things stood when she began with it
+        self.rules_s, began = 0.0, time.perf_counter()
         d = decide(text, lang, s, named, over_her, conf, self._match)
-        if (self.offline or self.alone or offline.asked_which(self.last_said)) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := offline.answer(text, lambda t: self._match(t, "ar" if re.search(r"[\u0621-\u064a]", t) else "en", s.ctx))):
+        asked = offline.asked_back()                    # she has just asked for a missing word
+        gap = "" if self.offline or self.alone else asked
+        if (asked or self.offline or self.alone or offline.asked_which(self.last_said)) and not (s.paused or self.film or s.in_call and not named and not core(text)[1]) and (steps := offline.answer(text, lambda t: self._match(t, "ar" if re.search(r"[\u0621-\u064a]", t) else "en", s.ctx))):
             d = Decision("instant", text, steps=steps, why="his answer to her question")
             offline.over()
         elif d.kind not in ("ignore", "hush"):          # "hold on" does not change the subject
@@ -943,18 +949,27 @@ class Orbit:
         elif conf < ROUGH and not typed and d.kind in ("ask", "extend", "redirect", "steer", "aside"):
             d.note = (d.note + "\n" if d.note else "") + "[Heard only roughly.]"
         d = self._meant_for_her(d, text, s, typed, between)
+        self.small = {"intent_ms": 1000 * (time.perf_counter() - began - self.rules_s), "choose_ms": 1000 * self.rules_s}
         if self.p.local_heard and d.kind != "ignore":
             if self.p.local_heard(text) and self.p.facts:
                 self.p.facts.note("who", by="local wrong")
         if d.kind == "ask" and (self.offline or self.alone) and not (alt or between or whole) and (steps := offline.orders(d.text)):
             d = Decision("instant", d.text, steps=steps, why="done on this Mac, without Claude")
         # a note, a line on a list, a file by its name: complete as it was said, so no mind is needed
-        elif d.kind == "ask" and not d.steps and self.p.act and conf >= ROUGH and not (self.offline or self.alone or d.note or done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()) \
+        elif d.kind == "ask" and not d.steps and self.p.act and conf >= ROUGH and not (self.offline or self.alone or d.note or done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among() or gap) \
                 and (steps := offline.orders(d.text, clear=True)):
             d = Decision("instant", d.text, steps=steps, why="done on this Mac")
-        d, here = self._quick_brain(d, s, text, alt, conf, whole, plain, between)
+        d, here = self._quick_brain(d, s, text, alt, conf, whole, plain or gap, between)
         if d.kind == "ask" and not d.steps and self.p.act and not ((plain if self.offline else d.note) and not done or alt or self.busy_id or self.handling or s.asked or s.paused or between or whole or self.film or self.mate[0] or self._among()):
             d = self._in_parts(d, s, done)
+        if d.kind == "ask" and gap:
+            d.note = (d.note + "\n" if d.note else "") + gap
+        elif d.kind == "ask" and not (self.offline or self.alone) and (ask := offline.missing(d.text, clear=True)):
+            alone = len(d.text.split()) < 2 and not (named or typed)      # one word without her name may be said to somebody in the room
+            if self._nothing_says(d, s, conf, bool(alt or done or whole or between or alone), utt):
+                d = Decision("asks", d.text, note=ask, why="a word is missing")
+            else:
+                offline.over()
         self._count_wish(d, here, conf, t_end, typed)
         self.took, self.let = d.kind, LET_GO.get(d.kind, "stopped")
         if d.kind != "ignore":
@@ -985,7 +1000,7 @@ class Orbit:
             self.todo = []                              # the user goes on to something else
         if d.kind == "instant" and self.cut and self.now() - self.cut.t < 10 and self.hush_t < self.cut.t:
             # "scroll down" while she reads aloud: do it, then read on. A question that was answered is not asked again.
-            self.after = self.cut if d.why != "he said yes" else None
+            self.after = self.cut if d.why != "he said yes" and not asked else None
         elif d.kind in ("ask", "extend", "redirect", "stop_work", "pause"):
             self.after = None
             if self.cut and self.cut.mind == self.busy_id and self.busy_id and d.kind == "ask":
@@ -1115,8 +1130,21 @@ class Orbit:
             here = "she is busy"
         return d, here
 
+    def _nothing_says(self, d, s, conf: float, unclear: bool, utt: int) -> bool:
+        """An order lacks a word, and Claude could not know it either: the sentence is over and clearly heard, nobody said anything before it, and neither her memory nor
+        the screen may hold the word. What takes time comes last."""
+        if (d.steps or d.note or unclear or conf < HEARD_WELL or self.talker not in (0, utt) or self.busy_id or self.handling or self.todo or s.asked or s.paused or s.media or s.in_call
+                or self.film or self.meeting or self.mate[0] or self._among() or self.now() - max(self.talked_t, self.last_voice_t, self.quiet_since) < TALKED):
+            return False
+        try:
+            return bool(self.p.fills) and not (self.p.memory and self.p.memory.recall(d.text)) and not self.p.fills(d.text)
+        except Exception as e:
+            self.log(f"[orbit] what may be meant: {type(e).__name__}: {e}")
+            return False
+
     def _in_parts(self, d, s, done: list) -> Decision:
         """Several things in one sentence: what the quick rules know happens now, the mind only gets the rest."""
+        began = time.perf_counter()
         now, rest = wish_split.split(d.text, "ar" if re.search(r"[\u0621-\u064a]", d.text) else "en", s.ctx, self.p.local)
         if done and now[:len(done)] == done:        # she began with it before the sentence was over
             now = now[len(done):]
@@ -1133,18 +1161,19 @@ class Orbit:
             self.given = self.now(), [*done, *now]
             d.note = f"[Your hands are doing this part right now: {wish_split.told(done + now)}. Don't do it again and don't wait for it. Only this is left for you: {'; '.join(rest)}.]"
             d.why = "part of it at once"
+        self.small["plan_ms"] = 1000 * (time.perf_counter() - began)
         return d
 
     def _count_wish(self, d, here: str, conf: float, t_end: float, typed: bool) -> None:
         by = ""
         if self.p.facts and d.kind in ("instant", "ask"):       # who answered, so that each way can be judged by its results
             by = ("spare" if self.offline or self.alone else "claude") if d.kind == "ask" else "local" if d.why == "understood on this Mac" else "rules"
-        if self.p.trail and d.kind in ("instant", "ask", "extend", "redirect", "aside"):      # "steer" belongs to the running task and counts there
-            by = by if d.kind in ("instant", "ask") else "rules" if d.kind == "redirect" and d.steps else "spare" if self.offline or self.alone else "claude"
+        if self.p.trail and d.kind in ("instant", "ask", "extend", "redirect", "aside", "asks"):      # "steer" belongs to the running task and counts there
+            by = by if d.kind in ("instant", "ask") else "rules" if d.kind == "asks" or d.kind == "redirect" and d.steps else "spare" if self.offline or self.alone else "claude"
             wish = self.p.trail.begin(t_end, typed, self.lang)
             self.p.trail.took(wish, by, here if by == "claude" and not d.why else d.why)
             self.p.trail.sure(wish, conf)
-            self.p.trail.cost(wish, {"local": self.local_s})
+            self.p.trail.cost(wish, {"local": self.local_s, **self.small})
             self.p.trail.tie(wish, "said", t_end)
             if self.p.facts and d.kind in ("instant", "ask"):      # with its number, so that a wish without an end can be seen (she was killed, the Mac went off)
                 self.p.facts.note("who", by=by, id=wish)
@@ -1279,10 +1308,14 @@ class Orbit:
         self.later(1.0, self._next_mate)
 
     def _match(self, text, lang, ctx):
-        for m in (self.p.routine, self.p.match):
-            if m and (steps := m(text, lang, ctx)):
-                return steps
-        return None
+        began = time.perf_counter()
+        try:
+            for m in (self.p.routine, self.p.match):
+                if m and (steps := m(text, lang, ctx)):
+                    return steps
+            return None
+        finally:
+            self.rules_s += time.perf_counter() - began
 
     def _close_now(self, d, t) -> bool:
         """An app is to be closed while she works: closed now. Work in that very app ends, anything else goes on, and the mind is told."""
@@ -1728,6 +1761,19 @@ class Orbit:
     def do_ask(self, d, t) -> None:
         self._ask(d.text, d.note, t, d.ack)
 
+    def do_asks(self, d, t) -> None:
+        """Her question for the missing word waits until REACT after the last one: who only took a breath goes on, and is not interrupted."""
+        self.ask_text, self.ask_end, self.answered, since = d.text, t, True, offline.wanted["t"]
+
+        def ask() -> None:
+            if offline.wanted["t"] != since:            # the word came by itself, or something else is wanted
+                return
+            if self.talker:
+                return self.later(0.2, ask)
+            self._over("said", t, True)
+            self.say(d.note)
+        self.later(max(0.0, REACT - (self.now() - t)), ask)
+
     def do_extend(self, d, t) -> None:
         # the mind gets the whole sentence again, but her hands' part of it must not be done twice
         if self.given[1] and self.now() - self.given[0] < 15:
@@ -2140,6 +2186,7 @@ class Orbit:
                 r.open = False
                 self.p.mouth.finish(r.voice)
         self.busy_id, self.acting, self.answered, self.follow = 0, False, True, 0
+        self.quiet_since = self.now()
         self.spare_n += 1                               # an answer that is still on its way is not wanted any more
         if self.hurried:
             self.hurried = False

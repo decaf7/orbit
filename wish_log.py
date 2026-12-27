@@ -26,7 +26,7 @@ BY = {"rules": "this Mac", "local": "this Mac", "spare": "this Mac", "claude": "
 MODELS = ("opus", "sonnet", "haiku", "fable")
 _SRC = Path(__file__).with_name("local_mind.py")
 REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
-           "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
+           "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk", "a word is missing"}
 COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "own", "line", "tools", "tries")       # seconds: local, mind, hands (of mind the time in which a tool ran), own (of hands the tools that are Claude's, not hers), line (waited for the orders before it)
 AGAIN = {"went quiet", "ended", "settings", "signed out", "too long", "error"}       # why Claude had to be asked a second time: silent too long, its program was gone, ...
 ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # neither done nor failed: the user went on speaking, wanted something else, Orbit was closed ...
@@ -34,6 +34,11 @@ FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$")
           ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
           ("not there", r"isn't open|can't find|couldn't find|not installed|not on this Mac|is missing|nothing is in front|no tabs|no page|no .{1,60} folder|not in front|isn't ready"),
           ("not seen", r"not (?:seen|confirmed)|did(?:n't| not) (?:change|take|move|start)"), ("broke", r"^\w*(?:Error|Exception|Refused|Empty)\b"))
+
+# Milliseconds in the main thread: what kind of sentence it is, the quick rules looking for a step, taking one sentence apart into several orders (the small model may be asked in it).
+# From elsewhere: focus_ms, bringing an app to the front, for her own steps only; recover, seconds from the first step that failed to the end of the wish.
+# What Claude plans, chooses and tries again is not to be told apart: it is inside mind and hands.
+SMALL = ("intent_ms", "choose_ms", "plan_ms")
 
 
 def reasons(src: Path = _SRC) -> set[str]:
@@ -86,7 +91,7 @@ class Trail:
         with self.lock:
             if r := self.open.get(id_):
                 for k, v in (numbers or {}).items():
-                    if k in COSTS and isinstance(v, (int, float)):
+                    if k in COSTS + SMALL and isinstance(v, (int, float)):
                         r["cost"][k] = max(v, r["cost"].get(k, 0)) if k == "size" else v + r["cost"].get(k, 0)
                     elif k == "again" and v in AGAIN:
                         r["cost"][k] = v
@@ -147,6 +152,8 @@ class Trail:
     def did(self, id_: str, op: str, ok: bool, sure: bool = True, detail: str = "", ms: float = 0.0) -> None:
         with self.lock:
             if r := self.open.get(id_):
+                if not ok and detail != "cancelled":
+                    r.setdefault("broke", self.now())
                 r["steps"], r["act"], r["sure"] = r["steps"] + 1, r["act"] + ms / 1000, int(bool(sure) and r.get("sure", 1))
                 if not ok:
                     r["bad"], r["fail"] = op if re.fullmatch(r"[a-z_]{2,20}", op) else "other", fault(detail) or "other"
@@ -164,6 +171,8 @@ class Trail:
                 if a in r and b in r:
                     span[name] = max(0.0, r[b] - r[a])
             first = {"first": r["voice"] - r["t0"]} if "voice" in r else {}
+            if (lost := t - r.get("broke", t)) >= 0.01:         # told at once: then nothing was tried
+                r["cost"]["recover"] = lost
             kind = "order" if r["by"] in ("rules", "local") else "task" if "tool" in r or r["steps"] else "talk"
             check = r["check"] + (self._checked(id_) if "tool" in r else 0.0)
             self._note("wish", id=id_, ok=int(ok), type=kind, by=r["by"], where=BY[r["by"]], **{k: r[k] for k in ("why", "model", "bad", "sure", "conf") if r.get(k) not in (None, "")}, lang=r["lang"], typed=r["typed"],
@@ -182,6 +191,8 @@ class Trail:
         with self.lock:
             if (r := self.open.get(id_)) and isinstance(numbers.get("check"), (int, float)):
                 r["check"] += numbers["check"] / 1000
+            if r and isinstance(numbers.get("focus_ms"), (int, float)):
+                r["cost"]["focus_ms"] = r["cost"].get("focus_ms", 0) + numbers["focus_ms"]
         self._note(kind, **numbers, **({"id": id_} if id_ else {}))
 
     def _checked(self, id_: str) -> float:

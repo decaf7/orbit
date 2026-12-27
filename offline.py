@@ -1,6 +1,6 @@
 """What she does with the things on this Mac without Claude: notes, finding a file by its name, and asking back when a word is missing ("open", "remind me at five").
-orbit.py asks here at the point where the sentence would go to Claude. While Claude can be asked she doesn't ask back, only a sentence that leaves nothing open is
-done here (clear), and whatever does not work out goes to Claude as before.
+orbit.py asks here at the point where the sentence would go to Claude. While Claude can be asked, only a sentence that leaves nothing open is done here, she asks back
+only when nothing else can be the missing word (clear), and whatever does not work out goes to Claude as before.
 
 Notes go into the Notes app through direct_actions.py; there is no second place. Nothing is ever deleted, moved or sent.
 A sentence that leaves anything open (what "this" is, a text she would have to make up) is not done here: it gets the usual words about Claude."""
@@ -131,7 +131,7 @@ def find(text: str) -> Step | None:
 _ORDER = {w: i for i, ws in enumerate(("first one 1 1st الاول الاولى اول", "second two 2 2nd الثاني الثانيه ثاني", "third three 3 3rd الثالث الثالثه ثالث")) for w in ws.split()}
 _PICK = re.compile(r"(?:(?:open|i want|i mean|show me|take|it s|its|no|yes|yeah|افتحي?|ابي|ابغي|ابغا) )*(?:the |number |رقم )?(?P<w>\S+)(?: one| file| واحد)?")
 _YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|please|do it|do|go ahead|open|it|that one|that|this one|ايه|اي|نعم|ايوه|اوكي|تمام|يلا|افتحيه|افتحيها|افتحه|افتحها|افتحي)(?: (?:yes|sure|please|do it|do|open|it|that one|go ahead|افتحيه|افتحيها))*")
-_NO = re.compile(r"(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ها)?|no|nothing|nope|nah|none|none of them|neither|never ?mind|forget it|no thanks|no thank you|not now|leave it|لا|لا شكرا|ولا واحد|ولا شي|خلاص|انسي|بلاش|مو الحين)")
+_NO = re.compile(r"(?:(?:oh|ah|no|actually|well|لا|طيب|اوه) )*(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ها)?|no|nothing|nope|nah|none|none of them|neither|never ?mind|forget it|no thanks|no thank you|not now|leave it|لا|لا شكرا|ولا واحد|ولا شي|خلاص|انسي(?:ه|ها)?|بلاش|هونت|ما ابي(?: شي)?|مو الحين|مو لازم)(?: (?:thanks|شكرا|خلاص))?")
 
 
 # ---- a word is missing ------------------------------------------------------------------------------------------------------
@@ -159,18 +159,74 @@ MISSING = [(re.compile(rx, re.I), ask, to) for rx, ask, to in (
     (r"(?:دوري?|[اأ]بحثي?)(?: لي)?(?: على| عن)? ملف", "وش اسمه؟", ("دوري ملف {}",)))]
 _FROM = re.compile(r"(?i)^(?:(?:to|about|for|that|it's|it is|called|named) |(?:اسمه|[اإ]ن[هي]?) )")
 _TALK = re.compile(r"(?i)^(?:what|who|where|why|how|is|are|do|does|did|can|could|would|will|i don'?t|i'm|wait|hold on|hey|hi|hello|thanks|وش|ايش|مين|وين|ليش|كيف|هل|لحظ[ةه]|هلا|شكرا)\b")
-wanted: dict = {"t": -1e9, "to": (), "w": ""}
+wanted: dict = {"t": -1e9, "to": (), "w": "", "said": "", "ask": "", "clear": False}
+# Claude can tell without asking: "close" means the window in front, a reminder may do without a time, and "the file", "my alarm" or "this" was named before.
+_CLAUDE_KNOWS = {"Close what?", "When?", "وش أسكر؟", "متى؟"}
+_KNOWN = re.compile(r"(?i)\b(?:the|my|this)\b|^\W*(?:and|so|now|و)\b|^\s*/")
+_CUT_OFF = re.compile(r"(?:\.\.|…|[,،:;–-])\s*$")
+_HOUR = r"at (?:\d{1,2}(?::\d\d)?|noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: ?(?:[ap]\.?m\.?|o'?clock))?"
+_WHEN = re.compile(rf"(?i)(?:(?:today|tomorrow|tonight)(?: {_HOUR})?|{_HOUR}(?: (?:today|tomorrow|tonight|in the (?:morning|afternoon|evening)))?)|\D*الساع[ةه] .+")
+_CAN_YOU = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|orbit|[اأ]وربت)\W+)*(?:(?:can|could|would|will) you|ممكن)\s")
+# After her question: these may begin the answer or a new wish, and Claude can tell which.
+_EITHER = re.compile(r"(?i)^(?:show|tell|give|play|open|close|find|search|look|turn|make|let'?s|let me|actually|sorry|i|you|your|this|that|these|those|it|never|not|good (?:morning|evening|night)|the (?:same|one|other)|وري|قولي|عطي|شوفي|هذا|هذي|نفس|[اأ]نا|لا|مو)(?=\W|ني|يني|$)")
+_ORDER_WORD = re.compile(r"(?i)^(?:call|text|send|write|email|book|translate|summari[sz]e|remind|set|read|add|put|start|go)\b|^(?:اتصلي?|ارسلي?|أرسلي?|اكتبي?|ترجمي?|لخصي?|احجزي?|ذكري?ني)(?=\s)")
+_ANOTHER_TIME = re.compile(r"(?i)\b(?:instead|tomorrow|tonight|at \d+|in \d+|\d+ ?[ap]m)\b|(?:^|\s)(?:بكر[ةه]|بدال|الساع[ةه])(?=\s|$)")
+_ANY_WORDS = ("remind me {w} to {}", "ذكريني {w} {}", "find the file called {}", "دوري ملف {}", "note")         # whatever is said would fit in here
 
 
-def missing(text: str) -> str:
-    """The one short question for an order that lacks a word, or "". The next sentence is then the answer (answer)."""
+def missing(text: str, clear: bool = False) -> str:
+    """The one short question for an order that lacks a word, or "". The next sentence is then the answer (answer). clear: Claude can be asked, so only a finished order
+    that points at nothing Claude may know."""
     said = plain(text).rstrip("?؟!… .")
+    if clear and (_CUT_OFF.search(text) or _KNOWN.search(text) or text.rstrip().endswith(("?", "؟")) and (len(said.split()) < 2 or not _CAN_YOU.match(text))):
+        return ""
     for rx, ask, to in MISSING:
-        if m := rx.fullmatch(said):
+        if (m := rx.fullmatch(said)) and not (clear and ask in _CLAUDE_KNOWS):
             g = m.groupdict()
-            wanted.update(t=now(), to=to, w=g.get("w") or "")
+            if clear and to and to[0] in _ANY_WORDS and g.get("w") and not _WHEN.fullmatch(g["w"]):
+                return ""                               # "remind me at 5 to call her": nothing is missing
+            wanted.update(t=now(), to=to, w=g.get("w") or "", said=said, ask=ask, clear=clear)
             return ask
     return ""
+
+
+def _unsure(said: str) -> bool:
+    """Where any words would fit in, these may as well be a new wish, or need Claude to be understood."""
+    to = (wanted["to"] or ("note",))[0]
+    if to not in _ANY_WORDS:
+        return False
+    more = _POINTS if to == "note" else _ANOTHER_TIME if wanted["w"] else _ORDER_WORD
+    return bool(_EITHER.match(said) or more.search(said))
+
+
+def asked_back() -> str:
+    """What Claude has to know when the sentence after her question goes to him; "" when she asked nothing."""
+    return f"[Just before he said “{wanted['said']}”, and “{wanted['ask']}” is what was missing. If this answers it, do that order. If he wants something else now, do only that.]" if now() - wanted["t"] < ANSWER_FOR else ""
+
+
+_BUTTON = {"Open what?": r"open|فتح|افتح", "Play what?": r"play|resume|watch|listen|تشغيل|شغل"}
+
+
+def filled(text: str, seen: str) -> bool:
+    """The screen may say the missing word: something is selected, a button has that name, a player stands still. True as well when that can't be told.
+    seen: the names of what is on the screen (window_text.Glance)."""
+    import actions
+    import ax_tree
+    line = ax_tree.context_line()
+    if not line or re.search(r"\bselected (?:text|files): ", line):
+        return True
+    said = plain(text).rstrip("!.")
+    ask = next((en for rx, ask, _ in MISSING for en, ar in (("Open what?", "وش أفتح؟"), ("Play what?", "وش أشغل؟")) if ask in (en, ar) and rx.fullmatch(said)), "")
+    if not ask:
+        return False
+    if not seen or re.search(rf"(?i)\w “(?:{_BUTTON[ask]})(?=\W)", seen):
+        return True
+    if ask == "Open what?":
+        return False
+    if actions._name(actions.front_pid()) in actions.PLAYERS or any(actions.running(a) for a in actions.PLAYERS - actions.BROWSERS):
+        return True
+    import maclife
+    return maclife.now_playing() is not None            # a video that was paused in a tab behind
 
 
 def _complete(text: str, match) -> list[Step] | None:
@@ -180,7 +236,7 @@ def _complete(text: str, match) -> list[Step] | None:
         return None
     if _NO.fullmatch(" ".join(ears.norm(said))):
         return [_step(text, "leave")]
-    if _TALK.match(said):
+    if _TALK.match(said) or wanted["clear"] and _unsure(said):
         return None
     if wanted["to"] is None:
         if re.match(r"(?i)(?:make|take|write|note|jot)\b|(?:[اأ]كتب|سجل|دون)ي?(?=\s|$)", said):

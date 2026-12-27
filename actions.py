@@ -538,14 +538,16 @@ def _bring(pid: int, seconds: float = 0.7) -> bool:
     """Put this app in front, and check that it really is."""
     if front_pid() == pid:
         return True
-    a = _app(pid)
+    a, t0 = _app(pid), time.monotonic()
     if a is None:
         return False
     if a.isHidden():
         a.unhide()
     _set(_ax(pid), "AXFrontmost", True)
     a.activateWithOptions_(2)  # 2 = also when another app is active
-    return bool(_wait(lambda: front_pid() == pid, seconds, 0.04))
+    there = bool(_wait(lambda: front_pid() == pid, seconds, 0.04))
+    _mine.focus = getattr(_mine, "focus", 0.0) + time.monotonic() - t0
+    return there
 
 
 # ---- keys and menu shortcuts --------------------------------------------------------------------------
@@ -1701,7 +1703,7 @@ def _short(a: dict, ar: bool) -> Result:
 
 
 # ---- taking it back ------------------------------------------------------------------------------------------
-_mine = threading.local()                                     # did this very step say how to take it back? Per thread, because steps may run side by side
+_mine = threading.local()                                     # kept: did this very step say how to take it back? focus: its seconds in _bring. Per thread, because steps may run side by side
 _back: list[tuple[float, Callable[[], bool] | None]] = []     # the newest last; None = this one can't be taken back
 BACK_S = 600.0
 CHANGES = {"reopen", "window", "volume", "brightness", "appearance", "hide", "quit"}
@@ -2203,7 +2205,7 @@ def run(step: Step) -> Result:
         return _no(ar, "I don't know how to do that one.", "ما أعرف أسوي هذا.", detail=f"unknown op {step.op}")
     try:
         # "open Notes and paste": the keys must not land in the app that was there before.
-        _mine.kept = False
+        _mine.kept, _mine.focus = False, 0.0
         with checking.counted() as spent:
             r = _ready(step, ar) or do(step.args, ar)
         if r.ok and step.op in CHANGES and not _mine.kept:
@@ -2218,7 +2220,7 @@ def run(step: Step) -> Result:
     elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (wish_split.py) changes nothing about it
         _opened = ("", _ran_at)
     if FACTS:
-        FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)), **({"check": spent[0]} if spent[0] else {}))
+        FACTS.note("step", what=step.op[:24], ms=round((time.monotonic() - t0) * 1000), ok=int(bool(r.ok)), **({"check": spent[0]} if spent[0] else {}), **({"focus_ms": round(1000 * _mine.focus)} if _mine.focus else {}))
     print(f"·  [{step.op} {'ok' if r.ok else 'FAILED'} {(time.monotonic() - t0) * 1000:.0f} ms] {r.detail}", flush=True)
     return r
 

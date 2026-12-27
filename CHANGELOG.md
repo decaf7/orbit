@@ -11,6 +11,7 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 **Windows, pages and tabs, without Claude**
 
 - "Put Safari and Notes side by side."
+- When an order lacks its most important word, she asks at once: "Orbit, open" gets "Open what?", and your answer completes it. Before, that only worked without internet.
 - "Duplicate this tab", "open a private window", "find the word price on this page", "scroll right", and a right-click or double-click where the pointer is.
 - More shortcuts by name: history, bookmarks, Spotlight, emoji, a new folder in Finder, a screenshot of one window or a part.
 
