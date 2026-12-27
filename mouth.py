@@ -2365,7 +2365,7 @@ class Mouth:
     def _load_voices(self) -> dict:
         """The voice he chose (settings.json), else the default one, else what she had before that."""
         folder = self.home / "voices"
-        read = lambda f: json.loads(f.read_text()) if f.exists() else {}
+        read = lambda f: x if f.exists() and isinstance(x := json.loads(f.read_text()), dict) else {}
         old = {"en": {"path": str(OWN_ENGLISH[0]) if OWN_ENGLISH[0].is_file() else "", "text": OWN_ENGLISH[1]}, "ar": {"path": str(folder / "saudi" / "ref-ar.wav") if engine_for("ar") != MAC_ARABIC else ""}}
         try:
             chosen, default = read(self.home / "settings.json"), read(folder / DEFAULT_VOICE / "voice.json")
@@ -2375,6 +2375,9 @@ class Mouth:
         out = {}
         for lang in ("en", "ar"):
             for base in (chosen.get(f"voice_{lang}"), default.get(lang), old[lang]):
+                if base and not (isinstance(base, dict) and isinstance(base.get("path"), str) and isinstance(base.get("text", ""), str)):
+                    self._log(f"the settings for her {lang} voice make no sense, so she takes the next one")
+                    continue
                 if base and (not base["path"] or Path(base["path"]).is_file()):
                     break
                 if base:

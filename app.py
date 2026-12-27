@@ -322,7 +322,7 @@ class App:
         comp = self.comp = Computer()
         how = dict(overlay=self.overlay, shot_size=(comp.shot_w, comp.shot_h), model=self.model(),
                    silent=self.silent, vault=self.vault)
-        self.parts.mind = Mind(post, effort=self.set.get("effort", "low"), **how)
+        self.parts.mind = Mind(post, effort="medium" if self.set.get("effort") == "medium" else "low", **how)
         from live_brush import LiveBrush
         from live_open import Early, Warm
         if not os.environ.get("ORBIT_HOME"):
@@ -653,7 +653,7 @@ class App:
 
     def push_config(self) -> None:
         self.overlay.config(silent=self.silent, work=self.working, listening=not getattr(self.core, "paused", False), mic=not getattr(self.core, "no_mic", False),
-                            net=(getattr(self.core, "net_kind", "") or "offline") if getattr(self.core, "offline", False) else "alone" if getattr(self.core, "alone", False) else "", effort=self.set.get("effort", "low"),
+                            net=(getattr(self.core, "net_kind", "") or "offline") if getattr(self.core, "offline", False) else "alone" if getattr(self.core, "alone", False) else "", effort="medium" if self.set.get("effort") == "medium" else "low",
                             voice=True, own_screen=None, open_at_login=bool(self.set.get("open_at_login")), speed=self.set.get("speed", "balanced"), model=self.model(),
                             sounds=self.set.get("sounds") is not False, seen=bool(getattr(self, "share", None) and self.share.seen),
                             terminal=self.parts.terminal.state if self.parts.terminal else "")

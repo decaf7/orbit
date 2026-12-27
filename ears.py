@@ -135,6 +135,21 @@ class Utt:
     torn: bool = False                              # that one was not there from the first word on: it got the sentence later, in one go
 
 
+class Faults:
+    """An error in one line of sound or words must not end the thread that carries all of them. Told the first time, then every hundredth."""
+
+    def __init__(self, log, what: str) -> None:
+        self.log, self.what, self.seen = log, what, {}
+
+    def __call__(self, e: Exception) -> None:
+        key = f"{type(e).__name__}: {e}"
+        n = self.seen[key] = self.seen.get(key, 0) + 1
+        if n == 1 or n % 100 == 0:
+            self.log(f"[ears: {self.what}: {key}{f' ({n} times)' if n > 1 else ''}]")
+        if len(self.seen) > 50:
+            self.seen.clear()
+
+
 class Hear:
     """The live recogniser process. Survives crashes; `ok` is False while it is away.
     Nothing here waits for it: what does not fit into its pipe waits in `rest`, and one that takes no sound is ended."""
@@ -155,7 +170,7 @@ class Hear:
         threading.Thread(target=self._run, daemon=True, name="hear").start()
 
     def _run(self) -> None:
-        falls = 0                                   # in a row that did not last 20 s
+        falls, fault = 0, Faults(self.log, "live words")         # falls: in a row that did not last 20 s
         while not self.closing:
             ready = None
             try:
@@ -183,19 +198,24 @@ class Hear:
                     e = json.loads(line)
                 except ValueError:
                     continue
-                k = e.get("ev")
-                if k == "ready":
-                    ready = time.monotonic()
-                    (self.on_ready or (lambda go: go()))(self._go)
-                    self.log("[ears: live words ready, English and Arabic]")
-                elif k in ("part", "final"):
-                    self.on_words(e)
-                elif k == "flushed":
-                    with self.cv:
-                        self.flushed = max(self.flushed, e["n"])
-                        self.cv.notify_all()
-                elif k in ("error", "installing"):
-                    self.log(f"[ears: {line.decode(errors='replace').strip()}]")
+                try:
+                    k = e.get("ev")
+                    if k == "ready":
+                        ready = time.monotonic()
+                        (self.on_ready or (lambda go: go()))(self._go)
+                        self.log("[ears: live words ready, English and Arabic]")
+                    elif k in ("part", "final"):
+                        self.on_words(e)
+                    elif k == "flushed":
+                        with self.cv:
+                            self.flushed = max(self.flushed, e["n"])
+                            self.cv.notify_all()
+                    elif k in ("error", "installing"):
+                        self.log(f"[ears: {line.decode(errors='replace').strip()}]")
+                        if k == "error" and e.get("lang") and ready and time.monotonic() - ready > 20:      # one of the two languages ended in the middle, the process goes on without it. At the start it means: not on this Mac
+                            self.restart()
+                except Exception as err:  # noqa: BLE001
+                    fault(err)
             self.ok = False
             p.kill()                                # it may only have closed its output
             p.wait()
@@ -463,10 +483,16 @@ class Ears:
     def stop(self) -> None:
         self._stopping.set()
         self.words.close()
-        if self._p:
+        if p := self._p:
             try:
-                self._p.stdin.close()
+                p.stdin.close()
             except OSError:
+                pass
+            try:
+                p.wait(1.0)                         # it gives his microphone back by itself; a frozen one would keep it
+            except subprocess.TimeoutExpired:
+                p.kill()
+            except AttributeError:
                 pass
 
     def pause(self, on: bool) -> None:
@@ -531,7 +557,7 @@ class Ears:
 
     # ---- the microphone ----------------------------------------------------------
     def _mic(self) -> None:
-        wait, falls = 0.5, 0
+        wait, falls, fault = 0.5, 0, Faults(self.log, "microphone")
         while not self._stopping.is_set():
             try:
                 self._p = p = subprocess.Popen([str(NATIVE / "orbit-ear"), *(["plain"] if self.mode == "plain" else [])],
@@ -547,10 +573,13 @@ class Ears:
                 self._tell("device " + self.pinned)
             t0 = time.time()
             while (d := p.stdout.read(BLOCK * 4)) and len(d) == BLOCK * 4:
-                a = np.frombuffer(d, np.float32)
-                saying = voice_message.busy()
-                if saying != self._saying:
-                    self._hold(saying)
+                a, saying = np.frombuffer(d, np.float32), self._saying
+                try:
+                    saying = voice_message.busy()
+                    if saying != self._saying:
+                        self._hold(saying)
+                except Exception as e:  # noqa: BLE001 - without this thread she is deaf
+                    fault(e)
                 self._safe_push(a * 0 if saying and not self._kept else a, time.time())       # her own voice, on its way into a chat
             if self._stopping.is_set():
                 return
@@ -618,27 +647,31 @@ class Ears:
             t = threading.Timer(self.CALL_OVER, lambda: heard.is_set() or getattr(self, "_p", p) is not p or self._on_call([]))
             t.daemon = True
             t.start()
+        fault, why = Faults(self.log, "microphone's news"), ""
         for line in p.stderr:
             try:
                 e = json.loads(line)
-            except ValueError:
+                if e.get("ev") == "mic":
+                    self.source = e["mode"]
+                    if self._saying and e["mode"] == "plain" and not voice_message.CABLES.search(e["device"]):
+                        self._kept = True
+                        voice_message.KEPT.touch()
+                    if self.tap_voice:
+                        self.tap_voice(e["mode"] == "plain")
+                    self.log(f"[ears: {e['device']}, {'the Mac removes its own sound' if e['mode'] == 'voice' else 'plain microphone'}]")
+                elif e.get("ev") == "mic_users":
+                    heard.set()
+                    voice_message.let_go(e["apps"])
+                    self._on_call([a for a in e["apps"] if CALL_APPS.search(a) and not voice_message.hers(a)])
+                elif e.get("ev") == "change":
+                    self.log(f"[ears: sound setup changed: {e.get('why')}]")
+                elif e.get("ev") == "error" and e.get("why") != why:      # the same one again and again fills the log
+                    why = e.get("why")
+                    self.log(f"[ears: microphone: {why}]")
+            except json.JSONDecodeError:
                 continue
-            if e.get("ev") == "mic":
-                self.source = e["mode"]
-                if self._saying and e["mode"] == "plain" and not voice_message.CABLES.search(e["device"]):
-                    self._kept = True
-                    voice_message.KEPT.touch()
-                if self.tap_voice:
-                    self.tap_voice(e["mode"] == "plain")
-                self.log(f"[ears: {e['device']}, {'the Mac removes its own sound' if e['mode'] == 'voice' else 'plain microphone'}]")
-            elif e.get("ev") == "mic_users":
-                heard.set()
-                voice_message.let_go(e["apps"])
-                self._on_call([a for a in e["apps"] if CALL_APPS.search(a) and not voice_message.hers(a)])
-            elif e.get("ev") == "change":
-                self.log(f"[ears: sound setup changed: {e.get('why')}]")
-            elif e.get("ev") == "error":
-                self.log(f"[ears: microphone: {e.get('why')}]")
+            except Exception as err:  # noqa: BLE001 - a call would never be noticed again
+                fault(err)
 
     def _basic_mic(self) -> None:
         import sounddevice as sd
@@ -813,12 +846,17 @@ class Ears:
         except Exception as e:
             self.log(f"[ears: early words: {type(e).__name__}: {e}]")
 
+    _turn_fails = 0                                 # in a row
+
     def _ask_turn(self, u: Utt, audio) -> None:
         try:
             u.done = self.turn_end(audio)
+            self._turn_fails = 0
         except Exception as e:
-            self.log(f"[ears: turn model: {e}]")
-            self.turn_end = None
+            self._turn_fails += 1
+            self.log(f"[ears: turn model: {e}{'; using pauses only' if self._turn_fails >= 3 else ''}]")
+            if self._turn_fails >= 3:               # once may be chance: it costs only this sentence
+                self.turn_end = None
 
     def _end(self, u: Utt, t: float) -> None:
         u.over, u.end, u.t_end = True, self.words.pos(), t - u.silent / SEC
