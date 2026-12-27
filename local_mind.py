@@ -35,6 +35,7 @@ MIN_MEMORY = 7.5         # GB in the Mac; under that she leaves it out
 BEFORE = ".before"       # install.py keeps the model before the newest one under this name
 TRUST, TRUSTED = 3 * 86400.0, 10        # after so many seconds beside it, and so many right ideas in one go without a "no", the new one has shown that it works
 IDLE = 1800.0            # seconds without a question: the memory goes back to the Mac
+STUCK = 90.0            # seconds: a start that takes longer than this hangs (as in second.py)
 WORDS = 18
 SOON = 12.0              # seconds in which "no, not that" is about what she just did
 STRIKES = 2              # wrong this often since she started: that command is Claude's again
@@ -1377,6 +1378,12 @@ class LocalMind:
 
     def look_after(self) -> None:
         """Every half minute or so: give the memory back when the Mac has none left or nobody asks. His next word brings it back."""
+        if self.p and not self.ready and self.began > 0 and self.p.poll() is None and time.monotonic() - self.began > STUCK:       # it lives and never gets ready: every small order went to Claude until she was opened anew
+            self.tired += 1
+            rest = 0 if self.tired < 2 else min(1800, 60 * 2 ** (self.tired - 2))
+            self.rests = time.monotonic() + rest
+            self.log(f"[local mind] not ready after {STUCK:.0f} s: ended, his next word starts a new one" + (f", in {rest} s at the earliest" if rest else ""))
+            return self.stop()
         if self.p and (not self.weighed and hardware.pressure() >= 4 or time.monotonic() - self.used > self.idle):
             self.log("[local mind] resting: " + ("the Mac needs the memory" if time.monotonic() - self.used <= self.idle else "not needed for a while"))
             self.stop()
