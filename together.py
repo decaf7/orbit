@@ -62,6 +62,7 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     now: list[Step] = []
     rest: list[str] = []
     guessed: list[Step] = []                             # what the local mind read into a part of it
+    bare = False                                         # a part of it was only a name, no order
     asked: list[tuple[int, Step, str]] = []              # the time, the battery: an answer. With something left for her mind, it all comes from there
     for i, clause in enumerate(clauses):
         if rest and _DICTATES.search(" ".join(rest)):
@@ -71,6 +72,7 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
         if got is None and think and not _POINTS.search(clause) and not _DICTATES.search(clause):
             got = think(clause, "ar" if arabic else "en", ctx)
             guessed += got or []
+            bare = bare or bool(got) and got[0].op == "open" and bool(t := actions.resolve(clause)) and t.name == got[0].args.get("name")
         if not got or not all(s.op in (AFTER if rest else AHEAD) for s in got) or any(s.op == "quit" and not s.args.get("app") for s in got):
             rest.append(clause)
             continue
@@ -90,6 +92,8 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     if len(now) == 1 and now[0].op == "volume":
         if not (now := instant._sense(text, now)):       # "it's too bright, crank it up" is the light
             return [], []
+    if rest and bare:
+        return [], []                                    # "Notes and Mail are both fine": nobody asked for Notes
     if rest and any(s.op == "quit" for s in now) and not all(_BESIDE.match(c.strip()) for c in rest):
         return [], []
     if rest and asked:
