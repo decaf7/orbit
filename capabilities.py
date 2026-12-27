@@ -27,6 +27,9 @@ ORDERS = {
 LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs him
 
 
+ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard, which app this is", ORDERS["tell"][1])
+
+
 class Tool(NamedTuple):
     """One of Claude's tools. Every column is asked by somebody: needs by can.tool before it is tried, mistake and proof by mac_mcp._honest after it, most by report.py."""
     needs: str               # only what it surely can't work without: permissions (keys of needs.py), "net", "app:This|or that"

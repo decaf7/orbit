@@ -1034,6 +1034,18 @@ def _ar_chord(m, st):
     return st.step("press", keys=chord) if all(mods) and mods and chord in _CHORDS and not st.opened else None
 
 
+# ---- how it is now ----
+for _what, _en, _ar in (
+        ("volume", r"(?:what(?:'s| is) (?:the |my )?(?:volume|sound level|volume level)(?: (?:at|on|set to|level))?|(?:what|how high|how loud) is the volume(?: (?:at|on|set to|right now))?|how loud is (?:it|the (?:mac|sound))(?: set)?|what volume (?:is it|are we)(?: (?:at|on))?)(?: right now)?", r"(?:كم|وش) (?:مستوي )?(?:ال)?صوت(?: (?:الحين|عليه|واصل))?|(?:ال)?صوت (?:علي )?كم"),
+        ("brightness", r"(?:what(?:'s| is) (?:the |my )?(?:screen )?brightness(?: level)?(?: (?:at|on|set to))?|how bright is (?:the|my) screen)(?: right now)?", r"كم (?:مستوي )?(?:ال)?(?:اضاءه|سطوع)(?: (?:الشاشه|الحين))*|(?:ال)?(?:اضاءه|سطوع) (?:علي )?كم"),
+        ("memory", r"how much (?:memory|ram) (?:is (?:free|left|available)|do i have (?:free|left|available))|how much free (?:memory|ram)(?: (?:is there|do i have|is left))?|what(?:'s| is) (?:the |my )?free (?:memory|ram)", r"(?:كم|وش) (?:باقي |بقي )?(?:من )?(?:ال)?(?:ذاكره|رام)(?: (?:ال)?(?:فاضي|فاضيه|متاحه|باقيه|المتبقيه))"),
+        ("tabs", r"how many tabs (?:do i have|have i got|are)(?: (?:open|there))?(?: open)?(?: right now)?|(?:number of|count my) (?:open )?tabs", r"كم (?:التبويب|تبويب|تاب)(?: (?:عندي|فاتح|مفتوح|مفتوحه))+"),
+        ("clipboard", r"what(?:'s| is) (?:on|in) (?:my |the )?clipboard|read(?: me)?(?: out)? (?:my |the )?clipboard|what did i (?:just )?copy|show(?: me)? (?:my |the )?clipboard", r"وش (?:في |علي |ب)(?:ال)?(?:حافظه|كليب ?بورد)|وش (?:نسخت|اللي نسخته|اخر شي نسخته)|اقر(?:ي|اي|ا)?(?: لي)? (?:ال)?حافظه"),
+        ("this_app", r"(?:what|which) (?:app|application|program) is (?:this|open now|in front)|what app am i (?:in|on|using)", r"(?:وش|ايش|اي) (?:هال|هذا ال)(?:تطبيق|برنامج)|وش (?:ال)?(?:تطبيق|برنامج) (?:هذا|اللي قدامي|اللي فاتحه)")):
+    for _lang, _rx in (("en", _en), ("ar", _ar)):
+        _rule(_lang, _rx)(lambda m, st, what=_what: st.step("tell", what=what) if not st.opened else None)
+
+
 # sound, light, media
 _TURN = r"(?:turn|put|bring|crank|take|pull|get)"
 _SOUND = r"(?:the |my |its |mac |system )*(?:volume|sound|audio)"

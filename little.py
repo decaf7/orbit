@@ -80,6 +80,94 @@ def yours(t: str) -> str:
     return re.sub(r"\b(my|i am|i'm|i|me|myself|mine)\b", lambda m: {"my": "your", "i am": "you are", "i'm": "you're", "i": "you", "me": "you", "myself": "yourself", "mine": "yours"}[m[0].lower()], t, flags=re.I)
 
 
+# ---- how it is now: only read, nothing is changed -----------------------------------------------------------------------
+def _volume_now(a, ar):
+    import actions
+    ok, out = actions._osa('set s to (get volume settings)\nreturn (output volume of s as text) & "," & (output muted of s)')
+    level, _, muted = out.partition(",")
+    if not ok or not level.strip().isdigit():
+        return False, "", "these speakers don't tell their volume"
+    if muted.strip() == "true":
+        return True, f"الصوت مكتوم، وهو على {level.strip()} بالمية." if ar else f"It's muted, at {level.strip()} percent.", out
+    return True, f"الصوت على {level.strip()} بالمية." if ar else f"The volume's at {level.strip()} percent.", out
+
+
+def _brightness_now(a, ar):
+    import ctypes
+    import actions
+    import Quartz
+    try:
+        ds, now = actions._private("DisplayServices"), ctypes.c_float()
+        if ds.DisplayServicesGetBrightness(ctypes.c_uint32(Quartz.CGMainDisplayID()), ctypes.byref(now)):
+            return False, "", "this screen doesn't tell its brightness"
+    except (OSError, AttributeError) as e:
+        return False, "", str(e)
+    n = round(now.value * 100)
+    return True, f"الإضاءة على {n} بالمية." if ar else f"The brightness is at {n} percent.", f"brightness {n}"
+
+
+def memory_now() -> tuple[int, int]:
+    """(percent of the memory that is free to use, gigabytes built in), as macOS itself counts it. (-1, 0) when it doesn't say."""
+    import ctypes
+    libc, level, size = ctypes.CDLL(None), ctypes.c_int(-1), ctypes.c_uint64(0)
+    for name, box in ((b"kern.memorystatus_level", level), (b"hw.memsize", size)):
+        if libc.sysctlbyname(name, ctypes.byref(box), ctypes.byref(ctypes.c_size_t(ctypes.sizeof(box))), None, 0):
+            return -1, 0
+    return level.value, round(size.value / 2 ** 30)
+
+
+def _memory(a, ar):
+    free, total = memory_now()
+    if free < 0:
+        return False, "", "macOS does not say how much memory is free"
+    gb = round(free * total / 100)
+    return True, f"فاضي حوالي {free} بالمية من الذاكرة، يعني {gb} قيقا من {total}." if ar else f"About {free} percent of the memory is free, {gb} of {total} gigabytes.", f"{free}% of {total} GB"
+
+
+def _tab_count(a, ar):
+    import actions
+    front = actions._name(actions.front_pid())
+    name = front if front in actions.CHROMIUM | {"Safari"} else actions.default_browser().name
+    if name not in actions.CHROMIUM | {"Safari"} or not actions.running(name) or not (tabs := actions._tabs_of(name)):
+        return False, "", f"{name} did not give its tabs"
+    n, w = len(tabs), len({t[0] for t in tabs})
+    if ar:
+        return True, ("تبويب واحد" if n == 1 else "تبويبين" if n == 2 else f"{n} {'تبويبات' if n < 11 else 'تبويب'}") + f" في {name}" + (f"، في {w} نوافذ" if w > 2 else "، في نافذتين" if w == 2 else "") + ".", f"{n} tabs"
+    return True, f"{n} tab{'s' * (n > 1)} in {name}" + (f", in {w} windows" if w > 1 else "") + ".", f"{n} tabs"
+
+
+def clipboard() -> tuple[str, bool, str]:
+    """(the text on it, marked as secret by the app that put it there, what else it is: "picture", "files", "")."""
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+    board = NSPasteboard.generalPasteboard()
+    kinds = [str(t) for t in board.types() or []]
+    return (str(board.stringForType_(NSPasteboardTypeString) or ""), any("Concealed" in t for t in kinds),
+            "files" if "public.file-url" in kinds else "picture" if any(t in ("public.png", "public.tiff", "public.jpeg") for t in kinds) else "")
+
+
+def _clipboard(a, ar):
+    from memory import is_secret
+    text, hidden, other = clipboard()
+    if hidden or text and is_secret(text):               # the room may hear it; her log never gets a word of it
+        return True, "شكله كلمة سر أو رقم خاص، فما راح أقراه بصوت." if ar else "It looks like a password or a private number, so I won't read it out.", "something private is on the clipboard"
+    if other == "files":
+        return True, f"ملف: {text.strip()[:80]}." if ar and text else "ملف." if ar else f"A file: {text.strip()[:80]}." if text else "A file.", "a file is on the clipboard"
+    text = " ".join(text.split())
+    if not text:
+        return True, ("صورة." if other else "الحافظة فاضية.") if ar else "A picture." if other else "The clipboard's empty.", other or "empty"
+    short = text if len(text) <= 200 else text[:200].rsplit(" ", 1)[0] + ("، وفيه زيادة" if ar else ", and it goes on")
+    return True, f"{'مكتوب' if ar else 'It says'}: {short.rstrip('.')}.", f"{len(text)} letters on the clipboard"
+
+
+def _this_one(a, ar):
+    import actions
+    name = actions._name(actions.front_pid())
+    return (True, f"هذا {name}." if ar else f"This is {name}.", name) if name else (False, "", "no app is in front")
+
+
+READINGS = {"volume": _volume_now, "brightness": _brightness_now, "memory": _memory, "tabs": _tab_count, "clipboard": _clipboard, "this_app": _this_one}
+
+
 def number(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 else f"{x:,.2f}".rstrip("0").rstrip(".")
 
@@ -190,6 +278,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
             return False, "", f"{len(on)} timers are running, so it is not clear which one: " + "; ".join(f"due {time.strftime('%H:%M:%S', time.localtime(r['due']))} “{r['text']}”" for r in on)
         gone = p.drop(p.key(on[0]))
         return gone, ("لغيت المؤقت." if ar else "Timer's off.") if gone else "", "the timer is gone" if gone else "the timer could not be removed"
+    if what in READINGS:
+        return READINGS[what](a, ar)
     if what == "sum":
         return True, f"{number(a['is'])}." if ar else f"That's {number(a['is'])}.", f"{a.get('of', '')} = {a['is']}"
     if what == "coin":
