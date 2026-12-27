@@ -39,6 +39,7 @@ class Part:
     busy: Callable[[], bool] = lambda: False
     often: float = 1.0                      # learned: it came back too soon, so it must have been unused for this many times as long
     gone: float | None = None               # when it was given back
+    last: Callable[[], bool] = lambda: False            # goes only when macOS says critical, and nobody else has anything left to give
 
     def cost(self, now: float) -> float:
         idle = now - self.used()
@@ -62,10 +63,10 @@ def choose(parts: list[Part], how: int, now: float) -> list[Part]:
             (able if idle >= REST[how] * p.often else held).append((mb / max(0.01, p.cost(now)), mb, p))
     # A part that is only held back because it came back too soon has its turn soon. Until then nothing goes whose return costs him more than twice as much:
     # on a full Mac the quick brain stayed and her voice went in its place, and his first word after a pause waited 2 s for it.
-    most = 2 * min((p.back * p.felt for _, _, p in held), default=float("inf"))
-    able = [a for a in able if a[2].back * a[2].felt <= most]
+    most = 2 * min((p.back * p.felt for _, _, p in held if not p.last()), default=float("inf"))
+    able = [a for a in able if a[2].back * a[2].felt <= most and (how == 2 or not a[2].last())]
     out, got = [], 0.0
-    for _, mb, p in sorted(able, key=lambda a: -a[0]):
+    for _, mb, p in sorted(able, key=lambda a: (a[2].last(), -a[0])):
         if got >= WANT[how]:
             break
         out.append(p)
@@ -90,6 +91,7 @@ class Keeper:
         self.parts, self.log, self.note, self.look, self.now, self.talking = parts, log, note, look, now, talking
         self.swaps: deque[tuple[float, float]] = deque()
         self.level, self.last, self.since, self.stop = 0, -1e9, None, threading.Event()
+        self.bare = False       # critical, and nobody has anything left to give, except who goes last
 
     def turn(self) -> list[str]:
         """One look, and what had to go."""
@@ -100,6 +102,7 @@ class Keeper:
         self.level = level(m, m.swap - min(s for _, s in self.swaps))
         learn(self.parts, now)
         self.since = None if not self.level else now if self.since is None else self.since
+        self.bare = self.level == 2 and all(p.last() for p in choose(self.parts, 2, now))
         if self.level == 1 and now - self.since < LASTS:
             return []
         if not self.level or now - self.last < AGAIN[self.level] or self.talking() and self.level < 2:

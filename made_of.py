@@ -3,6 +3,7 @@ here for its version. A newer one is a new line here; install.py notices that th
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -20,8 +21,11 @@ class Part:
 
 
 HF = "https://huggingface.co/"
-ROOM = 15.5                    # GB of memory in the Mac: below this the careful listener is the small one
-PLENTY = 20.0                  # from here on always the big one; between the two (16 and 18 GB) both are there, and the small one listens while the Mac is full
+# The careful listener. The big one hears better, Arabic and English, above all in noise and when somebody else talks (4,678 clips, 27 Dec 2026), so everybody
+# gets it wherever it can live, and is never moved to the small one without being told (second.py). Numbers are GB of memory in the Mac.
+BIG_FROM = 11.0                # below this it can't live at all: with her voice and her quick brain she would need 6 GB, and macOS has 3 of the 8
+PLENTY = 20.0                  # below this both are on the disk: the small one listens while macOS itself says that memory is critical
+ENGLISH_SMALL = False          # True: who speaks only English has the small one on every Mac. Off: in the listening test it made a third more mistakes in English too
 TURN = Part("knows when he has finished", HF + "pipecat-ai/smart-turn-v3/resolve/", "f766f81d3cfdf7737ac64aad813d91bbfd56bf93", "smart-turn-v3.2-cpu.onnx",
             "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f", 0.01, 0, "small enough for the processor", "turn")
 VAD = Part("notices that somebody speaks", "https://raw.githubusercontent.com/snakers4/silero-vad/", "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01", "src/silero_vad/data/silero_vad.onnx",       # v6.3
@@ -32,9 +36,16 @@ EARS_SMALL = Part("careful listener, small", "mlx-community/cohere-transcribe-2.
                   "f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f", 0.6, 0, "the same family, for a Mac with little memory")
 
 
-def ears(memory: float) -> tuple[Part, ...]:
-    """The careful listeners a Mac with this much memory (GB) needs on its disk. 0 = not known."""
-    return (EARS_SMALL,) if 0 < memory < ROOM else (EARS, EARS_SMALL) if 0 < memory < PLENTY else (EARS,)
+def only_english(home: Path) -> bool:
+    """He set her up without Arabic (install.py --english), and has not spoken it since."""
+    return (home / "voices/english-only").exists() and not (home / "voices/arabic-spoken").exists()
+
+
+def ears(memory: float, english: bool = False) -> tuple[Part, ...]:
+    """The careful listeners such a Mac needs on its disk, the one that listens first. 0 = not known. english: he speaks nothing else."""
+    if 0 < memory < BIG_FROM or english and ENGLISH_SMALL:
+        return (EARS_SMALL,)
+    return (EARS, EARS_SMALL) if 0 < memory < PLENTY else (EARS,)
 
 
 CLIP = Part("learns a voice from a clip", "mlx-community/S3TokenizerV2", "e0c9886f0e1c35ae85b1f27277416fb19fc72bec", "model.safetensors",

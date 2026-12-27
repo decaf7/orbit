@@ -29,9 +29,10 @@ import made_of
 
 def only_english() -> bool:
     """He told setup that he speaks no Arabic with her (install.NO_ARABIC). Then Arabic is no guess either: single English words came out right in 88 of 100 instead of 84."""
-    return (Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "voices/english-only").exists()
+    return made_of.only_english(Path(os.environ.get("ORBIT_HOME") or HOME))
 
 HERE = Path(__file__).resolve().parent
+HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 VENV = Path.home() / ".orbit" / "ears-venv" / "bin" / "python"
 FALLBACK = "mlx-community/whisper-large-v3-turbo"
 OWNER = ""             # a name to mend after "يا"; other names are mended by hearing.fix_names
@@ -77,25 +78,85 @@ class Whisper:
 
 class Second:
     SMALL = made_of.EARS_SMALL.place
-    ROOM = made_of.ROOM       # GB of memory in the Mac: below this the careful listener is the small one (0.6 GB on the disk, not 2.6)
-    PLENTY = made_of.PLENTY # from here on the big one always, unless macOS itself says that memory is short
-    NEEDS = 3.6             # GB that must be free on a Mac between the two (16 and 18 GB): the big one, and 1 GB for him
+    LASTS = 60.0            # critical for so long without a break, though everything else that is idle has gone: then the small one listens. A peak changes nothing
+    STAY, CALM = 1200.0, 60.0       # then it stays for at least this long, and critical must be over for this long: no going to and fro
+    EASY = 600.0            # or sooner: so long with real room for the big one
+    # Where this person stands: the small one listens though the big one should ("full", "broken" or ""), since when; critical / fine since when
+    light, _since, _stay, _back, _bad, _fine, _room, _told = "", 0.0, STAY, -1e9, None, None, None, ""
 
-    @classmethod
-    def _env(cls) -> dict:
-        """The big listener on a Mac with 8 GB, or on a full one with 16, would push everything else out of the memory. The small one only where
-        it is already on the disk: nothing is fetched while he talks."""
+    @staticmethod
+    def _here(p) -> bool:
+        return (Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub" / ("models--" + p.place.replace("/", "--"))).is_dir()
+
+    def _meant(self) -> str:
+        """Which one this person should have on this Mac: "big", or why not. Only what lies on the disk counts: nothing is fetched while he talks."""
         import hardware
-        hub = Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface") / "hub"
-        has, now = hardware.this().memory, hardware.memory()
-        full = 0 < has < cls.PLENTY and has * now.free / 100 < cls.NEEDS
-        small = (0 < has < cls.ROOM or full or now.tight) and (hub / ("models--" + cls.SMALL.replace("/", "--"))).is_dir()
-        return {**os.environ, **({"ORBIT_SECOND_MODEL": cls.SMALL} if small and "ORBIT_SECOND_MODEL" not in os.environ else {})}
+        english = made_of.only_english(HOME)
+        if made_of.ears(hardware.this().memory, english)[0] is not made_of.EARS:
+            return "english" if english and made_of.ENGLISH_SMALL else "small mac"
+        return "big" if self._here(made_of.EARS) else "missing"
 
-    def __init__(self, limit: float = 3.0, log=print, command=None, fallback=None, retry: float = RETRY, rest: float = 0.0) -> None:
+    def _small(self) -> bool:
+        return self._here(made_of.EARS_SMALL) and (bool(self.light) or self._meant() != "big")
+
+    def _env(self) -> dict:
+        self._watch()
+        return {**os.environ, **({"ORBIT_SECOND_MODEL": self.SMALL} if self._small() and "ORBIT_SECOND_MODEL" not in os.environ else {})}
+
+    @property
+    def precious(self) -> bool:
+        """The big one: everything else goes before it."""
+        return not self._small()
+
+    def _watch(self) -> None:
+        """Who should have the big listener is on the small one only while macOS itself says critical, or when the big one can't be loaded."""
+        import hardware
+        m, now = hardware.memory(), time.monotonic()
+        self._bad = None if m.pressure < 4 else now if self._bad is None else self._bad
+        self._fine = now if self._bad is None and self._fine is None else None if self._bad is not None else self._fine
+        self._room = None if not self.light or m.tight or hardware.fits(3.6) is not True else now if self._room is None else self._room
+        if not self.light:
+            if self._bad is not None and now - self._bad >= self.LASTS and self._meant() == "big" and self._here(made_of.EARS_SMALL) and self.nothing_else():
+                self.light, self._since = "full", now
+                self._stay = min(3600.0, self._stay * 2) if now - self._back < 3600 else self.STAY       # full again so soon: longer this time
+        elif self.light == "full" and self._up and not self._on_small and self._bad is None:
+            self.light = ""                         # it passed before the big one had to go
+        elif (now - self._since >= self._stay or self._room is not None and now - self._room >= self.EASY) and self._fine is not None and now - self._fine >= self.CALM \
+                and time.time() - self._used > self.CALM and not self._wait and not self.talk():
+            self.light, self._back = "", now
+            if self._up:
+                self.give_back()                    # the big one comes with his next words
+            self._say("")
+
+    def _say(self, what: str) -> None:
+        """Once each time it changes; what will not change on this Mac once and never again."""
+        for_good, mark = what in ("small mac", "missing"), HOME / "voices" / "listener-told"
+        if what == self._told or for_good and mark.exists():
+            return
+        self._told = what
+        try:
+            for_good and mark.touch()
+            self.tell and self.tell(what)
+        except Exception as e:                      # a note must never cost him her ears
+            self.log(f"[second opinion: {type(e).__name__}: {e}]")
+
+    def _heard(self, a: dict) -> None:
+        """Somebody who wanted no Arabic speaks it after all: from now on he has the listener of both languages, if it is on this Mac."""
+        if a.get("lang") == "ar" and not a.get("unsure") and len(str(a.get("text", "")).split()) >= 2 and made_of.only_english(HOME):
+            try:
+                (HOME / "voices" / "arabic-spoken").touch()
+            except OSError as e:
+                self.log(f"[second opinion: {e}]")
+            if self._on_small and not self._small():
+                self._used = 0.0                # it goes when nobody speaks, and the big one comes with his next words
+
+    def __init__(self, limit: float = 3.0, log=print, command=None, fallback=None, retry: float = RETRY, rest: float = 0.0, tell=None, talk=lambda: False, nothing_else=lambda: True) -> None:
         """limit: seconds to wait for an answer. rest: the model (2.6 GB) is only in memory while it is needed: it
         comes with the first question and goes after this many seconds without one; 0 = always there. command / fallback can be replaced in tests:
-        fallback() -> (audio, prefer) -> str, loaded only when it is needed."""
+        fallback() -> (audio, prefer) -> str, loaded only when it is needed. tell(what): he should know which one listens (App.listens).
+        talk(): he or she speaks right now, so nothing changes. nothing_else(): whatever else is idle has already left the memory."""
+        self.tell, self._on_small = tell, False
+        self.talk, self.nothing_else = talk, nothing_else
         self.limit, self.log, self.retry = limit, log, retry
         self.command = command or [str(VENV), "-u", str(HERE / "second_server.py")]
         self.last: dict = {}                        # the latest answer with its numbers, for the log
@@ -131,6 +192,7 @@ class Second:
                 a = self._ask(x, prefer, limit)
                 if a is not None:
                     self.last = a
+                    self._heard(a)
                     return None if a.get("unsure") else fix_name(a["text"], owners_name())
             if self._old is not None:
                 return self._ask_old(x, prefer)
@@ -208,6 +270,8 @@ class Second:
                 continue
             good = self.last_start_ok and time.time() - started > 30
             bad = 0 if good else bad + 1
+            if bad == 2 and not self.last_start_ok and not self._on_small and self._here(made_of.EARS_SMALL) and "ORBIT_SECOND_MODEL" not in os.environ:
+                self.light, self._since, bad, wait = "broken", time.monotonic(), 0, 0.5       # twice not even ready: the small one is better than none
             wait = min(wait * 2, 8) if not good else 0.5 if self._hung < 3 else min(900, 60 * 2 ** (self._hung - 3))      # too slow a Mac: 2.6 GB are not loaded for nothing for ever
             if bad >= 3:                            # it is not coming back soon: let the old model listen
                 self.log(f"[second opinion: {why or 'the process keeps stopping'}; using the older model]")
@@ -222,7 +286,9 @@ class Second:
     def _live(self) -> str:
         """Start the process and read its answers until it ends. Returns why it ended, if it said so."""
         self.last_start_ok = False
-        env = {**self._env(), "HF_HUB_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false"}
+        env = self._env()
+        self._on_small = env.get("ORBIT_SECOND_MODEL") == self.SMALL
+        env = {**env, "HF_HUB_OFFLINE": "1", "TOKENIZERS_PARALLELISM": "false"}
         p = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, env=env)
         self._p, why = p, ""
@@ -242,6 +308,8 @@ class Second:
                     self._came.set()
                     self.log(f"[second opinion ready in {e.get('ms', 0) / 1000:.1f} s, {e.get('mb', 0)} MB]")
                     self._drop_old()
+                    if self._on_small and (what := self.light or self._meant()) != "english":
+                        self._say(what)
                 elif e.get("ev") == "error":
                     why = e.get("why", "")
                 elif "id" in e:
@@ -267,8 +335,13 @@ class Second:
                 if item is NOW:
                     raise queue.Empty
             except queue.Empty:
-                if self._up and not self._wait and time.time() - self._used > self.rest:
+                try:
+                    self._watch()
+                except Exception as e:              # what macOS says is not worth her ears
+                    self.log(f"[second opinion: {type(e).__name__}: {e}]")
+                if self._up and not self._wait and not self.talk() and time.time() - self._used > self.rest:
                     self._need.clear()
+                    self._came.clear()              # who asks at this very moment waits for the next one, he does not go away without an answer
                     self._up, self._asleep = False, True
                     try:
                         self._p.stdin.close()       # it leaves by itself when its input ends

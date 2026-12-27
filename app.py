@@ -396,8 +396,23 @@ class App:
         return ears
 
     def _second(self):
+        from options import talking
         from second import Second
-        return Second(rest=180)
+        return Second(rest=180, tell=lambda what: self.listens(what), talk=lambda: talking() or bool(self.parts.mouth and self.parts.mouth.in_use()),
+                      nothing_else=lambda: not (k := getattr(self, "keeper", None)) or k.bare)
+
+    def listens(self, what: str) -> None:
+        """Which of her two listeners hears him, when that is not the one he should have. Written once, never spoken; "" = it is over."""
+        import made_of
+        import second
+        en, ar = ("I may hear you less well", "يمكن ما أسمعك زين") if made_of.only_english(second.HOME) else ("Arabic may be heard less well", "يمكن ما أسمع العربي زين")
+        text = {"full": {"en": f"Memory is full, so I listen with my smaller listener. {en} for now.", "ar": f"الذاكرة ممتلئة، فأسمعك بالمستمع الصغير. {ar} الحين."},
+                "broken": {"en": f"My big listener doesn't start, so I use the smaller one. {en} for now.", "ar": f"المستمع الكبير ما اشتغل، فأسمعك بالصغير. {ar} الحين."},
+                "small mac": {"en": f"This Mac has too little memory for my big listener, so I use the smaller one. {en}.",
+                              "ar": f"ذاكرة هذا الماك ما تكفي للمستمع الكبير، فأسمعك بالصغير. {ar}."},
+                "missing": {"en": f"My big listener is not on this Mac yet, so I use the smaller one. {en}. The big one comes with the next setup.",
+                            "ar": f"المستمع الكبير مو موجود على هذا الماك، فأسمعك بالصغير. {ar}. الكبير يجي مع التثبيت الجاي."}}.get(what)
+        self.note("listener", *((text, "info", 12.0) if text else ({"en": "I hear you with my big listener again.", "ar": "رجعت أسمعك بالمستمع الكبير."}, "good", 5.0)))
 
     def _routines(self):
         from routines import Routines
@@ -848,7 +863,8 @@ class App:
         if ear and hasattr(ear, "loading") and mouth:
             mouth.others_load = lambda: ear.loading
         if ear and hasattr(ear, "give_back"):
-            parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait)))
+            parts.append(keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait) or getattr(ear, "talk", lambda: False)(),
+                                     last=lambda: getattr(ear, "precious", False)))
         if local:
             local.weighed = True                        # it used to leave by itself at every critical moment, also a second after an order: 27 times an hour
             parts.append(keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
