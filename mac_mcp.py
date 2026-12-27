@@ -384,8 +384,14 @@ def _may_run(question: str, stop: Stop, what: str = guarded.RUNS) -> bool:
     return _ask_him(question, stop, what)
 
 
+# "Send SAR 500", "شحن 50 ريال": the amount makes it money; "Send message" is none.
+AMOUNT = re.compile(r"(?:send|transfer|top up|recharge|rent|pre-?order|join|renew|bid|tip|أرسل|ارسل|إرسال|حوّ?ل|تحويل|شحن|اشحن|جدد|تجديد)(?: (?:now|for|with|مبلغ|بمبلغ))?[ :·–-]*(?:[$€£¥﷼]\s?\d[\d.,]*|(?:SAR|SR|USD|EUR|GBP|AED)\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€£﷼]|(?:SAR|SR|USD|EUR|GBP|AED|riyals?|dollars?|euros?)\b|ر\.?\s?س\b\.?|ريال\w*|دولار\w*))(?:\s?/\s?\w+| (?:per|a) \w+)?", re.I)
+
+
 def _pays_too(name: str) -> bool:
     from memory import fold
+    if AMOUNT.fullmatch(" ".join(name.split())):
+        return True
     plain = fold(" ".join(name.split()))
     return any(AND_PAYS.fullmatch(re.sub(r"^[^\w]+|[\s.…!→»›>]+$", "", x)) for x in (plain, SHORTCUT.sub("", plain)))
 

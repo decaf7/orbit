@@ -30,14 +30,14 @@ SCRIPTS = {"python", "python3", "perl", "ruby", "node"}
 RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
 READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|locals|vars|modules|builtins)\b)", re.S)
-UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--post", re.S)
+UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--(?:post|body)", re.S)
 # What a file says, put into an address or a pipe: nothing is "uploaded", and it is gone all the same.
 READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
 CALLS = r"(?:^|[|;&(\n]\s*|\b(?:do|then|time)\s+)(?:(?:curl|wget|nslookup|dig|host|ping)\b|open\b[^|;&\n]*https?:)"
 CARRIES = re.compile(rf"{CALLS}[^|;&\n]*(?:\$\(|`)[^)`]*(?:{READS})|=[\"']?(?:\$\(|`)[^)`]*(?:{READS}).*(?:{CALLS})[^|;&\n]*\$|\|\s*(?:nc|ncat|telnet)\b|\bnc\b.*<|\bxargs\b.*-I.*\b(?:curl|wget)\b", re.S)
 KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b|(?<![\w.*])\.env(?:\.(?:local|production|development|staging))?(?![\w.])"
                   # sign-ins of programs, passwords and cookies of the browsers, his messages and mails: what mind.permissions keeps from Read
-                  r"|\.config/(?:gh|gcloud|op|hub)\b|\.npmrc\b|\.pypirc\b|\.claude\.json\b|\.claude/\.credentials|\.git-credentials\b|\.docker/config\.json|\.kube\b|(?<![\w])\.azure\b|\.password-store\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.(?:p12|pfx)\b"
+                  r"|\.config/(?:gh|gcloud|op|hub)\b|com\.vercel\.cli/auth\.json|\.vercel/auth\.json|\.config/stripe\b|\.netlify/config\.json|\.npmrc\b|\.pypirc\b|\.claude\.json\b|\.claude/\.credentials|\.git-credentials\b|\.docker/config\.json|\.kube\b|(?<![\w])\.azure\b|\.password-store\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.(?:p12|pfx)\b"
                   r"|\bLogin Data\b|/Web Data\b|\blogins\.json|\bkey[34]\.db|\bcookies\.sqlite|(?:Chrome|Brave-Browser|Edge|Arc|Vivaldi|Chromium)\b.*/History\b|\bplaces\.sqlite|Library/(?:Messages|Mail|Safari)\b|\bnet\.whatsapp\b|\bNoteStore\.sqlite"
                   r"|\bgh\s+auth\s+(?:token|status\b.*\s(?:-t|--show-token))\b|\bgcloud\s+auth\s+(?:\S+\s+)?print-\S*token|\bgit\s+credential(?:-\w+)?\s+(?:fill|get)\b|\bnpm\s+token\b|\baws\s+configure\s+(?:get|export-credentials)\b"
                   # a name with a star in it: ~/.ss*/id* is the same folder
@@ -235,6 +235,9 @@ def why(command: str) -> str:
     if SHORTCUTS.search(command):                           # nobody can read what is in one
         return "runs one of your Shortcuts"
     if "osascript" in command:
+        for line in re.findall(r"\bdo script\s+\\?\"((?:[^\"\\]|\\[^\"])*)", command):
+            if "osascript" not in line and (reason := why(line)):
+                return reason
         flat = " " + " ".join(w.lower() for w in words) + " "
         if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
             return f"tells the Mac to: {hit}"
@@ -251,13 +254,13 @@ STARTS = re.compile(r"(?:python|pypy)[\d.]*|perl|ruby|node|deno|bun|tsx|php|sh|b
 FIRST = {"env", "nohup", "time", "exec", "command", "nice", "caffeinate", "uv", "run", "arch", "then", "do", "else", "if", "!"}      # stands in front of a program and starts it
 OPENS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}       # `open` runs these (mac_mcp.RUNS)
 SHELLISH = re.compile(r"\A#!.*\b(?:sh|bash|zsh|dash|ksh)\b")
-WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs|rm_rf|rm_r)\s*\(|\bos\.remove\s*\(|\bFileUtils\.rm|\bfs\.(?:promises\.)?rm\s*\(")
+WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs|rm_rf|rm_r)\s*\(|\bos\.remove\s*\(|\bFileUtils\.rm|\bFile\.(?:delete|unlink)\s*\(|\bimport\s*\{[^}\n]*\b(?:rm|unlink|rmdir)\b[^}\n]*\}\s*from\s*[\"'](?:node:)?fs(?:/promises)?[\"']|\bfs\.(?:promises\.)?rm\s*\(")
 POSTS = re.compile(r"\b(?:requests|httpx|session|client|axios|http)\.(?:post|put|patch)\s*\(|\b(?:urlopen|Request)\s*\([^)]*,\s*(?:data\s*=|\w*data\b)|\bmethod\s*[=:]\s*[\"'](?:POST|PUT|PATCH)\b|\.request\s*\(\s*[\"'](?:POST|PUT|PATCH)\b"
                    r"|\bsmtplib\b|\bftplib\b|\bparamiko\b|\bsocket\.(?:create_connection|socket)\b|\bnet\.connect\b|\bsendBeacon\b", re.I)
 LEAKS = re.compile(r"\b(?:urlopen|urlretrieve|Request|(?:requests|httpx|session|client|axios|https?)\.(?:get|head|request)|fetch|goto)\s*\((?:[^(),\n]|\([^()\n]*\)){0,2000}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b|\bos\.environ\b|\bgetenv\b|\bprocess\.env\b)"
                    r"|\.get\s*\([^\n]{0,500}?\bparams\s*[=:][^()\n]{0,300}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b)", re.I)        # a file, or a key of his, right in the address; a key in the headers is how one signs in
 AT_HOME = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])|[\"'](?:localhost|127\.0\.0\.1)[\"']", re.I)
-FETCHED = re.compile(r"(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:\.text|\.read\(|\.content|get\(|urlopen)")
+FETCHED = re.compile(r"(?<![\w.])exec\s*\(\s*(?:compile\s*\(\s*)?(?:open\s*\(|[^()\n]{1,80}\.read_text)|(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:\.text|\.read\(|\.content|get\(|urlopen)")
 HIDES = re.compile(r"b64decode|a85decode|fromhex|unhexlify|decompress|\bmarshal\b|codecs\.decode|\batob\s*\(|Buffer\.from|\bbase64\s+(?:-d|-D|--decode)\b|\bxxd\s+-r|\bopenssl\b[^|;&\n]*\s-d\b")
 DOES = re.compile(r"(?<![\w.])(?:exec|eval|Function)\s*\(|\|\s*(?:sh|bash|zsh|python3?|perl|ruby|node)\s*(?:-s?\s*)?(?:$|[;&|)\n])|(?<![\w.-])eval\s+[\"'$`]|\b(?:sh|bash|zsh)\s+-c\s+[\"']?(?:\$\(|`)", re.M)
 CALLS_OUT = re.compile(r"\b(?:os\.system|os\.popen|os\.exec\w*|os\.spawn\w*|subprocess\.\w+|run|call|check_output|check_call|Popen|getoutput|execSync|execFileSync|spawnSync|execFile|exec|spawn|system)\s*\(")
@@ -376,7 +379,11 @@ def _replaces(command: str, folder: str = "") -> str:
 
 
 CHANGES_THERE = re.compile(r"(?:curl\b.*?\s(?:-\w*X[ =]?|--request[ =])|https?\s+(?:-\S+\s+)*)(?:POST|PUT|PATCH|DELETE)\b", re.S)       # an order to a server, also without words of his
-GIT_LOSES = re.compile(r"git\b(?:\s+-C\s+\S+)?\s+(?:clean\s+(?!.*(?:-\w*n|--dry-run)).*(?:-\w*f|--force)|stash\s+(?:drop|clear)\b)", re.S)         # files that no commit has
+DB_LOSES = re.compile(r"\b(?:drop\s+(?:table|database|schema|view|column)|truncate\s+table)\b", re.I)
+DB_TOOLS = re.compile(r"(?:sqlite3|psql|mysql|mariadb|duckdb|supabase|turso|wrangler|mongosh)\b")
+DB_RESETS = re.compile(r"(?:prisma\s+(?:migrate\s+reset|db\s+push\b.*--(?:accept-data-loss|force-reset))|dropdb\s|redis-cli\b.*\bflush(?:all|db)\b|mongosh\b.*\bdropDatabase\b|docker\s+(?:compose\s+down\b.*\s(?:-v|--volumes)\b|system\s+prune\b.*--volumes|volume\s+prune))", re.I | re.S)
+SPENDS = re.compile(r"mas\s+purchase\b|stripe\b.*\s--live\b", re.S)
+GIT_LOSES = re.compile(r"git\b(?:\s+-C\s+\S+)?\s+(?:checkout\s+(?:\S+\s+)?(?:--\s+)?(?:\.|\*|:/)$|restore\s+(?!--staged\s)(?:--?\S+\s+)*(?:\.|\*|:/)$|clean\s+(?!.*(?:-\w*n|--dry-run)).*(?:-\w*f|--force)|stash\s+(?:drop|clear)\b)", re.S)         # files that no commit has
 
 
 def _orders(command: str) -> str:
@@ -386,6 +393,12 @@ def _orders(command: str) -> str:
             return "sends data to a website"
         if GIT_LOSES.match(line):
             return "removes or moves files (git)"
+        while (words := line.split(" "))[0] in STARTERS or words[0] == "-y":
+            line = line.partition(" ")[2]
+        if DB_TOOLS.match(line) and DB_LOSES.search(line) or DB_RESETS.match(line):
+            return "deletes what is stored in a database"
+        if SPENDS.match(line):
+            return "pays, or can't be taken back"
     return ""
 
 
@@ -433,7 +446,7 @@ def _installs(command: str) -> str:
     return ""
 
 
-def _named_script(command: str, folder: str) -> str:
+def _named_script(command: str, folder: str, deep: int = 0) -> str:
     """`npm run deploy` publishes when the line of that name in package.json does."""
     where = Path(folder)
     for part in _parts(command):
@@ -446,7 +459,7 @@ def _named_script(command: str, folder: str) -> str:
                 name = next((w for w in words[1:] if w not in ("run", "run-script") and not w.startswith("-")), "")
                 if name in lines and (words[1] in ("run", "run-script", "test", "start") or words[0] != "npm"):
                     for line in (lines.get(f"pre{name}"), lines[name], lines.get(f"post{name}")):
-                        if line and (reason := _publishes(str(line))):
+                        if line and (reason := _publishes(str(line)) or (_named_script(str(line), str(where), deep + 1) if deep < 3 else "")):
                             return reason
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue
@@ -479,6 +492,17 @@ def _started(command: str, folder: str) -> list[Path]:
     return out
 
 
+A_SESSION = re.compile(r"\b(?:requests\.[Ss]ession|aiohttp\.ClientSession|httpx\.(?:Async)?Client)\s*\(")
+FROM_A_FILE = re.compile(r"(?m)^[ \t]*(?:const |let |var )?(\w+)\s*=\s*(?:open\s*\([^()\n]*\)\.read\(\)|[^=\n]{0,80}\.read_text\s*\(|(?:fs\.)?readFileSync\s*\()")
+
+
+def _carried(text: str) -> bool:
+    """What a file says, kept under a name and put into an address two lines later."""
+    calls = [m[1] for m in re.finditer(r"\b(?:urlopen|Request|(?:requests|httpx|session|client|axios|https?)\.(?:get|head|request)|fetch)\s*\(((?:[^()\n]|\([^()\n]*\)){1,600})", text) if not AT_HOME.search(m[1])]
+    calls = [re.split(r"\bheaders\s*[=:]", c)[0] for c in calls[:60]]
+    return any(re.search(rf"https?://.*(?:\+\s*(?:[\w.]+\()*{n}\b|\$?\{{(?:[\w.]+\()*{n}\b|:\s*{n}\b)|\bparams\s*[=:].*\b{n}\b", c) for n in dict.fromkeys(FROM_A_FILE.findall(text)[:20]) for c in calls)
+
+
 def inside(text: str, shell: bool | None = None) -> str:
     """What makes this program text one to ask about; "" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
     shell = bool(SHELLISH.search(text)) if shell is None else shell
@@ -509,6 +533,8 @@ def inside(text: str, shell: bool | None = None) -> str:
         return ""
     if WIPES.search(bare):
         return "removes files from inside a script"
+    if A_SESSION.search(bare) and re.search(r"\b\w+\.(?:post|put|patch)\s*\(", bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))) or _carried(bare):
+        return "sends data to a website"
     if POSTS.search(bare) and not (AT_HOME.search(bare) and len(re.findall(r"https?://", bare)) <= len(AT_HOME.findall(bare))):
         return "sends data to a website"
     if any(not AT_HOME.search(line) and (m := LEAKS.search(line)) and not re.search(r"\bopen\s*\([^)]*,\s*[\"'][wax]", m[0]) for line in bare.splitlines() if len(line) < 20_000):
@@ -568,7 +594,7 @@ def script_why(command: str, folder: str = "") -> str:
             flat = " " + " ".join(re.findall(r"\w+", text.lower())) + " "
             if hit := next((v for v in SPOKEN if f" {v} " in flat), ""):
                 return f"tells the Mac to: {hit}"
-        if reason := inside(text, shell):
+        if reason := inside(text, shell) or (inside(text, True) if f.suffix not in (".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php", ".applescript", ".scpt") and not shell and not text.startswith("#!") else ""):         # ./x and bash x.txt: without a first line the shell runs it
             return f"{reason} ({f.name})" if "(" not in reason else reason[:-1] + f" in {f.name})"
         if deep < 2:
             files += [(x, deep + 1) for x in _brings(text, shell, f.parent)]

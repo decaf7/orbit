@@ -84,7 +84,7 @@ def guards() -> str:
 
 
 # Sign-ins of his programs, his messages and his mail; safety.KEYS asks about the same ones in the shell. No blanks in here: a star stands for one.
-PRIVATE = (".config/gh/**", ".config/gcloud/**", ".npmrc", ".pypirc", ".claude.json", ".claude/.credentials.json", ".git-credentials", ".docker/config.json", ".kube/**", ".azure/**", ".password-store/**",
+PRIVATE = ("Library/Application*Support/com.vercel.cli/auth.json", ".vercel/auth.json", ".config/stripe/**", ".config/gh/**", ".config/gcloud/**", ".npmrc", ".pypirc", ".claude.json", ".claude/.credentials.json", ".git-credentials", ".docker/config.json", ".kube/**", ".azure/**", ".password-store/**",
            "Library/Messages/**", "Library/Mail/**", "Library/Cookies/**", "Library/Safari/**", "Library/Containers/net.whatsapp.WhatsApp/**", "Library/Group*Containers/group.net.whatsapp.WhatsApp.shared/**")
 
 
