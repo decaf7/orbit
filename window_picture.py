@@ -38,7 +38,7 @@ class Eyes:
                 if self._new(small):
                     buf = io.BytesIO()
                     im.resize((WIDE, round(im.height * WIDE / im.width))).convert("RGB").save(buf, format="JPEG", quality=QUALITY)
-                    data = buf.getvalue()
+                    data = buf.getvalue() if self.on() else None        # asked again: the first answer can be half a second old when the picture is taken
         except Exception as e:  # noqa: BLE001 - without it she looks with a tool, as before
             print(f"[eyes: {type(e).__name__}: {e}]", flush=True)
         self.got = t, data, small
@@ -74,8 +74,9 @@ class After:
     Without it she stops in the middle of her work only to look, 1.6 s and a whole step of thinking each time."""
     WIDE, CHANGED, MOST, SPAN = 768, 0.02, 12, 120.0      # about 490 tokens each; never more than 12 in two minutes
 
-    def __init__(self, grab, front=lambda: "", on=lambda: True, now=time.monotonic) -> None:
-        self.grab, self.front, self.on, self.now, self.known, self.sent = grab, front, on, now, b"", []
+    def __init__(self, grab, front=lambda: "", on=lambda: True, now=time.monotonic, may=lambda: True) -> None:
+        """may: asked last, only when a picture would really go; it can take a moment."""
+        self.grab, self.front, self.on, self.now, self.known, self.sent, self.may = grab, front, on, now, b"", [], may
 
     def picture(self, seen: str):
         """The picture to add to what she is told, or None. Whatever goes wrong here never costs her the step itself."""
@@ -89,8 +90,11 @@ class After:
             moved = not self.known or sum(abs(a - b) > 14 for a, b in zip(self.known, small)) > self.CHANGED * len(small)
             if not moved:
                 return None
+            told = words_tell(seen) or len(self.sent) >= self.MOST
+            if not told and not self.may():
+                return None
             self.known = small                      # when the words told it she knows it too
-            if words_tell(seen) or len(self.sent) >= self.MOST:
+            if told:
                 return None
             self.sent.append(t)
             return im.resize((self.WIDE, round(im.height * self.WIDE / im.width))).convert("RGB")

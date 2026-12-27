@@ -38,7 +38,7 @@ It goes through Claude Code, with your own account, and to nobody else.
 | What stands in a password field | stays out | | shown as dots, as on your screen |
 | A private browser window | stays out | stays out | stays out, also when it is only behind another window |
 
-Orbit knows a private window by its title, and in Safari by the sign in its toolbar. If you ask about such a page, or let her work in it, she reads it for that. No picture goes along either while a password app has a window open anywhere on the screen.
+Orbit knows a private window by its title, and in Safari by the sign in its toolbar. If the browser doesn't answer in time, the window counts as private. If you ask about such a page, or let her work in it, she reads it for that. No picture goes along either while a password app has a window open anywhere on the screen.
 
 **`"eyes": false`** in the settings switches off only the pictures that go along by themselves. The text still goes, and Claude can still take a picture when a task needs one.
 

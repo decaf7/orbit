@@ -965,7 +965,8 @@ def _page_of(ask: _Brief, win, focus) -> tuple[str, bool]:
         i += 1
         role, title, desc, here, inner = ask.many(el, ["AXRole", "AXTitle", "AXDescription", "AXURL", "AXChildren"])
         if role is None:
-            return "", False                    # no answer, or no time left: only what is sure is told
+            ask.end = 0.0                       # no answer, or no time left: only what is sure is told
+            return "", False
         words = [_clean(title), _clean(desc)]
         if any(_BADGE.fullmatch(norm(w)) or hidden_window(w) for w in words if w) and role != "AXWebArea":
             return "", True
@@ -979,20 +980,29 @@ def _page_of(ask: _Brief, win, focus) -> tuple[str, bool]:
     return ("" if time.monotonic() > ask.end else bare_address(url)), False
 
 
+def _said(el, name: str) -> tuple:
+    """(value, did it answer?) A browser that hangs says nothing about its windows, and that is not the same as having none."""
+    err, value = AX.AXUIElementCopyAttributeValue(el, name, None)
+    return (value if err == 0 else None), err != -25204         # kAXErrorCannotComplete
+
+
 def _private_browser(kind: str, win, focus=None) -> bool:
     """A private window, by its title or its toolbar. Safari shows it only in the toolbar, so without an answer in time it counts as private."""
     if win is None or not kind.lower().startswith(BROWSERS):
         return False
     ask = _Brief(LOOK)
-    return hidden_window(str(_attr(win, "AXTitle") or "")) or _page_of(ask, win, focus)[1] or ("safari" in kind.lower() and time.monotonic() > ask.end)
+    title, there = _said(win, "AXTitle")
+    return not there or hidden_window(str(title or "")) or _page_of(ask, win, focus)[1] or ("safari" in kind.lower() and time.monotonic() > ask.end)
 
 
 def private_window(behind: bool = False) -> bool:
     """Is a private browser window in front? behind: or that, or a password app, anywhere on the screen, for a picture of all of it. Then nothing goes along by itself."""
     app, root = front_app()
     kind = str(app.bundleIdentifier() or "")
-    if _private_browser(kind, _attr(root, "AXFocusedWindow"), _attr(root, "AXFocusedUIElement")):
-        return True
+    if kind.lower().startswith(BROWSERS):
+        win, there = _said(root, "AXFocusedWindow")
+        if not there or _private_browser(kind, win, _attr(root, "AXFocusedUIElement")):
+            return True
     if not behind:
         return False
     for pid in _on_screen():
@@ -1002,8 +1012,10 @@ def private_window(behind: bool = False) -> bool:
         if private(who(app)):
             return True
         kind = str(app.bundleIdentifier() or "")
-        if kind.lower().startswith(BROWSERS) and any(_private_browser(kind, w) for w in list(_attr(_root(pid), "AXWindows") or [])[:12] if not _attr(w, "AXMinimized")):
-            return True
+        if kind.lower().startswith(BROWSERS):
+            wins, there = _said(_root(pid), "AXWindows")
+            if not there or any(_private_browser(kind, w) for w in list(wins or [])[:12] if not _attr(w, "AXMinimized")):
+                return True
     return False
 
 
@@ -1046,8 +1058,11 @@ def context_line() -> str:
         focus = _attr(root, "AXFocusedUIElement") if root is not None else None
         kind, more = str(app.bundleIdentifier() or "").lower() if root is not None else "", ""
         if kind.startswith(BROWSERS) and win is not None:
-            page, hidden = ("", True) if hidden_window(str(title or "")) else _page_of(_Brief(EXTRA), win, focus)
-            if hidden:
+            ask = _Brief(EXTRA)
+            page, hidden = ("", True) if hidden_window(str(title or "")) else _page_of(ask, win, focus)
+            if not hidden and not page and "safari" in kind and time.monotonic() > ask.end and _private_browser(kind, win, focus):
+                title, focus, more = None, None, "perhaps a private window: nothing of it comes along by itself, look only when he asks about it"
+            elif hidden:
                 title, focus, more = None, None, "a private window: nothing of it comes along by itself, look only when he asks about it"
             elif page:
                 more = f"page: “{quoted(page)}”"
