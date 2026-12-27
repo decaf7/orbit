@@ -1,11 +1,7 @@
-"""User options shared by main.py and both brains.
+"""What he chose, and where everything of hers lies. The lowest file: it imports nothing else of Orbit.
 
-Saved options live in ~/.orbit/settings.json, so the Desktop launcher needs no flags.
-Keys are the command-line option names with dashes turned into underscores, for example:
-
-    {"silent": true, "obsidian": "auto", "model": "sonnet"}
-
-A flag given on the command line always wins over the file.
+His choices are in ~/.orbit/settings.json, for example {"silent": true, "obsidian": "auto", "model": "sonnet"}. Two programs write there, the app and
+her tools: both through change_settings(). ORBIT_HOME puts all of it into another folder, for the tests.
 """
 
 from __future__ import annotations

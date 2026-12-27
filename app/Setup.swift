@@ -165,7 +165,7 @@ struct Trouble: Error, Equatable {
         case .space:
             let n = said.matches(of: #/(\d+) GB/#).compactMap { Int($0.1) }
             return (n.count > 1 ? "I need \(n[0]) GB of free space, and \(n[n.count - 1]) GB are free." : "There is no free space left.") + " Delete what you don't need, then try again. \(kept)"
-        case .open: return "I can't change my own parts while I'm running. Click the orb, choose Quit Orbit, then try again."
+        case .open: return "I can't change my own parts while I'm running. Right-click the orb, choose Quit Orbit, then try again."
         case .busy: return "Another setup is still at work on this Mac. Wait until it is finished, then try again."
         case .damaged: return "Something in it is missing. Download Install Orbit again and open the new one."
         case .taken: return "\(said) has files in it that aren't mine, so I left them alone. Move that folder somewhere else, then try again."

@@ -452,6 +452,9 @@ Setup makes the memory for you, empty and on your own Mac. Every person's Orbit 
 | What was protected: when, what kind of thing, whether it asked, your answer and what came of it. Never your words, a text, a name or an address | Something is sent, paid for, deleted or run | The newest 900 to 1,800, in `guarded.jsonl`, for your eyes only. Read it with `.venv/bin/python -I guarded.py`. `"guard_list": false` in `settings.json` switches it off |
 | Your last yes to installing an app, in your words | You ask for an app, or agree to one | Until the next one, or until you say no, in `may_install` |
 | The piece of your screen its hands held up last | You ask it to hold a window | Until it holds the next one, in `held.png` |
+| Small notes about how it works: which app you like for what, where your sites are, names it should listen for, tools that failed, texts it typed for Claude Code (only a fingerprint of them) | While you use it | Until you delete them: `tools.json`, `places.json`, `names.txt`, `faults.log`, `to_claude.json` |
+| Pictures and drawings it made | You ask for one | Until you delete them, in Pictures/Orbit |
+| Sound of sentences it wasn't sure about | Only if you put `"keep_clips": true` in the settings | 14 days, 300 at most, in `replay/clips` |
 
 - **Claude Code keeps its own record.** Orbit thinks through Claude Code, and that saves its conversations on your Mac, in `~/.claude/projects`, as it does for everything you do with it. Orbit doesn't clear them.
 - **Your conversations are not its memory.** What you say in passing is not turned into facts about you. If you ask another day, Orbit says that it doesn't know, and offers to save it.
@@ -495,7 +498,7 @@ To add it later: `./setup.sh --obsidian`.
 
 ## Menu and keys
 
-**Click the orb** for its menu:
+**Right-click the orb** (or Control-click it) for its menu. One click turns its voice off or on, a double-click opens a line to type in, and you can drag it anywhere.
 
 | Menu | What it does |
 |---|---|
@@ -517,6 +520,7 @@ To add it later: `./setup.sh --obsidian`.
 | Key | What it does |
 |---|---|
 | Hold <kbd>Right ⌥</kbd> | Talk while you hold it |
+| <kbd>Left ⌥</kbd> <kbd>Space</kbd> | Type instead of talking |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | Stop |
 
 **Languages.** Orbit understands English and Arabic at any time. Say *"speak Arabic"* or *"تكلمي إنجليزي"* to choose the one it answers in; it stays with that until you ask for the other.
@@ -624,7 +628,7 @@ The live listener is part of macOS and needs no download from here.
 | `./setup.sh --claude` | Connects Claude Code |
 | `./setup.sh --pictures` | The picture maker |
 | `./run.sh` | Starts Orbit and shows what it is doing |
-| `.venv/bin/python install.py --check` | Names what is missing or damaged |
+| `.venv/bin/python install.py --check` | Names voices, models and engines that are missing or damaged |
 | `.venv/bin/python install.py --back` | Brings the quick brain from before back |
 | `./uninstall.sh` | Takes Orbit off your Mac, into the Trash |
 
@@ -633,6 +637,7 @@ The live listener is part of macOS and needs no download from here.
 | Works | Needs Claude |
 |---|---|
 | Orders for apps, windows, music, sound, brightness and browser tabs, also in your own words; weather, timers and sums | Writing texts, messages and code |
+| Notes, reminders, your calendar, finding a file by its name, and searching inside some apps |  |
 | Your name, greetings, jokes and what Orbit can do, in English and Arabic | Reading your screen and working in apps and websites for you |
 | A bit of conversation in English, through Apple's own small AI. It needs Apple Intelligence turned on | Real conversation in Arabic, and everything that has to be looked up |
 
@@ -704,11 +709,11 @@ More help, and what has been tested so far: [docs/SETUP.md](docs/SETUP.md).
 | Friends in a call see Orbit but don't hear it | That needs the sound cable: `./setup.sh --voice-notes`. |
 | The Arabic voice says a word strangely | Ask it to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
 | Orbit clicks the wrong thing | Say "stop", or just take the mouse: Orbit lets go. Then say it with the exact name on the button. |
-| Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. |
+| Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. `.venv/bin/python timeline.py` in the Orbit folder shows where the time went, without your words. |
 | "This Mac can't look up website addresses" | The internet is there, but DNS isn't. Turn Wi-Fi off and on, or look at the DNS servers in System Settings, Wi-Fi, Details. |
 | "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
 | Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
-| Something is missing | `.venv/bin/python install.py --check` names it, also when a file is damaged or too old, and `./setup.sh` gets it. |
+| Something is missing | `./setup.sh` looks at every part and gets what isn't there. `.venv/bin/python install.py --check` names a voice, a model or an engine that is missing, damaged or too old. |
 | A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` in the Orbit folder brings it back. Then quit Orbit and open it again. |
 
 Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
@@ -763,6 +768,11 @@ Settings are in `~/.orbit/settings.json`. You can change most of them by asking 
 | `eyes` | `true`, `false` | Send a small picture of the screen along when it changed. On unless you turn it off |
 | `guard_list` | `true`, `false` | Keep the private list of protected actions. On unless you turn it off |
 | `local_mind` | `true`, `false` | Use the quick brain. On unless you turn it off |
+| `typing` | `"fast"`, `"normal"`, `"careful"` | How it types: all at once, or letter by letter |
+| `open_at_login` | `true`, `false` | Open Orbit when you log in |
+| `keep_clips` | `true`, `false` | Keep the sound of sentences it wasn't sure about, on your Mac only. Off unless you turn it on |
+
+Whatever else stands in that file is Orbit's own bookkeeping.
 
 ## Numbers
 
@@ -820,7 +830,7 @@ After opening, the English voice is ready in about 2 seconds, the Arabic one in 
 - **Thinking happens at Claude.** Your request goes there through your own Claude account, with the screen text and memory it needs, and a small picture of your screen when that has changed. Orbit saves no such picture. `"eyes": false` in the [settings](#settings) keeps it to the pictures a task needs.
 - **Memory and settings are stored on your Mac,** in `~/.orbit`, a folder only your own user account can open. [Here is everything it keeps](#what-orbit-remembers). Orbit has no server and collects no usage data.
 - **Your account is yours.** The welcome window asks Claude Code on your Mac who is signed in, shows that, and saves it nowhere. No account, name or key of anybody is in this repository.
-- **Some features use the internet:** Hugging Face, GitHub, Python's package index, Anthropic and the makers of BlackHole for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search and the pages you ask for.
+- **Some features use the internet:** Hugging Face, GitHub, Python's package index, Anthropic and the makers of BlackHole for setup, Apple's test page to see whether the internet is there, Open-Meteo for weather, Homebrew's app list, YouTube, web search (DuckDuckGo) and the pages you ask for.
 
 ### When it asks first
 
