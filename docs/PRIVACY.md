@@ -1,6 +1,6 @@
-# Privacy
+# Privacy and safety
 
-What Orbit sends, what she keeps, and what never leaves your Mac. The short version is in the [README](../README.md#privacy).
+What Orbit sends, what she keeps, what never leaves your Mac, and when she asks you first. The short version is in the [README](../README.md#privacy-and-safety).
 
 ## What stays on your Mac
 
@@ -100,3 +100,23 @@ All of it is in `~/.orbit`, unless another place is named.
 | Homebrew's app list | Installing an app you ask for | The request for the list |
 | YouTube, DuckDuckGo | Videos and web searches | What you search for |
 | The sites and apps you name | What you ask for | What you want done there |
+
+## Safety
+
+These are locks in Orbit's own code, not only instructions to Claude:
+
+| Before she | What happens |
+|---|---|
+| Presses a button that pays, buys, deletes for good, gives somebody rights, publishes a site or can't be taken back in another way | A window asks you. This can't be switched off |
+| Presses *Continue* or a button with a price, on a page where one pays | The same |
+| Runs a command that deletes or moves files, empties a database, throws away unsaved code, touches keys or sign-ins, sends data away or publishes it, changes who may do what, switches off what protects your Mac or Orbit, ends programs, or runs something she just downloaded or can't look into | A window asks you and says why. Cancel is the default. You can switch this off in the settings |
+| Opens a file that would run something, or runs a Shortcut you didn't ask for | A window asks you. You can switch this off in the settings |
+| Comes to a password field | She doesn't type there. You do that yourself |
+| Keeps a rule for good that sends things, or stops her from asking | You see the rule and decide |
+| Presses Send | She says so, and you have two seconds to say "stop" |
+| Sends a voice message | She waits for your yes |
+| Closes something, but isn't sure she heard you right | She asks "Did you say …?" |
+
+**If the check itself breaks, the answer is no.** That needs Claude Code 2.1.295 or newer. With an older one, a command can run when its check fails. Setup tells you, and in Terminal it offers the update.
+
+**What these locks can't do.** They go by what a button says and what a command does, so they catch the usual cases, not every one. A pay button that is only a picture, without any words, can slip through. A web page or a mail can contain text that tries to give Orbit orders. She is told not to follow it, and the locks stop much of what it could lead to, but not everything. So stay nearby, and keep backups.

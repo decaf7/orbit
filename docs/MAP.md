@@ -240,7 +240,7 @@ Orbit.app
 | `abilities/` | Know-how per kind of app, read when a job needs it |
 | `app/` | Builds Orbit.app and the setup window |
 | `bin/` | Small helpers for the command line |
-| `docs/` | This page, the setup guide, the privacy page, pictures |
+| `docs/` | This page, the guide, how she works, setup, privacy and safety, performance and limits, pictures |
 | `krita_addon/` | The add-on that paints in Krita |
 | `licenses/` | Licences of what comes with Orbit |
 | `native/` | The Swift helpers: microphone, live words, screen, chat |

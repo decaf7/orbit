@@ -4,6 +4,28 @@ How Orbit gets onto your Mac, what she needs, how to update her and how to work 
 
 [Two ways](#two-ways-to-install) · [Step by step](#step-by-step) · [What is downloaded](#what-is-downloaded) · [The first start](#the-first-start) · [Switches](#switches) · [Extras](#extras) · [Without a Claude account](#without-a-claude-account) · [Updating](#updating) · [Looking for a fault](#looking-for-a-fault) · [Removing Orbit](#removing-orbit) · [What has been tested](#what-has-been-tested) · [For developers](#for-developers)
 
+## Requirements
+
+| | |
+|---|---|
+| **Mac** | Apple silicon, M1 or newer. Intel Macs don't work |
+| **macOS** | 26 or later |
+| **Memory** | Tested with 24 GB. 16 GB should be enough by my calculation. With 8 GB, Orbit and macOS fill the Mac completely, so expect it to be slow |
+| **Free space** | 12 GB, or 15 GB with the Arabic voice. About 7.2 or 8.3 GB stay. The picture maker needs 30 GB while it installs |
+| **Download** | About 8 GB, or 10 GB with the Arabic voice |
+| **Claude** | A paid Claude plan that includes [Claude Code](https://claude.com/claude-code), or a Claude Console account with credit. What Orbit asks counts towards your own limit |
+| **From Terminal** | Also Apple's Command Line Tools. The setup window doesn't need them |
+
+Setup brings everything else, also Python and Claude Code. Which parts you get depends on the memory of your Mac:
+
+| Memory | Careful listener | Quick brain |
+|---|---|---|
+| 24 GB or more | The big one | The big one |
+| 12, 16 or 18 GB | The big one, and a small one that steps in when macOS has called memory critical for a minute. Orbit tells you | The big one |
+| 8 GB | The small one. It hears less well, above all Arabic and in a noisy room | A small one |
+
+**Without a Claude account** she still installs, opens and does the simple orders, notes, reminders, your calendar, files by name and searches in some apps. Where Apple Intelligence is turned on, a small AI of Apple's can talk a little in English. It can be wrong about facts.
+
 ## Two ways to install
 
 **Install Orbit.app**, the setup window, puts Orbit in `~/.orbit-app` and runs `setup.sh` there, so everything below is true for both. It needs nothing on the Mac beforehand: Orbit's own Python goes into `~/.orbit/python`, and the helpers are already built inside the window.
@@ -139,6 +161,32 @@ cd ~/.orbit-app
 
 Only the last version that worked is kept, until the next update. For an older one, open *Install Orbit* of that version from the [releases](https://github.com/decaf7/orbit/releases). A git copy has no second folder: run `git checkout v0.3.0` (or whichever you had) and `./setup.sh`. Voices, models and your data stay each time.
 
+## Troubleshooting
+
+**First, try this:** say *"check yourself"*, or choose *Check my setup* in the menu. The card shows what is missing, with a button to fix it. If that doesn't help, quit Orbit and open her again.
+
+| What happens | What to do |
+|---|---|
+| Setup stops halfway | Choose **Try again**, or run `./setup.sh` again. It continues where it stopped. The details are in `setup.log`, in Orbit's folder, or in `~/.orbit-app.new` while an update isn't finished. |
+| Orbit doesn't open, or closes at once | Run `./run.sh` in the Orbit folder. It says what is wrong. If you moved the folder, run `./setup.sh` again. |
+| A card says something is missing | Press its button. For a permission, macOS opens the right list: turn Orbit on there. If it is already on, turn it off and on. If only Privacy & Security opens, the card names the list to look for. |
+| Orbit doesn't hear you | Check Orbit under Privacy & Security > Microphone, and the input in Sound settings. Then open Orbit again. You can type to her meanwhile. |
+| Orbit hears you wrong | Move closer, or use a headset. In a loud room, say "Orbit" first. If she asks "Did you say …?", just say yes or no. |
+| Orbit asks too often before commands | Turn it off with `"ask_before_risky": false` in `settings.json`. She still asks before a button that pays, deletes for good or gives rights away. |
+| The new version doesn't work for you | From the setup window: `~/.orbit/python/bin/python3 update.py back` in `~/.orbit-app` brings the version before back. [More](#updating) |
+| No voice | Say or type "use your voice", and check the volume. After opening, or after a long rest, the first sentence can take a few seconds. |
+| Friends in a call see Orbit but don't hear her | That needs the sound cable: `./setup.sh --voice-notes`. |
+| The Arabic voice says a word strangely | Ask her to say that again. If you left the Arabic voice out, `./setup.sh --arabic` adds the better one. |
+| Orbit clicks the wrong thing | Say "stop", or just take the mouse: she lets go. Then say it with the exact name on the button. |
+| Orbit is slow, or your Mac is | Close big apps. Bigger jobs also depend on your internet and on Claude. `.venv/bin/python -I timeline.py` in the Orbit folder shows where the time of your last wishes went, and `report.py` how fast she is in general. Both put a small text file on your Desktop, with numbers and without your words. |
+| "This Mac can't look up website addresses" | The internet is there, but DNS isn't. Turn Wi-Fi off and on, or look at the DNS servers in System Settings, Wi-Fi, Details. |
+| "No internet", or Claude doesn't answer | Check the connection and your Claude limit. If you are signed out, Orbit shows a card to sign in again. |
+| Claude Code can't reach Orbit | Orbit must be open. Run `./setup.sh --claude`, then start a new Claude Code session. |
+| Something is missing | `./setup.sh` looks at every part and gets what isn't there. `.venv/bin/python install.py --check` only names a voice, a model or an engine that is missing, damaged or too old. It doesn't look at the Python packages, the microphone helpers and the app; `.venv/bin/python update.py check` also looks at the app. |
+| A newer quick brain is worse than the one before | Setup tries it and goes back by itself when it doesn't work. For some days the old one stays (0.3 to 0.6 GB): `.venv/bin/python install.py --back` in the Orbit folder brings it back. Then quit Orbit and open it again. |
+
+Still broken? [Open an issue](https://github.com/decaf7/orbit/issues) with your Mac, your macOS version and what you said. Orbit's log is `~/.orbit/agent.log`. It contains your own words, so read it before you share any of it.
+
 ## Looking for a fault
 
 None of these changes anything. Start with the first one.
@@ -165,9 +213,9 @@ On 24 December 2026, on a Mac with an M4 Pro and macOS 27.3, `./setup.sh` ran fr
 
 **On 25 December 2026,** on the same Mac, for version 0.3.0: all of Orbit's own tests (they are not in this repository), and 149 real requests answered by Claude with pretend apps. The setup window was tried from its first page to its last with a pretend installation: no internet, stop and go on, a part that was left out, no Terminal. The real installation also ran from start to finish in an empty home folder, with real downloads and both voices, but without the window itself, the sound cable, pictures and Obsidian. That was before version 0.3.1.
 
-**On 27 December 2026,** the new way to update, with pretend Orbits and the real `setup.sh`, but pretend downloads: an open Orbit, a part that hangs, a stop at every step while the app is exchanged, damaged settings, two Orbits on one Mac, and a second run. Orbit's own tests ran on the code of 0.3.1 too: [NUMBER: tests passed, and what did not pass, in the final run].
+**On 27 December 2026,** the new way to update, with pretend Orbits and the real `setup.sh`, but pretend downloads: an open Orbit, a part that hangs, a stop at every step while the app is exchanged, damaged settings, two Orbits on one Mac, and a second run. Orbit's own tests ran on the code of 0.3.1 too: 325 passed and none failed. Seven more open windows of their own and were left out of that run. The installation of 0.3.1 also ran from start to finish in an empty home folder, with real downloads, the exact package versions and both voices. Only the quick brain was put there beforehand, because it was not public yet.
 
-**Not tried yet:** a real update from 0.3.0, the exact package versions of 0.3.1 on an empty Mac, a full installation through the setup window, a brand-new Mac, other M chips, the BlackHole installation itself, and this version on a real Mac with 16 or 8 GB of memory. Everything said here about such Macs is calculated, or simulated on the one with 24 GB.
+**Not tried yet:** a real update from 0.3.0, a full installation through the setup window, a brand-new Mac, other M chips, the BlackHole installation itself, and this version on a real Mac with 16 or 8 GB of memory. Everything said here about such Macs is calculated, or simulated on the one with 24 GB.
 
 ## For developers
 

@@ -4,7 +4,7 @@ What changed in Orbit, in the words of somebody who uses her. The newest version
 
 ## 0.3.1
 
-Everything since version 0.3.0. Every time and every amount of memory here was measured on one Mac, an M4 Pro with 24 GB, each change by itself. Don't add them up. How the whole version compares is in the [README](README.md#speed-and-memory). This version has not run on a real Mac with 8, 12, 16 or 18 GB.
+Everything since version 0.3.0. Every time and every amount of memory here was measured on one Mac, an M4 Pro with 24 GB, each change by itself. Don't add them up. How the whole version compares is under [Performance and limits](docs/PERFORMANCE.md#speed-and-memory). This version has not run on a real Mac with 8, 12, 16 or 18 GB.
 
 ### Added
 
@@ -112,7 +112,7 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 
 - Settings aren't lost when two parts of Orbit save at the same moment.
 - The log up to a crash is kept. Old logs go to the Trash.
-- Setup installs every Python package in the version Orbit was tested with. This has not been tried on an empty Mac yet.
+- Setup installs every Python package in the version Orbit was tested with. I tried it on a pretended empty Mac, with the real downloads, not on a brand-new one.
 
 ### Safer
 
@@ -132,7 +132,7 @@ Everything since version 0.3.0. Every time and every amount of memory here was m
 
 **What got slower, or asks more often**
 
-- More questions: of 944 everyday commands and buttons, [NUMBER: count again on the final code; 178 at the last count] are asked about or refused, before 93. Some are harmless, like the word "delete" in a commit message, deleting a `node_modules` folder, or freeing a port.
+- More questions: of 944 everyday commands and buttons, 122 were asked about or refused at the last count, before 93.
 - Some unclear orders go to Claude instead of being guessed, for example "close Spotify, keep Safari". They come out right, but take seconds.
 - A click on a place without a name takes 75 ms, because the words there are read first.
 - If Spotify never comes, YouTube starts after up to 60 seconds, before 14.
