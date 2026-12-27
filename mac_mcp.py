@@ -50,6 +50,7 @@ from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 
 import ax_tree  # noqa: E402
 import ax_watch  # noqa: E402
+from by_name import ASKS_HIM  # noqa: E402
 import capabilities  # noqa: E402
 import checking  # noqa: E402
 from computer import TERMINALS, ActionError, Computer, HandsOff, _combo, _in_terminal  # noqa: E402
@@ -59,7 +60,7 @@ import halfway  # noqa: E402
 import reach  # noqa: E402  from "search for this" to a proven field, words and results
 import seek  # noqa: E402
 import sighted  # noqa: E402
-from safety import ask_user  # noqa: E402
+from safety import OPENS as RUNS, ask_user  # noqa: E402
 import guarded  # noqa: E402  the list of protected actions, for him to read
 from takeover import Takeover, mouse_idle  # noqa: E402
 
@@ -307,7 +308,6 @@ AND_PAYS = re.compile(rf"(?!(?:how|learn|about|why|what|where|when|who|read|see|
                       r"|(?:تاكيد|اكد|اكدي|متابعه|المتابعه|تابع|استمرار|الاستمرار|استمر|اكمل|اكمال|اتمام|موافق|موافقه|اوافق|قبول|اقبل|حجز|احجز|اطلب|مراجعه|راجع|اشترك|تسجيل|التالي)(?: .+)? و ?(?:ال)?(?:دفع|ادفع|سداد|سدد|شراء|اشتري?|تحويل|حول|تبرع)(?: (?:الان|كامل\w*|(?:ال)?(?:مبلغ|فاتوره|قيمه|حواله).*|ب.+|.*\d.*))?"
                       r"|(?:سداد|سدد|دفع|تحويل|حول)(?: (?:الان|(?:ال)?(?:مبلغ|فاتوره|حواله|اموال).*|.*\d.*))|(?:ال)?دفع و ?.+", re.I)
 LEADS = re.compile(r"(?i)(?:buy|order|donate|purchase|اشتر|شراء|تبرع)")          # as a link it only leads to the page where one pays; "Place order" is still asked about
-RUNS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}      # opening one of these runs it, or changes the Mac
 
 
 # "Continue" pays as well, on the page where one pays. There, and only there, such a button is asked about.
@@ -450,7 +450,6 @@ def _his_question(pid: int | None = None) -> bool:
     return pid is None and not _desk() and _password_window()
 
 
-ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # these names are the same in every language
 HIS = "Not done: that window is for him; he answers it, and types his password, himself."
 NO_PASSWORD = "Not typed: this wants a password, and he types that himself. Ask him to, in one sentence, and never let him say it aloud."
 WANTS_PASSWORD = re.compile(r"(?:password|passphrase|passcode|كلمة المرور|كلمة السر)\b[^\n]{0,80}[:：]\s*$", re.I)       # sudo and ssh in Terminal
@@ -1975,20 +1974,15 @@ def _front_name() -> str:
     return Path(str(url.path())).stem if url is not None else ""
 
 
-def _is_app(name: str) -> bool:
-    """zoom.us is an app here, not only a website."""
-    from options import installed_apps
-    return name.lower() in installed_apps().lower().split(", ")
-
-
 def _letters(text: str) -> str:
     return "".join(c for c in text.casefold() if c.isalnum())    # spaces, quotes and dashes may be made nicer
 
 
 def _address(t: str) -> bool:
     """Something to open that is no app: a website, a link, a file."""
+    import desk
     return os.path.expanduser(t).startswith("/") or "://" in t or re.match(r"(?:mailto|spotify|tel|facetime|sms|x-apple\.systempreferences|shortcuts|maps|music):\S", t) is not None or (
-        "." in t and " " not in t and not t.endswith(".app") and not _is_app(t))
+        "." in t and " " not in t and not t.endswith(".app") and not desk._is_app(t))
 
 
 _just_asked: list = ["", -1e9]      # the app she asked macOS to open last, and when: it may come to the front a while later

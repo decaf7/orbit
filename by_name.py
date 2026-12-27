@@ -27,7 +27,7 @@ _ASKED = re.compile(
     r"run|open anyway|turn (?:on|off)|enable|disable|eject)\b|\d\s*(?:sar|sr|usd|eur|gbp|aed|riyals?|dollars?|euros?)\b|\b(?:sar|sr|usd|eur|gbp|aed)\s*\d"
     r"|حذف|نشر|غرد|تغريد|تفويض|منح|اعطاء|نقل|ملكي|تعطيل|اغلاق|الغاء|افراغ|افرغ|سداد|سدد|دفع|حول|تحويل|تبرع|شحن|اشحن|جدد|تجديد|اعاده|متابع|تابع|استمر|التالي|تاكيد|اكد|نعم|اتمام|اكمل|اكمال|انهاء|اعتماد|تقديم|مشارك|دعو|حجز|محو|عام|موافق|اوافق|اقبل|قبول|ريال|شراء|حواله", re.I)
 _MONEY = re.compile(r"[$€£¥﷼]|ر\.?\s?س")
-ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # only his own hand answers these (mac_mcp.ASKS_HIM)
+ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # only his own hand answers these; the names are the same in every language
 
 
 def under(x: float, y: float) -> int:

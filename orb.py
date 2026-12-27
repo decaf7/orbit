@@ -23,6 +23,8 @@ from array import array
 
 import numpy as np
 
+from face_motion import approach
+
 KEYS = ("scale", "flow", "stir", "wave", "travel", "turn", "breathe", "ink", "back", "dots", "split",
         "squash", "shimmer", "tilt", "roll", "hear", "mouth", "glow", "r", "g", "b", "tint")
 IDX = {k: i for i, k in enumerate(KEYS)}
@@ -51,10 +53,6 @@ TARGETS = {k: np.array([v[key] for key in KEYS]) for k, v in FORMS.items()}
 BREATH = {"listening": 3.4, "thinking": 2.6}
 RESPONSE = {"listening": 0.34, "speaking": 0.34}   # how fast a state takes over; the rest use 0.5
 CANVAS = 1.5     # half the picture's side, in orb radii: room for waves and an open mouth
-
-
-def approach(cur: float, target: float, rate: float, dt: float) -> float:
-    return cur + (target - cur) * (1 - math.exp(-rate * dt))
 
 
 def _hash(n: float, seed: float) -> float:

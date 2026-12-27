@@ -33,7 +33,7 @@ import carry
 import checking
 import keyboards
 import starting
-from ax_tree import _attr, _frame
+from ax_tree import _LETTERS, _attr, _frame
 from options import hurrying
 
 SCRIPT_TIMEOUT = 2.0
@@ -56,7 +56,6 @@ class Result:
 
 # ---- words ------------------------------------------------------------------------------------
 _MARKS = re.compile(r"[\u064b-\u065f\u0670\u0640\u200e\u200f]")
-_LETTERS = str.maketrans("أإآٱىةؤئ٠١٢٣٤٥٦٧٨٩", "اااايهوي0123456789")
 
 FACTS = None              # app.py puts her numbers here
 

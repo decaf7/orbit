@@ -251,7 +251,7 @@ MOST, FILES = 400_000, 8    # letters of one script that are read, and how many 
 HERE = Path(__file__).resolve().parent
 STARTS = re.compile(r"(?:python|pypy)[\d.]*|perl|ruby|node|deno|bun|tsx|php|sh|bash|zsh|dash|ksh|source|\.|osascript")
 FIRST = {"env", "nohup", "time", "exec", "command", "nice", "caffeinate", "uv", "run", "arch", "then", "do", "else", "if", "!"}      # stands in front of a program and starts it
-OPENS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}       # `open` runs these (mac_mcp.RUNS)
+OPENS = {".command", ".tool", ".terminal", ".workflow", ".jar", ".mobileconfig"}       # opening one of these runs it, or changes the Mac
 SHELLISH = re.compile(r"\A#!.*\b(?:sh|bash|zsh|dash|ksh)\b")
 WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs|rm_rf|rm_r)\s*\(|\bos\.remove\s*\(|\bFileUtils\.rm|\bFile\.(?:delete|unlink)\s*\(|\bimport\s*\{[^}\n]*\b(?:rm|unlink|rmdir)\b[^}\n]*\}\s*from\s*[\"'](?:node:)?fs(?:/promises)?[\"']|\bfs\.(?:promises\.)?rm\s*\(")
 POSTS = re.compile(r"\b(?:requests|httpx|session|client|axios|http)\.(?:post|put|patch)\s*\(|\b(?:urlopen|Request)\s*\([^)]*,\s*(?:data\s*=|\w*data\b)|\bmethod\s*[=:]\s*[\"'](?:POST|PUT|PATCH)\b|\.request\s*\(\s*[\"'](?:POST|PUT|PATCH)\b"
