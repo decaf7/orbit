@@ -911,7 +911,7 @@ class App:
             try:
                 for key, what, words in p.ready():
                     away = what == "due" and idle() > AWAY and c.now() - c.talked_t > AWAY
-                    c.post({"ev": "promise", "text": words, "due": what == "due", "told": lambda k=key, w=what: p.told(k, w)})
+                    c.post({"ev": "promise", "text": words, "due": what == "due", "told": lambda k=key, w=what: self.then(p.told(k, w))})
                     if away:
                         back.append(words)
                 if back and idle() < 4:
@@ -922,6 +922,14 @@ class App:
                 log(f"✗ reminders: {type(e).__name__}: {e}")
                 time.sleep(10)
             time.sleep(1)
+
+    def then(self, what: str) -> None:
+        """What the Mac does after a promise was said: only sleep, and three seconds later, so that she can finish and he can say no."""
+        if what == "sleep":
+            import actions
+            import options
+            since, spoke = time.time(), self.core.last_voice_t
+            threading.Timer(3.0, lambda: options.halted(since) or self.core.last_voice_t != spoke or actions.run(actions.Step("sleep", {}))).start()
 
     def learning(self) -> None:
         """In quiet moments she turns recent talk into facts. Memory itself decides; without new talk it asks nothing."""

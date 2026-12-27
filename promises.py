@@ -50,10 +50,10 @@ class Promises:
     def key(r: dict) -> str:
         return r.get("id") or f"{r['due']}|{r['text']}"
 
-    def add(self, text: str, due: float, soon: str = "", before: float = 0, every: str = "") -> dict:
+    def add(self, text: str, due: float, soon: str = "", before: float = 0, every: str = "", then: str = "") -> dict:
         away = (due - self.now()) / 60
         lead = 0 if before < 0 else before or lead_for(away)
-        r = {"id": uuid.uuid4().hex[:8], "due": due, "text": text.strip(), "soon": soon.strip(), "lead": lead * 60 if lead < away else 0, "every": every}
+        r = {"id": uuid.uuid4().hex[:8], "due": due, "text": text.strip(), "soon": soon.strip(), "lead": lead * 60 if lead < away else 0, "every": every, **({"then": then} if then else {})}      # then: what the Mac does once it is said
         with self.file.change() as items:
             items[:] = [x for x in items if not (self.good(x) and x["text"] == r["text"] and abs(x["due"] - due) < 60)] + [r]
         return r
@@ -94,7 +94,9 @@ class Promises:
                     out.append((k, "soon", words))
         return out
 
-    def told(self, key: str, what: str) -> None:
+    def told(self, key: str, what: str) -> str:
+        """It was said. -> what the Mac has to do now, "" for nothing, and nothing when its time is long over: he may have just woken the Mac."""
+        then = ""
         with self.file.change() as items:
             for r in list(items):
                 if not self.good(r) or self.key(r) != key:
@@ -106,5 +108,7 @@ class Promises:
                         r["due"] = (dt.datetime.fromtimestamp(r["due"]) + dt.timedelta(step // 86400)).timestamp() if step >= 86400 else r["due"] + step
                     r["lead"] = lead_for(step / 60) * 60
                 else:
+                    then = str(r.get("then") or "") if self.now() - r["due"] < LATE else ""
                     items.remove(r)
         self.telling.discard((key, what))
+        return then

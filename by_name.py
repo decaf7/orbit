@@ -41,6 +41,13 @@ def under(x: float, y: float) -> int:
     return 0
 
 
+def his_question(app: str) -> bool:
+    """macOS wants his password or his finger, in this app or in a window above it: neither a key nor a click of hers belongs there."""
+    import Quartz
+    rows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []
+    return app.lower() in ASKS_HIM or any(str(w.get("kCGWindowOwnerName") or "").lower() in ASKS_HIM and w.get("kCGWindowAlpha", 1) > 0 for w in rows)
+
+
 def not_here(x: float, y: float, how: str) -> str:
     """Why a click at this point needs a careful look first; "" when it can be made at once. how: left, right or double."""
     import os

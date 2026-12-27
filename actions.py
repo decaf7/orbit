@@ -153,6 +153,7 @@ ALIASES = {
     "Safari": "safary, سفاري, السفاري, سافاري",
     "Stremio": "stream you, streamio, stream io, stream eo, streamyo, stremeo, streaming oh, stream yo, ستريميو, ستريمو, سترميو",
     "Spotify": "spotty fi, spot if i, spotifi, سبوتيفاي, سبوتفاي, سبوتيفي",
+    "Apps": "launchpad, launch pad, لانش باد, اللانش باد",              # its name since macOS 26
     "Notes": "apple notes, my notes, notes app, الملاحظات, ملاحظات, النوتس, نوتس, النوت, نوت",
     "WhatsApp": "whats app, what's app, what sapp, واتساب, الواتساب, واتس اب, الواتس, واتس",
     "Terminal": "the terminal, تيرمنال, الترمنال, ترمنال, الطرفيه",
@@ -229,7 +230,8 @@ SITES = {
 # The site's own page of results. Only addresses that were tried (27 Dec 2026) and showed or kept the word; a site without a line here is Claude's to search.
 SEARCH_AT = {"Wikipedia": "https://en.wikipedia.org/w/index.php?search=", "GitHub": "https://github.com/search?q=", "Pinterest": "https://www.pinterest.com/search/pins/?q=",
              "Google Maps": "https://www.google.com/maps/search/", "Netflix": "https://www.netflix.com/search?q=", "LinkedIn": "https://www.linkedin.com/search/results/all/?keywords=",
-             "Twitch": "https://www.twitch.tv/search?term="}
+             "Twitch": "https://www.twitch.tv/search?term=",
+             "Amazon": "https://www.amazon.sa/s?k="}         # the shop turns scripts away: this one was not tried
 FOLDERS = {
     "Downloads": ("~/Downloads", "downloads, download, التنزيلات, تنزيلات, التحميلات, الداونلود, الداونلودز"),
     "Documents": ("~/Documents", "documents, المستندات, مستندات, الدوكيومنتس"),
@@ -663,6 +665,8 @@ def layout(op: str, area: tuple, fr: tuple, kw: dict | None = None) -> tuple[flo
     if op in ("top_left", "top_right", "bottom_left", "bottom_right"):      # it moves into the corner and keeps its size
         ww, hh = min(fr[2], w), min(fr[3], h)
         return x + (w - ww if op.endswith("right") else 0), y + (h - hh if op.startswith("bottom") else 0), ww, hh
+    if op == "two_thirds":                                    # on the side where it mostly stands
+        return x + (w / 3 if fr[0] + fr[2] / 2 > x + w / 2 else 0), y, w * 2 / 3, h
     return {"maximize": (x, y, w, h), "left": (x, y, w / 2, h), "right": (x + w / 2, y, w / 2, h),
             "top": (x, y, w, h / 2), "bottom": (x, y + h / 2, w, h / 2)}.get(op)
 
@@ -1228,7 +1232,44 @@ def _desktop(a: dict, ar: bool) -> Result:
     return Result(True, "", f"hid {len(was)} apps", sure=bool(_wait(lambda: all(x.isHidden() for x in was), 0.5)))
 
 
+def _in_sight() -> list[tuple[int, int, tuple]]:
+    """(pid, window number, frame) of the windows on the screen, front first. With more than two of them those that lie whole behind another one don't count."""
+    every, seen = [], []
+    for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
+        b, pid = w["kCGWindowBounds"], int(w["kCGWindowOwnerPID"])
+        x, y, ww, hh = b["X"], b["Y"], b["Width"], b["Height"]
+        if w.get("kCGWindowLayer") or w.get("kCGWindowAlpha", 1) <= 0 or ww < 200 or hh < 150 or (a := _app(pid)) is None or a.activationPolicy() != 0:
+            continue
+        if not any(f[0] <= x + 2 and f[1] <= y + 2 and f[0] + f[2] >= x + ww - 2 and f[1] + f[3] >= y + hh - 2 for _, _, f in every):
+            seen.append((pid, int(w["kCGWindowNumber"]), (x, y, ww, hh)))
+        every.append((pid, int(w["kCGWindowNumber"]), (x, y, ww, hh)))
+    return every if len(every) == 2 else seen
+
+
+def _two_windows(op: str, ar: bool) -> Result:
+    """Next to each other, or each where the other one was. Only when exactly two are in sight: else nobody knows which two he means."""
+    rows = _in_sight()
+    wins = [next((w for w in _app_windows(pid) if _window_id(w) == n), None) for pid, n, _ in rows] if len(rows) == 2 else []
+    if len(wins) != 2 or any(w is None or _attr(w, "AXFullScreen") for w in wins):
+        return Result(False, "", f"{len(rows)} windows are in sight, and it takes two that can be moved")
+    was = [fr for _, _, fr in rows]
+    if op == "swap":
+        to = was[::-1]
+    else:
+        screens = displays()
+        area = screens[_display_of(was[0], screens)]
+        to = [layout(side, area, was[0]) for side in (("left", "right") if was[0][0] + was[0][2] / 2 <= was[1][0] + was[1][2] / 2 else ("right", "left"))]
+    put = lambda frames: all([_put(w, pid, fr) for w, (pid, _, _), fr in zip(wins, rows, frames)])          # noqa: E731 - both, also when the first one won't
+    if not put(to):
+        put(was)
+        return _no(ar, "Those windows wouldn't move.", "النوافذ ما تحركت.")
+    _can_undo(lambda: put(was))
+    return Result(True, "", f"{op}: {' and '.join(_name(pid) for pid, _, _ in rows)}")
+
+
 def _window_step(a: dict, ar: bool) -> Result:
+    if a["op"] in ("pair", "swap"):
+        return _two_windows(a["op"], ar)
     kw = {k: v for k, v in a.items() if k not in ("op", "app", "title", "lang")}
     return window(a["op"], a.get("app", ""), a.get("title", ""), lang="ar" if ar else "en", **kw)
 
@@ -1507,9 +1548,12 @@ def _press_keys(a: dict, ar: bool) -> Result:
 # what: {browser: its chord, "": everybody else's}. Only in an app where that chord surely means this: cmd+P is a print window in Preview and something else in an editor.
 # Whatever does not surely fit the app in front is not tried: it goes to her mind. Nothing here deletes, sends, or answers a dialog.
 _PAPER = {"Preview", "TextEdit", "Pages", "Numbers", "Keynote", "Notes", "Mail", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
+_DOCS = {"TextEdit", "Pages", "Numbers", "Keynote", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
 _WRITES = {"TextEdit", "Notes", "Pages", "Mail", "Microsoft Word", "WhatsApp", "Discord", "Slack"}         # shift+return is a new line here, and never "send"
 SHORT = {"private": ({"Firefox": "cmd+shift+p", "": "cmd+shift+n"}, BROWSERS), "bookmark": ({"": "cmd+d"}, BROWSERS), "history": ({"Firefox": "cmd+shift+h", "": "cmd+y"}, BROWSERS),
-         "bookmarks": ({"Firefox": "cmd+shift+o", "": "cmd+alt+b"}, BROWSERS), "print": ({"": "cmd+p"}, BROWSERS | _PAPER), "new_folder": ({"": "cmd+shift+n"}, {"Finder"})}
+         "bookmarks": ({"Firefox": "cmd+shift+o", "": "cmd+alt+b"}, BROWSERS), "print": ({"": "cmd+p"}, BROWSERS | _PAPER), "new_folder": ({"": "cmd+shift+n"}, {"Finder"}),
+         "new_note": ({"": "cmd+n"}, {"Notes"}), "new_document": ({"": "cmd+n"}, _DOCS)}
+_TAB_MENU = {"duplicate_tab": "Duplicate Tab", "tab_to_window": "Move Tab to New Window"}      # no keys for these; in a browser of another language her mind does it
 _FIELDS = {"AXTextField", "AXComboBox", "AXSecureTextField"}
 
 
@@ -1534,6 +1578,22 @@ def _spotlight_on() -> bool:
     row = keys.get("64") or {}
     held = (row.get("value") or {}).get("parameters")
     return bool(row.get("enabled", 1)) and (held is None or [int(x) for x in held[1:]] == [49, 1048576])
+
+
+def _menu_named(pid: int, title: str):
+    """The menu item of this name that can be chosen now, or None. The Apple menu is left out."""
+    bar = _attr(_ax(pid), "AXMenuBar")
+    for top in list(_attr(bar, "AXChildren") or [])[1:] if bar is not None else []:
+        for menu in _attr(top, "AXChildren") or []:
+            for item in _attr(menu, "AXChildren") or []:
+                if _attr(item, "AXTitle") == title:
+                    return item if _attr(item, "AXEnabled") else None
+    return None
+
+
+def _asks_something(win) -> bool:
+    """Is this window a dialog, or does one hang on it?"""
+    return win is not None and (str(_attr(win, "AXSubrole") or "") in ("AXDialog", "AXSystemDialog") or any(_attr(k, "AXRole") == "AXSheet" for k in _attr(win, "AXChildren") or []))
 
 
 def _short(a: dict, ar: bool) -> Result:
@@ -1570,6 +1630,30 @@ def _short(a: dict, ar: bool) -> Result:
         if not shortcut(pid, "cmd+x"):
             return mind("the key did not go out")
         return Result(True, "", f"cut in {name}") if _wait(lambda: _copied() != had, 0.8, 0.03) else _no(ar, "Nothing was cut. Is something selected?", "ما انقص شي، فيه شي محدد؟", detail="the clipboard did not change")
+    if title := _TAB_MENU.get(what):
+        had = _tabs_of(name) if name in CHROMIUM | {"Safari"} else []
+        item = _menu_named(pid, title) if had else None
+        if item is None or not _press(item):
+            return mind(f"{name} does not offer “{title}” now")
+        count = lambda rows: len(rows) if what == "duplicate_tab" else len({r[0] for r in rows})          # noqa: E731
+        return Result(True, "", f"{title} in {name}", sure=bool(_wait(lambda: count(_tabs_of(name)) > count(had), 2.0, 0.15)))
+    if what == "find_word":
+        at = lambda: _attr(_ax(pid), "AXFocusedUIElement")          # noqa: E731
+        was = at()
+        # typed only into a field that was not there before: else the word would go into his form
+        if name not in BROWSERS or not shortcut(pid, "cmd+f") or not _wait(lambda: (el := at()) is not None and el != was and _attr(el, "AXRole") in ("AXTextField", "AXComboBox"), 1.0):
+            return mind(f"no new find field took the keys in {name}")
+        got = _type({"text": a["text"]}, ar)
+        return Result(True, "", f"looks for “{a['text']}” on the page in {name}", sure=got.sure) if got.ok else got
+    if what == "leave_dialog":                           # Escape only, never a button: it means Cancel everywhere
+        import by_name
+        win = lambda: _attr(_ax(pid), "AXFocusedWindow")          # noqa: E731
+        w = win()
+        if by_name.his_question(name) or not _asks_something(w):
+            return mind("no dialog that surely takes Escape is in front")
+        if not _post_key("escape") or not _wait(lambda: win() != w or not _asks_something(win()), 1.0):
+            return mind("Escape did not close it")
+        return Result(True, "", f"left a dialog in {name} with Escape")
     if what == "paste_plain":                            # only where the app has a menu for it: as a key it may mean anything
         for chord in ("cmd+alt+shift+v", "cmd+shift+v"):
             item = _menu_item(pid, chord)
@@ -1588,10 +1672,12 @@ def _short(a: dict, ar: bool) -> Result:
     chords, where = SHORT[what]
     if name not in where:
         return mind(f"{name} is in front, that is not where this belongs")
+    titles = lambda: [str(_attr(w, "AXTitle") or "") for w in _app_windows(pid)] if what == "new_document" else []          # noqa: E731
+    had = titles()
     if not (how := shortcut(pid, chords.get(name, chords[""]))):
         return _no(ar, "That didn't go through.", "ما ضبطت.")
     say = ("The print window is open." if not ar else "فتحت لك نافذة الطباعة.") if what == "print" else ""
-    return Result(True, say, f"{what} in {name} ({how})", sure=False)
+    return Result(True, say, f"{what} in {name} ({how})", sure=what == "new_document" and bool(_wait(lambda: titles() != had, 1.5, 0.05)))
 
 
 # ---- sound ------------------------------------------------------------------------------------------------------

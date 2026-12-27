@@ -157,6 +157,7 @@ class _State:
         self.away = self.alone or bool(ctx.get("offline"))
         last = getattr(steps[-1], "op", "") if steps else ""
         self.sound = bool(ctx.get("sound"))
+        self.between = bool(ctx.get("between"))         # she waits for his answer, or is at work
         self.asked_music = last in ("song", "media", "video")
         self.tune = self.asked_music and (self.sound or self.last is not None) or self.front in ("Spotify", "Music")    # "another one" is about music
 
@@ -421,14 +422,15 @@ def _clear_time(at: str, g: dict, about: str, said: str) -> bool:
 
 
 def _his_words(step: Step, text: str) -> Step:
-    """The words of a reminder as he said them: the rules read them small, and without the letters Arabic is written with."""
-    about, words = step.args.get("about"), text.split()
-    if step.op != "tell" or not about:
+    """The words of a reminder, or of what she looks for on a page, as he said them: the rules read them small, and without the letters Arabic is written with."""
+    key = "text" if step.op == "short" else "about"
+    about, words = step.args.get(key), text.split()
+    if step.op not in ("tell", "short") or not about:
         return step
     n = len(about.split())
     for i in range(len(words) - n, -1, -1):
         if norm(own := " ".join(words[i:i + n]).strip(" .,،!?؟")) == about:
-            return Step(step.op, {**step.args, "about": own})
+            return Step(step.op, {**step.args, key: own})
     return step
 
 
@@ -1044,6 +1046,8 @@ for _what, _en, _ar, _only in (
         ("all_windows", r"(?:show(?: me)?|open) (?:all (?:of )?(?:the |my )?(?:open )?windows|mission control)|mission control", r"(?:ور|اعرض|طلع)(?:ي|يني|ني)?(?: لي)? كل (?:النوافذ|الشبابيك)(?: المفتوحه)?", None),
         ("private", r"(?:open|start|make|give me|launch)(?: me)? (?:a |an )?(?:new )?(?:private|incognito)(?: browsing| browser)? (?:window|tab)|new (?:private|incognito) (?:window|tab)|go incognito", r"افتحي?(?: لي)? (?:نافذه|صفحه|تبويب|متصفح) (?:خاصه?|خفيه?|متخفيه?|انكوقنيتو|برايفت)(?: جديده?)?", None),
         ("bookmark", rf"(?:bookmark|favorite) (?:this|the)(?: current)? {_PAGE}|bookmark this|(?:add|save) (?:this|the)(?: current)? {_PAGE} (?:to|in) (?:my |the )?(?:bookmarks|favou?rites)", rf"(?:احفظ|اضف|ضيف|حط)(?:ي)? {_AR_THIS} ?(?:ال)?(?:صفحه|موقع) (?:في |ب|علي )(?:ال)?(?:مفضله|مفضلات|مفضلتي)", None),
+        ("duplicate_tab", r"duplicate (?:this|the)(?: current)? tab", rf"(?:كرر|انسخ|ضاعف)ي? {_AR_THIS} ?(?:ال)?(?:تاب|تبويب)", actions.BROWSERS),
+        ("tab_to_window", r"(?:move|put|open) (?:this|the)(?: current)? tab (?:in|into|to) (?:a |its own |an own )?(?:new |separate |own )?window", rf"(?:انقل|حط|ود|افتح)ي? {_AR_THIS} ?(?:ال)?(?:تاب|تبويب) (?:في |ل|الي |ب)(?:نافذه|شباك) (?:جديده?|لحاله?|لوحده?)", actions.BROWSERS),
         ("print", r"print (?:this|the)(?: current)?(?: (?:page|document|file|email|note|pdf|sheet|web page|article))?(?: out)?|print (?:this|it) out", rf"اطبعي?(?: لي)? {_AR_THIS} ?(?:ال)?(?:صفحه|ملف|مستند|ورقه|ملاحظه)", None),
         ("history", r"(?:show|open)(?: me)? (?:my |the )?(?:browser |browsing |web |search )?history", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:سجل|هستوري)(?: (?:ال)?(?:تصفح|متصفح|المواقع))?", actions.BROWSERS),
         ("bookmarks", r"(?:show|open)(?: me)? (?:my |the )?(?:bookmarks|favou?rites)", r"(?:افتح|ور|طلع)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:مفضله|مفضلات|مفضلتي)", actions.BROWSERS),
@@ -1053,12 +1057,56 @@ for _what, _en, _ar, _only in (
         ("next_field", r"(?:(?:go|jump|move|skip) to )?(?:the )?next (?:field|text field|text box|input)", r"(?:(?:روح|انتقل|نط)(?:ي)? (?:لل|علي ال|الي ال))?(?:خانه|حقل|خانة) (?:التاليه?|اللي بعدها?|الجايه?)|(?:الخانه|الحقل) (?:التاليه?|اللي بعدها?|الجايه?)", None),
         ("previous_field", r"(?:(?:go|jump|move)(?: back)? to )?(?:the )?previous (?:field|text field|text box|input)", r"(?:(?:ارجع|روح)(?:ي)? لل|ال)(?:خانه|حقل) (?:السابقه?|اللي قبلها?)", None),
         ("new_folder", r"(?:(?:create|make|add)(?: me)? (?:a )?)?new folder(?: here)?|(?:create|make|add)(?: me)? a folder(?: here)?", r"(?:(?:سو|انشئ|انشي|حط|افتح|اضف)(?:ي)?(?: لي)? )?(?:مجلد|فولدر) جديد(?: هنا)?", {"Finder"}),
+        ("new_note", r"(?:create|start|open|add)(?: me)? (?:a |another )?new note", r"(?:سو|انشئ|انشي|افتح|اضف)(?:ي)?(?: لي)? (?:ملاحظه|نوته?) جديده?", {"Notes"}),
+        ("new_document", r"(?:create|make|start|open)(?: me)? (?:a |another )?(?:new|blank|empty|new blank|new empty) (?:document|doc|file)", r"(?:سو|انشئ|انشي|افتح)(?:ي)?(?: لي)? (?:مستند|ملف|دوكيومنت) (?:جديد|فاضي)", actions._DOCS),
         ("spotlight", r"(?:open|show|launch)(?: me)? (?:the )?spotlight(?: search)?", r"(?:افتح|شغل)(?:ي)?(?: لي)? (?:ال)?(?:سبوتلايت|سبوت لايت)", None),
         ("emoji", r"(?:open|show)(?: me)? (?:the )?(?:emojis?|emoji (?:picker|keyboard|panel|menu|window|list))", r"(?:افتح|طلع|ور)(?:ي|يني|ني)?(?: لي)? (?:ال)?(?:ايموجي|ايموجيات|سمايلات|فيسات)", None),
         ("shot_window", r"(?:take|grab|get|make|do)(?: me)? (?:a )?(?:screenshot|screen shot|picture|photo) of (?:this|the|the current|the front)(?: app)? window|screenshot (?:this|the)(?: current)? window", r"(?:صور|خذ|سو)(?:ي)?(?: لي)?(?: (?:لقطه|صوره|سكرين ?شوت) ل)? ?(?:هال|هذي ال|لل|ال|ل)?(?:نافذه|شباك)(?: هذي| بس)?", None),
         ("shot_part", r"(?:take|grab|get|make|do)(?: me)? (?:a )?(?:screenshot|screen shot) of (?:a |an )?(?:part|area|piece|section|region|selection)(?: of (?:the|my) screen)?|screenshot (?:a )?part of (?:the|my) screen", r"(?:صور|خذ)(?:ي)?(?: لي)?(?: (?:لقطه|صوره) ل)? ?جزء من (?:ال)?شاشه", None)):
     _shorts("en", _what, _en, only=_only)
     _shorts("ar", _what, _ar, only=_only)
+
+
+@_rule("en", r"(?:find|search for|look for) (?:the )?words? (?P<w>(?!(?:for|that|which|of|he|she|i|they|it|with|in|on)\b)\S+(?: \S+){0,3}) (?:on|in) (?:this|the) (?:web ?page|page|site|website|article)")
+@_rule("ar", r"(?:دور|ابحث|لق)ي?(?: لي)? (?:علي |عن )?كلمه (?P<w>(?!(?:اللي|ل|عن)(?: |$))\S+(?: \S+){0,2}) (?:في |ب)(?:هال|هذي ال|ال)?(?:صفحه|موقع|مقال)")
+def _word_on_page(m, st):
+    """Only "the word ...": to find "the price" or "mistakes" on a page somebody has to read it."""
+    return st.step("short", what="find_word", text=m["w"]) if st.front in actions.BROWSERS and not st.opened else None
+
+
+@_rule("en", r"(?:close|dismiss|cancel|get rid of) (?:this|the|that) (?:dialog(?: box| window)?|pop[ -]?up(?: window)?)")
+@_rule("ar", r"(?:سكر|قفل|اقفل|اغلق|شيل)ي? (?:هال|هذا ال|ال)(?:بوب ?اب|نافذه المنبثقه|مربع(?: ال)?حوار|رساله المنبثقه)")
+def _leave_dialog(m, st):
+    return st.step("short", what="leave_dialog") if not st.opened and not st.between else None
+
+
+@_rule("en", r"(?:search|look)(?: on| in)? (?P<a>\S+(?: \S+)?) for (?P<q>.+)", r"(?:search for|search|look for|look up) (?P<q>.+) on (?P<a>\S+(?: \S+)?)")
+@_rule("ar", r"(?:ابحث|دور)ي?(?: لي)? (?:في |ب|علي )(?P<a>\S+) (?:عن |علي )(?P<q>.+)", r"(?:ابحث|دور)ي?(?: لي)? (?:عن |علي )(?P<q>.+) (?:في |علي |ب)(?P<a>\S+)")
+def _search_shop(m, st):
+    """The one site the quick brain has not learned: its own page of results. Buying anything there stays with her mind."""
+    t = actions.resolve(m["a"], ("site",))
+    if not t or t.name != "Amazon" or st.opened or len(m["q"].split()) > 8 or _NO_TITLE.search(m["q"]) or m["q"] in _POINTERS or re.search(r"\b(?:cheap|best|good|my order|under|less than|reviews?)\w*\b|ارخص|احسن|افضل|اقل من|طلب", m["q"]):
+        return None
+    return st.step("open", name=t.name, url=actions.search_at(t.name, m["q"]))
+
+
+@_rule("en", r"(?:put|place|arrange|tile|line up|set|show) (?:these|those|the|both|my|both of the|these two|the two|both of these) (?:two )?windows (?:side by side|next to each other|beside each other)", r"tile (?:these|the|both|my) (?:two )?windows",
+       r"(?P<s>swap (?:these|those|the|both|my) (?:two )?windows(?: around)?|switch (?:these|the) two windows(?: around)?)")
+@_rule("ar", r"(?:حط|رتب|خل)ي? (?:هال|ال)?(?:نافذتين|شباكين) (?:جنب|جمب|بجنب) بعض(?:هم)?", r"(?P<s>(?:بدل|اعكس)ي? (?:(?:اماكن|مكان|مواقع|بين) )?(?:هال|ال)?(?:نافذتين|شباكين))")
+def _two_windows(m, st):
+    return st.window("swap" if m.groupdict().get("s") else "pair") if not st.opened else None
+
+
+@_rule("en", r"(?:make|set|resize) (?:this|the)(?: current)? window (?:to )?(?:take (?:up )?|fill )?two[ -]thirds(?: of (?:the|my) (?:screen|display))?(?: wide)?")
+@_rule("ar", r"(?:خل|كبر|صغر|سو)ي? (?:هال|هذي ال|ال)(?:نافذه|شباك) (?:علي |ل|الي )?ثلثين(?: (?:ال)?شاشه)?")
+def _two_thirds(m, st):
+    return st.window("two_thirds") if not st.opened else None
+
+
+@_rule("en", r"(?:what|which) (?:apps|programs|applications) (?:do i have|have i got)(?: installed)?(?: on (?:my|this|the) (?:mac|computer|laptop))?", r"(?:what|which) (?:apps|programs|applications) are installed(?: on (?:my|this|the) (?:mac|computer|laptop))?", r"how many (?:apps|programs) (?:do i have|are)(?: installed)?(?: on (?:my|this|the) (?:mac|computer|laptop))?")
+@_rule("ar", r"(?:وش|ايش) (?:ال)?(?:تطبيقات|برامج) (?:اللي )?(?:عندي|المثبته|مثبته)(?: (?:علي |في |ب)?(?:ال)?(?:ماك|جهاز))?", r"كم (?:تطبيق|برنامج) عندي(?: (?:علي |في |ب)?(?:ال)?(?:ماك|جهاز))?")
+def _his_apps(m, st):
+    return st.step("tell", what="apps") if not st.opened else None
 
 
 # "كوماند سي": the letters as they are said, only those that can't be two ("بي" is B and P).
@@ -1354,6 +1402,40 @@ def _skip_intro(m, st):
 @_rule("ar", r"(?:نوم|نومي|سو سليب|سوي سليب|حط سليب|حطي سليب)(?: ل)? ?(?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر)")
 def _mac_sleeps(m, st):
     return st.step("sleep")
+
+
+def _while(m) -> float:
+    return little.minutes(m["n"], m["u"]) or 0
+
+
+@_rule("en", rf"(?:(?:put|send) (?:the |my |this )?(?:mac|computer|laptop|macbook) (?:to|in|into) sleep|sleep (?:the |my |this )?(?:mac|computer|laptop|macbook)|sleep) in {_LONG}", r"(?P<no>cancel (?:the |my )?(?:mac's |mac )?sleep(?: timer)?)")
+@_rule("ar", rf"(?:نوم|نومي) (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر) بعد {_AR_LONG}", r"(?P<no>(?:الغ|كنسل)ي? نوم (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر))")
+def _mac_sleeps_later(m, st):
+    if st.opened or not m.groupdict().get("no") and not 1 <= _while(m) <= 12 * 60:
+        return None
+    return st.step("tell", what="sleep_in", **({} if m.groupdict().get("no") else {"minutes": _while(m)}))
+
+
+@_rule("en", rf"keep (?:the |my |this )?(?:mac|computer|laptop|macbook|screen) (?:awake|on)(?: for {_LONG})?", r"(?P<no>(?:stop keeping|(?:do not|don't) keep) (?:the |my |this )?(?:mac|computer|laptop|macbook|screen) (?:awake|on)(?: anymore)?)")
+@_rule("ar", rf"خلي? (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر|شاشه) (?:صاحيه?|شغاله?)(?: لمده {_AR_LONG})?", r"(?P<no>(?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر) عادي ينام|خلي? (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر) ينام عادي)")
+def _keep_awake(m, st):
+    g = m.groupdict()
+    long = _while(m) if g.get("u") else 0
+    if st.opened or long and not 1 <= long <= 12 * 60:
+        return None
+    return st.step("tell", what="stay_up", on=not g.get("no"), **({"minutes": long} if long else {}))
+
+
+@_rule("en", r"(?:what|which app|what app|which program)(?:'s| is) (?:using|eating|taking)(?: up)?(?: all| most| the most)?(?: of)?(?: my| the)? (?:(?P<m>memory|ram)|cpu|processor)(?: right now)?", r"(?:what|which app|what app|which program) (?:uses|takes|eats) (?:the )?most (?:(?P<m>memory|ram)|cpu)(?: right now)?")
+@_rule("ar", r"(?:وش|ايش|اي (?:تطبيق|برنامج)|وش (?:التطبيق|البرنامج)) (?:اللي )?(?:ماكل|ياكل|يستهلك|مستهلك|ماخذ|ياخذ) (?:اكثر )?(?:ال)?(?:(?P<m>رام|ذاكره)|معالج)(?: الحين)?")
+def _most_hungry(m, st):
+    return st.step("tell", what="hungry", of="memory" if m["m"] else "cpu") if not st.opened else None
+
+
+@_rule("en", r"(?P<a>start|begin) (?:a |the |my )?(?:new )?stop ?watch", r"(?P<a>stop|end) (?:the |my )?stop ?watch", r"(?:how (?:much|long) is (?:on )?the stop ?watch(?: (?:at|on))?|(?:check|read) the stop ?watch|what does the stop ?watch say)(?P<a>)")
+@_rule("ar", r"(?P<a>شغل|ابد|حط)ي? (?:(?:ال)?ساعه (?:ال)?ايقاف|(?:ال)?ستوب ?ووتش)", r"(?P<a>وقف)ي? (?:(?:ال)?ساعه (?:ال)?ايقاف|(?:ال)?ستوب ?ووتش)", r"كم (?:صارت |في )?(?:(?:ال)?ساعه (?:ال)?ايقاف|(?:ال)?ستوب ?ووتش)(?P<a>)")
+def _stop_watch(m, st):
+    return st.step("tell", what="stopwatch", act="read" if not m["a"] else "stop" if m["a"] in ("stop", "end", "وقف") else "start") if not st.opened else None
 
 
 @_rule("en", rf"(?:turn|switch) off (?:the |my |this )?{_SCREENS}", rf"(?:turn|switch) (?:the |my |this )?{_SCREENS} off", rf"put (?:the |my )?{_SCREENS} to sleep", r"screen off")
@@ -2465,6 +2547,8 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
         return got
     if len(got) == 2 and got[0] == got[1] and got[0].op == "song" and got[0].args.get("swap"):
         return got[:1]                                   # "ما عجبتني، اللي بعدها": the reason and the wish
+    if got[0].args.get("what") == "sleep_in" and not re.search(r"(?i)\b(?:mac|macbook|computer|laptop|timer)\b|[\u0621-\u064a]|^\W*(?:(?:ok|okay|please|hey|orbit|now)\W+)*(?:sleep|cancel)\b", text):
+        return None                                      # "I want to sleep in 30 minutes" is about himself, "can you sleep" about her
     if all(s.op in ("volume", "brightness") for s in got) and _NOT_THE_MAC.search(text):
         return None                                      # "the radio in the kitchen is too loud, turn it down"
     if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and (said := [n for x in re.split(r"[,،.;!]", text) for n in _said_in(norm(x))]) and len(set(said)) > 1 and got[0].args["to"] != said[-1]:

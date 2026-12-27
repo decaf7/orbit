@@ -89,12 +89,17 @@ KINDS = {"file": "", "files": "", "pdf": "pdf", "picture": "image", "photo": "im
 _KIND = r"(?P<k>file|pdf|picture|photo|image|video|movie|recording|document|doc|presentation|slides|spreadsheet|folder)"
 _AR_KIND = r"(?P<k>ملف|صور[ةه]|مستند|مجلد|فيديو|عرض)"
 _FIND = r"(?:find(?: me)?|look for|search for|locate|where(?:'s|’s| is| are))"
+_PAPERS = r"resume|résumé|cv|cover letter"                    # nobody means anything but a file with these
+_AR_PAPERS = r"السير[ةه] الذاتي[ةه]"
 _HERE = r"(?: (?:on|in) (?:my|this|the) (?:mac|computer|laptop))?"
 FINDS = [re.compile(r, re.I) for r in (
     rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my |a |an )?{_KIND} (?:called|named) (?P<n>.+?){_HERE}",
     rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my ){_KIND} (?P<n>\S.*?){_HERE}",
     rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my )(?P<n>\S.*?) {_KIND}{_HERE}",
     rf"(?P<v>{_FIND}) (?:the |my )?(?P<n>\S.*?) (?:on|in) (?:my|this|the) (?:mac|computer|laptop)",
+    rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my )?(?P<n>\S+(?: \S+){{0,3}}?\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|pages|numbers|key|png|jpe?g)){_HERE}",      # its ending says that it is a file
+    rf"(?P<v>{_FIND}|open(?: up)?) (?:the |my )(?P<n>{_PAPERS}){_HERE}",
+    rf"(?P<v>(?:دوري?|[اأ]بحثي?|لقي)(?: لي)?(?: على| عن)?|وين|[اأ]?فتحي?(?: لي)?) (?P<n>{_AR_PAPERS})",
     rf"(?P<v>(?:دوري?|[اأ]بحثي?|لقي)(?: لي)?(?: على| عن)?|وين|[اأ]?فتحي?(?: لي)?) (?:ال)?{_AR_KIND} (?:[اإ]سمه[اا]? |باسم )?(?P<n>.+?)(?: (?:في|على|ب) ?(?:ال)?(?:ماك|جهاز|كمبيوتر))?")]
 # With one of these it is no name of a file, or only Claude knows which one it is.
 NO_NAME = re.compile(r"(?i)\b(?:and|then|that|which|with|from|about|for|in|on|at|to|of|who|i|he|she|you|if|or|it|this|these|those|new|next|previous|other|another|same|first|second|third|online|internet|web|youtube|google|menu|tab|"
@@ -248,6 +253,7 @@ def _clear(text: str, step: Step) -> bool:
     if a["what"] == "files":
         name = a["name"]
         named = re.search(r"(?i) (?:called|named) | [اإ]سم[هاة]+ | باسم |\.\w{2,4}\b", said) or a["kind"] in ("", "pdf", "document", "presentation", "spreadsheet", "folder") and re.search(rf"(?i)\b{_KIND}\b|(?:^|\s)(?:ال)?{_AR_KIND.replace('?P<k>', '?:')}(?=\s|$)", said)
+        named = named or re.search(rf"(?i) (?:{_PAPERS}|{_AR_PAPERS})(?=$|{_HERE[:-1]})", said)
         return bool(name and named) and len(name.split()) <= 4 and not _NO_FILE.search(name)
     return False
 

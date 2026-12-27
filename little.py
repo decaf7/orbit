@@ -640,6 +640,91 @@ def _shortcut(a, ar, now, box):
     return True, f"شغلت {same[0]}." if ar else f"{same[0]} is running." if out.endswith("is still running.") else f"{same[0]} ran.", out[:200]
 
 
+def _his_apps(a, ar, now, box):
+    """Those that did not come with macOS: the others everybody has."""
+    import actions
+    own = sorted({t.name for t in actions._apps().values() if t.kind == "app" and not t.where.startswith("/System/")}, key=str.lower)
+    if not own:
+        return True, "ما عندك إلا تطبيقات الماك نفسه." if ar else "Only the apps that came with the Mac.", "0 apps"
+    more = len(own) - 8
+    row = ("، " if ar else ", ").join(own[:8 if more > 0 else None]) + ((f"، و{more} غيرها" if ar else f", and {more} more") if more > 0 else "")
+    return True, f"غير تطبيقات الماك عندك {len(own)}: {row}." if ar else f"Besides the Mac's own you have {len(own)}: {row}.", f"{len(own)} apps"
+
+
+def _hungry(a, ar, now, box):
+    """Which app takes the most memory or works the hardest, all its helpers together. Only read."""
+    import actions
+    ok, out = actions._cmd(["ps", "-Axo", "rss=,pcpu=,comm="], 3.0)
+    sums: dict[str, float] = {}
+    for line in out.splitlines() if ok else []:
+        rss, cpu, path = line.split(None, 2)
+        name = m[1] if (m := re.search(r"/([^/]+)\.app/", path)) else path.rsplit("/", 1)[-1]
+        sums[name] = sums.get(name, 0.0) + (float(rss) / 1048576 if a["of"] == "memory" else float(cpu))
+    top = sorted(sums, key=sums.get, reverse=True)[:3]
+    if len(top) < 3:
+        return False, "", "the list of what runs could not be read"
+    most, log = sums[top[0]], ", ".join(f"{n} {sums[n]:.1f}" for n in top)
+    if a["of"] == "memory":
+        return True, f"أكثر شي {top[0]}، تقريبا {most:.1f} قيقا. بعده {top[1]} و{top[2]}." if ar else f"{top[0]} uses the most, about {most:.1f} gigabytes. Then {top[1]} and {top[2]}.", log
+    if most < 10:
+        return True, "ما فيه شي تاعب المعالج الحين." if ar else "Nothing works hard right now.", log
+    return True, f"أكثر شي يشغل المعالج {top[0]}، بعده {top[1]} و{top[2]}." if ar else f"{top[0]} works the hardest right now, then {top[1]} and {top[2]}.", log
+
+
+_up = None                       # the caffeinate that keeps the screen on for him; it ends by itself, and with her
+
+
+def _stay_up(a, ar, now, box):
+    import os
+    global _up
+    was = _up is not None and _up.poll() is None
+    if was:
+        _up.terminate()
+        _up.wait()
+    if not a["on"]:
+        _up = None
+        return True, ("تمام، الماك يقدر ينام." if ar else "Okay, the Mac may sleep again.") if was else ("ما كنت ماسكته صاحي." if ar else "I wasn't keeping it awake."), "ended" if was else "nothing to end"
+    m = float(a.get("minutes") or 120)
+    _up = subprocess.Popen(["caffeinate", "-di", "-t", str(round(m * 60)), "-w", str(os.getpid())])
+    if _up.poll() is not None:
+        return False, "", "caffeinate did not start"
+    return True, f"الماك بيبقى صاحي {length(m, ar)}." if ar else f"The Mac stays awake for {length(m, ar)}.", f"awake for {m:g} min"
+
+
+def _sleep_in(a, ar, now, box):
+    """The Mac asleep in a while: a promise like the others, so she says it aloud before, and it can be taken back until then."""
+    import options
+    from promises import Promises
+    box = box or Promises(options.REMINDERS)
+    waits = [r for r in box.list() if r.get("then") == "sleep"]
+    for r in waits:                                      # a new time takes the place of the old one
+        box.drop(box.key(r))
+    if not a.get("minutes"):
+        return True, ("لغيته، الماك ما بينام." if ar else "Cancelled. The Mac stays on.") if waits else ("ما فيه نوم محدد للماك." if ar else "No sleep was set for the Mac."), f"{len(waits)} gone"
+    m = a["minutes"]
+    box.add("الماك ينام الحين." if ar else "The Mac goes to sleep now.", now() + m * 60, "الماك بينام بعد {left}." if ar else "The Mac goes to sleep in {left}.", then="sleep")
+    return True, f"تمام، الماك ينام بعد {length(m, ar)}." if ar else f"Okay, the Mac goes to sleep in {length(m, ar)}.", f"sleep in {m:g} min"
+
+
+_began = 0.0                     # when his stopwatch was started; 0 = none
+
+
+def _stopwatch(a, ar, now, box):
+    global _began
+    if a["act"] == "start":
+        if _began:
+            return True, "شغالة من قبل." if ar else "It's already running.", "already running"
+        _began = now()
+        return True, "بدأت." if ar else "Running.", "started"
+    if not _began:
+        return True, "ما فيه ساعة إيقاف شغالة." if ar else "No stopwatch is running.", "none"
+    s = max(1, round(now() - _began))
+    if a["act"] == "stop":
+        _began = 0.0
+    parts = [length(n, ar) for n in (s // 3600 * 60, s % 3600 // 60, s % 60 / 60) if n]
+    return True, (" و" if ar else " and ").join(parts).capitalize() + ".", f"{s} s"
+
+
 JOBS = None                      # her background jobs as they stand now: app.py puts Jobs.list here
 
 
@@ -663,7 +748,7 @@ def _list_of(a, ar, now, box):
     return True, head + ("، " if ar else ", ").join(names[:8]) + "." if names else none, f"{len(names)} {a['of']}"
 
 
-HIS = {"left": _left, "last_shot": _last_shot, "ip": _ip, "online": _online, "reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
+HIS = {"hungry": _hungry, "stay_up": _stay_up, "sleep_in": _sleep_in, "stopwatch": _stopwatch, "apps": _his_apps, "left": _left, "last_shot": _last_shot, "ip": _ip, "online": _online, "reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
        "uptime": _uptime, "open_now": _open_now, "have": _have, "page_link": _page_link, "number_of": _number_of, "list_of": _list_of, "shortcut": _shortcut}
 
 
