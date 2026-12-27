@@ -83,6 +83,7 @@ class Second:
     EASY = 600.0            # or sooner: so long with real room for the big one
     AGAIN = 900.0           # seconds after a question in which the next one is likely
     # Where this person stands: the small one listens though the big one should ("full", "broken" or ""), since when; critical / fine since when
+    arabic = False          # the live words of this sentence are Arabic (Ears): asked in both languages then, also for who told setup that he speaks only English
     light, _since, _stay, _back, _bad, _fine, _room, _told = "", 0.0, STAY, -1e9, None, None, None, ""
 
     @staticmethod
@@ -386,7 +387,7 @@ class Second:
             n = self._n
             self._wait[n] = (done, box)
         head = {"id": n, "n": len(x), "prefer": "ar" if prefer == "ar" else "en", "by": time.time() + limit}
-        if only_english():
+        if (only := only_english() and not self.arabic):
             head |= {"prefer": "en", "only": True}
         p = self._p
         self._out.put((p, (json.dumps(head) + "\n").encode(), x.tobytes()))
@@ -394,6 +395,7 @@ class Second:
             self._late = 0
             if box:
                 self._hung = 0
+                box[0]["only"] = only               # Ears: no answer to Arabic words
             return box[0] if box else None
         with self._lock:
             self._wait.pop(n, None)

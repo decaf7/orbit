@@ -840,8 +840,17 @@ class Ears:
         if s >= need:
             self._end(u, t)
 
+    def _arabic(self, lang: str, text: str, conf: float) -> bool:
+        """The live words are clearly Arabic. Who told setup that he speaks only English is asked in English only, and would never be understood."""
+        clear = lang == "ar" and conf >= 0.6 and len(re.findall(r"[\u0600-\u06ff]+", text)) >= 2
+        if hasattr(self.whisper, "arabic"):
+            self.whisper.arabic = clear
+        return clear
+
     def _ask_early(self, u: Utt, voiced: int, audio) -> None:
         try:
+            with self._lock:
+                self._arabic(*self._text(u))
             u.early = (voiced, self.whisper(audio, self.prefer), dict(getattr(self.whisper, "last", None) or {}))
         except Exception as e:
             self.log(f"[ears: early words: {type(e).__name__}: {e}]")
@@ -987,6 +996,8 @@ class Ears:
             lang, text, conf = self._text(u) if u.helper == self._helper else ("en", "", 0.0)
         audio = np.concatenate(u.audio)
         second, alt, alt_conf, live_conf = None, "", 0.0, conf
+        if self._arabic(lang, text, conf) and u.early and u.early[2].get("only"):
+            u.early = None                                                      # it was asked before his words were known to be Arabic
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
         sure = 0.93 if len(text.split()) >= 4 else 0.8                          # "something more" for "something warm", and 0.85 sure of it
         # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep: on a slower Mac that was most of the time it took.
