@@ -216,7 +216,7 @@ def _open(st: _State, name: str, verb: str = "open", plain: bool = False) -> Ste
     if t is None and plain:
         bare = re.sub(r" (?:app|application|program|browser)$|^(?:the |my )+|^(?:تطبيق|برنامج|متصفح) ", "", name.strip())
         t = actions.heard(bare)
-        if t is None and (bare == name.strip() or _KIND.fullmatch(name) or _AR_KIND.fullmatch(name)) and (known := actions.KNOWN.get(actions._squash(bare))):       # a real app, only not here: she says so, or finds it in an unusual place
+        if t is None and (bare == name.strip() or _KIND.fullmatch(name) or _AR_KIND.fullmatch(name)) and (known := actions.missing(bare)):       # a real app, only not here: she says so, or finds it in an unusual place
             st.opened, st.site, st.app = True, False, known
             return st.step("open", name=known, known=True)
     if t is None or (not sure and t.name in NEEDS_APP_WORD):

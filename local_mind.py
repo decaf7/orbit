@@ -499,6 +499,8 @@ AFTER_NAME = re.compile(r"(?i)^\W*(?:$|(?:up|on|to|in|at|over|down|out|off|away|
 
 def _tells(rest: str) -> bool:
     """This sentence only says something about the app it begins with."""
+    if re.match(r"(?i)\W*zoom (?:way|it|this|the|everything)\b", rest):
+        return False                                     # an order, on a Mac that has the app Zoom as well
     first = _pieces(rest)[0]
     words = first.split()
     k = next((k for k in (3, 2, 1) if len(words) >= k and instant._target(" ".join(words[:k]).strip(" ,.!،"))[0]), 0)

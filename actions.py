@@ -153,14 +153,14 @@ ALIASES = {
     "Safari": "safary, سفاري, السفاري, سافاري",
     "Stremio": "stream you, streamio, stream io, stream eo, streamyo, stremeo, streaming oh, stream yo, ستريميو, ستريمو, سترميو",
     "Spotify": "spotty fi, spot if i, spotifi, سبوتيفاي, سبوتفاي, سبوتيفي",
-    "Notes": "apple notes, my notes, notes app, الملاحظات, ملاحظات, النوتس, نوتس, النوت",
+    "Notes": "apple notes, my notes, notes app, الملاحظات, ملاحظات, النوتس, نوتس, النوت, نوت",
     "WhatsApp": "whats app, what's app, what sapp, واتساب, الواتساب, واتس اب, الواتس, واتس",
     "Terminal": "the terminal, تيرمنال, الترمنال, ترمنال, الطرفيه",
     "iTerm": "i term, iterm2",
     "Finder": "الفايندر, فايندر, الملفات",
-    "System Settings": "settings, the settings, system preferences, mac settings, الاعدادات, اعدادات, الضبط, اعدادات النظام",
-    "Calendar": "my calendar, التقويم, تقويم, الكالندر, كالندر",
-    "Mail": "apple mail, my mail, البريد, بريد, الايميل, الميل",
+    "System Settings": "settings, the settings, system preferences, system prefs, sys prefs, mac settings, الاعدادات, اعدادات, الضبط, ضبط, اعدادات النظام",
+    "Calendar": "my calendar, calender, التقويم, تقويم, الكالندر, كالندر",
+    "Mail": "apple mail, my mail, البريد, بريد, الايميل, الميل, ميل",
     "Messages": "my messages, imessage, i message, الرسايل, الرسائل, رسايل",
     "Photos": "my photos, الصور, صور",
     "Music": "apple music, الموسيقي, موسيقي, ابل ميوزك",
@@ -176,7 +176,7 @@ ALIASES = {
     "Discord": "this cord, disc cord, ديسكورد, دسكورد",
     "Obsidian": "ob sidian, obsidion, اوبسيديان, اوبسديان",
     "ChatGPT": "chat gpt, chat g p t, chatgbt, شات جي بي تي",
-    "Microsoft Word": "word, ms word, وورد, الوورد",
+    "Microsoft Word": "word, ms word, وورد, الوورد, الورد",
     "Microsoft Excel": "excel, ms excel, اكسل, الاكسل, اكسيل",
     "Microsoft PowerPoint": "powerpoint, power point, بوربوينت, باوربوينت",
     "Microsoft Outlook": "outlook, out look, اوتلوك, اوت لوك",
@@ -185,6 +185,9 @@ ALIASES = {
     "Xcode": "x code, ex code, اكس كود",
     "Visual Studio Code": "vs code, v s code, vscode",
     "Blender": "بلندر",
+    "Krita": "كريتا, كرتا",
+    "Keynote": "كينوت, كي نوت",
+    "Claude": "كلود",
     "Podcasts": "podcast, البودكاست, بودكاست",
     "Activity Monitor": "مراقب النشاط",
     "VoiceMemos": "voice memos, voice memo, المذكرات الصوتيه",
@@ -194,16 +197,16 @@ ALIASES = {
     "Unzip - RAR ZIP 7Z Unarchiver": "unarchiver",
 }
 SITES = {
-    "YouTube": ("https://www.youtube.com", "youtube, you tube, u tube, يوتيوب, اليوتيوب, اليوتوب, يوتوب"),
+    "YouTube": ("https://www.youtube.com", "youtube, you tube, u tube, yt, يوتيوب, اليوتيوب, اليوتوب, يوتوب"),
     "Google": ("https://www.google.com", "google, قوقل, جوجل, غوغل"),
     "Gmail": ("https://mail.google.com", "gmail, g mail, جيميل, الجيميل, جي ميل"),
     "X": ("https://x.com", "x, twitter, x.com, تويتر, تويتر اكس, منصه اكس, اكس"),
-    "Instagram": ("https://www.instagram.com", "instagram, insta gram, انستقرام, انستغرام, الانستقرام, انستا"),
+    "Instagram": ("https://www.instagram.com", "instagram, insta gram, insta, انستقرام, انستغرام, الانستقرام, انستا"),
     "TikTok": ("https://www.tiktok.com", "tiktok, tik tok, تيك توك, التيك توك"),
     "Snapchat": ("https://web.snapchat.com", "snapchat, snap chat, سناب, سناب شات, السناب"),
-    "Facebook": ("https://www.facebook.com", "facebook, face book, فيسبوك, فيس بوك"),
+    "Facebook": ("https://www.facebook.com", "facebook, face book, fb, فيسبوك, فيس بوك"),
     "LinkedIn": ("https://www.linkedin.com", "linkedin, linked in, لينكدان, لينكد ان"),
-    "Reddit": ("https://www.reddit.com", "reddit, read it dot com, ريديت"),
+    "Reddit": ("https://www.reddit.com", "reddit, read it dot com, ريديت, ريدت"),
     "GitHub": ("https://github.com", "github, git hub, قيت هب, جيت هب"),
     "Netflix": ("https://www.netflix.com", "netflix, net flix, نتفلكس, نتفليكس"),
     "Shahid": ("https://shahid.mbc.net", "shahid, شاهد"),
@@ -212,10 +215,10 @@ SITES = {
     "Amazon": ("https://www.amazon.sa", "amazon, امازون"),
     "Noon": ("https://www.noon.com", "noon.com, موقع نون"),
     "Wikipedia": ("https://www.wikipedia.org", "wikipedia, ويكيبيديا"),
-    "Google Maps": ("https://maps.google.com", "google maps, قوقل ماب, قوقل مابس, خرايط قوقل"),
-    "Google Drive": ("https://drive.google.com", "google drive, قوقل درايف"),
+    "Google Maps": ("https://maps.google.com", "google maps, gmaps, g maps, قوقل ماب, قوقل مابس, خرايط قوقل"),
+    "Google Drive": ("https://drive.google.com", "google drive, g drive, gdrive, قوقل درايف"),
     "Google Translate": ("https://translate.google.com", "google translate, ترجمه قوقل, مترجم قوقل"),
-    "ChatGPT": ("https://chatgpt.com", "chatgpt, chat gpt"),
+    "ChatGPT": ("https://chatgpt.com", "chatgpt, chat gpt, chat g p t, شات جي بي تي"),
     "WhatsApp": ("https://web.whatsapp.com", "whatsapp web, واتساب ويب"),
     "Vercel": ("https://vercel.com/dashboard", "vercel, فيرسل"),
     "Supabase": ("https://supabase.com/dashboard", "supabase, super base, supa base"),
@@ -258,7 +261,13 @@ _index: tuple[float, dict[str, Target], dict[str, Target]] = (0.0, {}, {})
 
 
 _MAKER = re.compile(r"(?i)^(?:adobe|microsoft|google|affinity|jetbrains|autodesk|blackmagic)\s+")
-_YEAR = re.compile(r"\s+(?:20\d\d|v?\d+(?:\.\d+)*|CC|Pro \d+)$")
+_YEAR = re.compile(r"\s+(?:20\d\d|v?\d+(?:\.\d+)*|CC|Pro \d\d?|(?:IDEA )?(?:CE|Community Edition)|IDEA|Classic|\d+ Suite)$|\.us$")      # "zoom.us" is what Zoom's own file is called
+
+
+def _shorter(name: str) -> tuple[str, str]:
+    """"Affinity Designer 2" -> "affinitydesigner", "designer"."""
+    plain = _YEAR.sub("", name)
+    return _squash(plain), _squash(_MAKER.sub("", plain))
 
 
 def set_apps(apps: dict[str, str]) -> None:
@@ -272,13 +281,16 @@ def set_apps(apps: dict[str, str]) -> None:
             for w in words.split(","):
                 spoken[_squash(w)] = Target(kind, name, where)
     for name, app in list(found.items()):                 # "Adobe Photoshop 2026" is Photoshop to him, unless something else has that name
-        short = _squash(_MAKER.sub("", _YEAR.sub("", app.name)))
-        if len(short) >= 4 and short != name and short not in found and short not in spoken:
-            spoken[short] = app
+        for short in _shorter(app.name):
+            if len(short) >= 4 and short != name and short not in found and short not in spoken:
+                spoken[short] = app
     for name, words in ALIASES.items():  # an installed app wins over the site of the same name
         if app := found.get(_squash(name)):
             for w in words.split(","):
                 spoken[_squash(w)] = app
+    for word, name in KNOWN.items():     # "brave", "السلاك": the short names count for closing and hiding as well, not only while the app is missing
+        if (app := found.get(_squash(name)) or spoken.get(_squash(name))) and app.kind == "app":
+            spoken.setdefault(word, app)
     _index = (time.monotonic(), {**spoken, **found}, found)
 
 
@@ -312,7 +324,7 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
     names, key = _apps(), _squash(name)
     if not key:
         return None
-    for k in (key, key.removeprefix("ال"), "ال" + key):
+    for k in (key, key.removeprefix("ال"), "ال" + key if key != "ورد" else ""):       # "ورد" without the article are flowers
         if (t := names.get(k)) and t.kind in kinds:
             return t
     if len(key) < 5:
@@ -376,7 +388,15 @@ KNOWN = {_squash(n): n for n in ("Arc", "Firefox", "Brave Browser", "Microsoft E
          "Raycast", "Alfred", "1Password", "Google Chrome", "Pages", "Numbers", "Keynote", "AutoCAD", "Unity", "Audacity", "Ableton Live", "CapCut", "TeamViewer", "AnyDesk")}
 KNOWN |= {_squash(w): n for w, n in (("chrome", "Google Chrome"), ("word", "Microsoft Word"), ("excel", "Microsoft Excel"), ("powerpoint", "Microsoft PowerPoint"), ("outlook", "Microsoft Outlook"),
          ("teams", "Microsoft Teams"), ("edge", "Microsoft Edge"), ("brave", "Brave Browser"), ("vs code", "Visual Studio Code"), ("premiere", "Premiere Pro"), ("davinci", "DaVinci Resolve"),
-         ("فوتوشوب", "Photoshop"), ("الفوتوشوب", "Photoshop"), ("تيليجرام", "Telegram"), ("تلقرام", "Telegram"), ("التلقرام", "Telegram"), ("سلاك", "Slack"), ("زوم", "Zoom"), ("فايرفوكس", "Firefox"))}
+         ("فوتوشوب", "Photoshop"), ("الفوتوشوب", "Photoshop"), ("تيليجرام", "Telegram"), ("تلقرام", "Telegram"), ("التلقرام", "Telegram"), ("سلاك", "Slack"), ("زوم", "Zoom"), ("فايرفوكس", "Firefox"),
+         ("تيليقرام", "Telegram"), ("تليجرام", "Telegram"), ("تليقرام", "Telegram"), ("تلغرام", "Telegram"), ("تيليغرام", "Telegram"), ("نوشن", "Notion"), ("ستيم", "Steam"), ("visual studio", "Visual Studio Code"),
+         ("في اس كود", "Visual Studio Code"), ("فيجوال ستوديو", "Visual Studio Code"), ("كيرسر", "Cursor"), ("بريمير", "Premiere Pro"), ("final cut", "Final Cut Pro"), ("فاينل كت", "Final Cut Pro"))}
+
+
+def missing(name: str) -> str:
+    """The real app he names, which is not on this Mac, or ""."""
+    key = _squash(name)
+    return "" if resolve(name) else KNOWN.get(key) or KNOWN.get(key.removeprefix("ال")) or ""
 
 
 WEB = {"Slack": "https://app.slack.com", "Zoom": "https://app.zoom.us/wc", "Notion": "https://www.notion.so", "Telegram": "https://web.telegram.org", "Discord": "https://discord.com/app",
@@ -394,7 +414,7 @@ def elsewhere(name: str) -> Target | None:
     for path in out.splitlines() if ok else ():
         stem = Path(path).stem
         if path.count(".app") == 1 and not re.search(r"/(?:\.Trash|Library|node_modules|DerivedData)/", path) and not path.startswith("/Volumes/") \
-                and want in (_squash(stem), _squash(_MAKER.sub("", _YEAR.sub("", stem)))):
+                and want in (_squash(stem), *_shorter(stem)):
             t = Target("app", stem, path)
             _apps()[_squash(stem)] = _index[2][_squash(stem)] = t      # so that its next step, "close it" and "quit it" know it too
             return t
