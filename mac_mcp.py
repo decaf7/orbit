@@ -548,7 +548,7 @@ def _at_once(keys: str) -> tuple[str, str]:
 def _in_page(el) -> bool:
     """A field of the page itself, not the browser's address field."""
     try:
-        for _ in range(25):
+        for _ in range(40):
             el = ax_tree._attr(el, "AXParent")
             role = ax_tree._attr(el, "AXRole") if el is not None else None
             if role in (None, "AXWindow", "AXToolbar"):
@@ -1275,7 +1275,7 @@ def _what(verb: str, v, o: dict) -> str:
     return f"{verb} {json.dumps([v, own], ensure_ascii=False, sort_keys=True, default=str)}"
 
 
-def _moved() -> None:
+def _new_place() -> None:
     import findkind
     findkind.moved()
 
@@ -1302,7 +1302,7 @@ def _acted(what: str, run, stop: Stop) -> tuple[bool, str]:
         _acted_at = time.monotonic()
         if not ok:
             return ok, said
-        _moved()
+        _new_place()
         with checking.Look():
             changed = before.words(stop, 0.15 if verb in ("hover", "move") else FEEL)
     finally:
@@ -1556,16 +1556,6 @@ def _field_takes_keys(stop: Stop, page: bool = False, looks: int = 20) -> bool:
             return True
         if stop.wait(0.02):
             raise HandsOff("stopped")
-    return False
-
-
-def _in_page(el) -> bool:
-    for _ in range(40):
-        el = ax_tree._attr(el, "AXParent") if el is not None else None
-        if el is None:
-            return False
-        if ax_tree._attr(el, "AXRole") == "AXWebArea":
-            return True
     return False
 
 
@@ -2427,7 +2417,7 @@ def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = No
                 took is None or took.append((verb, time.monotonic() - began, ok))
             guarded.close("not done" if not ok else "no change seen" if "no visible change" in str(said) else "done")
             if ok and verb not in ("wait", "read"):
-                _moved()
+                _new_place()
             if ok or o.get("optional"):
                 how.append("skipped" if not ok else "not seen" if "no visible change" in str(said) or BLIND in str(said) or "check that it worked" in str(said) else "seen")
                 done.append(f"{n}. {said if ok else f'skipped {_name(verb, v)} ({said})'}")
