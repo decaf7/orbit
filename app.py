@@ -925,12 +925,22 @@ class App:
             time.sleep(1)
 
     def then(self, what: str) -> None:
-        """What the Mac does after a promise was said: only sleep, and three seconds later, so that she can finish and he can say no."""
+        """What the Mac does after a promise was said: only sleep, and three seconds later or when nobody speaks any more, so that she can finish and he can say no."""
         if what == "sleep":
             import actions
             import options
-            since, spoke = time.time(), self.core.last_voice_t
-            threading.Timer(3.0, lambda: options.halted(since) or self.core.last_voice_t != spoke or actions.run(actions.Step("sleep", {}))).start()
+            since, core = time.time(), self.core
+            talked = core.talked_t                  # his words, not last_voice_t: that is her own voice, and she has just begun to say it
+
+            def sleep(tries: int = 0) -> None:
+                if options.halted(since) or core.talked_t != talked:
+                    return
+                if core.talker or core._talking():
+                    if tries < 60:
+                        threading.Timer(0.5, sleep, (tries + 1,)).start()
+                    return
+                actions.run(actions.Step("sleep", {}))
+            threading.Timer(3.0, sleep).start()
 
     def learning(self) -> None:
         """In quiet moments she turns recent talk into facts. Memory itself decides; without new talk it asks nothing."""
