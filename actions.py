@@ -1073,16 +1073,19 @@ def _open(a: dict, ar: bool) -> Result:
     if t.kind == "folder" and not os.path.isdir(where):
         return _no(ar, f"There's no {t.name} folder.", f"ما فيه مجلد {t.name}.")
     running = _pid_of(t) if t.kind == "app" else None
-    if t.kind == "app" and not running and 0 < starting.asked(t.name) < 15:       # asked twice while it is still coming up: once is enough. Later the order may have been lost
+    app = t if t.kind == "app" else Target("app", "Finder", FINDER)
+    follow = lambda **more: starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", **more)
+    if t.kind == "app" and not starting.claim(t.name, running):       # asked twice while it is still coming up: once is enough
+        follow()                         # whoever asked first, he wants to know now if it doesn't come
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
     t0, at = time.monotonic(), {}        # for the trace: when macOS took the order, when the process was there
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
     at["took"] = round(time.monotonic() - t0, 2)
     if not ok and not late(err):
+        t.kind == "app" and starting.forget(t.name)
         return _no(ar, f"{t.name} wouldn't open.", f"{t.name} ما فتح.", detail=err[:200])
     if t.kind == "site":
         return Result(True, _line("open", ar, t.name), f"sent {t.where} to the browser", sure=False)
-    app = t if t.kind == "app" else Target("app", "Finder", FINDER)
 
     def up():
         pid = _pid_of(app)
@@ -1096,7 +1099,7 @@ def _open(a: dict, ar: bool) -> Result:
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
     # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
     # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (starting.py), without holding up what he says next.
-    starting.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
+    follow(old=t.kind != "app" or not starting.asked(t.name), at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
     return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 

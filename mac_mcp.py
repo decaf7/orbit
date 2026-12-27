@@ -1971,6 +1971,21 @@ def _address(t: str) -> bool:
 _just_asked: list = ["", -1e9]      # the app she asked macOS to open last, and when: it may come to the front a while later
 
 
+def _macos_knows(name: str) -> str:
+    """Where an app lies that is in none of the usual folders, or ""."""
+    from AppKit import NSWorkspace
+    return str(NSWorkspace.sharedWorkspace().fullPathForApplication_(name) or "")
+
+
+def _how_far(pid: int | None) -> str:
+    """How far an app has come that is still starting, for Claude."""
+    import starting
+    if not pid:
+        return " Its process is not there yet."
+    now = starting.look(pid)
+    return " Its process is running" + ("." if now is None else ", but it is still loading." if not now[0] else ", but it shows no window yet." if not now[1] else " and its window is there, but behind another one.")
+
+
 def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
     """Open an app, a website or a file, and wait until its window is really in front."""
     t = target.strip()
@@ -1991,37 +2006,42 @@ def _do_open(target: str, stop: Stop, timeout: float = 8.0) -> tuple[bool, str]:
         args, url = (["open", full], NSURL.URLWithString_(full)) if is_url else \
             (["open", path], NSURL.fileURLWithPath_(path))
         opener = NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(url) if url is not None else None
-        name = Path(str(opener.path())).stem if opener is not None else ""
+        home = str(opener.path()) if opener is not None else ""
+        name = Path(home).stem
     else:
         name = _find_app(t) or t
         if _front_name() == name and ax_tree.window_frame():
             return True, f"{name} is already in front."  # opening it again would only make it flash
         args = ["open", "-a", name]
         import actions
-        import starting
-        there = lambda: actions.running(name)
-        if not there():
-            if 0 < starting.asked(name) < 15:           # her quick lane asked for it a moment ago and it is still coming up: only wait for it
-                args = ["true"]
-            else:
-                starting.share(name)
+        home = known.where if (known := actions.resolve(name, ("app",))) else _macos_knows(name)
+    import actions
+    import starting
+    app = actions.Target("app", name, home) if home else None
+    pid = lambda: actions._pid_of(app) if app else None
+    mine = app is None or starting.claim(name, pid())       # False: it was asked for already, by her quick lane, by the head start or by this tool, and is still coming up
+    new = app is not None and starting.asked(name) > 0
+    ended = []
     _just_asked[:] = name, time.monotonic()
-    r = subprocess.run(args, capture_output=True, text=True, timeout=15)
-    if r.returncode != 0:
-        if not is_url and not path.startswith("/"):
-            starting.share(name, False)
-        return False, f"Couldn't open {t}: {(r.stderr.strip().splitlines() or ['no app by that name'])[-1][:140]}"
+    if mine or is_url or path.startswith("/") and not path.rstrip("/").endswith(".app"):      # a link or a file is always handed over: it says what to show
+        r = subprocess.run(args, capture_output=True, text=True, timeout=15)
+        if r.returncode != 0:
+            mine and new and starting.forget(name)
+            return False, f"Couldn't open {t}: {(r.stderr.strip().splitlines() or ['no app by that name'])[-1][:140]}"
+    if new:
+        starting.watch(name, pid, actions.front_pid, path=home, told=ended.append)
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if (not name or _front_name() == name) and ax_tree.window_frame():
-            if not is_url and not path.startswith("/"):
-                starting.share(name, False)
+            app and starting.forget(name)
             return True, f"Opened {t}" + (f" in {name}." if name and name != t else ".")
+        if ended and ended[0]["state"] == "gone":
+            return False, f"{name} {starting.CLOSED}. Don't open it again by yourself, only if he asks for it."
         if stop.wait(0.05):
             raise HandsOff("stopped")
-    if _front_name() != name and not is_url:
-        seen = "" if path.startswith("/") else " Its process is running." if there() else " Its process is not there yet."
-        return False, f"{t} was asked to start and macOS took the order, but it is not in front yet.{seen} This Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
+    if _front_name() != name and (not is_url or new):
+        what = f"{t} was handed over and macOS took the order, but {name or 'its app'} is not in front yet." if is_url else f"{t} was asked to start and macOS took the order, but it is not in front yet."
+        return False, f"{what}{_how_far(pid()) if app else ''} This Mac may need longer. Don't open it again; wait for its window ({{\"wait\": …}}) or look."
     return _front_name() == name, f"Opened {t}, but no window of it came to the front."
 
 

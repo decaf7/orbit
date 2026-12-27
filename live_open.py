@@ -1,11 +1,12 @@
 """An app she is going to open starts opening while she is still writing the rest of her plan (each step runs as it
-is written). Only the first step, and only an app that is installed: opening it twice does no harm, a web page would come twice.
+is written). Only the first step, and only an app that is installed: a web page would come twice.
 The tool call that follows finds the app in front, or waits for its window."""
 from __future__ import annotations
 
 import re
 import subprocess
 import threading
+from pathlib import Path
 
 TOOL = "mcp__mac__do_steps"
 FIRST = re.compile(r'^\s*\{\s*"steps"\s*:\s*\[\s*\{\s*"open"\s*:\s*"([^"\\]{2,40})"\s*[,}]')
@@ -22,7 +23,21 @@ def _app(name: str) -> str:
 
 
 def _open(where: str) -> None:
-    subprocess.run(["open", where] if where.startswith("/") else ["open", "-a", where], capture_output=True, timeout=10)
+    """Asked for once: if it is on its way already nothing is sent, and the tool call that follows finds the mark and only waits (starting.py)."""
+    import actions
+    import starting
+    app = actions.Target("app", Path(where).stem, where)
+    pid = lambda: actions._pid_of(app)
+    if not starting.claim(app.name, pid()):
+        return
+    if new := starting.asked(app.name) > 0:             # followed so that the mark goes when it is there, or gone. Claude's tool says how it went, so nobody else does
+        starting.watch(app.name, pid, actions.front_pid, path=where, told=lambda e: None)
+    try:
+        r = subprocess.run(["open", where] if where.startswith("/") else ["open", "-a", where], capture_output=True, timeout=10)
+    except subprocess.TimeoutExpired:                   # the order went out: this Mac only needs long to say so
+        return
+    if r.returncode and new:
+        starting.forget(app.name)
 
 
 class Early:
@@ -120,8 +135,11 @@ def _names() -> dict:
 
 
 def _runs(where: str) -> bool:
-    from AppKit import NSWorkspace
-    return any(a.bundleURL() and str(a.bundleURL().path()) == where.rstrip("/") for a in NSWorkspace.sharedWorkspace().runningApplications())
+    """It is open, or was asked for and is on its way. NSWorkspace's own list never changes in this process (no run loop), so its bundle id is asked."""
+    import actions
+    import starting
+    name = Path(where).stem
+    return bool(actions._pid_of(actions.Target("app", name, where))) or starting.coming(name)
 
 
 def _load(where: str) -> None:
