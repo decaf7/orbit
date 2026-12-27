@@ -1,6 +1,5 @@
-"""Who came and who went on his own Instagram: two lists compared. Reads the export Instagram sends him (zip, folder or
-JSON) or a plain list of names, keeps a dated copy, and says what changed since the last one. Goes online for nothing.
-"""
+"""Who came and who went on the user's own Instagram: two lists compared. Reads the export from Instagram (zip, folder or JSON) or a plain list of names, keeps
+a dated copy, and says what changed since the last one. Never goes online."""
 from __future__ import annotations
 
 import datetime as dt

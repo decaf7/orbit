@@ -44,14 +44,14 @@ OPEN = "Orbit is open. Quit it from its menu, then run setup again."
 
 
 def tell(text: str, exactly: str = "") -> None:
-    """Said to him, and written down with the exact paths and numbers. Only when something was done: a run without work leaves no line."""
+    """Said to the user, and logged with the exact paths and numbers. A run without work leaves no line."""
     print("  " + text)
     with contextlib.suppress(OSError), open(DATA / "updates.log", "a") as f:
         f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}{' ' + exactly if exactly else ''}\n")
 
 
 def code(folder: Path = HERE) -> str:
-    """Which code is it? The number in the app only changes with the app."""
+    """A mark of the code itself, because the number in the app only changes with the app."""
     h = hashlib.sha256()
     for f in sorted([*folder.glob("*.py"), *folder.glob("*.sh")]):
         h.update(f.name.encode() + f.read_bytes())
@@ -80,7 +80,7 @@ def table() -> dict[int, Proc]:
 
 
 def works_in(pids: list[int]) -> dict[int, str]:
-    """The folder each of them works in: Orbit itself is started as "main.py", without a path."""
+    """The folder each of them works in, because Orbit itself is started as "main.py", without a path."""
     if not pids:
         return {}
     out = subprocess.run(["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, pids))], capture_output=True, text=True, timeout=20).stdout
@@ -191,7 +191,7 @@ def seen(mine: Path = PLACE) -> Seen:
 
 
 def still(of: list[Proc]) -> list[Proc]:
-    """Those that are there and still the same: a number is given to somebody else once its program is gone."""
+    """Those still running. macOS gives a number away again, so start and command must be the same."""
     now = table()
     return [p for p in of if (q := now.get(p.pid)) and (q.start, q.command) == (p.start, p.command)]
 
@@ -227,7 +227,7 @@ def asked() -> bool:
 
 
 def close(mine: Path = PLACE, may=asked) -> None:
-    """The open Orbit goes the way its own menu ends it, and only if he agrees. Then the parts nobody owns, by their number, looked at again right before."""
+    """The open Orbit goes the way its own menu ends it, and only if the user agrees. Then the parts nobody owns, by their number, checked again right before."""
     s = seen(mine)
     if s.busy:
         raise SystemExit(f"Orbit is still at work on something ({re.search(r'(\w+)[.]py', s.busy[0].command)[1]}). Let it finish, then run setup again.")
@@ -246,7 +246,7 @@ def close(mine: Path = PLACE, may=asked) -> None:
         tell("Orbit is closed.", ", ".join(f"{p.folder} number {p.pid}" for p in s.open))
         s = seen(mine)
     if s.left:
-        for sig in (signal.SIGTERM, signal.SIGKILL):          # one that hangs so deep that it doesn't hear the first word would hold up every setup after this
+        for sig in (signal.SIGTERM, signal.SIGKILL):          # one that hangs too deep to hear SIGTERM would hold up every setup after this
             for p in (rest := still(s.left)):
                 end(p, sig)
             if not wait(rest, PATIENCE["helper"]):
@@ -258,7 +258,7 @@ def close(mine: Path = PLACE, may=asked) -> None:
 
 # ---- what nobody owns any more --------------------------------------------------------------------------------------------
 # Marks an open Orbit leaves for its own other programs. They hold nothing. Lock files stay: the lock itself goes with its program, and an empty file locks nobody
-# out. "mic_was" stays too: with it the next Orbit gives the person's own microphone back.
+# out. "mic_was" stays too: with it the next Orbit gives the user's own microphone back.
 MARKS = ("crew.sock", "halt", "asked", "talking", "hurry", "interpret", "may_install", "request.now", "hands.alive", "hands.at", "hands.off", "hung", "song.on", "voice_note", "ear_kept")
 
 
@@ -282,7 +282,7 @@ def trash(*what: Path) -> bool:
 
 # ---- a copy of what belongs to the person --------------------------------------------------------------------------------
 KEPT = DATA / "backups"
-NOT = {"voices", "localmind", "tts-venv", "ears-venv", "python", "python.part", "turn", "vad", "art", "logs", "acks", "backups", *MARKS}       # can be had again, or say nothing about him
+NOT = {"voices", "localmind", "tts-venv", "ears-venv", "python", "python.part", "turn", "vad", "art", "logs", "acks", "backups", *MARKS}       # can be had again, or say nothing about the user
 MOST = 200_000_000            # bytes: a single file above this is named instead of copied
 
 
@@ -301,7 +301,7 @@ def his() -> tuple[dict[str, Path], dict[str, str], list[str]]:
             if n.endswith((".log", ".sock", ".lock", ".part", "-shm")) or n in ("memory.copy.db", ".DS_Store"):
                 continue
             if f.is_symlink():
-                links[str(rel / n)] = os.readlink(f)            # his own note, in Obsidian for instance: its text is copied, the link stays
+                links[str(rel / n)] = os.readlink(f)            # the user's own note, in Obsidian for instance: its text is copied, the link stays
             if not f.is_file():
                 continue
             if f.stat().st_size > MOST:
@@ -312,7 +312,7 @@ def his() -> tuple[dict[str, Path], dict[str, str], list[str]]:
 
 
 def copies() -> list[Path]:
-    """The finished ones, oldest first."""
+    """Finished copies, oldest first."""
     return sorted(d for d in KEPT.glob("20*") if (d / "what.json").is_file())
 
 
@@ -322,7 +322,7 @@ def digest(f: Path) -> str:
 
 
 def back_up() -> Path | None:
-    """None: there is nothing of his yet, or the newest copy says the same already. A copy is there whole or not at all."""
+    """None: there is nothing to copy yet, or the newest copy says the same already. A copy is there whole or not at all."""
     files, links, left_out = his()
     if not files:
         return None
@@ -344,7 +344,7 @@ def back_up() -> Path | None:
             to.chmod(0o600)
             if digest(to) != was[n]:
                 raise SystemExit("The copy of your data did not come out right, so nothing was changed. Run setup again.")
-        if (part / "memory/memory.db-wal").exists():            # an Orbit that fell left its last pages beside the memory: in the copy they go in
+        if (part / "memory/memory.db-wal").exists():            # an Orbit that crashed left its last pages beside the memory: in the copy they go in
             with contextlib.suppress(sqlite3.Error), contextlib.closing(sqlite3.connect(part / "memory/memory.db")) as c:
                 c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         (part / "what.json").write_text(json.dumps({"files": was, "links": links, "left out": left_out}, indent=1, ensure_ascii=False))
@@ -374,7 +374,7 @@ def restore(which: str = "") -> None:
     for f in (DATA / "memory").glob("memory.db-*"):         # they belong to the memory that goes now
         f.unlink()
     for n, f in files.items():
-        to = (DATA / n).resolve()                               # through a link, into his own note
+        to = (DATA / n).resolve()                               # through a link, into the user's own note
         to.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         new = to.with_name(to.name + ".part")
         shutil.copyfile(f, new)
@@ -396,11 +396,11 @@ def before() -> None:
 
 
 # ---- the code before ----------------------------------------------------------------------------------------------------
-# The setup window lays a new version in "<folder>.new" and everything is set up there, with a copy of the Python packages of its own. The Orbit that works lies
-# untouched in its place all that time. When the new one is whole and has been tried, the two change places in one single step of the file system: whenever the Mac
+# The setup window puts a new version in "<folder>.new" and sets everything up there, with its own copy of the Python packages. The working Orbit stays
+# untouched in its place all that time. When the new one is whole and has been tried, the two change places in one step of the file system: whenever the Mac
 # goes off, a whole Orbit is in its place. The old one waits in "<folder>.before". A new one that does not start is put aside for it (main.py), until it has answered once.
 NEW, BEFORE = PLACE.with_name(PLACE.name + ".new"), PLACE.with_name(PLACE.name + ".before")
-TRYING = ".orbit-trying"        # lies in a version that has not answered yet. In it: how many starts in a row came to no good end
+TRYING = ".orbit-trying"        # lies in a version that has not answered yet. In it: how many starts in a row failed
 
 
 def good(folder: Path) -> bool:
@@ -409,7 +409,7 @@ def good(folder: Path) -> bool:
 
 
 def swap(a: Path, b: Path) -> None:
-    """Two folders change their names at once (RENAME_SWAP): there is no moment in between."""
+    """Two folders change their names in one step (RENAME_SWAP)."""
     if ctypes.CDLL(None, use_errno=True).renamex_np(os.fsencode(a), os.fsencode(b), 2):
         raise OSError(n := ctypes.get_errno(), os.strerror(n), str(a))
 
@@ -480,7 +480,7 @@ def being_set_up() -> bool:
 
 def instead() -> None:
     """For main.py: this new version did not start. The one before takes its place and starts now, as the same program, so that Orbit.app goes on watching it.
-    Comes back only when there is none."""
+    Comes back only when there is none, or when an Orbit is open or being set up."""
     if being_set_up() or holder() or not back():               # never under an Orbit that is open
         return
     said = 'display alert "The new Orbit did not start" message "The one you had before is back and opens now. Nothing is lost."'
@@ -492,9 +492,9 @@ def instead() -> None:
 
 
 # ---- the app ------------------------------------------------------------------------------------------------------------
-# app/make_app.py stays as it is, to the letter: its own text is part of what decides whether an app is still the right one, and a new app has no permissions.
+# Never change app/make_app.py, not by a letter: its own text is part of what decides whether an app is still the right one, and a new app has no permissions.
 def mend(place: Path) -> None:
-    """The Mac went off while an app was changed: whichever is whole takes the place."""
+    """After the Mac went off while an app was changed: whichever is whole takes the place."""
     app, old = place / "Orbit.app", place / ".orbit-old/Orbit.app"
     if old.exists() and not app.exists():
         old.rename(app)
@@ -506,7 +506,7 @@ def mend(place: Path) -> None:
 
 
 def put(app: Path, build) -> None:
-    """The new one is built and looked at beside the old one. The old one steps aside, the new one in, and only then the old one goes."""
+    """The new one is built and checked beside the old one. The old one steps aside, the new one goes in, and only then the old one goes."""
     new, old = app.parent / ".orbit-new/Orbit.app", app.parent / ".orbit-old/Orbit.app"
     try:
         new.parent.mkdir()
@@ -621,7 +621,7 @@ def quick() -> tuple[bool | None, str]:
 
 
 def voice() -> tuple[bool | None, str]:
-    """One word is made into sound, into a file. Nothing is heard."""
+    """One word becomes a sound file. Nothing is heard."""
     import film
     with tempfile.TemporaryDirectory(prefix="orbit-check-") as t:
         try:
@@ -632,7 +632,7 @@ def voice() -> tuple[bool | None, str]:
 
 
 def check() -> int:
-    """How many things are not right. That nobody is signed in to Claude Code is told, but doesn't count: that is his choice."""
+    """How many things are not right. That nobody is signed in to Claude Code is told, but doesn't count: that is the user's choice."""
     bad: list[str] = []
 
     def line(good: bool | None, what: str, counts: bool = True) -> None:

@@ -1,9 +1,9 @@
-"""What she does with the things on this Mac without Claude: notes, finding a file by its name, and (only while he can't be asked) asking back when
-a word is missing ("open", "remind me at five"). orbit.py asks here in the place where the sentence would go to him. While he can be asked, only a sentence that leaves
-nothing open is done here (clear), and whatever does not work out goes to him as before.
+"""What she does with the things on this Mac without Claude: notes, finding a file by its name, and asking back when a word is missing ("open", "remind me at five").
+orbit.py asks here at the point where the sentence would go to Claude. While Claude can be asked she doesn't ask back, only a sentence that leaves nothing open is
+done here (clear), and whatever does not work out goes to Claude as before.
 
-Notes are written with the one way she has for them (direct_actions.py), into the Notes app; there is no second place. Nothing is ever deleted, moved or sent.
-A sentence that leaves anything open (what "this" is, a text she would have to make up) is nobody's here: it gets the usual words about Claude."""
+Notes go into the Notes app through direct_actions.py; there is no second place. Nothing is ever deleted, moved or sent.
+A sentence that leaves anything open (what "this" is, a text she would have to make up) is not done here: it gets the usual words about Claude."""
 from __future__ import annotations
 
 import os
@@ -14,11 +14,11 @@ import ears
 import instant
 from actions import Step
 
-NOT_NOW = "not possible now: "      # can_do.BLOCKED: he hears the reason, and nobody looks for another way
+NOT_NOW = "not possible now: "      # can_do.BLOCKED: the user hears the reason, and nobody looks for another way
 LEAD = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|please|now|so|and|orbit|can you|could you|would you|will you|i want you to|i need you to|just|طيب|يلا|الحين|ممكن|لو سمحتي?|ابيك|أبيك|ابغاك|أبغاك|[اأ]وربت)[\s,،]+)*")
 TAIL = re.compile(r"(?i)[\s,،]+(?:please|for me|now|orbit|thanks|thank you|لو سمحتي?|الحين|بليز|شكرا)$")
 MANY = {w: n for n, ws in enumerate(("one واحد", "two ثنتين", "three ثلاث", "four اربع أربع", "five خمس"), 1) for w in ws.split()}
-# Not a text he said, but something he points at, or one that she would have to write herself.
+# Not a text, but something the user points at, or one that she would have to write herself.
 OPEN = re.compile(r"(?i)^(?:this|that|here|it|these|those|them|what|everything|all|something|anything|about|for|on|in|with|of|from|and|or|if|when|who|how|why)\b|^(?:هذا|هذي|هذه|كل|عن|اللي|الي|له|لها|شي|شيء|وش|كيف|متى|لو|[اإ]ذا)(?=\s|$)")
 MORE = re.compile(r"(?i)\b(?:and|then) (?:then |also )?(?:open|close|play|send|remind|set|turn|read|show|delete|search|find|call|text|email)\b|(?:^|\s)و(?:افتح|سكر|شغل|ارسل|أرسل|ذكر|اقر|دور|احذف|اتصلي)\S*(?=\s|$)")
 
@@ -51,7 +51,7 @@ READS = [re.compile(r, re.I) for r in (
 
 
 def plain(text: str) -> str:
-    """His order without the small words around it; the words themselves stay as he said them."""
+    """The order without the small words around it; the words themselves stay as they were said."""
     text = LEAD.sub("", " ".join(text.split())).strip(" .,،")
     while (m := TAIL.search(text)) and len(text[:m.start()].split()) > 1:
         text = text[:m.start()].rstrip(" .,،")
@@ -135,7 +135,7 @@ _NO = re.compile(r"(?:stop|cancel|cancel (?:that|it)|وقفي?|الغي(?:ه|ه�
 
 
 # ---- a word is missing ------------------------------------------------------------------------------------------------------
-# (what he said, what she asks, the whole order with his answer in it: the first that is an order counts). None: his answer is the text of a note.
+# (the order, what she asks, the whole order with the answer in it: the first that is an order counts). None: the answer is the text of a note.
 _CLOCK = r"(?:(?:today |tomorrow |tonight )?at .+|(?:today|tomorrow|tonight))"
 _NOT_WHEN = r"(?!.*\b(?:at|in|on|every|when|if|after|before|until|tomorrow|today|tonight|next|again|how|why|who|what|where|that i|which)\b)"
 _AR_NOT_WHEN = r"(?!(?:.*\s)?(?:الساع[ةه]|بعد|قبل|كل|[اإ]ذا|لما|لو|يوم|بكر[ةه]|اليوم|الليل[ةه]|وش|ليش|كيف|متى|مين|مره|مرة|بعدين|[اإ]ن[هي]?)(?=\s|$))"
@@ -163,7 +163,7 @@ wanted: dict = {"t": -1e9, "to": (), "w": ""}
 
 
 def missing(text: str) -> str:
-    """The one short question for an order that lacks a word, or "". His next sentence is then the answer (answer)."""
+    """The one short question for an order that lacks a word, or "". The next sentence is then the answer (answer)."""
     said = plain(text).rstrip("?؟!… .")
     for rx, ask, to in MISSING:
         if m := rx.fullmatch(said):
@@ -174,9 +174,9 @@ def missing(text: str) -> str:
 
 
 def _complete(text: str, match) -> list[Step] | None:
-    """The order he began, with what he says now."""
+    """The order the user began, with what is said now."""
     said = plain(text).rstrip("?؟! .")
-    if not said or match(text) or orders(text) or missing_only(said):      # that is an order of its own
+    if not said or match(text) or orders(text) or missing_only(said):      # an order of its own
         return None
     if _NO.fullmatch(" ".join(ears.norm(said))):
         return [_step(text, "leave")]
@@ -199,7 +199,7 @@ def missing_only(said: str) -> bool:
 
 
 def answer(text: str, match=lambda t: None) -> list[Step] | None:
-    """His answer to the question she just asked. Without one, or when he says something else: None, and the sentence goes its usual way. match: what her rules make of a sentence."""
+    """The user's answer to the question she just asked. None without a question, or when it is about something else: then the sentence goes its usual way. match: what her rules make of a sentence."""
     if now() - wanted["t"] < ANSWER_FOR:
         return _complete(text, match)
     paths = offered["paths"] if now() - offered["t"] < ANSWER_FOR else []
@@ -225,7 +225,7 @@ def over() -> None:
 
 
 # ---- while Claude can be asked ---------------------------------------------------------------------------------------------
-# Something he points at, a text she would have to make up, a wish with a second half.
+# Something the user points at, a text she would have to make up, a wish with a second half.
 _POINTS = re.compile(r"(?i)\b(?:it|this|these|those|them|him|her|the (?:screen|page|same|above|whole|email|mail|chat|call|conversation|video|article|link|address)|you|your|yours|we|us|summary|summar\w+|about|above|below|remind|reminder|tomorrow's|everything|anything|something|"
                      r"ingredients|stuff|things?|items?|ones?|what|whatever|which|who|how|why|when|if|actually|never ?mind|wait|sorry|instead|again|also|translate\w*|list of|don'?t|not)\b|https?:|(?:^|\s)(?:هذا|هذي|هذه|ذي|ذا|ذاك|اللي|الي|انت[يه]?|لك|قلتي\S*|الشاش[ةه]|الصفح[ةه]|"
                      r"الرابط|ملخص|لخصي\S*|عن|عنه|عنها|كل شي|شي|اشياء|أشياء|وش|كيف|ليش|لما|لو|[اإ]ذا|بدال|انتظري?|لا|مو|ذكريني|نفس\S*)(?=\s|$)")
@@ -239,7 +239,7 @@ _NO_FILE = re.compile(r"(?i)\b(?:last|latest|newest|recent|old|older|big|biggest
 
 
 def _clear(text: str, step: Step) -> bool:
-    """Nothing left over in his sentence, and nothing in it that could mean something else."""
+    """Nothing left over in the sentence, and nothing in it that could mean something else."""
     a, said = step.args, plain(text)
     if a["what"] == "note":
         t = a["text"]
@@ -258,7 +258,7 @@ def _clear(text: str, step: Step) -> bool:
     return False
 
 
-# Nothing is written and nothing is found: he may know another way. What macOS forbids and what may be half written is said as it is.
+# When nothing was written or found, Claude may know another way. What macOS forbids and what may be half written is said as it is.
 _AS_IT_IS = re.compile(r"locked|doesn't let me|can't tell|doesn't look right")
 _EMPTY = ("no file", "no such note", "no notes")
 
@@ -269,7 +269,7 @@ def asked_which(said: str) -> bool:
 
 
 def orders(text: str, clear: bool = False) -> list[Step] | None:
-    """The step for a sentence that would now go to Claude, or None. clear: he can be asked, so only what leaves nothing open."""
+    """The step for a sentence that would now go to Claude, or None. clear: Claude can be asked, so only what leaves nothing open."""
     if not text or "\n" in text.strip() or instant.TAKES_BACK.search(text) or instant.TO_SOMEBODY.match(text) or instant.not_hers(text):
         return None
     step = note(text) or find(text)
@@ -291,7 +291,7 @@ def _refuse(en: str, ar_: str, ar: bool) -> tuple[bool, str, str]:
 
 
 def _why(told: str, ar: bool, writing: bool) -> tuple[bool, str, str]:
-    """What the Notes app answered instead of doing it, in words for him."""
+    """What the Notes app answered instead of doing it, in words for the user."""
     if "-1743" in told:
         return _refuse("macOS doesn't let me control Notes. Allow it in System Settings, Privacy & Security, Automation.", "الماك ما يسمح لي أتحكم بالملاحظات. اسمح لي من الإعدادات، الخصوصية والأمان، الأتمتة.", ar)
     if "timed out" in told:
@@ -351,13 +351,13 @@ def _files(a: dict, ar: bool) -> tuple[bool, str, str]:
         got = [f["path"] for f in maclife.find_files(name, kind, 0 if name else 90)]
     except maclife.Refused as e:
         return _refuse(str(e), e.ar, ar)
-    if name:                                    # what is called exactly so comes before what only has it in its name
+    if name:                                    # an exact name comes before one that only contains it
         got.sort(key=lambda p: ears.norm(os.path.splitext(os.path.basename(p))[0]) != ears.norm(name))
     if not got:
         return True, "ما لقيت ملف بهالاسم على الماك." if ar else "I found nothing by that name on this Mac.", "no file"
     same = [p for p in got if name and ears.norm(os.path.splitext(os.path.basename(p))[0]) == ears.norm(name) or os.path.basename(p).lower() == name.lower()]
     if a.get("open") and (a.get("or_mind") and len(same) == 1):
-        return _open({"path": same[0]}, ar)             # while Claude is there only what is called exactly so is opened unasked
+        return _open({"path": same[0]}, ar)             # while Claude is there, only an exact name is opened without asking
     if a.get("open") and not a.get("or_mind") and (len(got) == 1 or not name):
         return _open({"path": got[0]}, ar)
     offered.update(t=now(), paths=got[:SHOWN])
@@ -393,7 +393,7 @@ def _leave(a: dict, ar: bool) -> tuple[bool, str, str]:
 
 
 def do(a: dict, ar: bool) -> tuple[bool, str, str]:
-    """For quick_answers.tell: (worked, what she says, what the log gets: never a word of what stands in his notes)."""
+    """For quick_answers.tell: (worked, what she says, what the log gets: never a word of what stands in the notes)."""
     import actions
     if actions.screen_locked():
         return _refuse("The screen is locked.", "الشاشة مقفلة.", ar)

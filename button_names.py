@@ -1,7 +1,7 @@
-"""Buttons he names: "click Settings", "where is the save button". Found by their words in the window in front, without asking her mind.
+"""Buttons by name: "click Settings", "where is the save button". Found by their words in the window in front, without Claude.
 
-Only when exactly one control there bears exactly that name, and pressing it can't send, pay, delete or sign anything. In every other case this
-says no within half a second, and her mind does it the careful way."""
+Only when exactly one control there has exactly that name, and pressing it can't send, pay, delete or sign anything. In every other case this
+says no within half a second, and Claude does it the careful way."""
 from __future__ import annotations
 
 import re
@@ -19,19 +19,19 @@ def careful(name: str) -> bool:
     return bool(CAREFUL.search(ax_tree.norm(name)))
 
 
-# A click where his pointer stands is made without a question, so whatever her tools would ask about or hold back for two seconds (mac_mcp._gate) is refused here,
-# and more: on a page that sells something "Continue" pays as well.
+# A click where the pointer stands is made without a question, so whatever her tools would ask about or hold back for two seconds (mac_mcp._gate) is
+# refused here, and more: on a page that sells something, "Continue" pays as well.
 _ASKED = re.compile(
     r"\b(?:grant|give|authori[sz]\w*|public|owner\w*|merge|deploy\w*|promote|live|force|deactivate|terminate|close|cancel|factory|bypass|withdraw|trial|subscription|quote|invit\w*|request|unsend|undo|trust|"
     r"continue|proceed|next|confirm\w*|submit\w*|complete|finish|ok|okay|yes|agree|understand|verify|purchase\w*|payment|booking|reservation|reserve|bin|move|cash|money|funds|recharge|top up|pre ?order|"
     r"run|open anyway|turn (?:on|off)|enable|disable|eject)\b|\d\s*(?:sar|sr|usd|eur|gbp|aed|riyals?|dollars?|euros?)\b|\b(?:sar|sr|usd|eur|gbp|aed)\s*\d"
     r"|حذف|نشر|غرد|تغريد|تفويض|منح|اعطاء|نقل|ملكي|تعطيل|اغلاق|الغاء|افراغ|افرغ|سداد|سدد|دفع|حول|تحويل|تبرع|شحن|اشحن|جدد|تجديد|اعاده|متابع|تابع|استمر|التالي|تاكيد|اكد|نعم|اتمام|اكمل|اكمال|انهاء|اعتماد|تقديم|مشارك|دعو|حجز|محو|عام|موافق|اوافق|اقبل|قبول|ريال|شراء|حواله", re.I)
 _MONEY = re.compile(r"[$€£¥﷼]|ر\.?\s?س")
-ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # only his own hand answers these; the names are the same in every language
+ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # only the user may answer these; the names are the same in every language
 
 
 def under(x: float, y: float) -> int:
-    """The app whose window lies on top at this point, whatever it is; her own face lets clicks through."""
+    """The app whose window lies on top at this point. Her own face doesn't count: it lets clicks through."""
     import ax_tree
     import Quartz
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
@@ -42,7 +42,7 @@ def under(x: float, y: float) -> int:
 
 
 def his_question(app: str) -> bool:
-    """macOS wants his password or his finger, in this app or in a window above it: neither a key nor a click of hers belongs there."""
+    """macOS wants a password or a fingerprint, in this app or in any window on the screen: neither a key nor a click of hers belongs there."""
     import Quartz
     rows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []
     return app.lower() in ASKS_HIM or any(str(w.get("kCGWindowOwnerName") or "").lower() in ASKS_HIM and w.get("kCGWindowAlpha", 1) > 0 for w in rows)
@@ -75,7 +75,7 @@ def not_here(x: float, y: float, how: str) -> str:
 
 
 def find(name: str, budget: float = 0.45):
-    """The one control with exactly this name that can be seen now, or None."""
+    """The one visible control with exactly this name, or None."""
     import ax_tree
     want = ax_tree.norm(name)
     if not want:
@@ -83,7 +83,7 @@ def find(name: str, budget: float = 0.45):
     _, items = ax_tree.scan(name, budget=budget, menus=False, far=False)
     same = [it for it in items if it.role in PRESSABLE and it.visible and it.enabled and it.frame[2] > 2 and ax_tree.norm(it.label) == want]
     one = []
-    for it in same:                                     # a link around a button is one thing for him
+    for it in same:                                     # a link around a button counts once
         if not any(abs(it.center[0] - o.center[0]) < 12 and abs(it.center[1] - o.center[1]) < 12 for o in one):
             one.append(it)
     return one[0] if len(one) == 1 else None
@@ -104,7 +104,7 @@ def press(name: str) -> tuple[bool, bool, str]:
 
 
 def ring(name: str) -> dict | None:
-    """The drawing around it, in screen points, or None."""
+    """A box around it, in screen points, or None."""
     it = find(name)
     if it is None:
         return None

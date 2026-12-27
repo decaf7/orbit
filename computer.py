@@ -1,12 +1,10 @@
-"""Her eyes and hands at the lowest level: pictures of the main screen, the pointer and the keyboard.
+"""Orbit's eyes and hands at the lowest level: pictures of the main screen, the pointer and the keyboard.
 
-Three sizes of the same screen meet here. The camera sees every Retina pixel, the mind gets a picture at most
-SHOT_LONG_EDGE wide and names positions in it, and macOS wants points. to_logical() and to_shot() are the only
-places where one becomes the other.
+Three sizes of the same screen meet here: the camera's Retina pixels, the picture the mind gets (at most SHOT_LONG_EDGE
+wide), and the points macOS wants. Only to_logical() and to_shot() turn one into the other.
 
-The pointer never jumps: it glides along one smooth curve (Glide), a new target bends the running
-curve, and an `abort` event stops it where it is. All input leaves through Events, which signs it as
-hers (takeover.py) and is the one thing tests replace.
+The pointer glides along one smooth curve (Glide), and an `abort` event stops it where it is. All input leaves through
+Events, which signs it as Orbit's (takeover.py) and is the one thing tests replace.
 """
 
 from __future__ import annotations
@@ -32,16 +30,16 @@ from options import pace
 SHOT_LONG_EDGE = 1280  # wide enough to read, small enough to be quick
 FRAME = 1 / 120        # one pointer or scroll step per screen refresh
 WHEEL = 120            # pixels per "wheel click", about three lines
-BY_HAND = 600          # up to here she types letter by letter when it is writing, not a search
+BY_HAND = 600          # with `hand`, text up to this length is typed letter by letter
 TYPED_MAX = 60         # longer text is pasted: instant, and editors don't re-indent it
 
-# Other names a key goes by -> its name in CODES
+# other names a key goes by -> its name in CODES
 _ALSO = {"return": "enter kp_enter", "esc": "escape", "command": "super cmd meta win", "option": "alt", "ctrl": "control",
          "pageup": "page_up prior pgup", "pagedown": "page_down next pgdn", "capslock": "caps_lock",
          "up": "arrowup", "down": "arrowdown", "left": "arrowleft", "right": "arrowright",
          "+": "plus", "-": "minus", ",": "comma", ".": "period", "/": "slash"}
 KEY_MAP = {other: name for name, others in _ALSO.items() for other in others.split()}
-# Key positions on an American keyboard, and with Cmd on an Arabic one. Where a French or German one has its letters: keyboards.place().
+# Key positions on an American keyboard, and with Cmd on an Arabic one. For French and German layouts see keyboards.place().
 CODES = {c: i for i, c in enumerate("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.") if c != "\0"} | {
     "return": 36, "tab": 48, "space": 49, "`": 50, "backspace": 51, "esc": 53, "command": 55, "shift": 56,
     "capslock": 57, "option": 58, "ctrl": 59, "fn": 63, "volumeup": 72, "volumedown": 73, "volumemute": 74,
@@ -59,7 +57,7 @@ BUTTONS = {"left": (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp, Q.kCGMouseBu
 
 
 def _key(name: str) -> str:
-    """One key's name as CODES has it. A single letter keeps its case: "T" is not "t"."""
+    """A single letter keeps its case: "T" is not "t"."""
     name = name.strip()
     if len(name) > 1:
         name = name.lower()
@@ -67,7 +65,7 @@ def _key(name: str) -> str:
 
 
 def _combo(chord: str | None) -> list[str]:
-    """The keys of a chord, in order: 'super+shift+t' is command, shift and t. A plus at the very end is the plus key."""
+    """'super+shift+t' is command, shift and t. A plus at the very end is the plus key."""
     chord = chord or ""
     last = ["+"] if chord == "+" or chord.endswith("++") else []
     if last:
@@ -82,28 +80,27 @@ def _fit(w: float, h: float, whole=int) -> tuple[int, int]:
 
 
 def _main_size() -> tuple[int, int] | None:
-    """The main display in points; None when there is none."""
+    """In points; None when there is no main display."""
     main = Q.CGDisplayBounds(Q.CGMainDisplayID()).size
     return (int(main.width), int(main.height)) if main.width >= 1 and main.height >= 1 else None
 
 
 class ActionError(Exception):
-    """This can't be done as asked. The words go to the mind, so they say what would work."""
+    """The words go to the mind, so they should say what would work."""
 
 
 class HandsOff(ActionError):
-    """Stopped part way: Dev took over, or the request was called off."""
+    """Stopped part way: the user took over, or the request was called off."""
 
 
 # ---- motion ------------------------------------------------------------------------------------------
 def glide_time(distance: float) -> float:
-    """Seconds for one glide: 0.12 for a nudge, 0.2 at 900 points, a little more across the screen.
-    Shorter or longer with the pace he chose; still one calm curve."""
+    """Seconds for one glide: 0.12 for a nudge, 0.2 at 900 points, at most 0.24, times the pace the user chose."""
     return min(0.24, 0.12 + distance * 0.00009) * pace()
 
 
 def bow(dx: float, dy: float, rnd=random) -> tuple[float, float]:
-    """How far a hand swings out half way: a few percent of the distance to one side, never on a short hop."""
+    """How far a hand swings out half way: a few percent of the distance, nothing on a short hop."""
     far = (dx * dx + dy * dy) ** 0.5
     if far < 120:
         return 0.0, 0.0
@@ -114,8 +111,8 @@ def bow(dx: float, dy: float, rnd=random) -> tuple[float, float]:
 class Glide:
     """The calmest path to a target (minimum jerk): it starts and ends at rest, without overshoot.
 
-    aim() may be called at any moment. The new path starts with the speed and acceleration of the old
-    one, so a changed target bends the movement instead of stopping and restarting it."""
+    aim() may be called at any moment. The new path keeps the speed and acceleration of the old one, so
+    a changed target bends the movement instead of restarting it."""
 
     def __init__(self, x: float, y: float) -> None:
         self.target = (x, y)
@@ -172,7 +169,7 @@ class Glide:
         return max(0.0, max(at) - far) + max(dip, rebound)
 
     def step(self, dt: float) -> tuple[float, float]:
-        # A late frame must not become a leap: time in the curve never runs faster than 1.5 frames.
+        # A late frame must not become a leap: the curve never advances more than 1.5 frames at once.
         self._t = min(self._t + min(dt, 1.5 * FRAME), self._T)
         if self.done:
             return self.target
@@ -184,15 +181,15 @@ class Glide:
         return self._t >= self._T - 1e-9
 
 
-# Arrows, page and function keys carry "Fn" by nature. No other key may: a new event takes over what is held down at that moment, and with
-# somebody's finger on Fn every e, d and f she typed opened emoji, dictation or full screen, and Cmd+A and Cmd+V did nothing.
+# Arrows, page and function keys carry the Fn flag themselves. No other key may: a new event takes over what is held down at that moment, and with a
+# finger on Fn a typed e, d or f opens emoji, dictation or full screen, and Cmd+A and Cmd+V do nothing.
 BY_NATURE = {123, 124, 125, 126, 115, 116, 117, 119, 121, 114, 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90}
 
 
 # ---- input ---------------------------------------------------------------------------------------------
 class Events:
-    """Posts real input. Every event is signed as hers; its modifiers are exactly the ones given, so a
-    key Dev happens to be holding never slips into her shortcut."""
+    """Posts real input. Every event is signed as Orbit's, and its modifiers are exactly the ones given, so a
+    key the user is holding never slips into her shortcut."""
 
     def _post(self, ev, flags: int | None) -> None:
         if flags is not None:
@@ -226,14 +223,14 @@ class Events:
 
 
 # ---- the pasteboard ---------------------------------------------------------------------------------------
-# Clipboard managers skip what carries these marks, so her text never shows up in his history.
+# Clipboard managers skip what carries these marks, so her text doesn't show up in the user's history.
 PASSING = ("org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType")
-SAVE_MAX = 64_000_000  # bytes; more than that is not copied back and forth for one line of text
+SAVE_MAX = 64_000_000  # bytes; more is not copied back and forth for one line of text
 
 
 def pasteboard_save(pb) -> list[dict[str, object]] | None:
     """Everything on the pasteboard, every item in every form (text, images, files). None when it can't
-    be saved whole, or when reading it would make macOS ask Dev for permission."""
+    be saved whole, or when reading it would make macOS ask the user for permission."""
     if hasattr(pb, "accessBehavior") and pb.accessBehavior() in (1, 3):  # ask, always deny
         return None
     items, size = [], 0
@@ -251,7 +248,7 @@ def pasteboard_save(pb) -> list[dict[str, object]] | None:
 
 
 def pasteboard_put(pb, items: list[dict[str, object]]) -> int:
-    """Replace the contents; returns the change number, to notice when someone copies after us."""
+    """Returns the change number, which shows whether someone copied after us."""
     from AppKit import NSPasteboardItem
     made = []
     for forms in items:
@@ -266,7 +263,7 @@ def pasteboard_put(pb, items: list[dict[str, object]]) -> int:
 
 
 def _field_text() -> str | None:
-    """What the focused field says now, or None when it can't be read."""
+    """None when it can't be read."""
     try:
         import ax_tree
         return ax_tree.focused()[2]
@@ -275,7 +272,7 @@ def _field_text() -> str | None:
 
 
 TERMINALS = re.compile(r"^(?:i?term(?:inal|2)?|warp|ghostty|kitty|alacritty|wezterm)$", re.I)
-_TERMINAL_ID = re.compile(r"\b(?:com\.apple\.terminal|com\.googlecode\.iterm2|dev\.warp\.\S+|com\.mitchellh\.ghostty|net\.kovidgoyal\.kitty|org\.alacritty|com\.github\.wez\.wezterm)$", re.I)      # an Arabic Mac calls it الوحدة الطرفية
+_TERMINAL_ID = re.compile(r"\b(?:com\.apple\.terminal|com\.googlecode\.iterm2|dev\.warp\.\S+|com\.mitchellh\.ghostty|net\.kovidgoyal\.kitty|org\.alacritty|com\.github\.wez\.wezterm)$", re.I)      # by id, because an Arabic Mac calls it الوحدة الطرفية
 
 
 def _in_terminal() -> bool:
@@ -292,7 +289,7 @@ class Computer:
                  field_text: Callable[[], str | None] = _field_text,
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
         self._cam, self._measured = threading.Lock(), 0.0
-        self.logical_w, self.logical_h = _main_size() or (1440, 900)          # no display yet: until one is there
+        self.logical_w, self.logical_h = _main_size() or (1440, 900)          # until a display is there
         self.shot_w, self.shot_h = _fit(self.logical_w, self.logical_h, round)
         self._grabber = mss.mss()
         self.ev = events or Events()
@@ -300,27 +297,27 @@ class Computer:
         self._clock, self._sleep = clock, sleep
         self.boards, self.curved = keyboards.Keyboards(), True
         keyboards.warm()
-        self._path: Glide | None = None  # the glide that is running, so a new target can bend it
+        self._path: Glide | None = None  # the running glide, so that a new target can bend it
         self._path_lock = threading.Lock()
 
     def _measure(self) -> None:
-        """Another display was connected, or he chose another resolution: from now on everything is measured on that one. Costs 0.05 ms."""
+        """Another display or resolution: from now on everything is measured on that one. Costs 0.05 ms."""
         self._measured, size = time.monotonic(), _main_size()
         if size and size != (self.logical_w, self.logical_h):
             self.logical_w, self.logical_h = size
             self.shot_w, self.shot_h = _fit(*size, round)
-            old, self._grabber = self._grabber, mss.mss()                     # it keeps the displays it found when it was made
+            old, self._grabber = self._grabber, mss.mss()                     # mss keeps the displays it found when it was made
             old.close()
 
     def _current(self) -> None:
-        """The same for places, of which there can be hundreds in a list: once a second is enough."""
+        """The same for places, of which a list can hold hundreds: once a second is enough."""
         if time.monotonic() - self._measured > 1.0:
             with self._cam:
                 self._measure()
 
     # ---- from the picture to the screen and back ----
     def to_logical(self, spot) -> tuple[float, float]:
-        """A position in the picture as a point on the screen. Outside the picture means its nearest edge."""
+        """Outside the picture means its nearest edge."""
         try:
             px, py = (float(v) for v in spot)
         except (TypeError, ValueError):
@@ -351,14 +348,14 @@ class Computer:
         return Image.frombytes("RGB", shot.size, shot.rgb)
 
     def screenshot_image(self) -> Image.Image:
-        """The whole screen in the size in which positions are given."""
+        """In the size in which positions are given."""
         screen = self._capture()
         size = self.shot_w, self.shot_h
         return screen if screen.size == size else screen.resize(size, resample=Image.Resampling.BILINEAR)
 
     def settle(self, most: float = 0.6, least: float = 0.1) -> float:
         """Wait until the screen has stopped changing (two looks alike), instead of a fixed pause.
-        Gives up after `most`: a video never stops. Returns the seconds waited."""
+        Gives up after `most`, because a video never stops. Returns the seconds waited."""
         start = self._clock()
         self._sleep(least)
         before = None
@@ -392,9 +389,9 @@ class Computer:
 
     def glide(self, x: float, y: float, abort=None, seconds: float | None = None, held: bool = False,
               flags: int = 0, track: Callable[[], tuple[float, float] | None] | None = None) -> tuple[float, float]:
-        """Move the pointer to (x, y) in screen points along one calm curve; returns where it ended.
-        Called while another glide is running, it bends that one. `track` is asked once, half way, where
-        the target is by then. Raises HandsOff, with the pointer left where it was, when stopped."""
+        """Move the pointer to (x, y) in screen points; returns where it ended. Called while another glide runs, it
+        bends that one. `track` is asked once, half way, where the target is by then. Raises HandsOff when
+        stopped, with the pointer left where it was."""
         self._check(abort)
         with self._path_lock:
             path = self._path
@@ -404,7 +401,7 @@ class Computer:
             else:
                 path, mine = Glide(*self.ev.where()), True
                 if abs(path.target[0] - x) < 1 and abs(path.target[1] - y) < 1:
-                    return path.target  # already there: not even a twitch
+                    return path.target  # already there
                 path.aim(x, y, seconds)
                 self._path = path
         goal = path.target
@@ -474,7 +471,7 @@ class Computer:
                 self.ev.mouse(down, x, y, btn, n, flags)
                 try:
                     self._sleep(0.03)
-                finally:  # a button never stays down
+                finally:  # a button must never stay down
                     self.ev.mouse(up, x, y, btn, n, flags)
                 self._sleep(0.03)
         with self._holding(inp.get("text")) as held:
@@ -500,9 +497,9 @@ class Computer:
             go(held)
 
     def _scroll(self, direction: str, amount: float, abort=None, flags: int = 0) -> None:
-        """Roll the page smoothly: small pixel steps that speed up and slow down, never a line jump."""
+        """Small pixel steps that speed up and slow down, never a line jump."""
         total = max(1.0, float(amount)) * WHEEL
-        T = min(1.1, 0.22 + total / 1500)              # "you keep jumping, do it smoothly"
+        T = min(1.1, 0.22 + total / 1500)
         sign = 1 if direction in ("up", "left") else -1
         sent, t, last = 0, 0.0, self._clock()
         while sent < total:
@@ -519,9 +516,8 @@ class Computer:
 
     # ---- drawing with the pointer ----
     def stroke(self, points, step=4.0, delay=0.004, abort=None) -> None:
-        """One line drawn by hand: down at the first point, along all the others, up. Curves keep their small steps; along a straight
-        line the drawing app needs no more than a point now and then, and to a stroke that starts right here the hand need not travel.
-        (Drawing used to be the longest of all her work.)"""
+        """One line drawn by hand, down at the first point and up at the last. To save time a straight line gets only a point every 12, and a
+        stroke that starts within 16 points of the pointer needs no glide to it."""
         if len(points) < 2:
             raise ActionError("a line needs a beginning and an end: two points or more")
         corners = [self.to_logical(p) for p in points]
@@ -597,7 +593,7 @@ class Computer:
             go(held)
 
     def _write(self, text: str, abort=None, size: int = 0) -> None:
-        """Type by sending the characters themselves, so any layout and any alphabet comes out right. size: letters in one key event."""
+        """Sends the characters themselves, so any layout and any alphabet comes out right. size: letters in one key event."""
         size = size or (1 if len(text) <= TYPED_MAX else 16)
         for n, line in enumerate(text.replace("\r\n", "\n").split("\n")):
             if n:
@@ -617,9 +613,8 @@ class Computer:
                     self._sleep(0.006)
 
     def by_hand(self, text: str, abort=None, quick: bool = False, careful: bool = False) -> None:
-        """Type like a person: the right keyboard for each language, a living rhythm, a breath after a word and a longer one after a
-        sentence. A long text goes faster, so that nobody waits more than about three seconds; quick: about one, the answers of a form;
-        careful: slow enough to follow every word."""
+        """Type like a person, with the right keyboard for each language and an uneven rhythm. A long text goes faster, about three
+        seconds in all; quick: about one, for the answers of a form; careful: slow enough to follow every word."""
         rnd, n = random.Random(), max(1, len(text))
         beat = min(0.018 if quick else 0.045, max(0.005, (1.0 if quick else 2.6) / n / 1.35)) * (max(1.6, pace(0.4)) if careful else pace(0.4))
         drift, before = 1.0, ""
@@ -647,20 +642,20 @@ class Computer:
             self.boards.back()
 
     def _type(self, text: str, abort=None, hand: bool | str = False, way: str = "") -> None:
-        """way: clipboard, batched or single, chosen by insert_text.py; without it by the length of the text."""
+        """way: clipboard, batched or single, chosen by insert_text.py; without it the length of the text decides."""
         self._check(abort)
         if hand and len(text) <= BY_HAND:
             return self.by_hand(text, abort, hand == "quick", hand == "careful")
         if way in ("batched", "single"):
             return self._write(text, abort, 16 if way == "batched" else 1)
         if way != "clipboard" and "\n" not in text and (len(text) <= TYPED_MAX or _in_terminal()):
-            return self._write(text, abort)          # Claude Code in the Terminal takes every typed word and no Cmd+V at all
+            return self._write(text, abort)          # Claude Code in the Terminal takes typed words but no Cmd+V
         pb = self._pb
         if pb is None:
             from AppKit import NSPasteboard
             pb = NSPasteboard.generalPasteboard()
         saved = pasteboard_save(pb)
-        if saved is None:  # can't be put back afterwards, so his clipboard is left alone
+        if saved is None:  # it couldn't be put back afterwards, so the user's clipboard is left alone
             return self._write(text, abort)
         from Foundation import NSData
         utf8 = text.encode()
@@ -676,7 +671,7 @@ class Computer:
 
     def _pasted(self, before: str | None, text: str) -> None:
         """Wait until the app has really taken the text: putting the old contents back too early would
-        paste those instead. A field that can't be read gets a fixed, generous moment."""
+        paste those instead. A field that can't be read gets 0.4 s."""
         start, tail = self._clock(), "".join(text.split())[-24:]
         while (waited := self._clock() - start) < (0.4 if before is None else 2.5):
             self._sleep(0.02)
@@ -688,7 +683,7 @@ class Computer:
 
     # ---- one door for all of it ----
     def run(self, name: str, inp: dict, abort) -> str:
-        """Do one action by its name. Returns what there is to say about it, mostly just "OK"."""
+        """Returns what there is to say about it, mostly just "OK"."""
         do = getattr(self, f"_do_{name}", None)
         if do is None:
             raise ActionError(f"there is no action called {name!r}")

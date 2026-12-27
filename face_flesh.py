@@ -1,8 +1,9 @@
-"""The substance of her arms and hands: one soft solid body, drawn by the graphics chip.
+"""Her arms and hands as one soft solid body, drawn by the graphics chip.
 
 Everything is a chain of round cones (a finger bone, a piece of arm). They melt into each other where they belong together, and
-into the orb itself where an arm leaves her, so nothing is stuck on. It is the stuff of the orb: dark glass, with the same bright
-lines going round it, in the same colours at the same height."""
+into the orb itself where an arm leaves her. The look is the orb's: dark glass, with the same bright lines going round it, in
+the same colours at the same height.
+"""
 
 from __future__ import annotations
 
@@ -174,7 +175,7 @@ class Flesh:
         self.layer.setHidden_(True)
 
     def draw(self, cones: list, r: float, tones: list, paint: tuple = (1.0, 1.0, 1.0)) -> bool:
-        """cones: (a xyz, radius, b xyz, radius, hand 0 or 1, part), in her radii around her middle, y down, z towards him."""
+        """cones: (a xyz, radius, b xyz, radius, hand 0 or 1, part), in her radii around her middle, y down, z towards the user."""
         if not self.ready() or not cones:
             self.hide()
             return False

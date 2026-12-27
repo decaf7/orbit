@@ -1,5 +1,5 @@
-"""Fetches what Orbit needs besides her own code: voices, listeners and memory search. setup.sh runs it; running it again is safe,
-because what is already there and whole is left alone. What is damaged, half finished or older than this version wants is fetched again (model_versions.py).
+"""Fetches what Orbit needs besides her own code: voices, listeners and memory search. setup.sh runs it. Running it again is safe:
+what is already there and whole is left alone, what is damaged, half finished or older than this version wants is fetched again (model_versions.py).
 
 .venv/bin/python install.py            everything
 .venv/bin/python install.py --english  without the Arabic voice: 2 GB less to download. The choice is remembered
@@ -35,7 +35,7 @@ import local_mind  # noqa: E402
 import model_versions  # noqa: E402
 from model_versions import Part  # noqa: E402
 
-os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"      # everything here is public. An account left on this Mac is not sent along, and one that ran out would be refused
+os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"      # everything here is public: an account on this Mac is not sent along, and one that ran out would be refused
 WINDOW = os.environ.get("ORBIT_WINDOW") == "1"       # the setup window shows sentences, no progress bars; count() says how far it is
 if WINDOW:
     os.environ.update(HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_VERBOSITY="error", TRANSFORMERS_VERBOSITY="error")
@@ -45,16 +45,16 @@ SPACE, SPACE_ENGLISH = 15, 12       # GB that should be free before the first do
 FILES = {f"{p.folder}/{Path(p.file).name}": (p.place + p.version + "/" + p.file, p.sum) for p in (model_versions.TURN, model_versions.VAD)}      # file: (where from, its SHA-256)
 ROOMS = {"tts-venv": ("mlx-audio==0.6.12", "soundfile==0.14.0", "mlx-lm==0.32.2"), "ears-venv": ("mlx-audio==0.6.13",)}      # each engine has its own version of mlx-audio;
 SHARED = {"ears-venv": "tts-venv"}              # the other packages are the same, so the listener takes them from the voice
-TESTED = Path(__file__).with_name("constraints-voice.txt")       # and what comes along with them. Not in recipe(): a finished one is not made again for this
+TESTED = Path(__file__).with_name("constraints-voice.txt")       # the versions of what comes along with them. Not in recipe(): a finished engine is not made again for this
 ENGLISH_ONLY = "--arabic" not in sys.argv and (model_versions.only_english(HOME) or "--english" in sys.argv and not (HOME / "voices/saudi/model/t3.safetensors").is_file())
 MODELS = (model_versions.CLIP, *model_versions.ears(hardware.this().memory, ENGLISH_ONLY), model_versions.MEANING)       # listener.py chooses the listener the same way
 _brain = model_versions.BRAIN_SMALL if hardware.this().memory < local_mind.ROOMY else model_versions.BRAIN       # as local_mind.py chooses: none where it doesn't fit
 BRAIN_FROM = _brain.place + _brain.version + "/"
 BRAIN = ("", "", "") if local_mind.fits() else (_brain.file, _brain.sum, Path(_brain.folder).name)         # (file, its SHA-256, folder)
-REFUSED = "refused"               # beside the quick brain: the version that was no good on this Mac, so that it is not fetched again and again
-TIGHT = 5                         # GB: with less than this left, the brain before goes as soon as the new one has passed its check
+REFUSED = "refused"               # beside the quick brain: the version that was no good on this Mac, so that it isn't fetched again
+TIGHT = 5                         # GB: with less than this left, the old brain goes as soon as the new one has passed its check
 EXAM = (("Finder", "Open Safari", "open safari"), ("Finder", "Unmute the laptop", "unmute"), ("Finder", "Exit out of Discord", "quit discord"), ("Google Chrome", "Reload the paste", "reload"),
-        ("Finder", "وطي صوت الماك", "volume down"), ("Finder", "خذي screenshot للشاشة", "screenshot"))         # what the first one could do already; one slip is allowed
+        ("Finder", "وطي صوت الماك", "volume down"), ("Finder", "خذي screenshot للشاشة", "screenshot"))         # easy orders for trial(); one slip is allowed
 READY = ".orbit-ready"          # lies in every finished folder: which version it is, and for a model the checksum of each file
 SMALL = """import json, sys; from pathlib import Path
 sys.path.insert(0, sys.argv[1])
@@ -110,13 +110,13 @@ def say(text: str) -> None:
 
 
 def plainly(name: str) -> str:
-    """For the setup window: what a part is for. Its real name says nothing to somebody who only wants to talk to his Mac."""
+    """For the setup window: what a part is for, because its real name says nothing to most people."""
     return {"tts-venv": "the voice engine", "ears-venv": "the listening engine", model_versions.EARS.place: "the part that listens", model_versions.EARS_SMALL.place: "the light part that listens",
             model_versions.CLIP.place: "the part that shapes the voice", model_versions.MEANING.place: "the part that searches the memory"}.get(name, "a small helper") if WINDOW else name
 
 
 def in_words(name: str) -> str:
-    """For --check: the name of a part, and in brackets what it is. The name comes first, because it says where to look."""
+    """For --check: the name of a part, which says where to look, and in brackets what it is."""
     what = {"tts-venv": "the voice engine", "ears-venv": "the listening engine", "voices/english/model.safetensors": model_versions.ENGLISH.what, "voices/saudi/model/t3.safetensors": model_versions.ARABIC.what,
             "voices/saudi/ref-ar.wav": "the clip the Arabic voice follows"}
     what |= {f"{p.folder}/{Path(p.file).name}": p.what for p in (model_versions.TURN, model_versions.VAD)} | {p.place: p.what for p in MODELS} | {"localmind/" + BRAIN[2]: _brain.what}
@@ -144,7 +144,7 @@ def here_now() -> float:
 
 
 def expect(gone: list[str]) -> None:
-    """What this setup fetches, by the sizes in model_versions.py. The engines' Python packages have no size there, so they are not in it."""
+    """What this setup fetches, by the sizes in model_versions.py. The engines' Python packages have no size there and are left out."""
     from huggingface_hub.constants import HF_HUB_CACHE
     COMING.clear()
     COMING.update({p.place: Coming(p.size, Path(HF_HUB_CACHE) / f"models--{p.place.replace('/', '--')}") for p in MODELS if p.place in gone})
@@ -158,7 +158,7 @@ def expect(gone: list[str]) -> None:
 
 @contextlib.contextmanager
 def coming(name: str):
-    """Around a download, so that count() knows which one it is. It is all there when nothing went wrong."""
+    """Around a download, so that count() knows which one it is. Without an error it counts as all there."""
     it = COMING.get(name) if WINDOW else None
     if it:
         it.before = it.lies(), here_now()
@@ -199,7 +199,7 @@ def fetch(name: str) -> None:
 
 
 def back(folder: Path) -> None:
-    """The Mac went off in the one moment between two versions: the old one goes back to its place."""
+    """If the Mac went off in the moment between two versions, the old one goes back to its place."""
     old = folder.with_name(folder.name + ".old")
     for was in (old, folder.with_name(folder.name + local_mind.BEFORE)):
         if was.exists() and not folder.exists():
@@ -208,9 +208,9 @@ def back(folder: Path) -> None:
 
 @contextlib.contextmanager
 def fresh(folder: Path, keep: bool = False):
-    """A new version is made beside the one she uses and takes its place only when it is whole. If anything goes wrong before, the old one is still there.
-    For that moment both lie on the disk: 2.1 GB more for the English voice, about 1 for the others.
-    keep: the old one stays beside it as "….before", until the new one has shown that it works. Never more than one: when the one that goes was
+    """A new version is made beside the one in use and takes its place only when it is whole; if anything fails before, the old one is still there.
+    Both lie on the disk for that moment: 2.1 GB more for the English voice, about 1 for the others.
+    keep: the old one stays beside it as "….before" until the new one has shown that it works. Never more than one: when the one that goes was
     still on trial itself, the one before it is the last that is known to work."""
     part, old = (folder.with_name(folder.name + end) for end in (".part", ".old"))
     back(folder)
@@ -235,7 +235,7 @@ def fresh(folder: Path, keep: bool = False):
 
 
 def recipe(name: str) -> str:
-    """What an engine's environment is made of: its packages, and the Python. Made from another Python than Orbit's own, it is made again."""
+    """What an engine's environment is made of: its packages and the Python. With another Python than Orbit's own it is made again."""
     return "\n".join(ROOMS[name]) + f"\n# {sys.base_prefix}"
 
 
@@ -269,7 +269,7 @@ def model(p: Part, here: bool = False) -> Path:
 
 
 def chain(f: Path) -> list[Path]:
-    """A file in the cache of Hugging Face and every link on the way to where its content really lies, which can be one more folder that all models share."""
+    """A file in the cache of Hugging Face and every link on the way to its content, which can lie in one more folder that all models share."""
     way = [f]
     while way[-1].is_symlink():
         way.append(way[-1].parent / os.readlink(way[-1]))
@@ -277,7 +277,7 @@ def chain(f: Path) -> list[Path]:
 
 
 def damaged(p: Part, folder: Path) -> list[Path]:
-    """The files of a download that are not what their makers published. The first link of each leads to its checksum as a name: SHA-256 for the big
+    """The files of a download that are not what their makers published. The first link of each has its checksum as a name: SHA-256 for the big
     ones, git's for the small ones. So nothing has to be written down to check them."""
     def good(f: Path) -> bool:
         name = p.sum if f == folder / p.file else chain(f)[:2][-1].name
@@ -288,7 +288,7 @@ def damaged(p: Part, folder: Path) -> list[Path]:
 
 
 def model_ready(p: Part, mend: bool = False) -> bool:
-    """Is it here in the right version, complete and undamaged? mend: what is damaged goes, so that it is fetched again."""
+    """Is it here in the right version, complete and undamaged? mend: what is damaged is deleted, so that it is fetched again."""
     try:
         bad = damaged(p, model(p, here=True))
     except Exception:  # noqa: BLE001 - not here, or not all of it
@@ -306,7 +306,7 @@ def finish(folder: Path, version: str) -> None:
 
 
 def complete(f: Path) -> bool:
-    """Is a file of weights as long as its own first lines say?"""
+    """Is a file of weights as long as its own header says?"""
     try:
         with f.open("rb") as s:
             n = int.from_bytes(s.read(8), "little")
@@ -317,8 +317,8 @@ def complete(f: Path) -> bool:
 
 
 def ready(folder: Path, version: str, need: tuple[str, ...]) -> bool:
-    """Is a model that was finished on this Mac the version Orbit wants, with every file as it was? Earlier setups wrote nothing
-    beside it. There was only one version then, so it is enough that it is complete; main() writes the rest."""
+    """Is a model that was finished on this Mac the version Orbit wants, with every file as it was? Without the READY file it comes
+    from a setup that knew only one version, so being complete is enough; main() writes the file."""
     if not all((folder / f).is_file() for f in need):
         return False
     try:
@@ -374,7 +374,7 @@ def original(p: Part, into: Path) -> Path:
 
 
 def english(python: Path) -> None:
-    """Her English voice, kept the way she uses it: 2.1 GB instead of 3."""
+    """The English voice as Orbit uses it: 2.1 GB instead of 3."""
     load = VOICE.with_name("english.download")
     if not is_ready(VOICE):
         say("getting the English voice")
@@ -394,8 +394,8 @@ def english(python: Path) -> None:
 
 
 def arabic_sample() -> None:
-    """The voice the model follows: Orbit's own, an invented one (voices/ABOUT.txt). An earlier setup let the Mac speak the sample, so she sounded like
-    somebody else; that one is replaced. A voice somebody put there on purpose stays."""
+    """The clip the Arabic voice follows: Orbit's own, an invented voice (voices/ABOUT.txt). A sample that the Mac's own voice spoke, from an earlier
+    setup, is replaced; a clip somebody put there on purpose stays."""
     clip, own = SAUDI / "ref-ar.wav", Path(__file__).with_name("voices") / "ref-ar.wav"
     if clip.is_file() and digest(clip) != digest(own):
         from_the_mac = clip.with_name("compare.wav")
@@ -424,7 +424,7 @@ def no_good() -> str:
 
 
 def trial(folder: Path) -> str | None:
-    """The new quick brain is started once, the way Orbit starts it, and asked a few easy things. "" = fine, None = it can't be tried now, else what is wrong."""
+    """Start the new quick brain once, as Orbit does, and ask it a few easy things. "" = fine, None = it can't be tried now, else what is wrong."""
     if not room_ready("tts-venv") or hardware.pressure() >= 4:
         return None
     ask = "".join(json.dumps({"id": i, "ask": local_mind.question(said, {"front_app": app})}) + "\n" for i, (app, said, _) in enumerate(EXAM))
@@ -441,7 +441,7 @@ def trial(folder: Path) -> str | None:
 
 
 def go_back(folder: Path) -> bool:
-    """The quick brain before this one takes its place again. The newer one goes, and is remembered as no good for this Mac."""
+    """The quick brain before this one takes its place again. The newer one is deleted and remembered as no good for this Mac."""
     before, bad = folder.with_name(folder.name + local_mind.BEFORE), version_of(folder)
     if not (before / "model.safetensors").is_file():
         return False
@@ -456,7 +456,7 @@ def go_back(folder: Path) -> bool:
 
 
 def prove_brain(folder: Path) -> None:
-    """While the brain before is still there: is the new one good enough to stay?"""
+    """While the old brain is still there: is the new one good enough to stay?"""
     before = folder.with_name(folder.name + local_mind.BEFORE)
     if not before.exists():
         return
@@ -475,7 +475,7 @@ def prove_brain(folder: Path) -> None:
 
 
 def quick_brain() -> None:
-    """Her quick brain: a small AI that turns an order in anybody's words into a command, in a moment and without internet. Published with Orbit itself."""
+    """The quick brain: a small AI that turns an order in anybody's words into a command, at once and without internet. Published with Orbit itself."""
     name, want, folder = BRAIN
     target = HOME / "localmind" / folder
     if not name or is_ready(target):
@@ -508,7 +508,7 @@ def quick_brain() -> None:
 
 
 def arabic(python: Path) -> None:
-    """Her Arabic voice: the published weights in half the size, with the layer names the engine expects."""
+    """The Arabic voice: the published weights in half the size, with the layer names the engine expects."""
     if not is_ready(SAUDI / "model"):
         say("getting the Arabic voice")
         with coming("arabic"):
@@ -522,7 +522,7 @@ def arabic(python: Path) -> None:
 
 
 def pictures() -> None:
-    """The picture maker: FLUX.2 klein 4B from its makers, turned into 8 bits a number on this Mac, which is how pictures.py uses it."""
+    """The picture maker: FLUX.2 klein 4B from its makers, turned into 8 bits a number on this Mac, as pictures.py uses it."""
     import pictures as P
     if P.ready():
         return say("the picture maker is already here")
@@ -552,7 +552,7 @@ def has_cable() -> bool:
 
 
 def voice_notes() -> None:
-    """What she needs to record a voice message with a chat app's own microphone button, and to be heard in calls."""
+    """What is needed to record a voice message with a chat app's own microphone button, and for Orbit to be heard in calls."""
     import cable
     if has_cable():
         return say("voice messages are ready")

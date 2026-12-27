@@ -1,5 +1,5 @@
-"""Several wishes in one breath: "open Discord, play a song and write my teacher". What she understands at once is done at once, parts that
-do not disturb each other run side by side, and only what is left goes to her mind."""
+"""Several wishes in one breath: "open Discord, play a song and write my teacher". What she understands is done at once, parts that do not disturb each other
+run side by side, and only the rest goes to her mind."""
 from __future__ import annotations
 
 import re
@@ -14,7 +14,7 @@ from actions import Step
 LANE = {"volume": "sound", "brightness": "light", "appearance": "look", "tell": "words", "media": "music", "song": "music"}
 # Done ahead of her mind only when it is easily put back and does not depend on what follows. Never a lock, a key, a paste or an undo.
 AHEAD = {"open", "window", "volume", "brightness", "appearance", "media", "song", "tell", "scroll", "zoom", "hide", "quit", "site_tab", "desktop"}
-AFTER = {"volume", "brightness", "appearance"}          # may even be done while her mind is still at an earlier part
+AFTER = {"volume", "brightness", "appearance"}          # may be done even while her mind is still at an earlier part
 # The words may belong to a text, or the order matters: then nothing is taken apart.
 _ONE = re.compile(r"(?i)\b(?:first|before|after(?:wards)?|until|till|unless|if|when|whenever|once|instead|except|but|or|not|don'?t|never|without|later|tomorrow|tonight|every|in \w+ (?:minutes?|hours?|seconds?)|"
                   r"at (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight))\b|(?:^|\s)(?:[اأ]ول|قبل|بعد|بعدها|لين|[اإ]ذا|لو(?! سمح)|لما|بدل|بس|[اأ]و|لا|مو|بدون|بعدين|بكر[ةه]|كل|الساع[ةه])(?=\s|$)")
@@ -37,7 +37,7 @@ def _unglue(clause: str) -> list[str]:
 _TOLD = re.compile(r"(?i)\b(?:is|was|that'?s|were) (?:exactly |just |all )?what (?:he|she|they|i|we|you|\w+) (?:\w+ ){0,3}?(?:said|says?|saying|told|asked|wrote|meant|wanted|heard|shouted|repeated)\b"
                    r"|(?:هذا|هذي|هو) (?:اللي|الي) (?:\w+ ){0,2}?(?:قال|قالت|قالوا|قلت|يقول|تقول|طلب|طلبت|كتب)")
 
-# What may stand beside "quit Notes": another order, or why. Anything else ("that's what I told Ali") may mean that it was no order at all.
+# What may stand beside "quit Notes": another order, or a reason. Anything else ("that's what I told Ali") may mean that it was no order at all.
 _BESIDE = re.compile(r"(?i)^(?:(?:and|then|also|please|now|can you|could you|will you|i want you to|i need you to|just) )*(?:write|send|tell|open|close|quit|find|search|look|show|play|make|create|remind|set|turn|put|move|read|check|"
                      r"give|get|go|start|call|text|email|message|reply|add|delete|save|type|say|help|explain|summari[sz]e|translate|book|order|download|install|draw|take|record|scroll|click|press|pause|stop|mute|lower|raise|sort|clean|fix|do)\b"
                      r"|^(?:and )?(?:thanks|thank you|please|i'?m (?:done|finished)|i am (?:done|finished)|i don'?t need|it'?s (?:too \w+|slow|stuck|frozen|not responding)|what|when|where|who|how|is|are)\b"
@@ -63,10 +63,10 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
     rest: list[str] = []
     guessed: list[Step] = []                             # what the local mind read into a part of it
     bare = False                                         # a part of it was only a name, no order
-    asked: list[tuple[int, Step, str]] = []              # the time, the battery: an answer. With something left for her mind, it all comes from there
+    asked: list[tuple[int, Step, str]] = []              # the time, the battery: an answer. When something is left for her mind, all of it comes from there
     for i, clause in enumerate(clauses):
         if rest and _DICTATES.search(" ".join(rest)):
-            rest.append(clause)                         # "text Sara hi and turn it up": perhaps all of it is the message
+            rest.append(clause)                         # "text Sara hi and turn it up": all of it may be the message
             continue
         got = instant._one(clause, st, i == 0)
         if got is None and think and not _POINTS.search(clause) and not _DICTATES.search(clause):
@@ -85,8 +85,8 @@ def split(text: str, lang: str, ctx: dict, think: Callable | None = None) -> tup
         now += got
         st.last = got[-1]
     if {s.args.get("name") for s in now if s.op == "open"} & {s.args.get("app") for s in now if s.op == "quit"}:
-        return [], []                                    # "open Safari close Safari open Safari": nobody knows what he ends up wanting
-    for g in guessed:                                    # "my ears hurt, make it quieter": the first part is why, not a second order
+        return [], []                                    # "open Safari close Safari open Safari": nobody knows what is wanted in the end
+    for g in guessed:                                    # "my ears hurt, make it quieter": the first part is the reason, not a second order
         if sum(s == g for s in now) > 1:
             now = [s for s in now if s is not g]
     if len(now) == 1 and now[0].op == "volume":

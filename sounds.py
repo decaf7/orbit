@@ -1,5 +1,5 @@
-"""Three small sounds: she starts, she is done, something went wrong. Soft, short, and off with one switch.
-Made here instead of taken from somewhere: two or three glassy notes with a quick, round start and a long fade."""
+"""Three small sounds: she starts, she is done, something went wrong. One switch turns them off.
+They are made here, from one or two glassy notes with a quick, round start and a long fade."""
 import io
 import wave
 

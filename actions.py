@@ -1,9 +1,9 @@
 """Fast Mac actions, done without any AI call.
 
-instant.py turns a sentence into Steps; run() does one Step and says honestly what happened.
-Accessibility and scripting come first because they act on an exact app, window or menu item and can
-be checked afterwards. Key and wheel events are the last resort, and only go out once the right app
-is really in front. Nothing here may hang: every script has a hard time limit.
+instant.py turns a sentence into Steps; run() does one Step and says what really happened.
+Accessibility and scripting come first: they act on one exact app, window or menu item and can be checked
+afterwards. Keys and wheel events are the last resort, and only go out once the right app is in front.
+Nothing here may hang: every script has a hard time limit.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from ax_tree import _LETTERS, _attr, _frame
 from options import hurrying
 
 SCRIPT_TIMEOUT = 2.0
-AX_TIMEOUT = 0.6  # an app that is busy must not freeze her
+AX_TIMEOUT = 0.6  # a busy app must not freeze Orbit
 
 
 @dataclass(frozen=True)
@@ -51,13 +51,13 @@ class Result:
     ok: bool
     say: str = ""
     detail: str = ""
-    sure: bool = True           # False: the key went out, but nobody could see that it worked. She knows the difference
+    sure: bool = True           # False: the key went out, but nobody could see whether it worked
 
 
 # ---- words ------------------------------------------------------------------------------------
 _MARKS = re.compile(r"[\u064b-\u065f\u0670\u0640\u200e\u200f]")
 
-FACTS = None              # app.py puts her numbers here
+FACTS = None              # app.py puts its Facts here
 
 
 def norm(text: str) -> str:
@@ -100,7 +100,7 @@ def _no(ar: bool, en: str, arabic: str, detail: str = "") -> Result:
 
 # ---- scripts ------------------------------------------------------------------------------------
 def _post(ev, pid: int = 0) -> None:
-    """Every key and wheel event of hers goes out signed, so her own hands never look like Dev's."""
+    """Every key and wheel event of Orbit's is signed, so takeover.py never takes it for the user's."""
     import takeover
     takeover.mark(ev)
     if pid:
@@ -124,7 +124,7 @@ def _osa(script: str, timeout: float = SCRIPT_TIMEOUT) -> tuple[bool, str]:
 
 
 def late(out: str) -> bool:
-    """The app did not answer in time. The order went out, so it may well happen: sending it again, or another way, could do it twice."""
+    """The app did not answer in time. The order went out and may still happen: sending it again could do it twice."""
     return out.startswith("timed out") or "-1712" in out
 
 
@@ -202,7 +202,7 @@ _LIVES = {"Asia/Riyadh": "SA", "Asia/Dubai": "AE", "Africa/Cairo": "EG"}
 
 
 def _amazon() -> str:
-    """The shop of the country this Mac is in. The time zone goes before the region: many people here keep the region on United States."""
+    """The shop of this Mac's country. The time zone goes before the region, because many people here keep the region on United States."""
     try:
         from Foundation import NSLocale, NSTimeZone
         land = _LIVES.get(str(NSTimeZone.localTimeZone().name())) or str(NSLocale.currentLocale().objectForKey_("kCFLocaleCountryCodeKey") or "")
@@ -242,11 +242,11 @@ SITES = {
     "Pinterest": ("https://www.pinterest.com", "pinterest, بنترست"),
     "Hacker News": ("https://news.ycombinator.com", "hacker news"),
 }
-# The site's own page of results. Only addresses that were tried (27 Dec 2026) and showed or kept the word; a site without a line here is Claude's to search.
+# Each site's own page of results. Only addresses that were tried and kept the word; a site without a line here is Claude's to search.
 SEARCH_AT = {"Wikipedia": "https://en.wikipedia.org/w/index.php?search=", "GitHub": "https://github.com/search?q=", "Pinterest": "https://www.pinterest.com/search/pins/?q=",
              "Google Maps": "https://www.google.com/maps/search/", "Netflix": "https://www.netflix.com/search?q=", "LinkedIn": "https://www.linkedin.com/search/results/all/?keywords=",
              "Twitch": "https://www.twitch.tv/search?term=",
-             "Amazon": AMAZON + "/s?k="}         # the shop turns scripts away: this one was not tried
+             "Amazon": AMAZON + "/s?k="}         # not tried: the shop turns scripts away
 FOLDERS = {
     "Downloads": ("~/Downloads", "downloads, download, التنزيلات, تنزيلات, التحميلات, الداونلود, الداونلودز"),
     "Documents": ("~/Documents", "documents, المستندات, مستندات, الدوكيومنتس"),
@@ -278,7 +278,7 @@ _index: tuple[float, dict[str, Target], dict[str, Target]] = (0.0, {}, {})
 
 
 _MAKER = re.compile(r"(?i)^(?:adobe|microsoft|google|affinity|jetbrains|autodesk|blackmagic)\s+")
-_YEAR = re.compile(r"\s+(?:20\d\d|v?\d+(?:\.\d+)*|CC|Pro \d\d?|(?:IDEA )?(?:CE|Community Edition)|IDEA|Classic|\d+ Suite)$|\.us$")      # "zoom.us" is what Zoom's own file is called
+_YEAR = re.compile(r"\s+(?:20\d\d|v?\d+(?:\.\d+)*|CC|Pro \d\d?|(?:IDEA )?(?:CE|Community Edition)|IDEA|Classic|\d+ Suite)$|\.us$")      # "zoom.us" is the name of Zoom's own file
 
 
 def _shorter(name: str) -> tuple[str, str]:
@@ -288,7 +288,7 @@ def _shorter(name: str) -> tuple[str, str]:
 
 
 def set_apps(apps: dict[str, str]) -> None:
-    """Use exactly these apps (name -> path). The tests use it; normal use scans the disk."""
+    """Use exactly these apps (name -> path): _apps() after a scan, and the tests."""
     global _index
     found, spoken = {}, {}
     for name, path in apps.items():
@@ -297,7 +297,7 @@ def set_apps(apps: dict[str, str]) -> None:
         for name, (where, words) in table.items():
             for w in words.split(","):
                 spoken[_squash(w)] = Target(kind, name, where)
-    for name, app in list(found.items()):                 # "Adobe Photoshop 2026" is Photoshop to him, unless something else has that name
+    for name, app in list(found.items()):                 # "Adobe Photoshop 2026" is also Photoshop, unless something else has that name
         for short in _shorter(app.name):
             if len(short) >= 4 and short != name and short not in found and short not in spoken:
                 spoken[short] = app
@@ -305,7 +305,7 @@ def set_apps(apps: dict[str, str]) -> None:
         if app := found.get(_squash(name)):
             for w in words.split(","):
                 spoken[_squash(w)] = app
-    for word, name in KNOWN.items():     # "brave", "السلاك": the short names count for closing and hiding as well, not only while the app is missing
+    for word, name in KNOWN.items():     # "brave", "السلاك": short names count for closing and hiding too
         if (app := found.get(_squash(name)) or spoken.get(_squash(name))) and app.kind == "app":
             spoken.setdefault(word, app)
     _index = (time.monotonic(), {**spoken, **found}, found)
@@ -337,7 +337,7 @@ def _apps() -> dict[str, Target]:
 
 
 def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Target | None:
-    """The app, site or folder he means by `name`, or None when it is not clearly one of them."""
+    """The app, site or folder meant by `name`, or None when it is not clearly one of them."""
     names, key = _apps(), _squash(name)
     if not key:
         return None
@@ -346,9 +346,8 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
             return t
     if len(key) < 5 or key.removeprefix("ال") in _OTHER_WORDS:
         return None  # short words are too easy to mistake for each other
-    # A word that only has a different ending is another word, not a mishearing: "the message" is one
-    # message and not the Messages app, "الصورة" is a picture and not الصور.
-    # The article is no part of the likeness: with it "الاكل", the food, was Excel and "العميل", the client, was Mail.
+    # Only a different ending makes another word, not a mishearing: "the message" is not the Messages app, "الصورة" is not الصور.
+    # The article is left out of the likeness: with it "الاكل", the food, would be Excel and "العميل", the client, Mail.
     stem = key.removeprefix("ال")
     scored = sorted(((difflib.SequenceMatcher(None, stem, x).ratio(), k) for k in names
                      if (x := k.removeprefix("ال")) and abs(len(x) - len(stem)) <= 2 and x[0] == stem[:1] and names[k].kind in kinds
@@ -360,8 +359,8 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
     return best if scored[0][0] - rival > 0.05 else None
 
 
-# What the ears make of a name that is no word by itself is found by its sound (heard). These are real words, so they are only taken for the
-# app after "open" and its like, and only while no app is really called that.
+# Real words the ears write for an app's name. They only count after "open" and its like, and only while no app is really called that.
+# Names that are no word at all are found by their sound, in heard().
 MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "chromes", "groom", "crumb", "krome", "khrome"), "Safari": ("so far e", "sef ari", "suffer e"),
             "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
             "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander"),
@@ -375,13 +374,13 @@ def _sound(word: str) -> str:
     return word
 
 
-# Arabic has no word list on the Mac. These are the words that look like the name of an app: programme, headphones, analyses, counters...
+# Arabic has no word list on the Mac. These words look like the name of an app: programme, headphones, analyses, counters...
 _OTHER_WORDS = frozenset("برنامج سماعه سابعه تحليلات عدادات اعتمادات طقوس جميل مولفات مخلفات مغلفات مكلفات ملفقات مسندات سنجاب شواهد سلامك سلاحك توتر سفري ساري بندر تيليجراف تيليغراف".split())
 
 
 @functools.lru_cache(maxsize=1)
 def _english() -> str:
-    """The word list that comes with every Mac: what stands in it was said on purpose. Read once, and only when a name was not found. One text: as a set it took 25 MB."""
+    """The word list of every Mac: what stands in it was said on purpose. Read once, when a name was not found. One text, because a set took 25 MB."""
     try:
         return "\n" + Path("/usr/share/dict/words").read_text().lower() + "\n"
     except OSError:
@@ -390,12 +389,12 @@ def _english() -> str:
 
 @functools.lru_cache(maxsize=512)
 def a_word(word: str) -> bool:
-    """An English word by itself, or more than one of it."""
+    """An English word, or its plural."""
     return word.isascii() and any(f"\n{w}\n" in _english() for w in {word, word.rstrip("s")})
 
 
 def heard(name: str) -> Target | None:
-    """The app a misheard name sounds like ("krome", "sofari"), when it is one app and no other. Only for opening: that takes nothing away from him."""
+    """The app a misheard name sounds like ("krome", "sofari"), when it is exactly one. Only for opening, which does no harm."""
     said = " ".join(norm(name).split())
     for app, words in MISHEARD.items():
         if said in words and (t := resolve(app, ("app", "site"))):
@@ -410,7 +409,7 @@ def heard(name: str) -> Target | None:
     return next(iter(near.values())) if len(near) == 1 else None
 
 
-# Apps people ask for by name. Not on this Mac: then that is the answer, at once, instead of a long search in her mind for something that isn't there.
+# Apps people ask for by name. When one is not on this Mac, that is the answer at once, without a long search by Claude.
 KNOWN = {_squash(n): n for n in ("Arc", "Firefox", "Brave Browser", "Microsoft Edge", "Opera", "Vivaldi", "Photoshop", "Illustrator", "Premiere Pro", "After Effects", "Lightroom", "InDesign",
          "Final Cut Pro", "Logic Pro", "GarageBand", "iMovie", "DaVinci Resolve", "Blender", "Sketch", "Affinity Designer", "Affinity Photo", "Slack", "Telegram", "Signal", "Zoom", "Skype",
          "Discord", "WhatsApp", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Outlook", "Microsoft Teams", "Microsoft OneNote", "Obsidian", "Evernote", "Notion", "Todoist",
@@ -424,7 +423,7 @@ KNOWN |= {_squash(w): n for w, n in (("chrome", "Google Chrome"), ("word", "Micr
 
 
 def missing(name: str) -> str:
-    """The real app he names, which is not on this Mac, or ""."""
+    """The real app meant, which is not on this Mac, or ""."""
     key = _squash(name)
     return "" if resolve(name) else KNOWN.get(key) or KNOWN.get(key.removeprefix("ال")) or ""
 
@@ -436,7 +435,7 @@ WEB = {"Slack": "https://app.slack.com", "Zoom": "https://app.zoom.us/wc", "Noti
 
 
 def elsewhere(name: str) -> Target | None:
-    """An app that is on this Mac but in none of the usual folders. Spotlight knows it in about 30 ms; asked only when the name was not found."""
+    """An app outside the usual folders. Spotlight knows it in about 30 ms; asked only when the name was not found."""
     if not re.fullmatch(r"[\w .&+-]{2,40}", name):
         return None
     ok, out = _cmd(["mdfind", "-onlyin", "/", f"kMDItemContentType == 'com.apple.application-bundle' && kMDItemDisplayName == '*{name}*'cd"], 1.0)
@@ -446,7 +445,7 @@ def elsewhere(name: str) -> Target | None:
         if path.count(".app") == 1 and not re.search(r"/(?:\.Trash|Library|node_modules|DerivedData)/", path) and not path.startswith("/Volumes/") \
                 and want in (_squash(stem), *_shorter(stem)):
             t = Target("app", stem, path)
-            _apps()[_squash(stem)] = _index[2][_squash(stem)] = t      # so that its next step, "close it" and "quit it" know it too
+            _apps()[_squash(stem)] = _index[2][_squash(stem)] = t      # so that "close it" and "quit it" know it too
             return t
     return None
 
@@ -464,8 +463,7 @@ def _bundle_id(path: str) -> str:
 
 
 def _pid_of(t: Target) -> int | None:
-    # Asked by bundle id: this answer is always fresh, while NSWorkspace's own list never updates in
-    # a process without a run loop.
+    # Asked by bundle id, which is always fresh: NSWorkspace's own list never updates in a process without a run loop.
     from AppKit import NSRunningApplication
     bid = _bundle_id(t.where)
     for a in (NSRunningApplication.runningApplicationsWithBundleIdentifier_(bid) or []) if bid else []:
@@ -499,7 +497,7 @@ class _Serial(ctypes.Structure):
 
 
 def _front_direct() -> int | None:
-    """What lsappinfo would say, asked from macOS itself: 0.05 ms instead of two programs that start (11 to 16 ms). An old call, so None when a macOS no longer has it."""
+    """Asked from macOS itself: 0.05 ms, where lsappinfo is two programs to start (11 to 16 ms). An old call, so None when a macOS no longer has it."""
     try:
         app, pid = _Serial(), ctypes.c_int32()
         if _AS.GetFrontProcess(ctypes.byref(app)) == 0 and _AS.GetProcessPID(ctypes.byref(app), ctypes.byref(pid)) == 0 and pid.value > 0:
@@ -564,7 +562,7 @@ _MENU_ATTRS = ["AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXEnabled", "AXCh
 
 
 def _post_key(chord: str) -> bool:
-    """One real key press, to whatever is in front (callers make sure what that is)."""
+    """One real key press to whatever is in front; callers make sure what that is."""
     *mods, key = chord.split("+")
     code = KEYCODES.get(key)
     if code is None or any(m not in MODS for m in mods):
@@ -594,7 +592,7 @@ def _menu_item(pid: int, chord: str, budget: float = 0.35):
     want = sum(_MENU_BITS[m] for m in mods if m != "cmd")
     key = {"plus": "+"}.get(key, key)
     bar = _attr(_ax(pid), "AXMenuBar")
-    # The Apple menu (first) and Help are never what an editing or tab shortcut lives in.
+    # Never in the Apple menu, the first one: no editing or tab shortcut lives there.
     queue = list(_attr(bar, "AXChildren") or [])[1:] if bar is not None else []
     end = time.monotonic() + budget
     while queue and time.monotonic() < end:
@@ -612,8 +610,8 @@ def _menu_item(pid: int, chord: str, budget: float = 0.35):
 
 def shortcut(pid: int, *chords: str) -> str:
     """Do what a menu shortcut does in this app: press its menu item, or the keys if there is none.
-    Returns how it was done ("" = it was not). An item can look disabled until its menu is opened, so
-    then the keys go out and the app itself decides."""
+    Returns how it was done, "" when it was not. An item can look disabled until its menu is opened; then the
+    keys go out and the app decides."""
     how = "keys"
     for chord in reversed(chords):  # the last one is how menus spell it, the first how keys do
         item = _menu_item(pid, chord)
@@ -625,11 +623,11 @@ def shortcut(pid: int, *chords: str) -> str:
 
 
 # ---- displays -------------------------------------------------------------------------------------------
-_HER_SCREEN = (0x3A1B, 0x5A4D)  # virtual_display.py's private display: his windows never go there
+_HER_SCREEN = (0x3A1B, 0x5A4D)  # virtual_display.py's private display: the user's windows never go there
 
 
 def displays() -> list[tuple[float, float, float, float]]:
-    """The usable area (without menu bar and Dock) of each of his displays, left to right."""
+    """The usable area (without menu bar and Dock) of each of the user's displays, left to right."""
     from AppKit import NSScreen
     insets = {}
     for s in NSScreen.screens() or []:
@@ -677,7 +675,7 @@ def layout(op: str, area: tuple, fr: tuple, kw: dict | None = None) -> tuple[flo
     if op == "move":
         kw = kw or {}
         return tuple(float(v if v is not None else d) for v, d in zip((kw.get(k) for k in "xywh"), fr))
-    if op in ("top_left", "top_right", "bottom_left", "bottom_right"):      # it moves into the corner and keeps its size
+    if op in ("top_left", "top_right", "bottom_left", "bottom_right"):      # keeps its size
         ww, hh = min(fr[2], w), min(fr[3], h)
         return x + (w - ww if op.endswith("right") else 0), y + (h - hh if op.startswith("bottom") else 0), ww, hh
     if op == "two_thirds":                                    # on the side where it mostly stands
@@ -718,8 +716,8 @@ def _describe(win, pid: int, app: str, front: bool) -> dict:
 
 
 def windows() -> list[dict]:
-    """Every window of every normal app, the front app's first. Windows on another Space that
-    Accessibility does not list come from the window server, without a title when it gives none."""
+    """Every window of every normal app, the front app's first. Windows on another Space that Accessibility
+    does not list come from the window server, if they have a title."""
     listed = Quartz.CGWindowListCopyWindowInfo(
         Quartz.kCGWindowListOptionAll | Quartz.kCGWindowListExcludeDesktopElements, 0) or []
     listed = [w for w in listed if w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0]
@@ -735,7 +733,7 @@ def windows() -> list[dict]:
             out.append(row)
     for w in listed:
         b, pid = w["kCGWindowBounds"], int(w["kCGWindowOwnerPID"])
-        # Apps keep invisible helper windows around; only named, window-sized ones are real.
+        # Apps keep invisible helper windows; only named, window-sized ones are real.
         if (pid in regular and w["kCGWindowNumber"] not in seen and w.get("kCGWindowName")
                 and b["Width"] >= 200 and b["Height"] >= 150 and not w.get("kCGWindowIsOnscreen")):
             full = any(abs(b["Width"] - d[2]) < 2 and b["Height"] >= d[3] for d in displays())
@@ -749,7 +747,7 @@ NO_WINDOW = ("There's no window to do that to.", "ما فيه نافذة أسو�
 
 
 def _find_window(app: str, title: str, wait: float, minimized: bool = False):
-    """(window, pid, app name) that he means: the named app's, else the one in front."""
+    """(window, pid, app name) of the app named, else of the one in front."""
     target = resolve(app, ("app",)) if app else None
     end = time.monotonic() + wait
 
@@ -765,18 +763,18 @@ def _find_window(app: str, title: str, wait: float, minimized: bool = False):
             wins = [focused] + [w for w in wins if w != focused]
         if title:
             wins = [w for w in wins if norm(title) in norm(str(_attr(w, "AXTitle") or ""))]
-        # Minimized ones only count when nothing else is there, or when he asks for one back.
+        # Minimized ones only count when nothing else is there, or when one is wanted back.
         wins.sort(key=lambda w: bool(_attr(w, "AXMinimized")) != minimized)
         return (wins[0], pid, _name(pid)) if wins else None
 
-    # One that is still coming up on a slow Mac has its window later: then it is waited for, as every next step does (SLOW_STEP), not given up after these few seconds.
+    # An app that is still starting on a slow Mac shows its window later: wait for it up to SLOW_STEP more.
     while not (got := look()) and (time.monotonic() < end or wait and target and open_app_wait.going(target.name) and time.monotonic() < end + SLOW_STEP and not open_app_wait.off()):
         time.sleep(0.08)
     return got
 
 
 def _full(win, on: bool) -> bool:
-    """Enter or leave full screen; the animation takes about a second, the state flips early on."""
+    """Enter or leave full screen. The animation takes about a second, the state flips early in it."""
     if bool(_attr(win, "AXFullScreen")) == on:
         return True
     _set(win, "AXFullScreen", on)
@@ -784,7 +782,7 @@ def _full(win, on: bool) -> bool:
 
 
 def _put(win, pid: int, to: tuple[float, float, float, float]) -> bool:
-    """Move and size a window; True when it landed there (or as close as the app allows)."""
+    """Move and size a window; True when its corner landed there. The app may keep another size."""
     app = _ax(pid)
     # With this flag on (screen readers set it) browsers animate every resize and land in the wrong place.
     enhanced = _attr(app, "AXEnhancedUserInterface")
@@ -805,11 +803,11 @@ def _put(win, pid: int, to: tuple[float, float, float, float]) -> bool:
     return moved and bool(_wait(there, 0.4))
 
 
-CARRY: Callable[[dict], None] | None = None           # tells her face what her hands are doing with a window (app.py, mac_mcp.py)
+CARRY: Callable[[dict], None] | None = None           # shows on her face what her hands do with a window (set in app.py, mac_mcp.py, self_tools.py)
 
 
 def _still() -> bool:
-    """He asked the Mac for less motion."""
+    """The user asked the Mac for less motion."""
     try:
         from AppKit import NSWorkspace
         return bool(NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
@@ -818,7 +816,7 @@ def _still() -> bool:
 
 
 def _carry(win, pid: int, fr: tuple, to: tuple, way: str, area: tuple) -> None:
-    """Her hands take the window by its upper edge and carry it, in one smooth way. The exact end is set afterwards."""
+    """Orbit's hands take the window by its upper edge and carry it. The exact end is set afterwards."""
     if CARRY is None or hurrying() or _still():
         return
     secs = window_moves.seconds(way, fr, to)
@@ -845,7 +843,7 @@ def _carry(win, pid: int, fr: tuple, to: tuple, way: str, area: tuple) -> None:
 
 
 def grip(app: str = "", title: str = "") -> Result:
-    """She takes hold of the real window and keeps it in her hands."""
+    """Orbit takes hold of the real window and keeps it for up to a minute."""
     got = _find_window(app, title, 0)
     if not got:
         return _no(False, *NO_WINDOW, detail=f"no window for hold {app}".strip())
@@ -859,7 +857,7 @@ def grip(app: str = "", title: str = "") -> Result:
 
 
 # ---- where a window stood ("bring it back to how it was before") -----------------------------------------------------
-# On disk: her mind is a new process every few minutes, which would no longer know.
+# On disk, because Claude's tools run in a new process every few minutes.
 SAME_GO, KEEP_PLACE, ROAM_MAX = 120.0, 1800.0, 60.0
 
 
@@ -873,7 +871,7 @@ def _places() -> dict:
 
 
 def _keep_place(name: str, fr) -> None:
-    """Remember where it stood before she moved it. Several moves in a row are one going: the place before the first of them counts."""
+    """Remember where a window stood before it was moved. Several moves in a row count as one: the place before the first is kept."""
     from options import WORKDIR
     all_, now = _places(), time.time()
     old = all_.get(name)
@@ -891,13 +889,13 @@ def was_moved(app: str = "") -> bool:
 
 
 def _roam(win, pid: int, fr, area, seconds: float, stop=None) -> tuple:
-    """Keep it moving, softly, turning at the edges, until he says stop, takes the mouse, or a minute is over. -> where it is now."""
+    """Keep it moving, turning at the edges, until "stop", a touch of the mouse, or `seconds` are over. Returns where it is then."""
     from options import halted
     from takeover import mouse_idle
     begun, t0 = time.time(), time.monotonic()
     x, y, w, h = fr
     room = [max(0.0, area[2] - w), max(0.0, area[3] - h)]
-    if room[0] < 60 and room[1] < 60:                      # it fills the screen: nothing could be seen moving
+    if room[0] < 60 and room[1] < 60:                      # it fills the screen: no movement would show
         w, h = area[2] * 0.6, area[3] * 0.6
         _put(win, pid, (area[0] + area[2] * 0.2, area[1] + area[3] * 0.2, w, h))
         x, y, room = area[0] + area[2] * 0.2, area[1] + area[3] * 0.2, [area[2] - w, area[3] - h]
@@ -923,7 +921,7 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
     if app and op != "restore" and (t := resolve(app, ("app",))) and _pid_of(t) is None and not (wait and since_last() is not None and since_last() < 3):
         if op in ("close", "minimize", "focus") or op.startswith("nudge"):
             return _no(ar, f"{t.name} isn't open.", f"{t.name} مو مفتوح.")
-        got = _open({"name": t.name}, ar)                # "put Notes on the left": closed or not, that is where he wants it
+        got = _open({"name": t.name}, ar)                # "put Notes on the left" also means a Notes that is closed
         if not got.ok:
             return got
         wait = max(wait, 4.0)
@@ -954,11 +952,11 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
             return Result(True, "", where + " (already up)") if _bring(pid) else _no(ar, *NO_WINDOW)
         _set(win, "AXMinimized", want)
         done = lambda: bool(_attr(win, "AXMinimized")) == want                                     # noqa: E731
-        if want and not _wait(done, 0.35):              # "minimize it" on a video window was refused: press its yellow button
+        if want and not _wait(done, 0.35):              # some video windows refuse the attribute: press the yellow button
             button = _attr(win, "AXMinimizeButton")
             button is not None and _press(button)
         if not _wait(done, 0.6):
-            if want and _hide({"app": name}, ar).ok:                     # a window that can't be minimized: out of his sight is what he wants
+            if want and _hide({"app": name}, ar).ok:                     # can't be minimized: hiding the app also gets it out of sight
                 return Result(True, "", f"hidden instead: {name}")
             return _no(ar, "That window wouldn't budge.", "النافذة ما رضت.")
         if not want:
@@ -1029,22 +1027,22 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
 Handler = Callable[[dict[str, Any], bool], Result]  # (args, speak Arabic?) -> Result
 
 
-NOT_HERE = "not possible now: "          # the same words as can_do.BLOCKED: nobody has to look for another way, he hears the reason
+NOT_HERE = "not possible now: "          # the same words as can_do.BLOCKED: nobody looks for another way, the user hears the reason
 
 
 def finds_in(name: str) -> str:
-    """The app of this name, when she can search in it by its own link, else ""."""
+    """The app of this name, when it can be searched by its own link, else ""."""
     import search_in_app
     t = resolve(name, ("app",))
     return t.name if t and search_in_app.by_link(t.where) else ""
 
 
-FIND_HOLD = 20.0         # as long as a search keeps his next order waiting. Longer than about 30 s, and he would be told that nothing came of it (orbit.py, _check_owed)
+FIND_HOLD = 20.0         # seconds a search may hold up the next order. Over about 30 s the user would be told that nothing came of it (orbit.py, _check_owed)
 
 
 def _find_in(a: dict, ar: bool) -> Result:
-    """"Search for a good movie in Stremio": the app's own link, then looked at until the words and what they brought are there. Her mind had to do this
-    before, and thought for minutes about a field that isn't there until something is pressed. What can't be seen goes to her mind as before."""
+    """"Search for a good movie in Stremio": the app's own link, then a look until the words and their results are there.
+    What can't be seen goes to Claude."""
     import ax_tree
     import search_in_app
     from options import halted
@@ -1060,12 +1058,12 @@ def _find_in(a: dict, ar: bool) -> Result:
             time.sleep(s)
             return halted(since)
 
-    class Eyes:                                          # what search_in_app.py needs of her tools when nothing is typed
+    class Eyes:                                          # what search_in_app.py needs of the tools when nothing is typed
         _app_path, _desk, _pid = staticmethod(lambda n: t.where), staticmethod(lambda: ""), staticmethod(lambda: None)
 
         @staticmethod
         def _do_open(link: str, stop) -> tuple[bool, str]:
-            mine = open_app_wait.claim(t.name, _pid_of(t))    # the link starts it too, when it is closed
+            mine = open_app_wait.claim(t.name, _pid_of(t))    # the link starts the app too, when it is closed
             ok, err = _cmd(["open", link])
             if not ok and not late(err):
                 mine and open_app_wait.forget(t.name)
@@ -1077,13 +1075,13 @@ def _find_in(a: dict, ar: bool) -> Result:
     f = search_in_app.search(Eyes, str(a["find"]), t.name, Stop, link_only=True, hold=FIND_HOLD)
     if halted(since):
         return Result(False, "", "cancelled")
-    if f.stage == "starting":                            # it has the search and shows it when it is there. A slow start is no failure here either
+    if f.stage == "starting":                            # the app has the search and shows it once it is there: a slow start is no failure
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f.said, sure=False)
-    if f.stage == "gone":                                # open_app_wait.py tells him, and asks whether to try again. Her mind must not open it by itself
+    if f.stage == "gone":                                # open_app_wait.py tells the user and offers another try, so Claude must not open it too
         return Result(True, "", f.said, sure=False)
     if f.ok:
         return Result(True, f"هذا اللي طلع في {t.name}." if ar else f"Here's what {t.name} has.", f.said)
-    if f.stage == "results":                             # the words stand there: searched is searched, but she doesn't say that something came
+    if f.stage == "results":                             # the words are in the field, but no result was seen: she says exactly that
         return Result(True, f"بحثت في {t.name}، بس ما أشوف نتايج للحين." if ar else f"I searched {t.name}, but I don't see any results yet.", f.said, sure=False)
     return Result(False, "", f.said)
 
@@ -1110,7 +1108,7 @@ def _open(a: dict, ar: bool) -> Result:
     app = t if t.kind == "app" else Target("app", "Finder", FINDER)
     follow = lambda **more: open_app_wait.watch(t.name, lambda: _pid_of(app), front_pid, ar, path=where if t.kind == "app" else "", **more)
     if t.kind == "app" and not open_app_wait.claim(t.name, running):       # asked twice while it is still coming up: once is enough
-        follow()                         # whoever asked first, he wants to know now if it doesn't come
+        follow()                         # whoever asked first, the user wants to know if it doesn't come
         return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.", f"{t.name} was asked to start a moment ago", sure=False)
     t0, at = time.monotonic(), {}        # for the trace: when macOS took the order, when the process was there
     ok, err = _cmd(["open", where])  # for a running app this also brings back a window if it has none
@@ -1128,14 +1126,14 @@ def _open(a: dict, ar: bool) -> Result:
         return pid is not None and front_pid() == pid
     if _wait(up, 0.6 if running or t.kind == "folder" else 2.0, 0.05) or ((pid := _pid_of(app)) and _bring(pid)):
         if t.kind == "app" and not running and (is_ := open_app_wait.look(_pid_of(app))) is not None and not is_[1]:
-            follow(at={**at, "t0": t0})      # in front, and its first window is still to come: he hears "open" now, and what he asks next waits for the window (_ready)
+            follow(at={**at, "t0": t0})      # in front, and its first window is still to come: the user hears "open" now, the next step waits for the window (_ready)
             return Result(True, _line("open", ar, t.name), f"opened {t.name}, its first window is still to come")
         open_app_wait.done(t.name, "ready")
         if FACTS and t.kind == "app" and not running:
             FACTS.note("started", how="ready", s=round(time.monotonic() - t0, 2), **at)
         return Result(True, _line("open", ar, t.name), f"opened {t.name}")
-    # macOS took the order: it is on its way, however long this Mac needs. Two seconds without a window were once called a failure, and the
-    # whole order went to her mind to be done a second time. Whether it really comes is watched from here on (open_app_wait.py), without holding up what he says next.
+    # macOS took the order, so this is no failure, however long this Mac needs: Claude would only do it a second time.
+    # open_app_wait.py watches whether it comes, without holding up the next order.
     follow(old=t.kind != "app" or not open_app_wait.asked(t.name), at={**at, "t0": t0, **({"id": wish} if (wish := getattr(FACTS, "wish", str)()) else {})})
     return Result(True, f"{t.name} لسه يفتح." if ar else f"{t.name} is still starting.",
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
@@ -1181,7 +1179,7 @@ def _alive(pid: int) -> bool:
 
 
 def _quit(a: dict, ar: bool) -> Result:
-    if (t := resolve(str(a.get("app") or ""), ("app",))) and open_app_wait.going(t.name) and _pid_of(t) is None:      # "close it" before it was even there
+    if (t := resolve(str(a.get("app") or ""), ("app",))) and open_app_wait.going(t.name) and _pid_of(t) is None:      # "close it" before the app was even there
         _wait(lambda: open_app_wait.off() or _pid_of(t) is not None, 15.0, 0.15)
     got = _running(a, ar)
     if isinstance(got, Result):
@@ -1191,7 +1189,7 @@ def _quit(a: dict, ar: bool) -> Result:
     if name == "Finder" or pid in (os.getpid(), os.getppid()) or app is None:
         return _no(ar, f"{name or 'That'} has to stay open.", "هذا لازم يبقى مفتوح.")
     open_app_wait.forget(name)
-    there = lambda: all(open_app_wait.look(pid) or (False,))     # it has launched and shows a window: then it hears a quit, and one is enough
+    there = lambda: all(open_app_wait.look(pid) or (False,))     # launched and showing a window: only then does it hear a quit, and one is enough
     heard = there()
     app.terminate()  # a polite quit: the app still asks about unsaved work, never forced
     if _wait(lambda: open_app_wait.off() or not _alive(pid), 1.5, 0.05) and not _alive(pid):
@@ -1199,9 +1197,9 @@ def _quit(a: dict, ar: bool) -> Result:
     born = getattr(app, "launchDate", lambda: None)()
     if born is not None and -born.timeIntervalSinceNow() < 40:       # still starting up: it hears a quit only when it is there
         for _ in range(8):
-            if open_app_wait.off():                          # he said stop: it is not asked again and again
+            if open_app_wait.off():                          # "stop" ends the asking
                 break
-            if not heard:                               # a second one, while it asks him about unsaved work, would only disturb that
+            if not heard:                               # a second quit would disturb the question about unsaved work
                 heard = there()
                 app.terminate()
             if _wait(lambda: open_app_wait.off() or not _alive(pid), 1.0, 0.05) and not _alive(pid):
@@ -1212,7 +1210,7 @@ def _quit(a: dict, ar: bool) -> Result:
 
 
 def newest(within: float) -> str:
-    """The app that was started last, no longer ago than this many seconds; "" when none was."""
+    """The app started last, no longer ago than this many seconds; "" when none was."""
     from AppKit import NSWorkspace
     best = ("", within)
     for app in NSWorkspace.sharedWorkspace().runningApplications():
@@ -1224,10 +1222,10 @@ def newest(within: float) -> str:
 
 
 def _reopen(a: dict, ar: bool) -> Result:
-    """Closed and opened again, in one go. When it does not want to close (unsaved work), it stays as it is."""
+    """Closed and opened again. When it does not close (unsaved work), it stays as it is."""
     got = _running(a, ar)
     if isinstance(got, Result):
-        return _open({"name": a.get("app", "")}, ar)    # it was not open: then open is what he wants
+        return _open({"name": a.get("app", "")}, ar)    # it was not open: opening it is what is wanted
     r = _quit(a, ar)
     if not r.ok:
         if open_app_wait.off() or not _alive(got[0]) or not _wait(lambda: open_app_wait.off() or not _alive(got[0]), 4.0, 0.05) or open_app_wait.off():
@@ -1253,7 +1251,7 @@ def _desktop(a: dict, ar: bool) -> Result:
 
 
 def _in_sight() -> list[tuple[int, int, tuple]]:
-    """(pid, window number, frame) of the windows on the screen, front first. With more than two of them those that lie whole behind another one don't count."""
+    """(pid, window number, frame) of the windows on the screen, front first. With more than two, those wholly behind another don't count."""
     every, seen = [], []
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
         b, pid = w["kCGWindowBounds"], int(w["kCGWindowOwnerPID"])
@@ -1267,7 +1265,7 @@ def _in_sight() -> list[tuple[int, int, tuple]]:
 
 
 def _two_windows(op: str, ar: bool) -> Result:
-    """Next to each other, or each where the other one was. Only when exactly two are in sight: else nobody knows which two he means."""
+    """Next to each other, or each in the other's place. Only when exactly two are in sight: else nobody knows which two are meant."""
     rows = _in_sight()
     wins = [next((w for w in _app_windows(pid) if _window_id(w) == n), None) for pid, n, _ in rows] if len(rows) == 2 else []
     if len(wins) != 2 or any(w is None or _attr(w, "AXFullScreen") for w in wins):
@@ -1343,14 +1341,14 @@ def _tab(a: dict, ar: bool) -> Result:
                 return Result(True, "", f"brought back a tab in {name}")
             return _no(ar, "There was no tab to bring back.", "ما فيه تبويب أرجعه.")
     elif act == "close":
-        if _attr(_ax(pid), "AXFocusedWindow") is not None and scripted:       # the menu item takes milliseconds; asking the browser itself took three seconds the first time
+        if _attr(_ax(pid), "AXFocusedWindow") is not None and scripted:       # the menu item takes milliseconds, the browser's own script up to three seconds the first time
             title = lambda: str(_attr(_attr(_ax(pid), "AXFocusedWindow"), "AXTitle") or "")          # noqa: E731
             was = title()
             if done := shortcut(pid, "cmd+w"):
                 changed = _wait(lambda: title() != was, 0.5, 0.03)
                 if str(_attr(_attr(_ax(pid), "AXFocusedWindow"), "AXSubrole") or "") in ("AXDialog", "AXSystemDialog"):      # "Leave this site?"
                     return _no(ar, "The tab is still there. It is asking you something.", "التبويب للحين موجود، يسألك شي.")
-                return Result(True, "", f"closed a tab in {name}", sure=bool(changed))       # the next one may have the same title: she looks if it matters
+                return Result(True, "", f"closed a tab in {name}", sure=bool(changed))       # the next tab may have the same title, so an unchanged one is only "not sure"
         if scripted:
             what = "current tab" if name == "Safari" else "active tab"
             count = f'tell application "{name}"\nset n to 0\nrepeat with w in windows\nset n to n + (count of tabs of w)\nend repeat\nreturn n\nend tell'
@@ -1385,7 +1383,7 @@ _ONLY_AT = {"Google", "GitHub"}                 # mail.google.com is Gmail, not 
 
 
 def _at_site(url: str, name: str) -> bool:
-    """Whether this page belongs to the site he named. The place in the address counts, never a word in it."""
+    """Whether this page belongs to the site named. Its host and path count, never a word elsewhere in the address."""
     u = urllib.parse.urlsplit(url if "://" in url else "")
     host, path = (u.hostname or "").removeprefix("www."), u.path
     if name == "Google" and path.startswith("/maps"):
@@ -1408,7 +1406,7 @@ def _tabs_of(app: str) -> list[tuple[str, int, bool, str]]:
 
 
 def _site_tab(a: dict, ar: bool) -> Result:
-    """Close or show the tab of one site. With several of them open nothing is closed: he says which."""
+    """Close or show the tab of one site. With several of them open nothing is closed: the user says which."""
     name, act = a["name"], a["act"]
     front = _name(front_pid())
     apps = [n for n in sorted(CHROMIUM | {"Safari"}, key=lambda n: (n != front, n))
@@ -1469,7 +1467,7 @@ def _wheel(pid: int, x: float, y: float, dy: int, under_pointer: bool, across: b
     ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, *((2, 0, dy) if across else (1, dy)))
     if under_pointer:
         _post(ev)
-    else:  # his pointer is somewhere else: give the wheel to that app without moving the pointer
+    else:  # the pointer is somewhere else: give the wheel to that app without moving the pointer
         Quartz.CGEventSetLocation(ev, (x, y))
         _post(ev, pid)
 
@@ -1487,12 +1485,12 @@ def _ease(roll, total: float, secs: float) -> None:
 
 
 def _glide(roll, speed: float, most: float = 90.0) -> None:
-    """The page keeps running, evenly, until he says stop, touches the mouse, or it has been long enough."""
+    """Keep the page running evenly until "stop", a touch of the mouse, or `most` seconds."""
     from options import halted
     from takeover import mouse_idle
     begun, t0, sent = time.time(), time.monotonic(), 0
     while (t := time.monotonic() - t0) < most and not halted(begun) and not (t > 0.6 and mouse_idle() < 0.3):
-        due = round(speed * (t - 0.25 * (1 - math.exp(-t / 0.25))))          # it gathers speed, no jerk
+        due = round(speed * (t - 0.25 * (1 - math.exp(-t / 0.25))))          # gathers speed without a jerk
         if due > sent:
             roll(due - sent)
             sent = due
@@ -1516,7 +1514,7 @@ def _scroll(a: dict, ar: bool) -> Result:
     else:
         total = max(30.0, float(a.get("pages", 0.6)) * fr[2 if across else 3] * PAGE)
         _ease(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside, across), total, min(0.7, 0.25 + total / 2500))
-        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)      # he sees it; she has not looked
+        return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)      # not sure: nobody looked whether it moved
     for dy in steps:
         _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, dy, inside, across)
         time.sleep(pause)
@@ -1565,15 +1563,15 @@ def _press_keys(a: dict, ar: bool) -> Result:
 
 
 # ---- one shortcut --------------------------------------------------------------------------------------------------
-# what: {browser: its chord, "": everybody else's}. Only in an app where that chord surely means this: cmd+P is a print window in Preview and something else in an editor.
-# Whatever does not surely fit the app in front is not tried: it goes to her mind. Nothing here deletes, sends, or answers a dialog.
+# what: ({browser: its chord, "": everybody else's}, the apps it is for). Only where the chord surely means this: cmd+P prints in Preview and is something else in an editor.
+# Anything unsure goes to Claude. Nothing here deletes, sends, or answers a dialog.
 _PAPER = {"Preview", "TextEdit", "Pages", "Numbers", "Keynote", "Notes", "Mail", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
 _DOCS = {"TextEdit", "Pages", "Numbers", "Keynote", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint"}
 _WRITES = {"TextEdit", "Notes", "Pages", "Mail", "Microsoft Word", "WhatsApp", "Discord", "Slack"}         # shift+return is a new line here, and never "send"
 SHORT = {"private": ({"Firefox": "cmd+shift+p", "": "cmd+shift+n"}, BROWSERS), "bookmark": ({"": "cmd+d"}, BROWSERS), "history": ({"Firefox": "cmd+shift+h", "": "cmd+y"}, BROWSERS),
          "bookmarks": ({"Firefox": "cmd+shift+o", "": "cmd+alt+b"}, BROWSERS), "print": ({"": "cmd+p"}, BROWSERS | _PAPER), "new_folder": ({"": "cmd+shift+n"}, {"Finder"}),
          "new_note": ({"": "cmd+n"}, {"Notes"}), "new_document": ({"": "cmd+n"}, _DOCS)}
-_TAB_MENU = {"duplicate_tab": "Duplicate Tab", "tab_to_window": "Move Tab to New Window"}      # no keys for these; in a browser of another language her mind does it
+_TAB_MENU = {"duplicate_tab": "Duplicate Tab", "tab_to_window": "Move Tab to New Window"}      # no keys for these; in a browser of another language Claude does it
 _FIELDS = {"AXTextField", "AXComboBox", "AXSecureTextField"}
 
 
@@ -1583,7 +1581,7 @@ def _focused_role(pid: int) -> str:
 
 
 def _app_before(front: int | None) -> int | None:
-    """The app he had in front before this one: the first other one from the front to the back."""
+    """The app that was in front before this one: the next one from front to back."""
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
         pid = int(w["kCGWindowOwnerPID"])
         if w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0 and pid != front and (a := _app(pid)) is not None and a.activationPolicy() == 0:
@@ -1592,7 +1590,7 @@ def _app_before(front: int | None) -> int | None:
 
 
 def _spotlight_on() -> bool:
-    """Cmd+Space is Spotlight's, unless he switched that off."""
+    """Whether Cmd+Space opens Spotlight: that can be switched off or moved to other keys."""
     import CoreFoundation
     keys = CoreFoundation.CFPreferencesCopyAppValue("AppleSymbolicHotKeys", "com.apple.symbolichotkeys") or {}
     row = keys.get("64") or {}
@@ -1601,7 +1599,7 @@ def _spotlight_on() -> bool:
 
 
 def _menu_named(pid: int, title: str):
-    """The menu item of this name that can be chosen now, or None. The Apple menu is left out."""
+    """The menu item of this name if it can be chosen now, else None. The Apple menu is left out."""
     bar = _attr(_ax(pid), "AXMenuBar")
     for top in list(_attr(bar, "AXChildren") or [])[1:] if bar is not None else []:
         for menu in _attr(top, "AXChildren") or []:
@@ -1614,7 +1612,7 @@ def _menu_named(pid: int, title: str):
 def _asks_something(win) -> bool:
     """Is this window a dialog, or does one hang on it?"""
     if win is not None and str(_attr(win, "AXSubrole") or "") == "AXUnknown" and _attr(win, "AXTitle") and _name(front_pid()) in CHROMIUM:
-        return True                                      # "This page says": Chrome calls the question of a page a window of an unknown kind
+        return True                                      # Chrome's window for a question of the page ("This page says") is of an unknown kind
     return win is not None and (str(_attr(win, "AXSubrole") or "") in ("AXDialog", "AXSystemDialog") or any(_attr(k, "AXRole") == "AXSheet" for k in _attr(win, "AXChildren") or []))
 
 
@@ -1662,7 +1660,7 @@ def _short(a: dict, ar: bool) -> Result:
     if what == "find_word":
         at = lambda: _attr(_ax(pid), "AXFocusedUIElement")          # noqa: E731
         was = at()
-        # typed only into a field that was not there before: else the word would go into his form
+        # typed only into a field that was not there before: else the word would go into the user's form
         if name not in BROWSERS or not shortcut(pid, "cmd+f") or not _wait(lambda: (el := at()) is not None and el != was and _attr(el, "AXRole") in ("AXTextField", "AXComboBox"), 1.0):
             return mind(f"no new find field took the keys in {name}")
         got = _type({"text": a["text"]}, ar)
@@ -1676,7 +1674,7 @@ def _short(a: dict, ar: bool) -> Result:
         if not _post_key("escape") or not _wait(lambda: win() != w or not _asks_something(win()), 1.0):
             return mind("Escape did not close it")
         return Result(True, "", f"left a dialog in {name} with Escape")
-    if what == "paste_plain":                            # only where the app has a menu for it: as a key it may mean anything
+    if what == "paste_plain":                            # only where the app has a menu item for it: the bare keys may mean anything
         for chord in ("cmd+alt+shift+v", "cmd+shift+v"):
             item = _menu_item(pid, chord)
             if item and item[1] and _press(item[0]):
@@ -1702,9 +1700,8 @@ def _short(a: dict, ar: bool) -> Result:
     return Result(True, say, f"{what} in {name} ({how})", sure=what == "new_document" and bool(_wait(lambda: titles() != had, 1.5, 0.05)))
 
 
-# ---- sound ------------------------------------------------------------------------------------------------------
 # ---- taking it back ------------------------------------------------------------------------------------------
-_mine = threading.local()                                     # did this very step say how to take it back? Steps may run side by side
+_mine = threading.local()                                     # did this very step say how to take it back? Per thread, because steps may run side by side
 _back: list[tuple[float, Callable[[], bool] | None]] = []     # the newest last; None = this one can't be taken back
 BACK_S = 600.0
 CHANGES = {"reopen", "window", "volume", "brightness", "appearance", "hide", "quit"}
@@ -1717,7 +1714,7 @@ def _can_undo(fn: Callable[[], bool]) -> None:
 
 
 def _undo_last(a: dict, ar: bool) -> Result:
-    """The last thing she changed goes back to how it was, one more each time he says it."""
+    """The last change goes back to how it was, one more each time this is asked."""
     when, fn = _back.pop() if _back else (-1e9, None)
     if fn is None or time.monotonic() - when > BACK_S:
         return _no(ar, "I can't take that one back.", "هذي ما أقدر أرجعها.", detail="nothing that can be undone")
@@ -1726,6 +1723,7 @@ def _undo_last(a: dict, ar: bool) -> Result:
     return _no(ar, "I couldn't put it back.", "ما قدرت أرجعها.")
 
 
+# ---- sound ------------------------------------------------------------------------------------------------------
 def _volume(a: dict, ar: bool) -> Result:
     if "to" in a:
         change = f"set volume output volume {max(0, min(int(a['to']), 100))} without output muted"
@@ -1747,7 +1745,7 @@ def _volume(a: dict, ar: bool) -> Result:
     if "mute" in a:
         good = (muted.strip() == "true") == bool(a["mute"])
         return Result(good, _line("muted" if a["mute"] else "unmuted", ar) if good else "", out)
-    # Moving it by a step is something he hears; only a number he asked for is worth saying.
+    # A step up or down can be heard; only a number that was asked for is worth saying.
     return Result(True, _line("volume", ar, level.strip()) if "to" in a else "", f"volume {level.strip()}")
 
 
@@ -1806,8 +1804,8 @@ def _sounding() -> bool | None:
 
 
 def _on_page(act: str, app: str) -> bool | None:
-    """A video in a browser that macOS doesn't know as a player: its own player does it. True = seen to have happened,
-    False = it did not, None = no way to it from here (its tab is behind another one, say)."""
+    """A video in a browser that macOS doesn't know as a player: the page's own player does it. True = it worked,
+    False = it did not, None = can't be reached from here (its tab is behind another one, say)."""
     try:
         import player
         w = player.where(app)
@@ -1839,7 +1837,7 @@ def _player_app() -> str | None:
         return None
 
 
-_paused_app = ""  # what she paused last, so "play" brings back that and not something else
+_paused_app = ""  # what Orbit paused last, so "play" brings back that and not something else
 
 
 def _media(a: dict, ar: bool) -> Result:
@@ -1862,7 +1860,7 @@ def _media(a: dict, ar: bool) -> Result:
     if act == "play" and now is None:
         return _no(ar, "I can't tell what's playing.", "ما أقدر أعرف وش شغال.")
     web = next((n for n in now or [] if n in BROWSERS), "") or (_paused_app if act == "play" and _paused_app in BROWSERS else "")
-    if web and (takes := _player_app()) is not None and takes != web:   # the key would go to somebody else, or open Apple Music
+    if web and (takes := _player_app()) is not None and takes != web:   # the key would go to another app, or open Apple Music
         done = _on_page(act, web)
         if done:
             _paused_app = web if act == "pause" else ""
@@ -1893,7 +1891,7 @@ def _brightness(a: dict, ar: bool) -> Result:
         if not ds.DisplayServicesCanChangeBrightness(did) or ds.DisplayServicesGetBrightness(did, ctypes.byref(now)):
             return _no(ar, *sorry)
         want = a["to"] / 100 if "to" in a else now.value + a["by"] / 100
-        want = max(0.05, min(want, 1.0))  # never fully black: he could not see to undo it
+        want = max(0.05, min(want, 1.0))  # never fully black: the user could not see to undo it
         old = now.value
         ds.DisplayServicesSetBrightness(did, ctypes.c_float(want))
         _can_undo(lambda: ds.DisplayServicesSetBrightness(did, ctypes.c_float(old)) in (0, None))
@@ -1914,7 +1912,7 @@ def _screenshot(a: dict, ar: bool) -> Result:
 
 
 def screen_locked() -> bool | None:
-    """What the Mac itself says. None = it doesn't say."""
+    """What macOS says. None = it doesn't say."""
     try:
         import Quartz
         d = Quartz.CGSessionCopyCurrentDictionary()
@@ -1924,7 +1922,7 @@ def screen_locked() -> bool | None:
 
 
 def _lock(a: dict, ar: bool) -> Result:
-    """Lock it, look whether it is locked, try the keyboard's way if not, look again. Only then does she say so."""
+    """Lock it and look; if it isn't locked, try the keyboard's way and look again."""
     def is_so(secs: float = 1.5) -> bool | None:
         end = time.monotonic() + secs
         while (now := screen_locked()) is False and time.monotonic() < end:
@@ -1960,7 +1958,7 @@ def _appearance(a: dict, ar: bool) -> Result:
 
 # ---- running a step ----------------------------------------------------------------------------------------------
 def _song(a: dict, ar: bool) -> Result:
-    """Music: by name, one she chooses, or another one. When Spotify has nothing that fits a name, her mind looks at it."""
+    """Music: by name, one of Orbit's choice, or another one. When Spotify has nothing that fits a name, Claude looks at it."""
     import music
     import spotify
     import os
@@ -1979,7 +1977,7 @@ def _song(a: dict, ar: bool) -> Result:
         ok, said = music.choose(stop, lang)
     elif a.get("any"):
         ok, said = spotify.anything(stop) if music.here() else (False, "")
-        if not ok and said != "Stopped.":               # nothing paused and none of his own: hers, or another one than this
+        if not ok and said != "Stopped.":               # nothing paused and no music of the user's own: one of Orbit's choice
             ok, said = music.swap(stop, lang)
     else:
         ok, said = music.play(a["what"], a.get("kind", ""), stop, only=bool(a.get("only")))
@@ -1999,7 +1997,7 @@ def _touch(a: dict, ar: bool) -> Result:
 
 
 def _click(a: dict, ar: bool) -> Result:
-    """Where his own pointer stands. What could send, pay or delete there, and what has no name, goes to her mind: its click asks him first."""
+    """A click where the pointer stands. What could send, pay or delete there, and what has no name, goes to Claude, whose click asks first."""
     import button_names
     from computer import Computer, HandsOff
     from options import halted
@@ -2013,7 +2011,7 @@ def _click(a: dict, ar: bool) -> Result:
     _fingers or _fingers.append(Computer())
 
     class Off:
-        is_set = staticmethod(lambda: halted(since) or abs(where().x - p.x) + abs(where().y - p.y) > 3)      # he moved on: what lies there now was not looked at
+        is_set = staticmethod(lambda: halted(since) or abs(where().x - p.x) + abs(where().y - p.y) > 3)      # the pointer moved: what lies there now was not looked at
     try:
         _fingers[0].run(f"{how}_click", {}, Off)
     except HandsOff:
@@ -2021,7 +2019,7 @@ def _click(a: dict, ar: bool) -> Result:
     return Result(True, "", f"{how} click where his pointer stands, in {_name(front_pid())}", sure=False)
 
 
-def _point(a: dict, ar: bool) -> Result:                # app.py draws the ring; without her overlay there is nothing to show
+def _point(a: dict, ar: bool) -> Result:                # app.py draws the ring; here there is nothing to show it on
     return Result(False, "", "no overlay here to point with")
 
 
@@ -2043,7 +2041,7 @@ _fingers: list = []
 
 
 def _type(a: dict, ar: bool) -> Result:
-    """The very words he said, by hand, into the field that has the keyboard. Never Return, never a private field."""
+    """Exactly the words said, into the field that has the keyboard. Never Return, never a private field."""
     import ax_tree
     from computer import Computer, HandsOff
     from options import halted
@@ -2075,16 +2073,16 @@ def _type(a: dict, ar: bool) -> Result:
             if there and mode == "fast":
                 insert_text.learned(app[0], a["text"], way)
             if there or way != insert_text.DIRECT or reads() != was:
-                break                                       # it stands there, or it may: once more would write it twice
+                break                                       # the text is there, or may be: trying again could write it twice
         if not there and mode == "fast" and way == insert_text.BATCH:
-            insert_text.learned(app[0], a["text"], insert_text.SINGLE)          # this app seems to miss those: letter by letter the next time
+            insert_text.learned(app[0], a["text"], insert_text.SINGLE)          # this app seems to miss batches: letter by letter the next time
     except HandsOff:
         return Result(False, "", "cancelled")
     return Result(True, "", f"typed “{a['text']}”" + ("" if there else " (not seen in the field)"), sure=bool(there))
 
 
 def _tell(a: dict, ar: bool) -> Result:
-    """The clock, the date, the battery: read from the Mac this moment, so they are never guessed and need no thinking."""
+    """The time, the date and the battery are read from the Mac; everything else is quick_answers.py's."""
     now, what = time.localtime(), a["what"]
     if what == "time":
         t = f"{now.tm_hour % 12 or 12}:{now.tm_min:02d}"
@@ -2117,11 +2115,11 @@ def _pane(a: dict, ar: bool) -> Result:
 
 
 def _player(a: dict, ar: bool) -> Result:
-    """The video or the song that is on: a jump, the speed, subtitles, past the intro. player.py knows how sure it is."""
+    """What is playing now: a jump, the speed, subtitles, past the intro. player.py's words say how sure it is."""
     import player
     act, value = a["act"], a.get("value", "")
     try:
-        if act == "speed_by":                            # "a bit faster": from how fast it runs now, which only a page's own player says
+        if act == "speed_by":                            # "a bit faster" counts from the speed now, which only a page's own player tells
             now = player.page(player.where(), "status")
             if not now or now.get("live") or not now.get("rate"):
                 return Result(False, "", "the player doesn't say how fast it runs now")
@@ -2173,7 +2171,7 @@ def since_last() -> float | None:
     return None if _ran_at is None else time.monotonic() - _ran_at
 
 
-SLOW_STEP = 30.0            # how long a next step waits for an app that is still coming up
+SLOW_STEP = 30.0            # seconds a next step waits for an app that is still coming up
 NEEDS_FRONT = {"tab", "page", "scroll", "zoom", "edit"}
 
 
@@ -2187,7 +2185,7 @@ def _ready(step: Step, ar: bool) -> Result | None:
             return (pid := _pid_of(t)) is not None and front_pid() == pid and _app_windows(pid)
         if t and _wait(up, 3.0, 0.08):
             return None
-        if t and open_app_wait.going(t.name):                 # "open Chrome and a new tab" on a slow Mac: wait for it, don't hand the whole order to her mind
+        if t and open_app_wait.going(t.name):                 # "open Chrome and a new tab" on a slow Mac: wait, instead of giving the whole order to Claude
             _wait(lambda: open_app_wait.off() or up() or not open_app_wait.going(t.name), SLOW_STEP, 0.15)
             if open_app_wait.off():
                 return Result(False, "", "cancelled")
@@ -2209,13 +2207,13 @@ def run(step: Step) -> Result:
         with checking.counted() as spent:
             r = _ready(step, ar) or do(step.args, ar)
         if r.ok and step.op in CHANGES and not _mine.kept:
-            _back.append((time.monotonic(), None))      # so that "undo that" never undoes an older thing instead
+            _back.append((time.monotonic(), None))      # so that "undo that" never undoes an older change instead
     except Exception as e:
         r = _no(ar, "That didn't work.", "ما ضبطت.", detail=f"{type(e).__name__}: {e}")
     _ran_at = time.monotonic()
     if step.op == "open" and r.ok and step.args.get("name"):
         t = resolve(str(step.args["name"])) if "url" not in step.args else None
-        # Once it is in front, "it" is simply the front app; only one that is still starting needs a note.
+        # Once it is in front, "it" means the front app; only one that is still starting needs a note.
         _opened = (t.name if t and t.kind == "app" and ("not in front yet" in r.detail or "asked to start" in r.detail) else "", _ran_at)
     elif step.op != "window" and not threading.current_thread().name.startswith("hands-"):      # one that runs beside an "open" (wish_split.py) changes nothing about it
         _opened = ("", _ran_at)

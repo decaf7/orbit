@@ -1,5 +1,5 @@
-"""Learns from mistakes. During the day she notes, without any AI, where it went wrong: he corrected her, said it twice, stopped her, or
-something failed. Once a day, in a quiet moment in the evening, one small request turns that into at most three lessons about HOW she works.
+"""Learns from mistakes. During the day she notes, without any AI, where it went wrong: she was corrected, asked twice or stopped, or something failed. Once a
+day, in the evening or as soon as notes of the day before are left, one small request turns that into at most three lessons about how she works.
 
 A lesson can never give her more freedom: anything about sending, paying, deleting, passwords or not asking is thrown away."""
 from __future__ import annotations
@@ -34,7 +34,7 @@ class Slips:
     def __init__(self, folder: Path, ask, keep, now=time.time) -> None:
         """ask(system, prompt) -> str: one small question. keep(lesson): into her memory."""
         self.file, self.state, self.ask, self.keep, self.now = Path(folder) / "slips.jsonl", Path(folder) / "slips_day", ask, keep, now
-        self.last: list[tuple[float, str]] = []         # his latest requests, to notice that he says one twice
+        self.last: list[tuple[float, str]] = []         # the latest requests, to notice when one is said twice
 
     count = None                                 # (kind) -> None: only that it happened
 
@@ -66,7 +66,7 @@ class Slips:
         return out
 
     def heard(self, text: str, before: str = "") -> None:
-        """Every request passes here. before: what he had asked for just before."""
+        """Every request passes here. before: what was asked for just before."""
         now, key = self.now(), fold(text)
         if WRONG.search(text) and before:
             self.note("corrected", text, before)

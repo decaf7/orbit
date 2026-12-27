@@ -1,7 +1,7 @@
-"""What she promised to tell him at a time: kept in a file until she has really said it.
+"""What Orbit promised to say at a certain time, kept in a file until she has said it.
 
-A promise is {id, due, text, soon, lead, every}. Shortly before (`lead` seconds) she says `soon`, at the time `text`. It leaves
-the file only after it was said, so a crash, a restart or a sleeping Mac can delay a promise but never lose it. No AI is asked."""
+A promise is {id, due, text, soon, lead, every}. `lead` seconds before the time she says `soon`, at the time `text`. It leaves the file only
+after it was said, so a crash, a restart or a sleeping Mac can delay a promise but not lose it. No AI is needed."""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,12 +13,12 @@ from pathlib import Path
 from routines import JsonFile
 
 EVERY = {"hour": 3600, "day": 86400, "week": 7 * 86400}
-LATE = 120.0            # said this much later than promised, she says for when it was
-AWAY = 120.0            # nobody touched the Mac or spoke this long: she says it again when he is back
+LATE = 120.0            # seconds; said later than this, she adds for when it was
+AWAY = 120.0            # seconds without a touch or a word: then she says it again when the user is back
 
 
 def lead_for(minutes: float) -> float:
-    """How long before she says "almost": it fits how far away it was."""
+    """Minutes between the word before and the time itself: the further away, the more."""
     return 10 if minutes >= 60 else 5 if minutes >= 20 else 2 if minutes >= 8 else 0
 
 
@@ -43,7 +43,7 @@ class Promises:
 
     @staticmethod
     def good(r) -> bool:
-        """An entry without a time or words (the file was edited by hand) is left alone: it must not silence all the others."""
+        """False for an entry without a time or words (the file can be edited by hand). It is skipped, so that the others are still said."""
         return isinstance(r, dict) and isinstance(r.get("text"), str) and all(isinstance(x, (int, float)) for x in (r.get("due"), r.get("lead") or 0))
 
     @staticmethod
@@ -53,7 +53,8 @@ class Promises:
     def add(self, text: str, due: float, soon: str = "", before: float = 0, every: str = "", then: str = "") -> dict:
         away = (due - self.now()) / 60
         lead = 0 if before < 0 else before or lead_for(away)
-        r = {"id": uuid.uuid4().hex[:8], "due": due, "text": text.strip(), "soon": soon.strip(), "lead": lead * 60 if lead < away else 0, "every": every, **({"then": then} if then else {})}      # then: what the Mac does once it is said
+        # then: what the Mac does once it is said
+        r = {"id": uuid.uuid4().hex[:8], "due": due, "text": text.strip(), "soon": soon.strip(), "lead": lead * 60 if lead < away else 0, "every": every, **({"then": then} if then else {})}
         with self.file.change() as items:
             items[:] = [x for x in items if not (self.good(x) and x["text"] == r["text"] and abs(x["due"] - due) < 60)] + [r]
         return r
@@ -65,7 +66,7 @@ class Promises:
             return n - len(items)
 
     def drop(self, key: str) -> bool:
-        """Exactly this one, by its key."""
+        """Exactly this one."""
         with self.file.change() as items:
             n = len(items)
             items[:] = [r for r in items if not self.good(r) or self.key(r) != key]
@@ -75,7 +76,7 @@ class Promises:
         return sorted(filter(self.good, self.file.read()), key=lambda r: r["due"])
 
     def ready(self) -> list[tuple[str, str, str]]:
-        """What is to be said now: (key, "soon" or "due", words). Each is handed out once, until told() or a restart."""
+        """What is to be said now: (key, "soon" or "due", words). Each comes only once, until told() or a restart."""
         now, out = self.now(), []
         for r in self.list():
             k, ar = self.key(r), bool(re.search(r"[\u0621-\u064a]", r["text"]))
@@ -95,7 +96,7 @@ class Promises:
         return out
 
     def told(self, key: str, what: str) -> str:
-        """It was said. -> what the Mac has to do now, "" for nothing, and nothing when its time is long over: he may have just woken the Mac."""
+        """It was said. Returns what the Mac has to do now, "" for nothing. Later than LATE it is nothing: the user may have only just woken the Mac."""
         then = ""
         with self.file.change() as items:
             for r in list(items):
@@ -104,7 +105,7 @@ class Promises:
                 if what == "soon":
                     r["lead"] = 0
                 elif step := EVERY.get(r.get("every") or ""):
-                    while r["due"] <= self.now():       # in days of the calendar: nine o'clock stays nine when the clocks change
+                    while r["due"] <= self.now():       # days are counted in the calendar: nine o'clock stays nine when the clocks change
                         r["due"] = (dt.datetime.fromtimestamp(r["due"]) + dt.timedelta(step // 86400)).timestamp() if step >= 86400 else r["due"] + step
                     r["lead"] = lead_for(step / 60) * 60
                 else:

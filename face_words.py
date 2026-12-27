@@ -1,8 +1,8 @@
-"""The words beside her: his while he talks (quiet), then hers in step with her voice.
+"""The words beside her: the user's while they talk (quiet), then hers in step with her voice.
 
-There is one place for words. His sentence dissolves upward as hers begins, in the same soft backing, so
-nothing blinks off and on again. The first line sits level with the orb and lines are added below it. The
-backing always lives on the same side of her, whatever the language: Arabic starts at its right edge.
+The user's sentence dissolves upward as hers begins, in the same soft backing, so nothing blinks off and on again.
+The first line sits level with the orb and lines are added below it. The backing is on her right, or on her left
+where there is no room; the language doesn't move it.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ PAD_X, PAD_Y = 13.0, 7.0
 EDGE = 12.0              # never closer than this to the edge of the screen
 CALM = 42.0              # silent mode: characters a second as they appear
 CUT_HOLD = 1.6           # how long the words of a cut-off reply stay
-LEAVE = 0.22             # words that go, go in this long
-READ = 21.0              # characters a second when he has to read instead of listen
+LEAVE = 0.22             # seconds that words take to go
+READ = 21.0              # characters a second for somebody who reads instead of listening
 ASK_HOLD = 45.0          # a question waits for its answer, but not for ever
 
 
@@ -86,13 +86,13 @@ def in_arabic(text: str) -> str:
 class Words:
     def __init__(self, scale: float = 2.0):
         self.look = Look(scale=scale)
-        self.arabic = False                   # the language he spoke last
+        self.arabic = False                   # the language the user spoke last
         self.max_w, self.visible, self.k = 460.0, 2, 1.0
         self.style = "dark"                      # dark, light or none (the backing)
         self.still = self.contrast = self.solid = False
         self.hidden = False                      # the user switched text off
         self.looks = False                       # she is checking whether it worked
-        self.reading = False                     # nothing is spoken: he reads
+        self.reading = False                     # nothing is spoken: the user reads
         self.home = (400.0, 200.0)
         self.hx, self.hy = Glide(400.0, eps=0.05), Glide(200.0, eps=0.05)    # the way there, side by side with the orb
         self.area = (0.0, 0.0, 1728.0, 1117.0)   # the usable part of the screen: x, y, w, h
@@ -101,7 +101,7 @@ class Words:
         self.leaving: list[tuple[Flow, float, float, float, float]] = []
         self.speaking = False
         self.until: float | None = None          # when the words may go
-        self.later: tuple[str, bool, float] | None = None   # his words that came while she was speaking
+        self.later: tuple[str, bool, float] | None = None   # the user's words that came while she was speaking
         self.grow = True                         # the words run away from her: the backing widens without moving one
         self.lift = Spring(0, 0.3, eps=0.05)     # the first line's top, seen from her centre
         self.below = 0.0                         # how far the typing bar pushes it down
@@ -126,8 +126,7 @@ class Words:
 
     # ---- what is said ------------------------------------------------------------------------
     def heard(self, text: str, final: bool, now: float) -> None:
-        """His words, live. final = he has stopped; they stay a moment, or until she answers. Empty and
-        final = they were not for her: they fade."""
+        """The user's words, live. final = they have stopped talking. Empty and final = they were not for her: they fade."""
         text = clean(text)
         if text:
             self.arabic = is_rtl(text)
@@ -147,12 +146,12 @@ class Words:
         elif is_rtl(text) != f.rtl and STRONG.search(text) and (final or len(f.words) < 3):
             self._open("heard", not f.rtl, now)         # the first guess was the other language: the box turns too
         self.flow.replace(text, now)
-        self.until = now + (2.6 if final else 6.0)      # if the ears go quiet, the words do not stay for ever
+        self.until = now + (2.6 if final else 6.0)      # if the ears go quiet, the words don't stay for ever
 
     def said(self, text: str, now: float, first: bool = False, last: bool = False,
              secs: float | None = None, starts: list[float] | None = None) -> None:
         """A piece of her reply, as its sound starts. A piece without a reply around it opens one.
-        secs = how long it sounds; None = not known (the old wiring): her usual pace."""
+        secs = how long it sounds; None = her usual pace."""
         text = clean(text)
         if self.hidden:
             return
@@ -167,7 +166,7 @@ class Words:
             return
         self.flow.add(text, now, last, None, secs, starts)
         quiet = self.reading and not self.speaking and not secs
-        if text and (quiet or secs == 0 and self.flow.lines > self.visible):     # he reads: at his pace
+        if text and (quiet or secs == 0 and self.flow.lines > self.visible):     # read, not heard: at a reader's pace
             self._read_pace(now)
         self._hold(now)
 
@@ -178,14 +177,13 @@ class Words:
             self._hold(now)
 
     def cut(self, now: float) -> None:
-        """He spoke over her: nothing more appears. What is there stays a moment, then fades."""
+        """The user spoke over her: nothing more appears. What is there stays a moment, then fades."""
         if self.kind == "said" and self.flow is not None:
             self.flow.stop(now)
             self.until = now + CUT_HOLD
 
     def reply(self, text: str, now: float) -> None:
-        """A whole reply at once (typed, silent, or from the old wiring). If its words are already here
-        it changes nothing: they must not go and come back."""
+        """A whole reply at once (typed or silent). Words that are already here must not go and come back."""
         if self.kind == "said" and self.flow is not None and same_words(self.flow.text, text):
             return self._hold(now)
         self.said(text, now, first=True, last=True)
@@ -200,13 +198,13 @@ class Words:
         self.until = now + seconds
 
     def doing(self, text: str, now: float) -> None:
-        """What her hands are doing, live ("Opening Safari"). It never covers his words or hers."""
+        """What her hands are doing, live ("Opening Safari"). It never covers the user's words or hers."""
         if self.hidden or self.speaking or self.flow is not None and self.kind != "note" and (self.until is None or now < self.until):
             return
         self.note(in_arabic(text) if self.arabic else text, now, 1.8)
 
     def checking(self, on: bool, now: float) -> None:
-        """She looks whether it worked: it stands there until she knows. His words and hers come first, then it takes their place (step)."""
+        """This stands there until she knows. Spoken words come first, then it takes their place (step)."""
         self.looks = on
         if on:
             self.doing(CHECKING, now)
@@ -214,7 +212,7 @@ class Words:
             self.until = now + 0.5                   # no blink when she knew it a moment later
 
     def voice(self, on: bool, now: float, cut: bool = False) -> None:
-        """Her voice began or ended. cut = he spoke over her: words she did not get to are not shown."""
+        """cut = the user spoke over her: words she did not get to are not shown."""
         if on == self.speaking:
             return
         self.speaking = on
@@ -240,7 +238,7 @@ class Words:
         if f is None or self.kind != "said":
             return
         if self.speaking:
-            self.until = now + 40.0                     # her voice stopped without saying so: let go anyway
+            self.until = now + 40.0                     # if her voice stops without saying so, they go anyway
             return
         shown = " ".join(w.text for w in f.words if w.line >= f.lines - self.visible)
         ask = f.text.rstrip().endswith(("?", "؟"))
@@ -306,7 +304,7 @@ class Words:
         if self.pane is None or self.pane.left != side or self.pane.alpha.target == 0.0:
             old = next((p for p in self.panes if p.left == side), None)
             for p in self.panes:
-                p.alpha.target = 0.0             # it does not slide through her: one fades, one opens
+                p.alpha.target = 0.0             # it doesn't slide through her: one fades, one opens
             self.pane = old or Pane(side)
             if old is None:
                 self.panes.append(self.pane)
@@ -361,7 +359,7 @@ class Words:
             wide, rows = f.shown()
             p.w.target = round(wide) + 2 * PAD_X
             p.h.target = rows * f.look.line + 2 * PAD_Y
-            if p.fresh:                          # it is there in its right size at once, and only fades in
+            if p.fresh:                          # it has its right size at once, and only fades in
                 p.w.jump(p.w.target)
                 p.h.jump(p.h.target)
                 p.fresh = False

@@ -1,5 +1,6 @@
-"""Little answers and jobs that need no thinking: weather, timers, reminders, sums, what is playing, Wi-Fi, free space. Done and said in under a second,
-with or without Claude. What she cannot do surely is refused here, and then her mind takes it."""
+"""Small answers and jobs that need no thinking: weather, timers, reminders, sums, what is playing, Wi-Fi, free space.
+They work with or without Claude. What is not certain is refused here, and then her mind takes it.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,7 +14,7 @@ SKY_AR = {"clear": "صافي", "mostly clear": "صافي تقريبا", "partly 
 UNITS = {"second": 1 / 60, "sec": 1 / 60, "minute": 1, "min": 1, "hour": 60, "ثانيه": 1 / 60, "ثواني": 1 / 60, "دقيقه": 1, "دقايق": 1, "دقائق": 1, "ساعه": 60, "ساعات": 60}
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty five": 45, "half an": .5,
          "": 1, "نص": .5, "ربع": .25, "خمس": 5, "عشر": 10}
-PANES = {"camera": "com.apple.preference.security?Privacy_Camera", "microphone": "com.apple.preference.security?Privacy_Microphone", "recording": "com.apple.preference.security?Privacy_ScreenCapture",      # who may use them
+PANES = {"camera": "com.apple.preference.security?Privacy_Camera", "microphone": "com.apple.preference.security?Privacy_Microphone", "recording": "com.apple.preference.security?Privacy_ScreenCapture",      # the first three: who may use them
          "wifi": "com.apple.wifi-settings-extension", "bluetooth": "com.apple.BluetoothSettings", "sound": "com.apple.Sound-Settings.extension", "display": "com.apple.Displays-Settings.extension",
          "privacy": "com.apple.settings.PrivacySecurity.extension", "focus": "com.apple.Focus-Settings.extension", "accessibility": "com.apple.Accessibility-Settings.extension",
          "battery": "com.apple.Battery-Settings.extension", "notification": "com.apple.Notifications-Settings.extension", "keyboard": "com.apple.Keyboard-Settings.extension", "wallpaper": "com.apple.Wallpaper-Settings.extension"}
@@ -44,8 +45,8 @@ _HOURS = {w: i % 12 + 1 for i, w in enumerate("one two three four five six seven
 
 
 def at_clock(said: str, part: str = "", day: str = "", more: str = "", wake: bool = False, now: dt.datetime | None = None) -> str:
-    """"5:30" + "pm" + "tomorrow" -> "2026-12-28 17:30"; "" when it can't be. part: morning or evening, day: today, tomorrow or neither. Without a word for the half of the
-    day: waking up is in the morning, anything else the next time in the day that the clock shows this. She says the time back, so a wrong guess is heard."""
+    """"5:30" + "pm" + "tomorrow" -> "2026-12-28 17:30"; "" when it can't be. part: morning or evening, day: today, tomorrow or neither.
+    Without a part, waking up is in the morning and anything else the next time in the day that the clock shows this. She says the time back, so a wrong guess is heard."""
     now = now or dt.datetime.now()
     h, _, m = {"noon": "12", "midnight": "0"}.get(said, str(_HOURS.get(said, said))).replace(".", ":").partition(":")
     h, m = int(h), int(m or 0)
@@ -77,7 +78,7 @@ def spoken(t: dt.datetime, ar: bool, now: dt.datetime | None = None) -> str:
 
 
 def yours(t: str) -> str:
-    """His words in her mouth: "call my mom" -> "call your mom"."""
+    """The user's words in her mouth: "call my mom" -> "call your mom"."""
     return re.sub(r"\b(my|i am|i'm|i|me|myself|mine)\b", lambda m: {"my": "your", "i am": "you are", "i'm": "you're", "i": "you", "me": "you", "myself": "yourself", "mine": "yours"}[m[0].lower()], t, flags=re.I)
 
 
@@ -108,7 +109,7 @@ def _brightness_now(a, ar):
 
 
 def memory_now() -> tuple[int, int]:
-    """(percent of the memory that is free to use, gigabytes built in), as macOS itself counts it. (-1, 0) when it doesn't say."""
+    """(percent of the memory that is free to use, gigabytes built in), as macOS counts it. (-1, 0) when it doesn't say."""
     import ctypes
     libc, level, size = ctypes.CDLL(None), ctypes.c_int(-1), ctypes.c_uint64(0)
     for name, box in ((b"kern.memorystatus_level", level), (b"hw.memsize", size)):
@@ -149,7 +150,7 @@ def clipboard() -> tuple[str, bool, str]:
 def _clipboard(a, ar):
     from memory import is_secret
     text, hidden, other = clipboard()
-    if hidden or text and is_secret(text):               # the room may hear it; her log never gets a word of it
+    if hidden or text and is_secret(text):               # it may be said aloud, but never gets into the log
         return True, "شكله كلمة سر أو رقم خاص، فما راح أقراه بصوت." if ar else "It looks like a password or a private number, so I won't read it out.", "something private is on the clipboard"
     if other == "files":
         return True, f"ملف: {text.strip()[:80]}." if ar and text else "ملف." if ar else f"A file: {text.strip()[:80]}." if text else "A file.", "a file is on the clipboard"
@@ -173,7 +174,7 @@ def number(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 else f"{x:,.2f}".rstrip("0").rstrip(".")
 
 
-# ---- small answers nobody has to think about: the time in a city, days and dates, a measure in another one ------------------
+# ---- the time in a city, days and dates, a measure in another one ------------------
 _MORE_CITIES = {"riyadh": "Asia/Riyadh", "jeddah": "Asia/Riyadh", "mecca": "Asia/Riyadh", "makkah": "Asia/Riyadh", "medina": "Asia/Riyadh", "dammam": "Asia/Riyadh", "abu dhabi": "Asia/Dubai", "doha": "Asia/Qatar", "san francisco": "America/Los_Angeles",
                 "washington": "America/New_York", "boston": "America/New_York", "miami": "America/New_York", "houston": "America/Chicago", "dallas": "America/Chicago", "seattle": "America/Los_Angeles", "las vegas": "America/Los_Angeles",
                 "beijing": "Asia/Shanghai", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "barcelona": "Europe/Madrid", "milan": "Europe/Rome", "munich": "Europe/Berlin", "frankfurt": "Europe/Berlin", "geneva": "Europe/Zurich",
@@ -319,7 +320,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         t, about = dt.datetime.strptime(a["at"], "%Y-%m-%d %H:%M"), a.get("about", "")
         clock, short = spoken(t, ar, dt.datetime.fromtimestamp(now())), spoken(t, ar, t)
         say = (f"تذكير، قلت لي: {about}." if ar and a.get("quote") else f"تذكير: {about}." if ar else f"Reminder: {yours(about)}.") if about else f"الساعة {short}، هذا المنبه." if ar else f"It's {short}. That's your alarm."
-        (put or add)(say, t.timestamp(), *(() if about else (-1,)))          # nobody wants "almost time" ten minutes before he has to get up
+        (put or add)(say, t.timestamp(), *(() if about else (-1,)))          # an alarm has no "almost time" before it
         if ar:
             return True, f"تمام، بذكرك الساعة {clock}." if about else f"حطيت المنبه الساعة {clock}.", f"set: “{say}” at {a['at']}"
         return True, f"Okay, I'll remind you at {clock}." if about else f"Alarm's set for {clock}.", f"set: “{say}” at {a['at']}"
@@ -329,7 +330,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         try:
             rows = maclife.events(start.timestamp(), (start + dt.timedelta(1)).timestamp())
         except maclife.Refused as e:
-            return False, e.text("ar" if ar else "en"), f"not possible now: {e}"      # can_do.BLOCKED: he hears this reason, not "that needs the internet"
+            # can_do.BLOCKED: this reason is said, not "that needs the internet"
+            return False, e.text("ar" if ar else "en"), f"not possible now: {e}"
         day = ("بكرة" if late else "اليوم") if ar else "tomorrow" if late else "today"
         if not rows:
             return True, f"ما عندك شي {day}." if ar else f"Nothing on your calendar {day}.", "the calendar is empty"
@@ -341,8 +343,8 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
         import options
         p = box or Promises(options.REMINDERS)
         waits = [r for r in p.list() if r["due"] > now()]
-        on = [r for r in waits if A_TIMER.search(r["text"]) and not r.get("every")]      # her mind sets some too, in its own words
-        if not on and waits:                    # maybe he means one of these: "no timer is on" would be wrong
+        on = [r for r in waits if A_TIMER.search(r["text"]) and not r.get("every")]      # her mind sets timers too, in its own words
+        if not on and waits:                    # one of these may be meant: "no timer is on" would be wrong
             return False, "", "no timer by that name, but these reminders wait: " + "; ".join(f"due {time.strftime('%H:%M', time.localtime(r['due']))} “{r['text']}”" for r in waits[:6])
         if not on:
             return True, "ما فيه مؤقت شغال." if ar else "There's no timer on.", "no timer is running"
@@ -368,7 +370,7 @@ def tell(a: dict, ar: bool, now=time.time, put=None, dice=random, box=None) -> t
     return False, "", f"no such thing to tell: {what}"
 
 
-# ---- his own things: what he asked her to remember, what comes next, what is loading, what is open. Whatever is not surely one thing comes back as not done, and her mind takes it ----
+# ---- reminders, the calendar, downloads, what is open: whatever is not surely one thing comes back as not done, and her mind takes it ----
 AN_ALARM = re.compile(r"(?i)that's your alarm|هذا المنبه")
 _REMINDER = re.compile(r"^(?:Reminder|تذكير)(?:، قلت لي)?: ")
 _NO_WORD = {"the", "a", "my", "your", "to", "at", "for", "about", "of", "that", "in", "on", "الساعه", "ان", "عن", "حق", "الي", "اللي"}
@@ -492,7 +494,8 @@ def _last_shot(a, ar, now, box):
     import offline
     import CoreFoundation
     from pathlib import Path
-    own, his = Path.home() / "Desktop", CoreFoundation.CFPreferencesCopyAppValue("location", "com.apple.screencapture")      # hers lie on the Desktop, his where he told macOS
+    # hers lie on the Desktop, the user's where macOS was told to put them
+    own, his = Path.home() / "Desktop", CoreFoundation.CFPreferencesCopyAppValue("location", "com.apple.screencapture")
     shots = [p for d in {own, Path(str(his)).expanduser() if his else own} if d.is_dir() for p in d.iterdir() if _SHOT.match(p.name) and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic", ".tiff", ".pdf")]
     return offline._open({"path": str(max(shots, key=lambda p: p.stat().st_birthtime))}, ar) if shots else (False, "", "no screenshot where they are kept")
 
@@ -502,7 +505,7 @@ def _ip(a, ar, now, box):
     import socket
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect(("192.0.2.1", 9))                  # a number that belongs to nobody
+            s.connect(("192.0.2.1", 9))                  # an address that belongs to nobody
         except OSError:
             return True, "الماك مو شابك على أي شبكة." if ar else "This Mac isn't on any network.", "no way out"
         n = s.getsockname()[0]
@@ -531,7 +534,7 @@ def _left(a, ar, now, box):
 
 
 def network() -> tuple[bool, bool, str]:
-    """(switched on, connected, its name or ""): macOS gives the name only to an app that may know where he is."""
+    """(switched on, connected, its name or ""): macOS gives the name only to an app with the location permission."""
     import objc
     objc.loadBundle("CoreWLAN", {}, bundle_path="/System/Library/Frameworks/CoreWLAN.framework", scan_classes=False)
     w = objc.lookUpClass("CWWiFiClient").sharedWiFiClient().interface()
@@ -593,7 +596,7 @@ def _have(a, ar, now, box):
 
 
 def clip(text: str) -> bool:
-    """Onto the clipboard, and looked at again."""
+    """Puts text on the clipboard and checks that it is there."""
     from AppKit import NSPasteboard, NSPasteboardTypeString
     board = NSPasteboard.generalPasteboard()
     board.clearContents()
@@ -615,7 +618,7 @@ def _page_link(a, ar, now, box):
 def _number_of(a, ar, now, box):
     import actions
     import maclife
-    if maclife.allowed("contacts") != "yes":             # a rule never makes macOS ask him
+    if maclife.allowed("contacts") != "yes":             # a quick answer never makes macOS ask for a permission
         return False, "", "his contacts are not open to her yet"
     want = actions.norm(a["who"]).split()
     people = [p for p in maclife.contacts(a["who"]) if p["phones"] and all(w in actions.norm(f"{p['name']} {p['nick']} {p['org']}").split() for w in want)]
@@ -626,7 +629,7 @@ def _number_of(a, ar, now, box):
 
 
 def _shortcut(a, ar, now, box):
-    """One of his own Shortcuts: only with exactly the name he said, and never one that sounds like sending, paying or deleting."""
+    """One of the user's Shortcuts: only with exactly the name that was said, and never one that sounds like sending, paying or deleting."""
     import actions
     import button_names
     import maclife
@@ -641,7 +644,7 @@ def _shortcut(a, ar, now, box):
 
 
 def _his_apps(a, ar, now, box):
-    """Those that did not come with macOS: the others everybody has."""
+    """Only those that did not come with macOS."""
     import actions
     own = sorted({t.name for t in actions._apps().values() if t.kind == "app" and not t.where.startswith("/System/")}, key=str.lower)
     if not own:
@@ -671,7 +674,7 @@ def _hungry(a, ar, now, box):
     return True, f"أكثر شي يشغل المعالج {top[0]}، بعده {top[1]} و{top[2]}." if ar else f"{top[0]} works the hardest right now, then {top[1]} and {top[2]}.", log
 
 
-_up = None                       # the caffeinate that keeps the screen on for him; it ends by itself, and with her
+_up = None                       # the caffeinate that keeps the screen on; it ends by itself, and with her
 
 
 def _stay_up(a, ar, now, box):
@@ -706,7 +709,7 @@ def _sleep_in(a, ar, now, box):
     return True, f"تمام، الماك ينام بعد {length(m, ar)}." if ar else f"Okay, the Mac goes to sleep in {length(m, ar)}.", f"sleep in {m:g} min"
 
 
-_began = 0.0                     # when his stopwatch was started; 0 = none
+_began = 0.0                     # when the stopwatch was started; 0 = none
 
 
 def _stopwatch(a, ar, now, box):

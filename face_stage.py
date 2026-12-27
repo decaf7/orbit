@@ -19,8 +19,7 @@ HER_SCREEN = 0x3A1B                        # vendor id of her private display (v
 
 
 class Nowhere:
-    """Stands in while no display is connected (a Mac mini by itself, a laptop between two monitors): she goes on, and the next display
-    that comes gets her. NSScreen.screens() is empty then."""
+    """Stands in while NSScreen.screens() is empty (a Mac mini by itself, a laptop between two monitors), until a display comes."""
 
     def frame(self):
         return NSMakeRect(0, 0, 1440, 900)
@@ -76,7 +75,7 @@ _masks: dict[int, object] = {}
 
 
 def round_mask(radius: float):
-    """A stretchable rounded shape for frosted glass (the way macOS wants glass to be cut)."""
+    """A stretchable rounded shape that cuts the frosted glass, as macOS wants it."""
     r = max(2, round(radius))
     if r not in _masks:
         def draw(rect):

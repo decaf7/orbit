@@ -1,7 +1,6 @@
 """Turns a video or a recording into text on this Mac: the subtitles its maker wrote when there are some, else by listening.
 
-Nothing is sent anywhere. Listening uses the same model as her second hearing, in a process of its own that ends with the task.
-"""
+Nothing is sent anywhere. Listening uses the same model as her second hearing, in a process of its own that ends with the task."""
 from __future__ import annotations
 
 import json
@@ -24,7 +23,7 @@ LONGEST = 4 * 3600.0
 
 
 class Trouble(Exception):
-    """Something Dev should hear in plain words."""
+    """Something the user should hear in plain words."""
 
 
 def _run(cmd: list[str], stop, limit: float) -> tuple[int, str, str]:
@@ -41,7 +40,7 @@ def _run(cmd: list[str], stop, limit: float) -> tuple[int, str, str]:
                 raise Trouble("Stopped." if stop() else "That took too long, so I stopped it.")
 
 
-# ---- getting it -------------------------------------------------------------------------------------------
+# ---- getting it ----
 def _ytdlp(*args: str) -> list[str]:
     return [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist", "--no-warnings", *(["--js-runtimes", f"node:{NODE}"] if NODE else []), *args]
 
@@ -92,9 +91,9 @@ def clock(t: float) -> str:
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"
 
 
-# ---- listening --------------------------------------------------------------------------------------------
+# ---- listening ----
 def sound(path: str, stop) -> np.ndarray:
-    with tempfile.TemporaryDirectory(prefix="orbit-sound-") as box:           # up to a gigabyte: it goes away also when he says stop
+    with tempfile.TemporaryDirectory(prefix="orbit-sound-") as box:           # up to a gigabyte: it goes away also when the user says stop
         raw = Path(box) / "a.raw"
         code, _, err = _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", path, "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", str(raw)], stop, 600)
         if code or not raw.exists():
@@ -150,7 +149,7 @@ def listen(x: np.ndarray, lang: str, stop, server: list[str] | None = None) -> s
         p.wait()
 
 
-# ---- seeing -----------------------------------------------------------------------------------------------
+# ---- seeing ----
 def frames(path: str, seconds: float, n: int, stop) -> list[tuple[float, bytes]]:
     """n small pictures spread over the video."""
     out = []
@@ -200,7 +199,7 @@ def video(source: str, save_as: str = "", lang: str = "en", look: int = 0, stop=
     out = Path(save_as).expanduser() if save_as else Path.home() / "Documents" / f"{re.sub(r'[/:]+', '-', title)[:80].strip()}.txt"
     out = out if out.suffix else out.with_suffix(".txt")
     n, base = 2, out
-    while out.exists():                                # his files are never written over
+    while out.exists():                                # files that are there are never written over
         out, n = base.with_stem(f"{base.stem} {n}"), n + 1
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(f"{title}\n{source}\n\n{text}\n")

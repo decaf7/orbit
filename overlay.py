@@ -1,16 +1,14 @@
-"""Her face on the screen (run as its own process): the orb, words, drawings, typing bar, cards and menu.
+"""Orbit's face on the screen (run as its own process): the orb, words, drawings, typing bar, cards and menu.
 
 Messages come in one per line, as JSON: from the app through standard input, from her tools and voice through the
-socket named in OVERLAY_SOCK. What the owner clicks and types goes out the same way through standard output. Every message and event is listed at the top of
-overlay_client.py. Coordinates in messages are points on the main screen, top left origin.
+socket named in OVERLAY_SOCK. What the user clicks and types goes out through standard output. overlay_client.py lists
+every message and event. Coordinates are points on the main screen, top left origin.
 
-How it is built:
-- One see-through window per display lets every click pass (face_stage.py). The drawing in it is layers
-  only (face.py and its parts), so nothing is ever redrawn full screen.
-- A small invisible panel under the orb takes the pointer: click = her voice on/off, double-click = type,
-  drag = move, right-click = menu. It lets go while she works with the pointer herself.
-- A display link runs only while something moves. Otherwise this process sleeps until the next message.
-No window here is seen by screen capture, and none takes the keyboard unless Dev opens the bar.
+One see-through window per display lets every click pass (face_stage.py), and it holds only layers (face.py and its parts),
+so nothing is ever redrawn full screen. A small invisible panel under the orb takes the pointer: click = her voice on/off,
+double-click = type, drag = move, right-click = menu. It lets go while she works with the pointer herself.
+A display link runs only while something moves. Screen capture doesn't see these windows (except with OVERLAY_CAPTURABLE
+or after a "shown" message), and none takes the keyboard until the typing bar is opened.
 """
 
 from __future__ import annotations
@@ -49,7 +47,7 @@ SHARING = 1 if os.environ.get("OVERLAY_CAPTURABLE") else 0   # 0 = invisible to 
 HERE = os.environ.get("ORBIT_HOME") or os.path.expanduser("~/.orbit")
 POS_FILE, STYLE_FILE, PINS_FILE = (os.path.join(HERE, n) for n in ("caption.json", "style.json", "pins.json"))
 ORB = 58.0                                 # the orb's place at size 1.0 (its spot is saved by the top of it)
-TOP_GAP = 106.0                            # where she lives until the user moves her: this far below the top
+TOP_GAP = 106.0                            # her place until the user moves her: this far below the top
 STYLE_DEFAULT = {"orb": [], "text_size": 15.0, "text_color": "", "bubble": "dark", "orb_style": "lines",
                  "orb_size": 1.0, "text_hidden": False, "text_width": 460}
 
@@ -153,7 +151,7 @@ class HitView(NSView):
         m = NSEvent.mouseLocation()
         if abs(m.x - d[2]) + abs(m.y - d[3]) > 4:
             d[4] = True
-        if d[4]:                                               # glued to the pointer, where he took her
+        if d[4]:                                               # glued to the pointer, where it took hold of her
             self.host.drag_to(m.x - d[0], main_height() - m.y - d[1])
 
     def mouseUp_(self, _):
@@ -163,7 +161,7 @@ class HitView(NSView):
             return
         if d[4]:
             return self.host.dropped()
-        token = self.waits = object()                          # a beat, so a double-click wins
+        token = self.waits = object()                          # a short wait, so that a double-click wins
 
         def toggle():
             if self.waits is token:
@@ -249,14 +247,14 @@ class Host:
 
     def __init__(self, icon: bool = True):
         self.late: dict = {}                       # what main said against such a click
-        self.flipped: dict = {}                    # a switch he just clicked: {key: (value, until)}
+        self.flipped: dict = {}                    # a switch the user just clicked: {key: (value, until)}
         self.cfg = {"seen": False, "work": False, "silent": False, "listening": True, "mic": True, "net": "", "effort": "low", "voice": True, "own_screen": False,
                     "login_item": None, "open_at_login": None, "speed": None, "model": None, "sounds": True, "terminal": ""}   # None = main has not said
         self.style = {**STYLE_DEFAULT, **{k: v for k, v in load_json(STYLE_FILE).items() if k in STYLE_DEFAULT}}
         self.emit = emit
         self.face = Face()
         self.quiet = bool(os.environ.get("OVERLAY_QUIET"))
-        self.shown = False                     # the others on his screen share may see her (stages only: orb, hands, words)
+        self.shown = False                     # others may see her on a shared screen (stages only: orb, hands, words)
         self.stages: list[Stage] = []
         self.on: dict[int, Stage] = {}
         self.link = self.timer = self.alarm = None
@@ -363,7 +361,7 @@ class Host:
         self.kick()
 
     def move_to(self, where: str | None, x=None, y=None) -> None:
-        """A named place, or a point: the top of the orb goes there."""
+        """A named place, or a point for the top of the orb."""
         ax, ay, w, h = self.face.main_area
         if x is not None and y is not None:
             px, py = float(x), float(y) + self.size() / 2
@@ -406,7 +404,7 @@ class Host:
         self.kick()
 
     def clicked_away(self) -> None:
-        """A click anywhere else puts her text away. What he had begun to type is still there next time."""
+        """A click anywhere else puts her text away. What was typed in the bar is still there next time."""
         self.sheet.hide()
         if self.bar.visible():
             self.bar.hide()
@@ -465,7 +463,7 @@ class Host:
     def apply_config(self) -> None:
         c, f = self.cfg, self.face
         f.silent, f.listening = bool(c["silent"]), bool(c["listening"])
-        f.deaf = bool(c["work"])                 # she works on: all of her stays to be seen, in amber. The pale sleeping look made her vanish on a dark wallpaper
+        f.deaf = bool(c["work"])                 # she works on, so she stays visible, in amber: the pale sleeping look can't be seen on a dark wallpaper
         f.words.reading, f.words.visible = f.silent, 3 if f.silent else 2
         self.bar.refresh()
         self.menu.refresh()
@@ -495,7 +493,7 @@ class Host:
         self.running = True
         s = self.stage_at(*self.face.body.at).screen
         if s.respondsToSelector_("displayLinkWithTarget:selector:"):
-            # Made when motion starts and gone when it ends: nothing is left running while she is calm.
+            # made when motion starts and gone when it ends, so nothing runs while she is calm
             self.link, self.fps = s.displayLinkWithTarget_selector_(self.clock, "frame:"), 0
             self.link.addToRunLoop_forMode_(NSRunLoop.mainRunLoop(), NSRunLoopCommonModes)
             self.rate(120)
@@ -518,7 +516,7 @@ class Host:
             NSRunLoop.mainRunLoop().addTimer_forMode_(self.alarm, NSRunLoopCommonModes)
 
     def rate(self, fps: int) -> None:
-        """The display's full rate for anything that travels; half of it for the slow turning of a thought."""
+        """The display's full rate for anything that travels, half of it for slow turning."""
         if self.link is not None and fps != self.fps:
             self.fps = fps
             self.link.setPreferredFrameRateRange_(Quartz.CAFrameRateRangeMake(fps * 0.5, fps, fps))
@@ -533,7 +531,7 @@ class Host:
         finally:
             Quartz.CATransaction.commit()
         hands = getattr(self.face.limbs, 'flesh', None)
-        self.rate(120 if self.face.quick and (hands is None or hands.layer.isHidden()) else 60)       # her hands are heavy to draw: 60 is smooth for them
+        self.rate(120 if self.face.quick and (hands is None or hands.layer.isHidden()) else 60)       # her hands are heavy to draw, and 60 is smooth enough for them
         if not busy:
             self.sleep(wake, now)
 
@@ -582,7 +580,7 @@ class Host:
         return busy, min(ends) if ends else None
 
     def _note(self, now: float, home: Stage) -> None:
-        """Tell the note where she is, and what the words and the typing bar beside her have taken."""
+        """Where she is, and what the words and the typing bar beside her have taken."""
         f, n = self.face, self.notes
         if n.asleep():
             return
@@ -679,7 +677,7 @@ class Host:
             way = float(m["x"]) - at[0], float(m["y"]) - at[1]
         if "rest" in kinds:
             self.face.reach.let_go()
-        if "hold" in kinds:                                     # the very thing he asked for
+        if "hold" in kinds:                                     # exactly what was asked for, or nothing
             pic = picture_of(str(m.get("picture") or ""), str(m.get("emoji") or ""))
             if pic is None:
                 return
@@ -737,7 +735,7 @@ class Host:
     def op_team(self, m, now):
         """She and Claude Code are at work together, or no longer."""
         self.talk.work(bool(m.get("on")), self.face.main_area, now)
-        if m.get("close"):                     # Claude Code was closed: the card goes with it, not a while later
+        if m.get("close"):                     # Claude Code was closed: the card goes at once
             self.talk.close()
 
     def op_talk(self, m, now):
@@ -754,7 +752,7 @@ class Host:
         self.jobs.set_jobs(jobs, now)
 
     def quiet_mode(self) -> bool:
-        """One mode, whether he paused her or a film did."""
+        """One mode, whether the user paused her or a film did."""
         f = self.face.flags or {}
         return bool(f.get("paused") or f.get("film") or not self.cfg["listening"])
 
@@ -773,11 +771,11 @@ class Host:
         own = self.cfg["own_screen"]
         new, was = {k: v for k, v in m.items() if k in self.cfg}, dict(self.cfg)
         self.late = {k: v for k, v in self.late.items() if k not in new}
-        for k, (v, until) in list(self.flipped.items()):        # his click is newer than this message: no jumping back
+        for k, (v, until) in list(self.flipped.items()):        # the click is newer than this message: no jumping back
             if now >= until or new.get(k, v) == v:
                 del self.flipped[k]
             else:
-                self.late[k] = new.pop(k)                       # but if it is still so when the second is over, it is the truth
+                self.late[k] = new.pop(k)                       # if main still says so when the second is over, it is the truth
                 AppHelper.callLater(until - now + 0.05, self.too_late, k)
         self.cfg.update(new)
         if self.cfg["own_screen"] != own:
@@ -819,7 +817,7 @@ class Host:
     def op_unpin(self, m, now):
         self.pins.remove(str(m.get("title") or ""))
 
-    def op_aside(self, m, now):            # from her tools: he has his hand on the Mac, or let go again
+    def op_aside(self, m, now):            # from her tools: the user has a hand on the Mac, or let go again
         emit(ev="aside", on=bool(m.get("on")), secs=number(m.get("secs"), 0.0, 0.0, 1e4), stopped=bool(m.get("stopped")))
 
     def op_bar(self, m, now):
@@ -859,11 +857,11 @@ def read_lines(lines, host: Host, socket_side: bool) -> None:
 
 
 def old_doors(folder: Path) -> None:
-    """Doors of Orbits that were killed or fell: nobody else takes them away. overlay_client.py puts the number of the program in the name."""
+    """Removes the sockets of Orbits that were killed or crashed. overlay_client.py puts the process id in the name."""
     for door in folder.glob("orbit-face-*.sock"):
         with contextlib.suppress(OSError, ValueError):
             try:
-                os.kill(int(door.stem.rpartition("-")[2]), 0)            # 0 does nothing: it only says whether that program is still there
+                os.kill(int(door.stem.rpartition("-")[2]), 0)            # signal 0 only asks whether that process is still there
             except ProcessLookupError:
                 door.unlink(missing_ok=True)
 
@@ -875,12 +873,12 @@ def leave() -> None:
 
 
 def serve_socket(path: str, host: Host) -> None:
-    """The door for her tools: each may stay connected as long as it likes, and one that leaves disturbs nobody."""
+    """The socket for her tools: each may stay connected as long as it likes, and one that leaves disturbs nobody."""
     Path(path).unlink(missing_ok=True)
     old_doors(Path(path).parent)
     door = socket.socket(socket.AF_UNIX)
     door.bind(path)
-    Path(path).chmod(0o600)                # only his own programs
+    Path(path).chmod(0o600)                # only the user's own programs
     door.listen()
 
     def guest(line: socket.socket) -> None:

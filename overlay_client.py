@@ -1,26 +1,24 @@
-"""The way to her face. The face is a program of its own (overlay.py), and nothing here ever waits for it or fails
-because of it: with no face on the screen the words simply go nowhere.
+"""The way to her face, a program of its own (overlay.py). Without a face on the screen the words go nowhere.
 
 Overlay(enabled)      starts that program and speaks to it through its standard input.
 Overlay.connect(path) speaks to one that is already there, through its socket (the tools in mac_mcp.py do).
 Face(overlay)         what the conversation core uses: facts and words, no drawing.
 
 Messages to the overlay, one JSON object per line, "op" says which. Unknown ones are ignored.
-  state     what, on            one fact, several can be on: hearing, thinking, working, speaking, paused,
-                                in_call, problem (clears itself). The face picks the look and eases to it.
-  heard     text, final         his words so far, the whole sentence each time. "" + final = not for her: fades
+  state     what, on            one fact, several can be on: hearing, thinking, working, speaking, paused, film,
+                                in_call, night, checking, problem (clears itself)
+  heard     text, final         the words so far, the whole sentence each time. "" + final = not for her: fades
   said      text, first, last, secs, words
                                 a piece of her reply as its sound starts. first = a new reply. secs = how long
-                                it sounds: its words appear in step with her. words = start time of every
+                                it sounds: its words appear in step with it. words = start time of every
                                 word, if known. secs 0 = all at once. No secs = her usual pace
   said_time secs                the piece that sounds now lasts this long after all
-  cut                           he spoke over her: the words she did not get to never appear
-  level     v 0..1, who         loudness, ~20/s. who = "me" (Dev, default on stdin) or "her" (default on the socket)
+  cut                           she was interrupted: the words she did not get to never appear
+  level     v 0..1, who         loudness, ~20/s. who = "me" (the user, default on stdin) or "her" (default on the socket)
   speaking  on                  her voice is playing (same as state speaking)
   gesture   kind or kinds       nod shake bounce hop droop wiggle spin laugh
   jobs      jobs                [{id, title, state: running|done|failed|cancelled, note}]; [] = none
   need      card: {mode "one" or "list", items: [...]} from connections.py, or null      -> {"ev":"need_fix","key"} {"ev":"need_close"}
-                                step = number of the line, "done" or "close". Send again for every level (~20/s)
   note      key, text, kind, secs
                                 a written note beside her: what is wrong (kind problem), solved (good) or worth knowing
                                 (info). Same key = replaced, no text = gone, secs 0 = stays until then
@@ -28,18 +26,19 @@ Messages to the overlay, one JSON object per line, "op" says which. Unknown ones
             login_item or open_at_login (bool), speed (careful|balanced|fast), model (opus|sonnet).
             The last ones show their menu entry once they have been sent.
   bar       open (optional)     the typing bar: toggle, or open / close
-  status    state, text         the old wiring: listening transcribing thinking acting done stopped error idle
+  status    state, text         the older wiring: listening transcribing thinking acting done stopped error idle
   end / clear / quit            work is over / remove the drawings / leave
   click, point  x, y            where she works; she flies there. click adds a ripple
-  brush     strokes, seconds, clear       real brush strokes (see face_brush.prepare); 0 seconds = until cleared
+  brush     strokes, seconds, clear       brush strokes (see face_brush.prepare); 0 seconds = until cleared
   annotate  shapes, seconds, clear       circle, arrow, box, text (see shapes_to_logical)
   numbers   items, seconds      a small number at each {n, x, y}; no items = gone
   style, caption_pos, desk      looks, place and own screen, as her tools send them
+  sound, team, talk, panel      a small sound, and the cards for Claude Code and for lists (see overlay.py)
 
 Events from the overlay (Overlay.on_event):
   {"ev":"command","text"}  typed         {"ev":"mic"}  talk button       {"ev":"stop"}  {"ev":"quit"}
   {"ev":"toggle","key","value"}          key: silent, listening, effort, own_screen, text (already done by
-                                         the overlay, only for your information), open_at_login
+                                         the overlay, only for information), open_at_login
   {"ev":"job_open","id"} {"ev":"job_cancel","id"}
   {"ev":"login_item","on"}               only if config sent login_item
   {"ev":"speed","value"}                 careful | balanced | fast
@@ -60,7 +59,7 @@ from pathlib import Path
 
 
 def _message(op: str, *needed: str, **usual):
-    """A method that sends one kind of message: `needed` fields must be given, `usual` ones have a value of their own."""
+    """A method that sends one kind of message: `needed` fields must be given, `usual` ones have a default."""
     fields = (*needed, *usual)
 
     def say(self, *given, **named) -> None:
@@ -76,14 +75,14 @@ def _message(op: str, *needed: str, **usual):
 
 
 class Overlay:
-    _tried = -1e9                            # when a tool last knocked at the door of a new face
+    _tried = -1e9                            # when a tool last tried to reach a new face
 
     def __init__(self, enabled: bool = True, quiet: bool = False) -> None:
-        self.on_event = lambda ev: None      # what he clicks and types in her bar and menu
+        self.on_event = lambda ev: None      # what is clicked and typed in her bar and menu
         self.sock_path = str(Path(tempfile.gettempdir()) / f"orbit-face-{os.getpid()}.sock")
         self._turn = threading.Lock()        # one message at a time, whole
         self._write = None                   # hands one line to the face; None: there is no face
-        self.on_back = lambda: None          # she has a new face, which knows nothing yet: tell it how things are
+        self.on_back = lambda: None          # a new face knows nothing yet: tell it how things are
         self._path, self._quiet, self._ending, self._falls = "", quiet, False, []
         if enabled:
             self._open(quiet)
@@ -106,7 +105,7 @@ class Overlay:
         threading.Thread(target=self._listen, args=(face.stdout, write), name="face-events", daemon=True).start()
 
     def _fell(self, write) -> None:
-        """The face is gone and nobody asked it to go: with it went the orb, the menu and the way to quit. A new one, unless it keeps falling."""
+        """The face is gone unasked, and with it the menu and the way to quit: start a new one, unless it keeps falling."""
         if self._ending or self._write not in (None, write):
             return
         self._write, now = None, time.monotonic()
@@ -149,19 +148,19 @@ class Overlay:
         data = (json.dumps(msg) + "\n").encode()
         self._ending = self._ending or msg.get("op") == "quit"
         with self._turn:
-            if self._write is None and self._path and time.monotonic() - self._tried > 2.0:      # her tools: the face may be a new one by now
+            # her tools: the face may be a new one by now
+            if self._write is None and self._path and time.monotonic() - self._tried > 2.0:
                 self._tried = time.monotonic()
                 self._write = Overlay.connect(self._path)._write
             if self._write is None:
                 return
             try:
                 self._write(data)
-            except (OSError, ValueError):    # it has gone: from now on there is no face
+            except (OSError, ValueError):    # the face is gone
                 self._write = None
 
-    # ---- one method per message; the list at the top says what each means ----
     def status(self, state: str, text: str | None = None) -> None:
-        said = {} if text is None or state == "acting" else {"text": text}   # her work isn't narrated: the orb shows she's busy
+        said = {} if text is None or state == "acting" else {"text": text}   # the orb shows that she is busy
         self.send(op="status", state=state, **said)
 
     click = _message("click", "x", "y")
@@ -202,7 +201,7 @@ class Overlay:
         self.send(op="jobs", jobs=[{k: j.get(k) for k in ("id", "title", "state", "note")} for j in jobs])
 
     def need(self, card: dict | None) -> None:
-        """What she needs to be connected (connections.py), or None: put it away."""
+        """The card for what has to be connected (connections.py); None puts it away."""
         self.send(op="need", card=card)
 
     def bar(self, open: bool | None = None) -> None:
@@ -210,7 +209,7 @@ class Overlay:
 
 
 class Face:
-    """Her face for the conversation core. Facts may flip as fast as they like: the overlay eases."""
+    """Her face for the conversation core. States may flip quickly, the overlay eases."""
 
     STATES = ("hearing", "thinking", "working", "speaking", "paused", "film", "in_call", "problem", "night", "checking")
 
@@ -265,8 +264,8 @@ NEEDS = {"circle": ("x", "y"), "text": ("x", "y"), "arrow": ("x", "y", "x2", "y2
 
 
 def shapes_to_logical(comp, shapes) -> list[dict]:
-    """Drawings named in picture positions, ready for the overlay in screen points. The first twelve count.
-    A ValueError says in words what is wrong, so that the mind can put it right."""
+    """Drawings named in picture positions, ready for the overlay in screen points. Only the first twelve count.
+    A ValueError says in words what is wrong, so that the mind can correct it."""
     if not isinstance(shapes, list):
         raise ValueError("give the shapes as a list")
     return [_placed(comp, s) for s in shapes[:12]]

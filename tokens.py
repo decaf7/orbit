@@ -1,5 +1,5 @@
-"""What each answer of hers costs, one line per answer, so that a leak shows the same day and not after a week.
-Only numbers are kept, never words. Run it to read them: .venv/bin/python -I tokens.py"""
+"""What each of Orbit's answers costs, one line per answer in tokens.jsonl. Only numbers are kept, never words.
+.venv/bin/python -I tokens.py shows them day by day."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ NAME, KEEP = "tokens.jsonl", 5000
 
 
 def cost(used) -> int:
-    """In fresh tokens: read again from the cache a tenth, kept in it for an hour twice, written by her five times."""
+    """In fresh tokens: what is read from the cache counts a tenth, what is kept in it for an hour twice, what she writes five times."""
     _, read, new, out = used
     return round(read * 0.1 + new * 2 + out * 5)
 

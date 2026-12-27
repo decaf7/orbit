@@ -1,6 +1,5 @@
-"""What he plays and watches, so that she knows his taste after a while. One line per song or video and day, in a file
-that stays on this Mac. Private windows give no title and are never kept; he can switch it off or wipe it with a word.
-"""
+"""What the user plays and watches, so that Orbit gets to know their taste. One entry per song or video and day, in a file that stays on this Mac.
+Private windows give no title and are never kept. It can be switched off or wiped by asking her."""
 from __future__ import annotations
 
 import collections
@@ -12,7 +11,7 @@ import time
 from pathlib import Path
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "memory"
-EVERY, ENOUGH = 20.0, 40.0          # look this often; less than this much of something was only passing by
+EVERY, ENOUGH = 20.0, 40.0          # seconds between two looks; less than ENOUGH of something was only passing by
 KEEP = 400                          # days
 MUSIC = ("spotify", "music", "anghami", "soundcloud", "deezer")
 HIDDEN = ("a site is playing media", "يعرض أحد المواقع", "private", "incognito")
@@ -27,7 +26,7 @@ class Tastes:
         self.file, self.off, self.now = Path(folder) / "played.json", Path(folder) / "played.off", now
         self.lock = threading.Lock()
         self.seen: dict = {}                             # what is on now -> seconds so far
-        self.told: dict = {}                             # ... of which these are in the file
+        self.told: dict = {}                             # and how many of them are already in the file
 
     def _read(self) -> list[dict]:
         try:
@@ -44,7 +43,7 @@ class Tastes:
         os.replace(new, self.file)
 
     def look(self, p: dict | None, secs: float = EVERY) -> None:
-        """Something is playing, and has been for `secs` since the last look."""
+        """p is what plays now; it counts as `secs` more of it."""
         if self.off.exists() or not p or str(p.get("playing")).lower() != "true" or not p.get("title", "").strip():
             return
         title, by, app = " ".join(p["title"].split())[:140], " ".join(p.get("artist", "").split())[:80], p.get("app", "")
@@ -72,7 +71,7 @@ class Tastes:
         return [r for r in self._read() if r["day"] >= since and (not what or r["kind"] == what)]
 
     def tell(self, days: float = 30, what: str = "", most: int = 12) -> str:
-        """His favourites in this time: who first, then the single things."""
+        """The favourites of this time: artists first, then single songs and videos."""
         rows = self.rows(days, what)
         if not rows:
             return "Nothing kept" + (" (he switched this off)." if self.off.exists() else " for that time.")
@@ -94,7 +93,7 @@ class Tastes:
         return "\n".join(out)
 
     def short(self) -> str:
-        """One line for the start of a session, once there is enough to call it a taste."""
+        """One line for the start of a session, "" while there is too little to call it a taste."""
         by = collections.Counter()
         rows = self.rows(21)
         for r in rows:

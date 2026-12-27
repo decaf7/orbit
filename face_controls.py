@@ -1,4 +1,4 @@
-"""What Dev can press: the typing bar and the settings menu. They call back into `host` (overlay.py):
+"""What the user can press: the typing bar and the settings menu. They call back into `host` (overlay.py):
 host.cfg, host.style, host.emit(**event), host.busy(), host.set_text(on), host.go_default(), host.bar_moved()."""
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ EDIT = {8: "copy:", 9: "paste:", 7: "cut:", 0: "selectAll:", 6: "undo:"}
 
 
 def edit_key(event, ed):
-    """Cmd with C, V, X, A or Z. An app without a menu bar gets none of them by itself. By the place of the key, so that they
+    """Cmd with C, V, X, A or Z: an app without a menu bar gets none of them by itself. By the place of the key, so that they
     also work while an Arabic keyboard is on. None: not such a key."""
     flags = event.modifierFlags() & 0x1E0000                          # shift, control, option, command
     act = EDIT.get(event.keyCode()) if flags == 1 << 20 else "redo:" if flags == 0x120000 and event.keyCode() == 6 else None
@@ -117,7 +117,7 @@ class Target(NSObject):
 
 
 class Bar:
-    """The typing bar. Opens at once (he pressed a key for it: no animation), keeps unsent text."""
+    """The typing bar. Opens at once, without an animation, because a key was pressed for it, and keeps unsent text."""
 
     def __init__(self, host, target, sharing: int):
         self.host, self.sent, self.at, self.draft = host, [], 0, ""
@@ -133,7 +133,7 @@ class Bar:
         f.cell().setUsesSingleLineMode_(True)
         f.cell().setScrollable_(True)
         f.cell().setSendsActionOnEndEditing_(False)
-        f.setBaseWritingDirection_(-1)     # follows what he types, so Arabic starts on the right
+        f.setBaseWritingDirection_(-1)     # follows what is typed, so Arabic starts on the right
         f.setPlaceholderAttributedString_(NSAttributedString.alloc().initWithString_attributes_(
             "Ask or tell me anything", {NSFontAttributeName: NSFont.systemFontOfSize_(16),
                                         NSForegroundColorAttributeName: gray(1, 0.5)}))
@@ -174,7 +174,7 @@ class Bar:
         self.panel.makeKeyAndOrderFront_(None)
         self.panel.makeFirstResponder_(self.field)
         ed = self.field.currentEditor()
-        if ed is not None:                 # keep typing where he stopped, do not select it all
+        if ed is not None:                 # keep typing where it stopped, do not select it all
             ed.setSelectedRange_((len(str(self.field.stringValue()).encode("utf-16-le")) // 2, 0))
 
     def hide(self) -> None:
@@ -211,8 +211,8 @@ class Bar:
 
 
 class Menu:
-    """The settings, from the menu bar icon and from a right-click on the orb. A native menu: calm, quick,
-    and VoiceOver already knows it. Entries main has not said it supports stay hidden."""
+    """The settings as a native menu, from the menu bar icon and the typing bar: quick, and VoiceOver already knows it.
+    A right-click on the orb opens face_menu.py's sheet instead. Entries whose setting has no value yet stay hidden."""
 
     ENTRIES = (("bar", "Type to Orbit…   (Left ⌥ Space)"), ("stop", "Stop"), None,
                ("quiet", "Quiet Mode (Movies)"), ("voice", "Her Voice"), ("text", "Show Words"), ("sounds", "Small Sounds"), None,

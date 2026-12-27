@@ -1,10 +1,10 @@
-"""From "search for this in that app" to words that surely stand in the field and results that surely came, without a thought of Claude in between.
+"""From "search for this in that app" to words that stand in the field and results that came, without Claude in between.
 
-Three things can go wrong, and they are never mixed up:
+Three failures are kept apart:
   A  the field was not found          B  it was found but did not get the keyboard          C  it had the keyboard but the words did not arrive
 
-A search box is often none: Stremio's start page draws its words on a plain area, and the real field only exists once that was pressed. A film's page and the
-player have none at all. So this looks for a field, then for what opens one, then takes the app's own link or key, then goes back. No way is tried twice."""
+Often there is no search field at first: Stremio's start page draws its words on a plain area, and the real field exists only once that was pressed; the page of a
+film and the player have none at all. So this looks for a field, then for what opens one, then takes the app's own link or key, then goes back. No way is tried twice."""
 from __future__ import annotations
 
 import collections
@@ -23,12 +23,12 @@ OTHER = "Another app came to the front while the search field of {} was looked f
 APPS = {"com.westbridge.stremio5-mac": ("stremio:///search?search={}", "0")}
 BACK = re.compile(r"(?:go )?back|previous page|رجوع|السابق|العوده|zuruck|retour|atras|volver|voltar|indietro|geri", re.I)
 NEW = {"Link", "Button", "Cell", "Row", "Image", "RadioButton"}
-_failed: set[tuple[str, str]] = set()           # (app, way) that did not work while Orbit runs. Only one that had its chance: the app in front, its page there, and the words did not come
-HOLD = 60.0                                     # so long a search waits for an app that is still starting (Claude's search; his quick word waits shorter, actions.FIND_HOLD)
+_failed: set[tuple[str, str]] = set()           # (app, way) that did not work while Orbit runs. Only when it had its chance: the app in front, its page there, and the words did not come
+HOLD = 60.0                                     # s a search waits for an app that is still starting (Claude's search; a quick order waits shorter, actions.FIND_HOLD)
 
 
 class Found:
-    """What came of it. stage: "" when all went well, else open, starting, gone, ready, A, B, C, results."""
+    """What came of a search. stage: "" when all went well, else open, starting, gone, ready, A, B, C, results."""
 
     def __init__(self) -> None:
         self.ok, self.said, self.stage, self.way, self.tried, self.ms, self.names = False, "", "", "", [], {}, []
@@ -65,7 +65,7 @@ def _named(label: str) -> bool:
 
 
 def is_search(el, role: str, words: str = "", T=ax_tree) -> bool:
-    """A field to search in: what stands there is the last search, and a new one replaces it. Never a message or a document. words: how she called it."""
+    """A field to search in: what stands there is the last search, and a new one replaces it. Never a message or a document. words: what Claude called it."""
     if el is None or role not in ax_tree.FIELDS:
         return False
     if T._attr(el, "AXSubrole") == "AXSearchField":
@@ -81,7 +81,7 @@ def _is_field(it) -> bool:
 
 
 def has_keyboard(h, words: str, it, was, wait: float, stop) -> bool:
-    """Until a text field has the keyboard. The field that had it before doesn't count, unless it is the one that is meant."""
+    """The field that had the keyboard before doesn't count, unless it is the one that is meant."""
     end = time.monotonic() + wait
     while True:
         el, role, _ = h.ax_tree.focused(h._pid())
@@ -92,7 +92,7 @@ def has_keyboard(h, words: str, it, was, wait: float, stop) -> bool:
 
 
 def _focus(h, words: str, it, was, find, stop, timeout: float) -> bool:
-    """`it` was pressed: see that a field has the keyboard now. If not, look again (find) and press in another way, three presses at most."""
+    """`it` was pressed: does a field have the keyboard now? If not, look again (find) and press in another way, three presses at most."""
     if has_keyboard(h, words, it, was, 0.8, stop):
         return True
     el, role, now = h.ax_tree.focused(h._pid())
@@ -122,12 +122,12 @@ def _where(h) -> str:
 
 
 def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float = 5.0) -> tuple[bool, str]:
-    """Put the cursor in the field with these words, and see that it is there. h: the hands (mac_mcp)."""
+    """Puts the cursor in the field with these words, and sees that it is there. h: the hands (mac_mcp)."""
     was, began, pid = h.ax_tree.focused(h._pid())[0], time.monotonic(), h._pid() or h.ax_tree.front_pid()
     asked = role == "field" and nth <= 0 and _searches(words)
     find = named = lambda: h.ax_tree.choose(h.ax_tree.scan(words, h._pid(), menus=False, want=role)[1], role, nth)[0]
     door = None
-    if asked and not search_field.browser(pid):     # an app that is a page inside may only draw its search field. In a browser search_field knows the ways
+    if asked and not search_field.browser(pid):     # an app that is a web page inside may only draw its search field. In a browser search_field knows the ways
         find = lambda: it if (it := named()) is not None and _is_field(it) else door_of(look(h)) or it
         door = _until(find, lambda i: i, 0.6 * timeout, stop)[0]
     left = max(0.5, timeout - (time.monotonic() - began))
@@ -136,7 +136,7 @@ def into(h, words: str, stop, role: str = "field", nth: int = 0, timeout: float 
     if not ok:
         more = " A step {\"search\": \"the words\"} also opens the search of an app or goes back to it." if asked else ""
         return False, A + said + more if said.startswith("No control called") else B + said if "no text field took the keyboard" in said else said
-    if it is None:                              # drawn words, no controls at all: a game, a canvas. Nothing there can be proven
+    if it is None:                              # drawn words, no controls at all: a game, a canvas. Nothing can be proven there
         return True, said
     if said.removeprefix(h.BAR_INSTEAD).lstrip().startswith("Focused") or _focus(h, words, it, was, find, stop, max(1.5, timeout - (time.monotonic() - began))):      # "Focused": the field itself said so
         return True, said
@@ -226,7 +226,7 @@ def _back_area(h):
 
 
 def says(items: list, text: str) -> bool:
-    """Is there a field that holds exactly these words?"""
+    """A field holds exactly these words."""
     want = ax_tree.norm(text)[:70]
     return bool(want) and any(_is_field(i) and ax_tree.norm(i.value or i.label)[:70] == want for i in items)
 
@@ -243,15 +243,15 @@ _was: list = [0, 0.0]
 
 
 def _calm(items: list) -> bool:
-    """Something with a name is there and nothing has been added for a moment: this page has loaded, field or not."""
+    """Something with a name is there and nothing has been added for 0.4 s: this page has loaded, field or not."""
     if len(items) != _was[0]:
         _was[:] = len(items), time.monotonic()
     return bool(items) and time.monotonic() - _was[1] > 0.4
 
 
 def _came(h, ident: str, name: str, text: str, cold: bool, here, stop, t0: float, hold: float) -> str:
-    """After its search link: "words" (they stand in its field), "no" (it was in front, its page was there, and they did not come: this link does not work), "unseen" (nothing can be
-    said), "starting" (it is still coming up), "gone" (it went away again, or never came), "stopped". t0: when the link was given."""
+    """What became of a search link given at t0. "words": they stand in its field. "no": the app was in front with its page there and they did not come, so this link
+    does not work. "unseen": nothing can be said. "starting": it is still coming up. "gone": it closed again or never came. "stopped"."""
     began, front, lost, patience = time.monotonic(), None, None, 20.0 if cold else 4.0
     first = began
     while True:
@@ -263,7 +263,7 @@ def _came(h, ident: str, name: str, text: str, cold: bool, here, stop, t0: float
         over = now - t0 > hold if cold else now - began > patience
         if front is not None and calm and now - front > (8.0 if over and cold else patience):
             return "no"
-        if cold and not up and not open_app_wait.going(name):        # nobody follows it any more: it has gone, or it stands behind what he looks at
+        if cold and not up and not open_app_wait.going(name):        # nobody follows it any more: it has gone, or it stands behind what the user looks at
             if not _pid(ident):
                 return "gone"
             lost = lost or now
@@ -282,7 +282,7 @@ _NO_RESULT = re.compile(r"(?:see|show|view) (?:all|more)|no file selected|عرض
 
 
 def _dropped(items: list, text: str) -> list:
-    """The list of earlier searches that hangs open under the field: what stands in it was not found, and it lies over what was."""
+    """The list of earlier searches that hangs open under the field: it was not found by this search, and it covers what was."""
     box = next((i for i in items if _is_field(i) and ax_tree.norm(i.value or i.label) == ax_tree.norm(text)), None)
     if box is None or not any(i.role in ("StaticText", "Heading") and _OLD_ONES.search(ax_tree.norm(i.label)) for i in items):
         return []
@@ -291,8 +291,8 @@ def _dropped(items: list, text: str) -> list:
 
 
 def _came_up(items: list, before: set, text: str) -> list:
-    """What the search brought. before: the names that stood there; when nobody could look before, only what says one of his words or stands in a row of its like counts,
-    or a menu and a "Clear history" would be called results."""
+    """What the search brought. before: the names that stood there. When nobody could look before, only what says one of the searched words or stands in a row of its
+    like counts, or a menu and a "Clear history" would be called results."""
     old, page = {id(i) for i in _dropped(items, text)}, any(i.page for i in items)
     can = [i for i in items if i.role in NEW and i.label and i.label not in before and id(i) not in old and (i.page or not page) and not _named(i.label)
            and ax_tree.norm(i.label) != ax_tree.norm(text) and not _NO_RESULT.fullmatch(ax_tree.norm(i.label)) and not _NO_DOOR.search(ax_tree.norm(i.label))]
@@ -306,8 +306,8 @@ def _came_up(items: list, before: set, text: str) -> list:
 
 
 def _uncover(h, text: str, here, stop) -> None:
-    """The list of earlier searches stays open after a search by link and covers what was found. Return in the field sends the same words once more, and that closes it
-    (the keyboard on a film does not, tried in Stremio 5). Only when the field has the keyboard, says his words, and its app is in front."""
+    """After a search by link the list of earlier searches stays open and covers what was found. Return in the field sends the same words once more, and that closes it
+    (in Stremio 5 the keyboard on a film does not). Only when the field has the keyboard and holds the words, and its app is in front."""
     items = look(h)
     if not _dropped(items, text) or not (press := getattr(h, "_key", None)):
         return
@@ -322,7 +322,7 @@ def _uncover(h, text: str, here, stop) -> None:
 
 
 def results(h, before: set, text: str, stop, wait: float = 8.0) -> tuple[bool, list[str]]:
-    """What came up after the search: names that were not there before, once they stopped coming."""
+    """The names that came up after the search, once they stopped coming."""
     fresh = lambda items: [i.label for i in _came_up(items, before, text)]
     names, items = _until(lambda: look(h), fresh, wait, stop)
     if not names:
@@ -350,13 +350,12 @@ def _tell(f: Found, text: str, came: bool, names: list[str], h=None, here=None, 
 
 
 def by_link(path: str) -> bool:
-    """This app can be told by a link what to search for: no field, no key, no Claude."""
+    """A link can tell this app what to search for."""
     return bool(APPS.get(bundle(path), ("",))[0])
 
 
 def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = HOLD) -> Found:
-    """Open the app if need be, find its field, focus it, write, read back, search, see that results came.
-    link_only: nothing is typed, and at most the list over the results is closed (_uncover); when the link brought nothing that can be seen, that is the answer.
+    """link_only: nothing is typed, and at most the list over the results is closed (_uncover); when the link brought nothing that can be seen, that is the answer.
     hold: seconds to wait for an app that is still starting."""
     f, text = Found(), " ".join(text.split())
     if not text:
@@ -365,7 +364,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
     ident = bundle(home) if home else bundle(h._pid() or h.ax_tree.front_pid()) if not app else ""
     name = Path(home).stem if home else ""
     cold = bool(name and ident) and (not running(ident) or open_app_wait.coming(name, _pid(ident)))        # closed, or asked for a moment ago and still coming up. Without a name it is the app in front
-    if app and not ident and not desk:          # it lies where nobody looked (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
+    if app and not ident and not desk:          # not in the usual folders (a web app made by Chrome): opened by its name first, or the words would go to whatever is in front
         ok, said = h._do_open(app, stop)
         f.lap("open")
         if not ok:
@@ -445,7 +444,7 @@ def search(h, text: str, app: str, stop, link_only: bool = False, hold: float = 
         return f.end("A", "Stopped.")
     f.lap("find")
     was, home = h.ax_tree.focused(h._pid())[0], 0 if desk else h.ax_tree.front_pid()
-    if away():                                  # what was found is the other app's then
+    if away():                                  # what was found belongs to the other app then
         return f.end("open", OTHER.format(app or "the app"))
     if was != it.el:
         ok, said = h._press_item(it, stop)

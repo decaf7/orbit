@@ -1,8 +1,8 @@
-"""Counts, and only counts: do two of her programs ever use the mouse or keyboard at the same moment? Her quick orders and Claude's tools are separate processes without a
-common lock. A lock was considered and left out (27 Dec 2026): no clash was ever seen. This gives the numbers to decide by. Nothing waits here and nothing is held back.
+"""Counts how often two of Orbit's processes use the mouse or keyboard at the same moment. Her quick orders and Claude's tools run in separate processes without a
+common lock; these numbers show whether one is needed. Nothing waits here and nothing is held back.
 
-Each process writes the time of its latest event into its own place in a small file and looks at the others. "mixed": mine, theirs, mine again, all within a moment: they
-really got in each other's way. "close": theirs just before my first one: a quick change of hands, most likely fine. Never what was typed or where was clicked."""
+Each process writes the time of its latest event into its own place in a small file and looks at the others. "mixed" is mine, theirs, mine again within a moment: a real
+clash. "close" is theirs just before my first one, most likely a harmless change of hands. What was typed or where was clicked is never written."""
 from __future__ import annotations
 
 import os
@@ -10,7 +10,7 @@ import struct
 import threading
 import time
 
-PLACES, ROW = 16, struct.Struct("<qdq")       # process, time (the clock all processes share), 1 = mouse 0 = key
+PLACES, ROW = 16, struct.Struct("<qdq")       # process, time (monotonic, the same for all processes), 1 = mouse 0 = key
 NEAR, AGO, QUIET = 0.4, 1.5, 2.0              # s: theirs this close to mine; my own one before it; between two lines in the log
 _lock, _fd, _mine, _told = threading.Lock(), [None, 0], [-1e9], [-1e9]
 note = None                                   # (kind, **numbers), for tests; else facts.jsonl

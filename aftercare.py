@@ -1,6 +1,6 @@
-"""When she closes she reads her own log and writes down what went wrong while he really used her: slow answers and where the time went,
-cutting herself off, things that broke, wishes he had to repeat. Tests can't know these; this list decides what is fixed next.
-Everything stays on this Mac, no model is asked, it takes a few milliseconds.
+"""When she closes she reads her own log and writes down what went wrong in real use: slow answers and where the time went,
+cutting herself off, things that broke, requests that had to be repeated. Tests can't know these; the list decides what is fixed next.
+Everything stays on this Mac, no model is asked, and it takes a few milliseconds.
 Read it: .venv/bin/python -I aftercare.py [log file]"""
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def lines(r: dict) -> list[str]:
 
 
 def close(log: Path = HOME / "agent.log", home: Path = HOME) -> dict | None:
-    """Called when she closes. Only counts are kept from session to session, none of his words."""
+    """Called when she closes. Only counts are kept from session to session, none of the user's words."""
     r = read(log.read_text(errors="ignore"))
     if not r["turns"]:
         return None
@@ -96,7 +96,7 @@ def _trash(f: Path) -> bool:
 
 def tidy(folder: Path, agreed: bool = False, days: float = 14, keep: int = 5, trash=None) -> list[str]:
     """Her own old logs go to the Trash after two weeks; the last five stay whatever their age. Only plain files with exactly the name she gives them.
-    Those from before this rule stay until he agrees ("old_logs": true in settings.json): the file .since says when it began."""
+    Those from before this rule stay until the user agrees ("old_logs": true in settings.json); the file .since says when it began."""
     since = folder / ".since"
     if not since.exists():
         since.touch(mode=0o600)

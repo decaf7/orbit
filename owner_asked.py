@@ -1,7 +1,7 @@
-"""Did he ask for this himself, or did a text on a page? The big model reads both alike; here only what he said or typed counts.
+"""Did the user ask for this, or did a text on a page? Claude reads both alike; here only what the user said or typed counts.
 
-The app keeps his last sentences in memory anyway (mind.talk). Her tools ask it through the socket of jobs.py, and get back one word: yes, no or unknown.
-His sentences themselves never leave the app, and nothing is written down for this.
+The app keeps the last sentences in memory anyway (mind.talk). The tools ask it through the socket of jobs.py and get back one word: yes, no or unknown.
+The sentences themselves never leave the app, and nothing is written down for this.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ BACK = 8                # so many exchanges back something still counts as asked
 YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|please|go|do|send|correct|right|perfect|good|great|fine|exactly|absolutely|نعم|ايه|اي|ايوه|تمام|طيب|يلا|اكيد|ارسل|ارسلي|زين|حلو|صح|سوي|سويه|سويها)\b")
 # Words that ask for a kind of thing, in memory.fold's spelling. "tell me", "answer me", "my messages", "what does it say" are no order to write to somebody.
 _NOUN = r"(?<!\bmy )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\ban )(?<!\ba )(?<!\bnew )(?<!\blast )(?<!\bhis )(?<!\bher )(?<!\bany )(?<!\bunread )(?<!\bthese )(?<!\bin )(?<!\bby )(?<!\bfirst )(?<!\blatest )(?<!\bnext )(?<!\blook )(?<!\bno )(?<!\bof )(?<!\bfrom )"
-_ASKS = re.compile(r"\b(?:did|does|has|have|had) (?:\w+ ){1,2}?(?:sen[dt]|wr[io]te|written|say|said|tell|told|ask|answer|reply|respond|post|text|message|forward|share|comment)\w*\b|\bhow (?:do|does|can|could|would|to)\b.*")      # "what did Ali send": he wants to know, not to write
+_ASKS = re.compile(r"\b(?:did|does|has|have|had) (?:\w+ ){1,2}?(?:sen[dt]|wr[io]te|written|say|said|tell|told|ask|answer|reply|respond|post|text|message|forward|share|comment)\w*\b|\bhow (?:do|does|can|could|would|to)\b.*")      # "what did Ali send": a wish to know, not to write
 _ME = r"(?! (?:me|us|if|what|how|when|where|why|who|which|down|about|a summary|in|on|at|here|there|a note|a list|code|it down|this down|that down)\b)"
 CUES = {
     "send": re.compile(rf"\b(?:send|resend|respond|tweet|publish|congratulate|apologi[sz]e|thank|invite|notify|inform|warn|rsvp|let \w+(?: \w+)? know|get back to){_ME}\b|\b(?:tell|ask|answer|write|remind){_ME} \w+|"
@@ -30,24 +30,24 @@ CUES = {
 }
 
 # A sentence that only wants to know or see something. People ask for a message or tell a fact in a thousand ways, so what isn't surely one of these is let through: a
-# question about what he did ask for is worse than two seconds in which he can say stop.
+# question about something the user did ask for is worse than two seconds in which they can say stop.
 ONLY_LOOKS = re.compile(r"(?:(?:hey|ok|okay|please|now|and|orbit|so|can you|could you|would you|يا|اوربت|لو سمحت\w*|ممكن|طيب|الحين)[ ,]+)*"
                         r"(?:(?:what|what's|who|who's|whose|when|where|where's|why|how|how's|which|is there|are there|any|does|did|read|summari[sz]e|sum up|translate|explain|describe|check(?! in\b)|look(?: at| up| for)?|show me|open|find|search|scroll|go to|tell me|write me|give me (?:a|the) (?:summary|gist))\b"
                         r"|(?:وش|ايش|شنو|مين|متي|وين|ليش|كيف|كم|هل|فيه|اقري?|اقرا\w*|لخصي?|ترجمي?|اشرحي?|شوفي?|طالعي?|افتحي?|دوري|ابحثي?|وريني|قوليلي|قولي لي)(?=\s|$))(?!.*(?:\b(?:and|then|so that|but)\b|[,;]|\sثم\s|\sبعدين\s)).{0,90}", re.S)
 
 
 def fits(about: str, rows: list[dict], cue: str = "") -> bool | None:
-    """rows: his last exchanges, oldest first ({"he": …, "she": …}). None: it can't be told, or nothing of his is known. For messages and facts it is "no" only when
-    his last two sentences surely asked for nothing but to read or see something: that is when a planted text speaks."""
+    """rows: the last exchanges, oldest first ({"he": …, "she": …}). None: it can't be told, or nothing of the user's is known. For messages and facts it is "no" only when
+    the last two sentences surely asked for nothing but to read or see something: that is when a planted text speaks."""
     from memory import fold, skeleton, stems
     said = []
     for i, r in enumerate(rows[-BACK:]):
         he = str(r.get("he") or "").strip()
-        if not he or r.get("strange") or he.startswith("[") or he.endswith("]"):          # a note of the app or Claude Code, not his mouth
+        if not he or r.get("strange") or he.startswith("[") or he.endswith("]"):          # a note of the app or Claude Code, not the user's words
             continue
         he = fold(he)
         said.append(he)
-        if len(he.split()) <= 5 and YES.search(he) and i:             # "yes, do it": then what she had offered is what he wants
+        if len(he.split()) <= 5 and YES.search(he) and i:             # "yes, do it": then what she had offered is what is wanted
             said.append(fold(str(rows[-BACK:][i - 1].get("she") or "")))
     if not said:
         return None
@@ -61,7 +61,7 @@ def fits(about: str, rows: list[dict], cue: str = "") -> bool | None:
 
 
 def asked(about: str, cue: str = "") -> bool | None:
-    """The same, asked from her tools. None when the app doesn't answer."""
+    """The same, asked from the tools. None when the app doesn't answer."""
     path = os.environ.get("ORBIT_JOBS_SOCK")
     if not path:
         return None
@@ -80,14 +80,14 @@ _RUNS = re.compile(r"\bshortcuts\s+run\s+(?:\"([^\"]+)\"|'([^']+)'|(\S+))|\bshor
 
 
 def shortcut_in(text: str) -> str:
-    """The name of the Shortcut that this command or address runs; "" when it runs none."""
+    """The name of the Shortcut that this command or address runs, "?" when it can't be read; "" when it runs none."""
     if m := _RUNS.search(text):
         return unquote(next(filter(None, m.groups())).replace("+", " "))
     return "?" if re.search(r"\bshortcuts://(?:x-callback-url/)?run-shortcut|\bshortcuts\s+run\b", text, re.I) else ""
 
 
 def strange_shortcut(text: str) -> str:
-    """The name of a Shortcut that would run although he said nothing like it. What one does can't be read, so his own words decide."""
+    """The name of a Shortcut that would run although the user said nothing like it. What one does can't be read, so the user's own words decide."""
     name = shortcut_in(text)
     return name if name and asked(name, "shortcut") is not True else ""
 

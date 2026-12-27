@@ -17,7 +17,7 @@ SAME = {"rect": "rectangle", "oval": "ellipse", "polygon": "path", "curve": "pat
 
 def plain_shape(s: dict) -> dict:
     """One way to say where a shape is, whatever way was used (middle and radius, corner and size, x1 y1). What is missing is
-    said: a shape that lands in the corner in silence spoils the picture."""
+    an error, or the shape would land in the corner and spoil the picture."""
     named = s.get("type") or s.get("shape") or ("path" if s.get("points") or s.get("d") else None)
     s = {**s, "type": SAME.get(named, named)}
     if s["type"] in ("triangle", "diamond", "line", "rectangle") and (s.get("points") or "x3" in s):      # its corners were given

@@ -1,5 +1,6 @@
-"""Orbit is one app with one icon. Her other parts run in Python, and macOS would give each of them an icon
-of its own in the Dock (a bouncing rocket) the moment it touches the screen. This says: a part, not an app."""
+"""Orbit is one app with one icon. macOS would give each of her other Python processes an icon of its own
+in the Dock the moment it touches the screen. This marks the process as a part, not an app.
+"""
 
 
 def no_icon() -> None:

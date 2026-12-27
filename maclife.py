@@ -1,11 +1,10 @@
-"""His day and his Mac: calendar, reminders, contacts, music, Shortcuts, files, weather, and "this".
+"""The user's day and Mac: calendar, reminders, contacts, music, Shortcuts, files, weather, and "this".
 
 Calendar, reminders and contacts go through Apple's own frameworks when macOS allows it. macOS kills a
 process that asks for them without a usage text in its app, so that part always runs in a short-lived
 child. When the app has no such text, the Calendar, Reminders and Contacts apps are asked instead,
-hidden, which needs only the permission to control them. A "no" from Dev is final: there is no way
-around it here, only a sentence saying where he can change it.
-Every call has a hard time limit. What can't be answered raises Refused with a plain reason.
+hidden, which needs only the permission to control them. A "no" from the user is final: she only says
+where it can be changed. Every call has a time limit. What can't be answered raises Refused with a plain reason.
 """
 from __future__ import annotations
 
@@ -26,11 +25,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-if __name__ != "__main__":      # the child at the end of this file needs neither, and loading them is most of its time
+if __name__ != "__main__":      # the child at the end of this file needs neither, and loading them would be most of its time
     from actions import Result, Step, norm
     from routines import Refused
 
-LIMIT = 3.5     # nobody waits longer than this for an answer
+LIMIT = 3.5     # seconds to wait for an answer
 APPS = {"calendar": ("Calendar", "com.apple.iCal", "NSCalendarsFullAccessUsageDescription", "التقويم", "Calendars"),
         "reminders": ("Reminders", "com.apple.reminders", "NSRemindersFullAccessUsageDescription", "التذكيرات", "Reminders"),
         "contacts": ("Contacts", "com.apple.AddressBook", "NSContactsUsageDescription", "جهات الاتصال", "Contacts")}
@@ -62,8 +61,8 @@ _working: dict[str, threading.Thread] = {}
 
 
 def _patient(key: str, work: Callable[[], Any], keep: float = 60.0, wait: float = LIMIT) -> Any:
-    """work()'s answer, or "ask me again in a moment" while it goes on in the background. Big calendars
-    take an app many seconds; the second time he asks, the answer is ready."""
+    """work()'s answer, or "ask me again in a moment" while it goes on in the background: a big calendar
+    takes an app many seconds, and the answer is ready the second time."""
     got = _cache.get(key)
     if got and time.monotonic() - got[0] < keep and not isinstance(got[1], Refused):
         return got[1]
@@ -90,7 +89,7 @@ def _patient(key: str, work: Callable[[], Any], keep: float = 60.0, wait: float 
     return out
 
 
-# ---- may she? ---------------------------------------------------------------------------------------------
+# ---- permissions ---------------------------------------------------------------------------------------------
 def _child(op: str, **args: Any) -> Any:
     """Ask Apple's frameworks in a process of its own (see the end of this file)."""
     return json.loads(_run([sys.executable, "-I", os.path.abspath(__file__), op, json.dumps(args)], LIMIT) or "null")
@@ -109,7 +108,7 @@ def _asking_app() -> dict:
 
 
 def automation(bundle: str) -> int:
-    """May we control this app? 0 yes, -1743 no, -1744 not decided yet, -600 it isn't running. Never asks him."""
+    """May we control this app? 0 yes, -1743 no, -1744 not decided yet, -600 it isn't running. Never asks the user."""
     class Desc(ctypes.Structure):
         _fields_ = [("type", ctypes.c_uint32), ("data", ctypes.c_void_p)]
     code = lambda s: struct.unpack(">I", s.encode())[0]
@@ -142,7 +141,7 @@ def _awake(bundle: str) -> int:
 
 def allowed(kind: str) -> str:
     """"yes", "no", "no, the app" (switched off under Automation) or "not asked". Opens nothing and asks nothing.
-    An app file without the sentence that says what it wants them for is refused by macOS without a question; that one goes through the app itself."""
+    Without a usage text in the app file macOS refuses the framework without a question; then the permission to control the app counts."""
     state = _child("status")[kind]
     if state in (FULL, ADD_ONLY):
         return "yes"
@@ -151,7 +150,7 @@ def allowed(kind: str) -> str:
     if _asking_app().get(APPS[kind][2]):
         return "not asked"
     may = automation(APPS[kind][1])
-    if may == -600:                                     # only an app that runs can be looked up: what it said last time counts
+    if may == -600:                                     # only a running app can be looked up, so its last answer counts
         return _said_before().get(kind, "not asked")
     answer = {0: "yes", -1743: "no, the app"}.get(may, "not asked")
     if _said_before().get(kind, "not asked") != answer:
@@ -171,7 +170,7 @@ def _said_before() -> dict:
 
 
 def ask_him(kind: str) -> None:
-    """Makes macOS show its question. Which one depends on the app file: for the framework, or for using the app. It must not be cut off while he reads."""
+    """Makes macOS show its question, for the framework or for controlling the app. It must not be cut off while the user reads."""
     app, bundle, usage = APPS[kind][:3]
     if _asking_app().get(usage):
         cmd = [sys.executable, "-I", os.path.abspath(__file__), "ask", json.dumps({"kind": kind})]
@@ -188,19 +187,19 @@ def ask_him(kind: str) -> None:
 
 
 def route(kind: str, adding: bool = False) -> str:
-    """"kit" (Apple's framework) or "app" (through the app itself). Refused when Dev said no or must say yes first."""
+    """"kit" (Apple's framework) or "app" (through the app itself). Refused when the user said no or must say yes first."""
     app, bundle, usage, ar, pane = APPS[kind]
     state = _patient("status", lambda: _child("status"), keep=20)[kind]
     if state == FULL or state == ADD_ONLY and adding:
         return "kit"
-    if state != UNDECIDED:  # denied, blocked, or add-only while he wants to read
+    if state != UNDECIDED:  # denied, blocked, or add-only when reading is wanted
         raise _denied(kind, pane, ar)
     if _asking_app().get(usage):
         ask_him(kind)
         raise _asks(kind)
     if (may := _awake(bundle)) == -1743:
         raise _denied(kind, "Automation", "الأتمتة")
-    if may == -1744:    # the first real call makes macOS ask him; it must not be cut off while he reads
+    if may == -1744:    # the first real call makes macOS ask
         ask_him(kind)
         raise _asks(kind)
     return "app"
@@ -247,7 +246,7 @@ def events(start: float, end: float) -> list[dict]:
 
 
 def when(text: str, now: dt.datetime | None = None) -> dt.datetime:
-    """"2027-01-05 17:00", "17:00", "tomorrow 9:30", "today", "2027-01-05". A clock time that passed means tomorrow."""
+    """"2027-01-05 17:00", "17:00", "tomorrow 9:30", "today", "2027-01-05". A clock time that has passed means tomorrow."""
     from routines import clock
     now, s = now or dt.datetime.now(), norm(text)
     day, given = now.date(), False
@@ -311,7 +310,7 @@ l.reminders.push(app.Reminder(p)); return JSON.stringify(l.name());""", LIMIT, *
 
 
 def complete_reminder(title: str) -> str:
-    """Tick off the one he means; with two that fit, ask."""
+    """Tick off the one that is meant; with two that fit, ask."""
     want, rows = norm(title), reminders()
     hits = [r for r in rows if norm(r["title"]) == want] or [r for r in rows if want and want in norm(r["title"])]
     if len(hits) != 1:
@@ -355,7 +354,7 @@ def match_people(name: str, people: list[dict]) -> list[dict]:
         if not want or not have:
             continue
         total = 0.0
-        for w in ws:  # every word he said must fit some word of the name
+        for w in ws:  # every word must fit some word of the name
             best = max(1.0 if w == h else 0.9 if sound(w) and sound(w) == sound(h) else
                        0.85 * r if (r := difflib.SequenceMatcher(None, w, h).ratio()) >= 0.8 else 0.0 for h in have)
             if not best:
@@ -376,7 +375,7 @@ def contacts(name: str) -> list[dict]:
 
 
 # ---- music and Shortcuts ------------------------------------------------------------------------------------------------
-# Only programs that belong to macOS may read what is playing; osascript is one, and it covers every player, browsers too.
+# Only programs that belong to macOS may read what is playing. osascript is one, and it covers every player, browsers too.
 _PLAYING_JS = """$.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework/').load;
 const R = $.NSClassFromString('MRNowPlayingRequest'), p = R.localNowPlayingPlayerPath, i = R.localNowPlayingItem;
 if (p.isNil() || i.isNil()) return 'null';
@@ -417,7 +416,7 @@ def run_shortcut(name: str, text: str = "") -> str:
     if real is None:
         raise Refused(f"You have no shortcut called {name}.", f"ما عندك اختصار اسمه {name}.")
     args = ["shortcuts", "run", real, "--output-path", "-"] + (["--input-path", "-"] if text else [])
-    # A shortcut may ask him something, so it goes on in the background when it takes longer.
+    # A shortcut may ask something, so it goes on in the background when it takes longer.
     key = f"shortcut {real}"
     try:
         return _patient(key, lambda: _run(args, 60, text or None), keep=0) or f"{real} ran."
@@ -445,7 +444,7 @@ def file_query(name: str = "", kind: str = "", days: float = 0) -> str:
         parts.append(f'kMDItemContentTypeTree == "{FILE_KINDS[kind]}"')
     if days or not parts:
         since = f"$time.now(-{int((days or 7) * 86400)})"
-        # What he opened. "Changed" or "added" would be every log and cache on the Mac, and take seconds.
+        # Files that were opened. "Changed" or "added" would be every log and cache on the Mac, and take seconds.
         parts.append(f"kMDItemLastUsedDate >= {since}")
     return " && ".join(parts)
 
@@ -454,7 +453,8 @@ def find_files(name: str = "", kind: str = "", days: float = 0, most: int = 15, 
     """Spotlight, newest first: [{"path","changed","size"}]. Library folders and code dependencies are left out."""
     home, out, query = str(Path(folder).expanduser()), [], file_query(name, kind, days)
     paths = _run(["mdfind", "-onlyin", home, query]).splitlines()
-    if folder == "~" and "LastUsedDate" in query:  # new ones he hasn't opened yet: only where new files land
+    # new files that were never opened: only where they land
+    if folder == "~" and "LastUsedDate" in query:
         new = query.replace("LastUsedDate", "DateAdded")
         paths += _run(["mdfind", "-onlyin", f"{home}/Downloads", "-onlyin", f"{home}/Desktop", new]).splitlines()
     for path in list(dict.fromkeys(paths))[:3000]:
@@ -480,7 +480,7 @@ def facts() -> dict:
         g: dict = {}
         objc.loadBundle("CoreWLAN", g, bundle_path="/System/Library/Frameworks/CoreWLAN.framework", scan_classes=False)
         w = objc.lookUpClass("CWWiFiClient").sharedWiFiClient().interface()
-        if w is not None:  # the network's name needs the location permission; that it is connected does not
+        if w is not None:  # the network's name needs the location permission, being connected does not
             out |= {"wifi": bool(w.powerOn() and w.transmitRate() > 0), "signal": int(w.rssiValue()) or None}
     except Exception as e:
         log(f"Wi-Fi: {e}")
@@ -506,7 +506,7 @@ def _get(url: str, **q: Any) -> dict:
 
 
 def weather(city: str = "", lang: str = "") -> dict:
-    """Now, today and tomorrow from open-meteo.com (free, no key). Only the city's name leaves the Mac."""
+    """Now, today and tomorrow from open-meteo.com (free, no key). Only the city, its place and the language leave the Mac."""
     # Without a city: the one the Mac's own time zone is named after.
     city = city.strip() or os.path.realpath("/etc/localtime").rsplit("/", 1)[-1].replace("_", " ")
     lang = lang or ("en" if city.isascii() else "ar")
@@ -558,7 +558,7 @@ class _Glance:
         err, v = self.AX.AXUIElementCopyMultipleAttributeValues(self._ready(el), _LOOK, 0, None)
         if err or not v:
             return {}
-        got = {k: x for k, x in zip(_LOOK, v) if not type(x).__name__.startswith("AXValue")}  # AXValue = an error in disguise
+        got = {k: x for k, x in zip(_LOOK, v) if not type(x).__name__.startswith("AXValue")}  # AXValue here is an error
         if got.get("AXSubrole") == "AXSecureTextField":
             got = {"AXRole": "AXTextField", "AXDescription": "password field"}
         return got
@@ -577,7 +577,7 @@ def _window_at(x: float, y: float) -> dict | None:
     import Quartz
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []:
         b = w["kCGWindowBounds"]
-        # Normal windows, the menu bar and open menus; her own overlay and the Dock's invisible sheet are higher or between.
+        # Normal windows, the menu bar and open menus; her own overlay and the Dock's invisible sheet are on other layers.
         if w["kCGWindowLayer"] in (0, 24, 25, 101) and b["X"] <= x < b["X"] + b["Width"] and b["Y"] <= y < b["Y"] + b["Height"] and w.get("kCGWindowAlpha", 1):
             return {"app": str(w.get("kCGWindowOwnerName") or ""), "window": str(w.get("kCGWindowName") or ""), "pid": int(w["kCGWindowOwnerPID"])}
     return None
@@ -651,7 +651,7 @@ def front_page() -> str:
 
 
 def _paste(text: str, pid: int, board=None, press: Callable[[], Any] | None = None, settle: float = 0.45) -> bool:
-    """Put text in through the clipboard, then give him his own clipboard back, pictures and files included."""
+    """Put text in through the clipboard, then restore what was on it, pictures and files included."""
     import actions
     from AppKit import NSPasteboard, NSPasteboardItem
     board = board or NSPasteboard.generalPasteboard()
@@ -672,7 +672,7 @@ def _paste(text: str, pid: int, board=None, press: Callable[[], Any] | None = No
         return bool((press or (lambda: actions.shortcut(pid, "cmd+v")))())
     finally:
         time.sleep(settle)                 # the app reads the clipboard a moment after the key
-        if board.changeCount() == count:   # unless he copied something himself meanwhile
+        if board.changeCount() == count:   # unless something was copied meanwhile
             board.clearContents()
             if saved:
                 board.writeObjects_(saved)
@@ -690,7 +690,7 @@ def replace_selection(text: str) -> str:
     if ok == 0 and can and isinstance(before, str):
         g.AX.AXUIElementSetAttributeValue(el, "AXSelectedText", text)
         time.sleep(0.03)
-        # Some apps say yes and do nothing. Only a text that really changed counts, or it would go in twice.
+        # Some apps say yes and do nothing. Only a text that changed counts, or it would go in twice.
         if g.get(el, "AXValue") != before or text == was:
             return was
     if not _paste(text, pid):

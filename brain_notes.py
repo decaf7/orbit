@@ -1,8 +1,8 @@
-"""Where her brain lives: what she remembers, how her person likes things, and who she is, as notes a person can read and change.
+"""What she remembers, how the user likes things and who she is, as notes that can be read and changed.
 
     start()       at every start: the notes are there; without Obsidian they are plain files in Orbit's own folder
-    move(vault)   the notes go into an Obsidian vault; Orbit's own files then point there, so everything else works as before
-    set_up()      for the installer: gets Obsidian if it is missing, makes a vault if there is none, and moves the brain in
+    move(vault)   the notes go into an Obsidian vault; Orbit's own files then point there
+    set_up()      for the installer: gets Obsidian if it is missing, makes a vault if there is none, and moves the notes in
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def _spare(file: Path) -> Path:
 
 
 def start() -> bool:
-    """Ready before her first word. True when her memory was made just now. What is there stays."""
+    """Runs before her first word. True when her memory was made just now. What is there stays."""
     options.WORKDIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     options.WORKDIR.chmod(0o700)
     (options.WORKDIR / "memory").mkdir(mode=0o700, exist_ok=True)
@@ -61,7 +61,7 @@ def start() -> bool:
             if file.is_symlink():
                 _write(_spare(file), file.read_text())
             continue
-        if file.is_symlink():           # the vault is gone or was moved: it comes home, as it was at the last start
+        if file.is_symlink():           # the vault is gone or was moved: back to the copy of the last start
             file.unlink()
             if _spare(file).exists():
                 _spare(file).replace(file)
@@ -72,7 +72,7 @@ def start() -> bool:
 
 
 def move(vault: Path) -> bool:
-    """A note that is already in the vault (another Mac, an earlier Orbit) is kept, and lines she has here are added to it."""
+    """A note that is already in the vault (another Mac, an earlier Orbit) stays, and her lines from here are added to it, except in "Who Orbit is"."""
     start()
     try:
         place = vault / FOLDER
@@ -112,7 +112,7 @@ def app() -> Path | None:
 
 
 def get_obsidian(say=print) -> None:
-    """From its makers, only the exact file Homebrew's public list names, and only when macOS itself trusts the app."""
+    """From its makers: only the exact file Homebrew's public list names, and only when macOS itself trusts the app."""
     import hashlib
 
     import app_catalog
@@ -135,8 +135,8 @@ def get_obsidian(say=print) -> None:
 
 
 def new_vault(path: Path, running=None) -> Path:
-    """A folder is all a vault is. It is also put on Obsidian's own list, so that it opens there at once; never while Obsidian runs,
-    because it would write over that list. Without the list: in Obsidian, "Open folder as vault"."""
+    """A folder is all a vault is. When Obsidian knows no vault yet it is also put on its list, so that it opens there; never while Obsidian
+    runs, because it would write over that list. Without the list: in Obsidian, "Open folder as vault"."""
     path.mkdir(parents=True, exist_ok=True)
     (path / ".obsidian").mkdir(exist_ok=True)
     if running is None:

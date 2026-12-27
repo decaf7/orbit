@@ -1,4 +1,4 @@
-"""Late in the evening she is softer: the orb dimmer, the voice lower and calmer. In the morning she is herself again."""
+"""Evening mode: from 23 to 6 o'clock the orb is dimmer and her voice lower and calmer."""
 import threading
 import time
 
@@ -6,7 +6,7 @@ FROM, TILL = 23, 6
 
 
 class Night:
-    """By the clock, or because he asked. What he asked for holds until the clock changes it the next time."""
+    """Follows the clock. What the user asks for wins until the clock changes it the next time."""
 
     def __init__(self, apply, hour=lambda: time.localtime().tm_hour) -> None:
         self.apply, self.hour = apply, hour

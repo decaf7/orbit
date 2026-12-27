@@ -1,8 +1,7 @@
 """What the speakers play, compared with what the microphone hears, so that she can tell her own voice from a person's.
 
-own_voice.OwnVoice fills the buffer with what she says herself. When something was heard by the microphone, its loudness curve is compared
-with that of the speakers at the same moment: if they move together, the mic only heard the speakers; if not, a real person spoke.
-"""
+own_voice.OwnVoice fills the buffer with what she says. The loudness curves of microphone and speakers show how far the two are apart in time; then, frequency
+by frequency, it is measured how much the speakers can't explain. That part is a person."""
 from __future__ import annotations
 
 import threading
@@ -15,7 +14,7 @@ FRAME = 320  # 20 ms loudness frames
 
 
 class SystemAudio:
-    """The questions. Who makes one of these keeps buf and end_t up to date."""
+    """The questions. Whoever makes one of these keeps buf and end_t up to date."""
 
     def __init__(self, keep: float) -> None:
         self.buf = np.zeros(int(SR * keep), dtype=np.float32)
@@ -23,12 +22,12 @@ class SystemAudio:
         self.lock = threading.Lock()
         self.ok = False
 
-    # ---- questions ------------------------------------------------------------
+    # ---- questions ----
     def window(self, seconds: float, until: float) -> np.ndarray:
         """System audio for the `seconds` before time `until` (zeros where nothing played)."""
         with self.lock:
             end_t = self.end_t
-            if not self.ok or time.time() - end_t > 2.0:  # no audio callbacks lately: nothing is playing
+            if not self.ok or time.time() - end_t > 2.0:  # no sound came in lately: nothing is playing
                 return np.zeros(int(seconds * SR), dtype=np.float32)
             stop = len(self.buf) - int(max(0.0, end_t - until) * SR)
             start = max(0, stop - int(seconds * SR))
@@ -41,7 +40,7 @@ class SystemAudio:
         return w.size > 0 and float(np.sqrt(np.mean(w ** 2))) > 0.003
 
     def is_echo(self, mic: np.ndarray, until: float | None = None) -> tuple[bool, float]:
-        """Did the mic only hear the speakers? Returns (echo?, similarity 0..1)."""
+        """Did the microphone only hear the speakers? Returns (echo?, share of the sound the speakers don't explain, 0..1)."""
         until = time.time() if until is None else until
         secs = len(mic) / SR
         sysa = self.window(secs + 0.4, until)
@@ -52,17 +51,16 @@ class SystemAudio:
         if len(m) < 10 or len(s) < len(m):
             return False, 0.0
         best, best_lag = -1.0, 0
-        # the mic hears the speakers a little later; find the shift (0..400 ms) that lines them up
+        # the microphone hears the speakers a little later: find the shift (0..400 ms) that lines them up
         for lag in range(0, min(21, len(s) - len(m) + 1)):
             c = _corr(m, s[len(s) - len(m) - lag: len(s) - lag])
             if c > best:
                 best, best_lag = c, lag
-        # Then, frequency by frequency: how much of what the mic heard can't be explained by what the
-        # speakers played? A person's voice adds sound in places the video was quiet.
+        # How much of what the microphone heard can't come from the speakers? A person's voice adds sound at frequencies where the speakers were quiet.
         end = len(sysa) - best_lag * FRAME
         aligned = sysa[max(0, end - len(mic)): end]
         extra = _unexplained(mic[-len(aligned):], aligned)
-        return extra < 0.05, extra  # tested: speakers alone 0-6%, a person over them 13%+
+        return extra < 0.05, extra  # measured: speakers alone 0-6%, a person over them 13%+
 
 
 def _env(a: np.ndarray) -> np.ndarray:
@@ -89,7 +87,7 @@ def _spec(a: np.ndarray) -> np.ndarray:
 
 
 def _unexplained(mic: np.ndarray, sysa: np.ndarray) -> float:
-    """Share (0..1) of the mic's speech-band energy that the speakers' sound doesn't account for."""
+    """Share (0..1) of the microphone's speech-band energy that the speakers' sound doesn't account for."""
     M, S = _spec(mic)[:, 4:128], _spec(sysa)[:, 4:128]  # ~125 Hz - 4 kHz: where voices live
     if len(M) < 8:
         return 1.0

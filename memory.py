@@ -5,9 +5,11 @@
     search  words (SQLite full text, folded so Arabic spellings meet) and meaning (a small sentence
             model on this Mac), in both languages at once
 
-Everything stays in ~/.orbit/memory (folder 0700, files 0600). The one note written outside it
-is options.LEARNED, which Dev reads in Obsidian. Two processes use the same data at the same time: the
-app (heard, said, recall, opening, learn) and the tool server (remember, forget, search).
+The files are in ~/.orbit/memory (folder 0700, files 0600). The one note written outside it is
+options.LEARNED, which the user can read in Obsidian. Two processes use the same data at the same
+time: the app (heard, said, recall, opening, learn) and the tool server (remember, forget, search).
+
+With the setting memory = "all", learn() sends new talk to Claude to find facts in it. Without it nothing is sent from here.
 
 Why this search model (57 bilingual pairs, right memory ranked first):
 EmbeddingGemma-300m q4 91 %, 7 ms; MiniLM-L12 70 %; mpnet-base 74 %; e5-small 46 %; macOS's own
@@ -104,7 +106,7 @@ _KEY = "ξ"      # marks an extra key in the index: forgetting asks for the plai
 
 def other_keys(w: str) -> list[str]:
     """Other ways to write one folded word: without و ب ل or a final hamza, our as or, a known name in the other script.
-    Only for finding. Forgetting cannot be undone and stays with stems()."""
+    Only for finding. Forgetting cannot be undone, so it uses stems() alone."""
     out = []
     if w[0] >= "\u0600":
         forms = [w, w[1:]] if w[0] in "وبل" and len(w) >= 4 else [w]
@@ -274,7 +276,7 @@ _PAST = re.compile(r"\b(?:last|was|were|went|yesterday|ago)\b|الماضي|ال�
 
 
 def when(text: str, now: float) -> tuple[float, bool] | None:
-    """The day (and time) a sentence points at: (moment, whole_day). None when it names none, or a past one."""
+    """The moment a sentence points at: (moment, whole_day). None when it names none, or a past one."""
     t, base = fold(text), dt.datetime.fromtimestamp(now)
     words, day = _WORD.findall(t), None
     num = lambda w: int(_NUM.get(w, w))   # noqa: E731
@@ -321,7 +323,7 @@ def when(text: str, now: float) -> tuple[float, bool] | None:
     if h > 23 or mi > 59:
         return (dt.datetime.combine(day, dt.time()).timestamp(), True) if day else None
     if h < 12 and (half in ("pm", "م") or re.search(r"\b(?:tonight|evening)\b|الليله|المساء|العشا", t) or (not half and h <= 7 and not _MORNING.search(t))):
-        h += 12     # "at four" is the afternoon unless he says otherwise
+        h += 12     # "at four" is the afternoon unless the sentence says otherwise
     at = dt.datetime.combine(day or base.date(), dt.time(h % 24, mi))
     if day is None and at <= base:
         at += dt.timedelta(1)
@@ -405,7 +407,7 @@ class Meaning:
 
 
 class Vectors:
-    """Every stored vector in one block of memory. ids: +n = line n, -n = fact n."""
+    """ids: +n = line n, -n = fact n."""
 
     def __init__(self) -> None:
         self.n, self.seq, self.lock = 0, 0, threading.Lock()
@@ -458,13 +460,13 @@ CREATE VIRTUAL TABLE IF NOT EXISTS terms USING fts5vocab(fts, 'row');
 
 
 class Store:
-    """One SQLite file that two processes share. Broken file: set aside, restored from last night's copy."""
+    """One SQLite file that two processes share. A broken one is set aside and restored from the last copy."""
 
     def __init__(self, folder: Path) -> None:
         self.folder, self.path, self.copy = folder, folder / "memory.db", folder / "memory.copy.db"
         folder.mkdir(parents=True, exist_ok=True)
         os.chmod(folder, 0o700)
-        self.lock = threading.RLock()       # one writer at a time in this process; SQLite handles the other one
+        self.lock = threading.RLock()       # one writer in this process; SQLite handles the other process
         self.rlock = threading.RLock()
         self.w = self.r = None
         self.rebuilt = 0
@@ -503,18 +505,18 @@ class Store:
     INDEX = 1       # PRAGMA user_version: raised when index() changes. An older Orbit reads the same file as before
 
     def _reindex(self) -> None:
-        """Build the search index again, all or nothing. What she remembers is not touched."""
+        """All or nothing. What she remembers is not touched."""
         try:
             if self.w.execute("PRAGMA user_version").fetchone()[0] >= self.INDEX:
                 return
             self.w.execute("BEGIN IMMEDIATE")
-            if self.w.execute("PRAGMA user_version").fetchone()[0] < self.INDEX:     # the other process was not faster
+            if self.w.execute("PRAGMA user_version").fetchone()[0] < self.INDEX:     # unless the other process was faster
                 self.w.execute("DELETE FROM fts")
                 for r in self.w.execute("SELECT id, text FROM lines UNION ALL SELECT -id, text FROM facts").fetchall():
                     index(self.w, r[0], r[1] or "")
                 self.w.execute(f"PRAGMA user_version={self.INDEX}")
             self.w.execute("COMMIT")
-        except Exception as e:          # busy or damaged: the old index still works, and it is tried again next time
+        except Exception as e:          # busy or damaged: the old index still works, and the next start tries again
             if self.w.in_transaction:
                 self.w.execute("ROLLBACK")
             log(f"could not rebuild the search index now: {e}")
@@ -572,7 +574,7 @@ class Store:
                                                          or "corrupt" in s or "no such table" in s or "vtable" in s or "file format" in s)
 
     def repair(self, why: BaseException | str) -> None:
-        """Set the broken file aside, start from the last good copy, and add what can still be read."""
+        """Sets the broken file aside, starts from the last copy, and adds what can still be read."""
         with self.lock, self.rlock, flocked(self.folder / "repair.lock"):
             bad = None
             try:
@@ -823,15 +825,15 @@ def _hashed(s: str, salt: str) -> str:
 
 
 class Memory:
-    FRESH = 600.0           # seconds: talk this new is still in her head, no need to recall it
-    SURE, LIKELY, CLEAR = 0.36, 0.29, 0.10   # how close in meaning counts as "about this"; far ahead of the rest
+    FRESH = 600.0           # s: talk this new is still in her head
+    SURE, LIKELY, CLEAR = 0.36, 0.29, 0.10   # how close in meaning counts as "about this"; how far ahead of the rest is clear
 
     def __init__(self, folder: Path | str = HOME, note: Path | str | None = None,
                  run: Callable[[str, str], str] | None = None, now: Callable[[], float] = time.time,
                  meaning: bool = True, told: bool = False) -> None:
         """run(system, prompt) -> text is the small model learn() asks; tests pass a fake."""
-        # told: only what he tells her to save and people's names; no sentence is kept, searched or learnt from.
-        # Those facts stand in her note, which she has in her head from the first word; so nothing is looked up while he waits.
+        # told: only what the user tells her to save and people's names; no sentence is kept, searched or learnt from.
+        # Those facts stand in her note, which she has in her head from the first word, so nothing is looked up during a turn.
         self.told, meaning = told, meaning and not told
         self.folder = Path(folder).expanduser()
         if note is None:    # any other folder gets its own note: a test can never reach the user's
@@ -865,7 +867,7 @@ class Memory:
         self._put(who or "dev", text, lang, False)
 
     def said(self, text: str, heard: str | None = None, lang: str = "") -> None:
-        """heard: the part that reached him when she was cut off. The rest was never said."""
+        """heard: the part that was heard when she was cut off. The rest was never said."""
         self._put("orbit", text if heard is None else heard, lang, heard is not None)
 
     def did(self, what: str) -> None:
@@ -893,7 +895,7 @@ class Memory:
             log(f"meaning search is off, using words only: {type(e).__name__}: {e}")
 
     def ready(self, timeout: float = 30) -> bool:
-        """Wait until the model is loaded and everything written so far can be found by meaning."""
+        """Waits until everything written so far can be found by meaning."""
         self._warm()
         end = time.time() + timeout
         while time.time() < end:
@@ -1035,8 +1037,8 @@ class Memory:
 
     @contextmanager
     def _alone(self):
-        """Nobody else, in no process, reads or changes the note now. A new fact stands in the file a moment before its line stands in the
-        note (and a forgotten one is gone from the file first): read in between, the one looks deleted by hand and the other comes back."""
+        """Nobody else, in no process, reads or changes the note now. A new fact is in the file a moment before its line is in the note, and a
+        forgotten one leaves the file first: read in between, the one looks deleted by hand and the other comes back."""
         with self._noting:
             if self._held:
                 yield
@@ -1049,8 +1051,8 @@ class Memory:
                 self._held = False
 
     def _read_note(self) -> None:
-        """Take over what the note already says: once, and again only after someone else changed it
-        (Dev by hand, or the old remember tool). Reading never changes the note."""
+        """Take over what the note already says: once, and again only after someone else changed it, the user by
+        hand for instance. Reading never changes the note."""
         try:
             st = self.note.stat()
         except FileNotFoundError:
@@ -1144,7 +1146,7 @@ class Memory:
         return i
 
     def _subject(self, c: sqlite3.Connection, text: str) -> str:
-        """dev, or p<n> for a person in his life. "" when a sentence is about several people."""
+        """"dev" for the user, or p<n> for a person in the user's life. "" when a sentence is about several people."""
         for en, ar, rel in names_in(text):
             self._person(c, en, ar, rel)
         found = self._people(text, c)
@@ -1168,7 +1170,7 @@ class Memory:
         return hit["id"]
 
     def _people(self, text: str, c: sqlite3.Connection | None = None) -> list[sqlite3.Row]:
-        """People he mentions, by name in either script or as "my sister"."""
+        """People the sentence mentions, by name in either script or as "my sister"."""
         all_ = c.execute("SELECT * FROM people").fetchall() if c is not None else self.db.read("SELECT * FROM people")
         if not all_:
             return []
@@ -1189,7 +1191,7 @@ class Memory:
         return out
 
     def known(self, about: str = "") -> list[dict]:
-        """Everything she holds true now, newest first; about = a person or a word."""
+        """What is true now, newest first; about = a person or a word."""
         rows = self.db.read("SELECT * FROM facts WHERE state='now' ORDER BY t DESC")
         if about:
             who, words = {f"p{p['id']}" for p in self._people(about)}, set(stems(about))
@@ -1217,7 +1219,7 @@ class Memory:
             with self.db.change() as c:
                 i = self._add_fact(c, fact, about, self.now(), "note")
                 gone.extend(r[0] for r in c.execute("SELECT text FROM facts WHERE by=? AND src='note'", (i,)))
-        def edit(text: str) -> str:     # same shape as always: "- 2026-12-22: ..." under its heading
+        def edit(text: str) -> str:     # "- 2026-12-22: ..." under its heading
             text = "\n".join(ln for ln in text.splitlines() if not (ln.startswith("- ") and ln.split(": ", 1)[-1].strip() in gone)) + "\n"
             if head not in text:
                 text = text.rstrip() + f"\n\n{head}\n"
@@ -1229,11 +1231,11 @@ class Memory:
         with self._alone():
             self._safely(save)
             self._edit_note(edit)
-        self._q.put(None)       # give it its vector
+        self._q.put(None)       # for its vector
         return "Saved to memory." + (f" It replaces: {gone[0]}" if gone else "")
 
     def forget(self, contains: str) -> str:
-        """Really delete: talk, facts and their history, vectors, index, copies and the note line."""
+        """Deletes for good: talk, facts and their history, vectors, index, copies and the note line."""
         want = " ".join(contains.split())
         if not (key := stems(want)):
             return "Tell me a bit more of what to forget."
@@ -1281,7 +1283,7 @@ class Memory:
                 if p is only_name or not c.execute("SELECT 1 FROM facts WHERE who=?", (f"p{p['id']}",)).fetchone():
                     c.execute("DELETE FROM people WHERE id=?", (p["id"],))
             if refs:
-                salt = secrets.token_hex(8)     # her "okay, forgotten" and his next words must not bring it back
+                salt = secrets.token_hex(8)     # her "okay, forgotten" and the user's next words must not bring it back
                 hush = json.loads(self._meta("hush", "[]")) + [[self.now() + self.FRESH, salt, sorted(_hashed(s, salt) for s in w)] for w in ways]
                 self._set_meta("hush", json.dumps(hush[-20:]), c)
                 self._set_meta("epoch", secrets.token_hex(4), c)
@@ -1352,7 +1354,7 @@ class Memory:
         df = {s: sum(counts.get(a, 0) for a in alts[s]) for s in qs}
         idf = {s: float(np.log((n + 1) / (df[s] + 0.5))) + 0.1 for s in qs}
         rare = [s for s in qs if 0 < df[s] <= max(50, n * 0.05)]     # a word in every line finds nothing
-        if not rare:        # only common words: the least common one, or nothing when he said none she knows
+        if not rare:        # only common words: the least common one, or nothing when she knows none of them
             rare = sorted((s for s in qs if df[s]), key=df.get)[:1]
         if not rare:
             return {}
@@ -1386,7 +1388,7 @@ class Memory:
 
     def recall(self, text: str, who: str = "dev") -> str:
         """What helps with this one turn, at most five short lines; "" when nothing does.
-        A guest gets nothing: Dev's life is not theirs to hear."""
+        A guest gets nothing: the user's life is not theirs to hear."""
         self._busy = time.time()
         self._warm()
         if self.told or who != "dev" or not text.strip():
@@ -1422,7 +1424,7 @@ class Memory:
         live = [h for h in hits if (self._current(h["row"], now) if h["ref"] < 0 else (
             h["row"]["useful"] and (h["row"]["who"] == "dev" or hers) and h["row"]["t"] < now - self.FRESH and fold(h["row"]["text"]) != t))]
         named = {skeleton(n) for en, ar, _ in names_in(q) for n in (en, ar) if n} | {skeleton(n) for p in people for n in (p["en"], p["ar"]) if n}
-        if named:       # he asked about Reem: what she knows about Sara is no answer
+        if named:       # asked about Reem, what she knows about Sara is no answer
             whose, rels = {f"p{p['id']}" for p in people}, {p["relation"] for p in people} - {""}
             live = [h for h in live if (h["ref"] < 0 and h["row"]["who"] in whose) or any(
                 skeleton(w) in named or RELATIONS.get(w) in rels for w in _WORD.findall(fold(h["row"]["text"])))]
@@ -1451,7 +1453,7 @@ class Memory:
         return f"- {r['text'][:180]} ({tag}{'; private, do not raise it yourself' if r['private'] else ''})"
 
     def _deeds(self, q: str, now: float) -> list[str]:
-        """"Do that again": what she did lately, or the deed his words point at."""
+        """"Do that again": what she did lately, or the deed the words point at."""
         rows = self.db.read("SELECT * FROM lines WHERE kind='did' ORDER BY id DESC LIMIT 300")
         want = set(stems(_AGAIN.sub(" ", fold(q))))
         named = [r for r in rows if want & set(stems(r["text"]))] if want else []
@@ -1467,7 +1469,7 @@ class Memory:
         return self._safely(self._search, " ".join(query.split()), days) or []
 
     def _wait_for_meaning(self, most: float = 5.0) -> None:
-        """He asked her to look something up: worth the moment the model takes, never more than a few seconds.
+        """A search was asked for, so it is worth the moment the model takes, 5 s at most.
         recall(), the ordinary answer, does not wait."""
         end = time.time() + most
         while time.time() < end and self._loader is not None and (
@@ -1517,7 +1519,7 @@ class Memory:
                         "when": dt.datetime.fromtimestamp(r["t"]).strftime("%Y-%m-%d %H:%M"), "ago": ago(r["t"], now), "score": round(s, 3)})
         return out[:10]
 
-    # -- when she starts, or he comes back
+    # -- when she starts, or the user comes back
 
     def opening(self) -> str:
         """What a friend would have on her mind: at most two things, each offered once, nothing private."""
@@ -1562,11 +1564,11 @@ class Memory:
 
     # -- quiet moments: talk becomes facts
 
-    PER_DAY, GAP, ENOUGH = 2, 6 * 3600.0, 4     # the user's allowance is his: at most two small questions a day
+    PER_DAY, GAP, ENOUGH = 2, 6 * 3600.0, 4     # each question uses the user's Claude allowance: at most two small ones a day
 
     def learn(self, wait: bool = False) -> None:
-        """Returns at once. Asks only when he has said enough new things since the last time it asked,
-        even if that one failed: an idle Mac never spends anything, however often this is called."""
+        """Returns at once. Asks only when enough new things were said since the last time it asked, even if
+        that one failed: an idle Mac never spends anything, however often this is called."""
         if self.told:
             return
         th = threading.Thread(target=self._safely, args=(self._learn,), name="memory-learn", daemon=True)
@@ -1621,8 +1623,8 @@ class Memory:
                 f"<talk-{fence}>\n" + "\n".join(talk) + f"\n</talk-{fence}>\nReturn the JSON object now."), {r["id"] for r in known}
 
     def _take(self, got: dict, rows: list[sqlite3.Row], shown: set[int]) -> None:
-        """Trust nothing in the answer: every fact must point at something Dev said and share words with
-        it, and only facts that were shown can be replaced or closed."""
+        """Trust nothing in the answer: every fact must point at something the user said (a promise or a taste: Orbit)
+        and share words with it, and only facts that were shown can be replaced or closed."""
         by_id, added = {r["id"]: r for r in rows}, 0
         with self.db.change() as c:
             for f in got.get("facts", [])[:25]:
@@ -1691,7 +1693,7 @@ Reply with one JSON object and nothing else:
 
 
 def ask_cli(system: str, prompt: str) -> str:
-    """One small question on Dev's own login: no tools, no settings, nothing saved. The talk goes in on
+    """One small question on the user's own login: no tools, no settings, nothing saved. The talk goes in on
     stdin, so it never shows in the process list."""
     import mind
     exe = mind.find_cli()

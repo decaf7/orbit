@@ -1,6 +1,6 @@
-"""Plays what he asks for in Spotify, in one step. Before, for one album she clicked through Spotify like a person, 13 steps and 36 seconds.
-Spotify's own search page is opened behind his windows, its links are read, the best one is played by its address, and the player is asked
-whether it really plays. Nothing is clicked, no account key is needed."""
+"""Plays what is asked for in Spotify, in one step.
+Spotify's own search page is opened behind the other windows, its links are read, the best one is played by its address, and the player is
+asked whether it really plays. Nothing is clicked, no account key is needed."""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,7 @@ def _words(t: str) -> list[str]:
 
 
 _BONES = dict(zip("بتثجحخدذرزسشصضطظغفقكلمنهپگچڤ", "bttjhkddrzsssdtzgfqklmnhpgcf"))
-# Only until she closes: app.py calls forget() at every start and end. She keeps nothing by herself that he did not tell her to keep.
+# Only until Orbit closes: app.py calls forget() at every start and end, because she keeps nothing for good that she wasn't told to keep.
 KNOWN = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "songs-now.json"
 
 
@@ -66,7 +66,7 @@ def _songs() -> list[dict]:
 
 
 def known(what: str, kind: str = "") -> dict | None:
-    """Something she has played for him before: it needs no search. Asked for again at once, the first pick was wrong, so search anew."""
+    """Something played before, which needs no search. Asked for again within 90 seconds, the first pick was wrong, so search anew."""
     want = _words(what)
     for s in reversed(_songs()):
         if kind and s["kind"] != kind or time.time() - s.get("t", 0) < 90:
@@ -123,7 +123,7 @@ def page() -> tuple[str, list[tuple[str, str, str]]]:
 
 
 def no_window() -> bool:
-    """Spotify runs, but its window is closed: a search then has no page to come up on (9 s of waiting)."""
+    """Spotify runs, but its window is closed: a search then has no page to come up on."""
     import ApplicationServices as AX
     app = _root()
     return app is not None and not AX.AXUIElementCopyAttributeValue(app, "AXWindows", None)[1]
@@ -136,7 +136,7 @@ def _how() -> str:
     return "" if not p else "starting" if (now := open_app_wait.look(int(p[0]))) is not None and not now[0] else "there"
 
 
-SLOWEST = 60.0          # so long a Spotify that is still starting is waited for. On a Mac short of memory the 14 s were over before it had a window, and he got YouTube instead
+SLOWEST = 60.0          # seconds a Spotify that is still starting is waited for: on a Mac short of memory it can need more than 14 s to show a window
 
 
 def _window() -> None:
@@ -144,8 +144,8 @@ def _window() -> None:
 
 
 def blind() -> bool:
-    """Its window is there but gives nothing to read, only an empty shell: so it is after its window was closed and made anew (
-    the right song stood on top of the page, and she waited 9 s for it). Then she reads the page by eye (spotify_screen.py)."""
+    """Its window is there but gives nothing to read, only an empty shell. That happens after the window was closed and made anew.
+    The page is then read by eye (spotify_screen.py)."""
     import ApplicationServices as AX
     app = _root()
     if app is None:
@@ -165,7 +165,7 @@ def blind() -> bool:
 
 
 def pick(what: str, kind: str, links: list[tuple[str, str, str]]) -> tuple[str, str, str, str] | None:
-    """The link that fits best: (title, kind, id, by whom). None when nothing on the page is what he asked for."""
+    """The link that fits best: (title, kind, id, by whom). None when nothing on the page is what was asked for."""
     want, best, top = _words(what), None, 0.0
     for i, (title, k, ident) in enumerate(links):
         if not title or kind and k != kind:
@@ -183,7 +183,7 @@ def pick(what: str, kind: str, links: list[tuple[str, str, str]]) -> tuple[str, 
                     for i2, x in enumerate(has)) / max(1, len(has))
         own = any(like(x, w) for x in both(has) for w in want)
         score = hit - 0.4 * extra - 0.004 * min(i, 25) + (0.02 if k in ("track", "album") else 0.0)
-        if own and score > top and (k != "artist" or hit >= 0.85):      # half of the words are the artist's name: that is not what he asked for
+        if own and score > top and (k != "artist" or hit >= 0.85):      # half of the words are the artist's name: that is not what was asked for
             best, top = (title, k, ident, " & ".join(dict.fromkeys(by))), score
     return best if top >= 0.7 else None
 
@@ -232,7 +232,7 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
                 end = max(end, clock() + 5)
             elif (far := how()) != "there":             # it has the search already and shows it when it is up: asking again only gives it more to do
                 again, end = clock() + 3.5, max(end, clock() + 9) if far == "starting" else end
-            if not read and not shell():                # and a window that is only just being filled is empty for a moment too
+            if not read and not shell():                # a window that is only just being filled is empty for a moment too
                 see = clock() + 3
         if "".join(_words(query)) in "".join(_words(asked.replace("+", " "))):
             found = pick(query, kind, links)
@@ -264,7 +264,7 @@ def play(what: str, kind: str = "", stop=lambda: False, look=page, opened=None, 
 
 
 def anything(stop=lambda: False, tell=_tell, state=now, clock=time.monotonic, sleep=time.sleep, dice=random.choice) -> tuple[bool, str]:
-    """"Play a song", no name: go on with the one that is paused, else one he has asked for before. With neither, her mind chooses."""
+    """"Play a song", no name: go on with the one that is paused, else one that was asked for before. With neither, Claude chooses."""
     n = state()
     if n.get("state") == "playing":
         return False, f"Something is playing already: {n.get('track', '')} by {n.get('artist', '')}. He may want another one."
@@ -288,7 +288,7 @@ def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sl
     name, end = f"“{title}”" + (f" by {by}" if by and k != "artist" else "") + f" ({'song' if k == 'track' else k})", clock() + (3 if before else 8)      # nothing in it yet: it may still be starting
     most, late = clock() + SLOWEST, False
 
-    def more() -> bool:                                 # the time is over: while it is still starting there is more of it, and once more when it has just launched
+    def more() -> bool:                                 # the time is over: there is more while it is still starting, and once more when it has just launched
         nonlocal end, late
         was, late = late, clock() < most and how() == "starting"
         end = clock() + 5 if was or late else end
@@ -296,7 +296,7 @@ def _start(title: str, k: str, ident: str, by: str, stop, tell, state, clock, sl
     while clock() < end or more():
         n = state()
         if k == "track" and n.get("track") and not (fold(title) in fold(n["track"]) or len(fold(n["track"])) > 3 and fold(n["track"]) in fold(title) or like(title, n["track"]) > 0.6):
-            sleep(0.15)                                 # still the old one, or what came after it: not what he asked for
+            sleep(0.15)                                 # still the old song, or what came after it: not what was asked for
             continue
         if n.get("state") == "playing" and (n != before or before.get("state") == "playing" and fold(title) in fold(" ".join(n.values()))):
             return True, f"Playing {name}. On now: {n['track']} by {n['artist']}."

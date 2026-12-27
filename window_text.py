@@ -1,5 +1,7 @@
-"""What he is looking at, read before she is asked to look: the words of the window in front, about 0.2 s, nothing leaves the Mac
-unless his sentence is about the screen. It saves her the first step of every "what does this say", and she answers seconds sooner."""
+"""What is on the screen, in words, read before she has to look. see() reads the window in front (about 0.2 s) when the sentence
+is about the screen, which saves the first step of every "what does this say". The live view names what is there and goes along
+with other sentences too, shortened when they ask for nothing on the screen.
+"""
 from __future__ import annotations
 
 import re
@@ -19,7 +21,7 @@ ABOUT = re.compile(
 
 
 def about(text: str) -> bool:
-    """Is his sentence about what is on the screen?"""
+    """Is the sentence about what is on the screen?"""
     return bool(ABOUT.search(text))
 
 
@@ -38,7 +40,7 @@ def lines(rows: list[tuple], frame: tuple | None) -> str:
     return whole if len(whole) <= MOST else whole[:MOST].rsplit("\n", 1)[0] + "\n(… more below: read_screen)"
 
 
-# ---- the live view: names of what is there, from the app itself. No picture, no GPU, a few milliseconds. -----------------------
+# ---- the live view: names of what is there, from the app itself, without a picture and without the GPU -----------------------
 DO_HERE = re.compile(r"(?i)\b(?:click|press|tap|type|write|fill|enter|select|choose|pick|tick|check the|scroll|search|reply|answer|send|add|next|submit|save|rename|"
                      r"turn (?:on|off)|set|change|close (?:this|that|it)|go (?:to|back)|play|buy|book|find|show me|open (?:the|this|that|my|it))\b"
                      r"|اضغط|اكتب|عب[يّ]|اختار|اختر|انزل|ابحث|دور|رد|أرسل|ارسل|ضيف|اضف|أضف|التالي|احفظ|غير|شغل|افتح")
@@ -85,7 +87,7 @@ class View:
 
 
 def rows_of(items) -> list[tuple[str, str, str, str]]:
-    """In a browser the page only, with the address: his tabs and the toolbar are not what he is working on."""
+    """In a browser the page only, with the address: the tabs and the toolbar are not what the user is working on."""
     there = [i for i in items if i.visible]
     if any(getattr(i, "page", False) for i in there):
         there = [i for i in there if i.page] + [i for i in there if not i.page and i.role in ("TextField", "ComboBox")]
@@ -103,8 +105,8 @@ def live(view: View, pid: int | None = None, budget: float = 0.35, most: int = 1
 
 
 class Glance:
-    """She looks while he is still speaking, so that she knows what is in front of him when he is done, and nobody waits for it."""
-    FRESH, SHORT = 8.0, 900                 # seconds it is good for; letters when his words are not about the screen
+    """She looks while the user is still speaking, so that nobody waits for it at the end of the sentence."""
+    FRESH, SHORT = 8.0, 900                 # seconds it is good for; letters when the sentence asks for nothing on the screen
 
     def __init__(self, look=None, now=time.monotonic) -> None:
         self.look = look or (lambda most: live(View(), budget=0.35, most=most))

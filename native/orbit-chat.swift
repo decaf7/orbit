@@ -1,5 +1,5 @@
-// Her spare mind: Apple's own small language model, which comes with macOS 26 and Apple Intelligence. Without a Claude account she can still talk with
-// somebody. spare_mind.py starts it and writes one line of JSON for each sentence; one line comes back:
+// Apple's own small language model, which comes with macOS 26 and Apple Intelligence: without a Claude account Orbit can still talk with somebody.
+// spare_mind.py starts it and writes one line of JSON for each sentence; one line comes back:
 //   {"id": 2, "text": "...", "about": "..."}  ->  {"id": 2, "talk": true, "sort": "talk", "text": "..."}       a reply, and whether talking is all it takes
 // It has no tools and reads nothing. When the sentence asks for more than talk, its reply is thrown away. Nothing leaves the Mac.
 import Foundation
@@ -19,7 +19,7 @@ func out(_ d: [String: Any]) {
     static func main() async {
         let model = SystemLanguageModel.default
         guard model.isAvailable else { return out(["ev": "no", "why": "\(model.availability)"]) }
-        var chat: LanguageModelSession?, turns = 0, about = ""          // one talk; a new one after a few turns, so the window never fills up
+        var chat: LanguageModelSession?, turns = 0, about = ""          // one talk; a new one after six turns, so the window never fills up
         LanguageModelSession().prewarm()
         out(["ready": true])
         while let line = readLine() {
@@ -31,10 +31,10 @@ func out(_ d: [String: Any]) {
                 let rules = q["about"] as? String ?? ""
                 if chat == nil || turns >= 6 || rules != about { (chat, turns, about) = (LanguageModelSession(instructions: rules), 0, rules) }
                 async let reply = chat!.respond(to: text, options: GenerationOptions(temperature: 0.6, maximumResponseTokens: 120)).content
-                let kind = (try? await sort) ?? .action                   // not sorted: then it counts as work, and what she made up is thrown away
+                let kind = (try? await sort) ?? .action                   // not sorted: then it counts as work, and the reply is thrown away
                 let words = try await reply
                 turns += 1
-                if kind != .talk { chat = nil }                         // what she would have said was not said: it must not stay in the talk
+                if kind != .talk { chat = nil }                         // this reply is never said: it must not stay in the talk
                 out(["id": id, "talk": kind == .talk, "sort": kind.rawValue, "text": words])
             } catch { chat = nil; out(["id": id, "talk": false, "error": String("\(error)".prefix(160))]) }
         }

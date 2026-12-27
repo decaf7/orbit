@@ -1,10 +1,8 @@
-"""Words on screen: they arrive in step with a voice, and a word that is shown never moves again.
+"""Words on screen that arrive in step with a voice.
 
-Flow lays words out line by line. New pieces only ever add to the end; older lines slide up and away, so
-no more than two or three lines are on screen. Every word is its own small layer: showing one is a fade,
-never a redraw. Right-to-left and mixed text is placed by Core Text, whole pieces at a time, and words
-come in reading order whichever way they run.
-"""
+Flow lays words out line by line. New ones are only added at the end and older lines slide up and away, so that a word keeps its place in
+the line and only a few lines are visible. Each word is a small layer of its own: showing it is a fade, not a redraw. Core Text places whole
+pieces at a time, so right-to-left and mixed text comes out right and appears in reading order."""
 
 from __future__ import annotations
 
@@ -19,26 +17,26 @@ from CoreText import (CTLineCreateWithAttributedString, CTLineDraw, CTLineGetGly
 
 from face_motion import STRONG, Glide, Spring, clamp, ease_out, is_rtl, smooth
 
-RISE = 4.0          # a new word comes up this far
-FADE_IN = 0.12      # and fades in over this long, softly, while she says it
-CPS = 15.5          # characters she says per second until her real pace is known
-PAD = 3.0           # room around a word's picture, so nothing is cut off
+RISE = 4.0          # points a new word comes up
+FADE_IN = 0.12      # seconds until it is fully there
+CPS = 15.5          # characters per second, until her real pace is known
+PAD = 3.0           # room around a word's picture, so that nothing is cut off
 MARKUP = re.compile(r"\*\*|__|`+|^\s{0,3}#{1,6}\s+|^\s*[-*•]\s+", re.M)
 
 
 def clean(text: str) -> str:
-    """The words only: no markdown signs, no line breaks, no double spaces."""
+    """The words only, without markdown, line breaks and double spaces."""
     return " ".join(MARKUP.sub("", text or "").split())
 
 
 @dataclass(slots=True)
 class Look:
-    """How words are set. scale = pixels per point of the screen they are on."""
+    """How words are set. scale: pixels per point of their screen."""
     size: float = 15.0
     rgb: tuple = (1.0, 1.0, 1.0)
     weight: float = 0.3
     scale: float = 2.0
-    shadow: bool = False      # when there is no backing behind the words
+    shadow: bool = False      # for words without a backing behind them
     _font: object = None
 
     @property
@@ -67,11 +65,11 @@ class Look:
 
 
 def place(words: list[str], look: Look, rtl: bool) -> tuple[list[tuple[float, float]], float]:
-    """(left, width) of each word when they are set together on one line, and the line's width.
-    Core Text decides the order, so an English name inside an Arabic sentence sits where it should."""
+    """(left, width) of each word when they are set together on one line, and the width of the line. Core Text decides the order,
+    so an English name inside an Arabic sentence sits where it should."""
     text = " ".join(words)
     owner, pos = [], 0
-    for i, w in enumerate(words):         # Core Text counts UTF-16 units, so do the same
+    for i, w in enumerate(words):         # Core Text counts UTF-16 units
         n = len(w.encode("utf-16-le")) // 2
         owner += [i] * n + [-1]
         pos += n + 1
@@ -94,16 +92,16 @@ def place(words: list[str], look: Look, rtl: bool) -> tuple[list[tuple[float, fl
 class Word:
     text: str
     line: int
-    x: Spring                 # left edge; from the right edge of the text (negative) when right-to-left
+    x: Spring                 # left edge; right-to-left it is negative, counted from the right edge of the text
     w: float
     t0: float = 0.0           # when it starts to appear
-    gone: float = 0.0         # when it was replaced (live words that were heard wrong at first)
+    gone: float = 0.0         # when it was replaced (live words can be heard wrong at first)
     layer: object = None
     done: bool = False
 
 
 def spread(words: list[str], secs: float) -> list[float]:
-    """When each word starts, if saying them all takes `secs`: long words take longer, commas breathe."""
+    """When each word starts if saying them all takes `secs`: long words take longer, and there is a pause after a comma or full stop."""
     at, t = [], 0.0
     for w in words:
         at.append(t)
@@ -115,8 +113,8 @@ def spread(words: list[str], secs: float) -> list[float]:
 
 @dataclass
 class Flow:
-    """One utterance, his or hers. `layer` holds the words; its origin is the first line's outer corner
-    (top left, or top right when the text runs right to left)."""
+    """The words of one speaker, the user or Orbit. `layer` holds them; its origin is the outer corner of the first line: top left, or
+    top right when the text runs right to left."""
     look: Look
     max_w: float = 460.0
     visible: int = 2
@@ -125,10 +123,10 @@ class Flow:
     cps: float = CPS
     words: list[Word] = field(default_factory=list)
     text: str = ""
-    cut: bool = False         # he spoke over it: nothing more appears
+    cut: bool = False         # she was interrupted: nothing more appears
     closed: bool = False      # the last piece has arrived
     layer: object = None
-    live: bool = False        # his words as he talks: the line makes room faster
+    live: bool = False        # the user's words while they talk: the line makes room faster
 
     def __post_init__(self) -> None:
         self.layer = Q.CALayer.layer()
@@ -140,7 +138,7 @@ class Flow:
         self.old: list[Word] = []  # replaced words, fading out
         self._mark: tuple[float, int] | None = None   # (arrival, length) of the newest piece
         self.top = 0               # the first line that must be in view
-        self._begun = 0            # words[:_begun] have started, so a long reply stays cheap
+        self._begun = 0            # words[:_begun] have started; keeps a long reply cheap
 
     # ---- adding words ------------------------------------------------------------------------
     def _fit(self, word: str) -> str:
@@ -151,7 +149,7 @@ class Flow:
         return word + "…"
 
     def _lay(self, words: list[str]) -> list[Word]:
-        """Put words after what is there, line by line."""
+        """Puts words after what is there, line by line."""
         out: list[Word] = []
         space = self.look.width("a a") - 2 * self.look.width("a")
         i = 0
@@ -181,16 +179,15 @@ class Flow:
 
     def add(self, text: str, now: float, last: bool = False, pace: float | None = None,
             secs: float | None = None, starts: list[float] | None = None) -> None:
-        """The next piece, sounding from now on. All of it gets its place at once; then its words appear in
-        step with her: at `starts` (seconds, one per word), or spread over `secs`, or at her usual pace.
-        secs = 0: all together. What was still waiting from the piece before appears first."""
+        """The next piece, heard from now on. All of it gets its place at once, then the words appear in step with her: at `starts` (seconds, one
+        per word), spread over `secs` (0: all together), or at her usual pace. Words of the piece before that still wait appear first."""
         text = clean(text)
         self.closed = self.closed or last
         if not text:
             return
         if self.rtl is None:
             self.rtl = is_rtl(text)
-        if self._mark and secs is None:      # learn her real pace from how long the last piece took
+        if self._mark and secs is None:      # her real pace, from how long the last piece took
             t, n = self._mark
             took = now - t
             if 0.4 < took < 15 and 7 < n / took < 32:
@@ -205,11 +202,11 @@ class Flow:
         had = (self.lines, self.used, self.widest)
         new = self._lay([self._fit(x) for x in raw])
         first = new[0].line
-        if had[1] > 0 and new[-1].line - first >= self.visible:   # it fits only from a fresh line
+        if had[1] > 0 and new[-1].line - first >= self.visible:   # it fits only when it starts on a new line
             self.lines, self.used, self.widest = had[0] + 1, 0.0, had[2]
             new = self._lay([self._fit(x) for x in raw])
             first = new[0].line
-        self.top = max(self.top, min(first, self.lines - self.visible))    # make room once, before it begins
+        self.top = max(self.top, min(first, self.lines - self.visible))    # room is made once, before it begins
         if starts and len(starts) == len(raw):
             at = [max(0.0, float(t)) for t in starts]
             total = max(secs or 0.0, at[-1] + 0.2)
@@ -241,7 +238,7 @@ class Flow:
         self.cursor = end
 
     def hurry(self, now: float, within: float = 0.35) -> None:
-        """She has finished talking: everything not shown yet appears now."""
+        """She has finished talking: what is not shown yet appears within a moment."""
         late = self._waiting(now)
         for k, w in enumerate(late):
             w.t0 = now + within * k / len(late)
@@ -253,12 +250,11 @@ class Flow:
         self.words = [w for w in self.words if w.t0 <= now]
         self._begun = min(self._begun, len(self.words))
         self.text = " ".join(w.text for w in self.words)
-        self.used = self.max_w                      # anything after this starts on a new line
+        self.used = self.max_w                      # what comes after this starts on a new line
         self.cursor = now
 
     def replace(self, text: str, now: float) -> None:
-        """Live words: the whole sentence as understood so far. Words that did not change stay exactly
-        where they are; only the end is corrected."""
+        """Live words: `text` is the whole sentence as understood so far. Words that did not change stay where they are, the end is corrected."""
         words = [self._fit(w) for w in clean(text).split()]
         if self.rtl is None or (len(self.words) < 3 and STRONG.search(text)):
             turn = is_rtl(" ".join(words))
@@ -275,7 +271,7 @@ class Flow:
             old = self.words[i] if i < len(self.words) else None
             same = same and old is not None and old.text == w.text and old.line == w.line
             if same:
-                old.x.target, old.w = w.x.value, w.w           # only bidi can move it: it slides
+                old.x.target, old.w = w.x.value, w.w           # only mixed directions can move it: it slides
                 old.done = old.done and old.layer is not None  # it had scrolled away and may come back
                 keep.append(old)
             else:
@@ -301,7 +297,7 @@ class Flow:
         return self.words[i - 1].line + 1 if i else 0
 
     def shown(self) -> tuple[float, int]:
-        """(width, lines) of what can be read right now: the backing is exactly as big as its words."""
+        """(width, lines) of what can be read now, for the backing behind it."""
         begun = self.words[:self._begun]
         if not begun:
             return 0.0, 1
@@ -314,12 +310,12 @@ class Flow:
         return bool(self.words) and self.words[-1].t0 + FADE_IN > now
 
     def step(self, now: float, dt: float) -> bool:
-        """Advance and update the layers. True while anything still moves."""
+        """Moves everything on and updates the layers. True while something still moves."""
         lines = self.started(now)
         self.scroll.target = float(max(0, lines - self.visible, self.top))
         if self.still:
             self.scroll.jump(self.scroll.target)
-        self.scroll.response = (0.3 if self.live else 0.6) + 0.25 * min(6.0, abs(self.scroll.target - self.scroll.value))   # far = calmer, not faster
+        self.scroll.response = (0.3 if self.live else 0.6) + 0.25 * min(6.0, abs(self.scroll.target - self.scroll.value))   # further to go: calmer, not faster
         self.scroll.step(dt)
         lh, top = self.look.line, self.scroll.value
         busy = self.scroll.moving() or self.waiting(now)
@@ -327,7 +323,7 @@ class Flow:
         for w in self.words[:self._begun]:
             if w.done and w.line >= top and not w.x.moving():
                 continue
-            edge = clamp((w.line - top + 1) / 0.95)       # a line sliding out is gone before it leaves
+            edge = clamp((w.line - top + 1) / 0.95)       # a line sliding out has faded before it leaves
             if edge <= 0:
                 if w.layer is not None:
                     w.layer.removeFromSuperlayer()
@@ -357,7 +353,7 @@ class Flow:
         return busy
 
     def _picture(self, w: Word):
-        """The word as a small picture in its own layer (drawn once)."""
+        """The word as a small picture in its own layer, drawn once."""
         s, h = self.look.scale, self.look.line + 2 * PAD
         pw, ph = int((w.w + 2 * PAD) * s) + 2, int(h * s)
         from orb import _space

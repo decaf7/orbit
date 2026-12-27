@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Takes Orbit off this Mac. It asks first, and everything goes to the Trash: until you empty it, you can put it all back.
+# Takes Orbit off this Mac. It asks first, and what it removes goes to the Trash: until you empty it, you can put it all back.
 #   ./uninstall.sh
 # Another Orbit on this Mac, made from another folder, stays as it is, and so does the data both of them use.
 set -eu
@@ -12,7 +12,7 @@ main() {
   local app name other= apps=() gone=()
   [[ -f $here/main.py && -f $here/setup.sh && $here != $HOME ]] || { print -u2 -- "  This is not Orbit's folder, so nothing was touched."; exit 1 }
   local py=$data/python/bin/python3
-  if [[ -x $py && -f $here/update.py ]]; then "$py" -I "$here/update.py" close || exit 1; fi      # asks, closes an open Orbit, and ends what one that fell left running
+  if [[ -x $py && -f $here/update.py ]]; then "$py" -I "$here/update.py" close || exit 1; fi      # asks, closes an open Orbit, and ends what a crashed one left running
   local running="$(ps -Axo command=)"
   if [[ $running == *"$here/overlay.py"* || $running == *"$here/mouth_server.py"* ]]; then print -u2 -- "  Orbit is open. Quit it from its menu first, then run this again."; exit 1; fi
   for app in /Applications/Orbit.app ~/Applications/Orbit.app; do

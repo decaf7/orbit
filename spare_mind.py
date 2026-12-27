@@ -1,8 +1,8 @@
-"""Her spare mind: what she can still say when Claude isn't there, because nobody signed in, or because the internet is gone.
+"""What Orbit can still say when Claude isn't there, because nobody signed in or the internet is gone.
 
-First come her own ready words for what people say most: their name, a greeting, thanks, who she is (English and Arabic, on every Mac). For other talk in
-English she asks Apple's own small language model, where the Mac has it (macOS 26 with Apple Intelligence on). It runs on the Mac, costs nothing, and has no
-tools. It may only talk: whatever needs his screen, his files, the web or her hands is Claude's, and she says so instead of making something up."""
+First come ready words for what people say most: their name, a greeting, thanks, who she is (English and Arabic, on every Mac). Other small talk
+in English goes to Apple's own small language model, where the Mac has it (macOS 26 with Apple Intelligence on). It runs on the Mac, costs nothing,
+has no tools and may only talk: what needs the screen, files, the web or her hands is left to Claude, so that nothing is made up."""
 from __future__ import annotations
 
 import json
@@ -16,19 +16,19 @@ from pathlib import Path
 import options
 
 HELPER = Path(__file__).with_name("native") / "orbit-chat"
-WAIT = 7.0               # seconds for an answer; the first one after a while takes longest
+WAIT = 7.0               # seconds for an answer; the first after a while takes longest
 WORDS = 40
 ABOUT = ("You are Orbit, a cheerful voice assistant who lives on this Mac. Meshal made you. You are an AI and say so when asked. You are talking out loud with your friend{who}. "
          "Reply to exactly what they say, in one or two short everyday sentences. If they ask for a joke, an idea, a recipe, a sum or a fact, give it right away. If they are sad, be kind.")
 
-# Never the small model's business, however it sorts the sentence: what changes from day to day, what is his, and work.
+# never for the small model, however it sorts the sentence: what changes from day to day, what belongs to the user, and work
 NOT_TALK = re.compile(
     r"(?i)\b(?:my|the|this|that|these|any|new|unread) (?:\w+ )?(?:screen|page|file|folder|e?mails?|messages?|chats?|calendar|notes?|photos?|code|project|document|pdf|app|website|site|tab|window|text|downloads?|reminders?|meetings?|schedule)\b|"
     r"\b(?:weather|forecast|temperature|news|headlines|price|stock|bitcoin|score|traffic|exchange rate|latest|yesterday|tomorrow|today'?s|right now|currently|open now|near me|this week|who won|online)\b|"
     r"\b(?:remember|remind|write|send|book|order|buy|fix|install|download|search|google|look up|translate|summari[sz]e|email|call|text|post|delete|create|build|turn (?:on|off))\b|"
     r"\b(?:do|finish|handle) (?:it|this|that|these|those)\b|\b(?:what|who) (?:did|does|do) \w+ (?:send|say|want|write)\b")
 
-# Plain talk and lasting facts, even when the model sorts them under work or looking up.
+# plain talk and lasting facts, also when the model sorts them under work or looking up
 SURELY = re.compile(r"(?i)^(?:i'?m|i am|i feel|i got|i miss|i had|i want to learn)\b|\b(?:an? |some )?(?:\w+ )?ideas?\b|^(?:what(?:'s| is)|and) (?:the capital of|\d)|^who (?:was|were|invented|discovered|wrote|painted)\b|"
                     r"^how (?:many|long|far|tall|big|old|deep) .*\b(?:year|month|week|day|hour|minute|leap|earth|moon|sun|world|planets?|continents?|meters?|miles?|kilometers?|feet|inch(?:es)?)\b")
 
@@ -38,7 +38,7 @@ JOKES = {"en": ("Why did the computer go to the doctor? It caught a virus.", "I 
                 "واحد اشترى ساعة ما تدخلها الموية. فتحها يشوف، لقى فيها موية ما تطلع.")}
 WHO = {"en": "I'm Orbit. I live on this Mac, and I'm here to help you with it.", "ar": "أنا أوربت، عايشة في هالماك وموجودة أساعدك فيه."}
 MADE = {"en": "Meshal made me.", "ar": "مشعل هو اللي سواني."}
-YOU_MADE = {"en": "You did. You're Meshal, you made me.", "ar": "أنت سويتني، أنت مشعل."}         # to the one who did (options.is_maker)
+YOU_MADE = {"en": "You did. You're Meshal, you made me.", "ar": "أنت سويتني، أنت مشعل."}         # said to the one who made her (options.is_maker)
 NOT_YOU = {"en": "No, Meshal made me. But I'm yours to work with.", "ar": "لا، مشعل هو اللي سواني، بس أنا هنا أساعدك."}
 AI = {"en": "I'm an AI, yes. A friendly one, on your Mac.", "ar": "إيه، أنا ذكاء اصطناعي، بس لطيفة."}
 CAN = {"en": "I can open and close your apps, play music, move windows, change the sound and the brightness, and chat a bit. With a Claude account I also write, read your screen and work on websites for you.",
@@ -46,7 +46,7 @@ CAN = {"en": "I can open and close your apps, play music, move windows, change t
 
 _HI = r"(?:hi+|hey+|hello+|yo|hiya|good (?:morning|afternoon|evening)|هلا(?: والله| وغلا)?|مرحبا|اهلا|أهلا|هاي|صباح الخير|مساء الخير|السلام عليكم(?: ورحمة الله(?: وبركاته)?)?)"
 _YOU = r"(?:[\s,،.!]+(?:there|orbit|again|اوربت|أوربت|يا أوربت|يا اوربت))?"
-SMALL = (           # (what he says, all of it; what she says in English, in Arabic). The first that fits.
+SMALL = (           # (the whole of what was said, answers in English, in Arabic); the first that fits counts
     (r"السلام عليكم.*", None, ("وعليكم السلام، هلا فيك.",)),
     (r"good morning|صباح الخير|صباح النور", ("Good morning! What are we doing first?",), ("صباح النور! وش نبدأ فيه؟",)),
     (r"good (?:afternoon|evening)|مساء الخير|مساء النور", ("Good evening! What can I do for you?",), ("مساء النور! وش تحتاج؟",)),
@@ -95,7 +95,7 @@ def _clean(text: str) -> str:
 
 
 def name_said(text: str, meeting: bool) -> str:
-    """The name in "my name is …" and "I'm Sara"; just after she asked for it, also a name on its own."""
+    """The name in "my name is …" and "I'm Sara". meeting: she has just asked for it, so a name on its own counts too."""
     if name := options.name_in(text):
         return name
     said = CALL.sub("", " ".join(text.split())).strip()
@@ -105,14 +105,14 @@ def name_said(text: str, meeting: bool) -> str:
 
 
 def small(text: str, lang: str, meeting: bool = False) -> str:
-    """Her own ready words for it, or "". A new person's name is saved here; the name she already works with changes only on "call me …"."""
+    """Ready words for this, or "". It saves the name of a new person; a name she already knows changes only on "call me …"."""
     if name := name_said(text, meeting):
         known = options.owner()
         if not known or re.search(r"(?i)\bcall me\b|(?:^|\s)(?:نادني|ناديني|سمني|سميني)\s", text):
             options.save_person(name)
         return random.choice(MET[lang]).format(name) + (NEXT[lang] if not known else "")
     said = _clean(text)
-    for part in (said, _clean(LEAD.sub("", said))):          # "Hi Orbit, how are you?": what comes after the greeting is what he asks
+    for part in (said, _clean(LEAD.sub("", said))):          # "Hi Orbit, how are you?": the question is what comes after the greeting
         for rx, en, ar in SMALL:
             if rx.fullmatch(part):
                 if en and en[0] in (MADE["en"], NOT_YOU["en"]) and options.is_maker():
@@ -122,7 +122,7 @@ def small(text: str, lang: str, meeting: bool = False) -> str:
 
 
 class Spare:
-    """ask() never blocks and never raises; its answer comes through `told`: the words, or "" when it is nothing for the small model."""
+    """Asks the small model on a thread of its own. The answer comes through `told`: the words, or "" when this is nothing for the model."""
 
     def __init__(self, log=print, cmd: list[str] | None = None) -> None:
         self.log, self.cmd = log, cmd or [str(HELPER)]
@@ -131,7 +131,7 @@ class Spare:
         self.small = small
 
     def talks(self, text: str, lang: str) -> bool:
-        """Is this for the small model at all? It speaks no good Arabic, and it never gets work, or a question about today or about his things."""
+        """Is this for the small model at all? It speaks no good Arabic, and gets no work and no question about today or the user's own things."""
         from dialogue import tasky
         return not self.off and lang == "en" and not re.search(r"[\u0621-\u064a]", text) and len(text.split()) <= WORDS and not NOT_TALK.search(text) and not tasky(text)
 
@@ -153,14 +153,14 @@ class Spare:
         except (OSError, ValueError) as e:
             first = {"why": type(e).__name__}
         if not first.get("ready"):
-            self.off = str(first.get("why") or "no answer")      # Apple Intelligence is off or not on this Mac: her own words are left
+            self.off = str(first.get("why") or "no answer")      # Apple Intelligence is off or not on this Mac: the ready words are left
             self.log(f"[spare mind] only her own words: {self.off}")
             self.stop()
             return False
         return True
 
     def _line(self, wait: float) -> str:
-        """One line of the helper, or "" when it takes too long: then it is ended, so that a late answer is never taken for the next one."""
+        """One line of the helper. When it takes too long the helper is ended and this is "", so that a late answer is never taken for the next one."""
         p = self.p
         stuck = threading.Timer(wait, p.kill)
         stuck.start()

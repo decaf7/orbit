@@ -1,7 +1,7 @@
-"""The keyboards of this Mac: which key makes which letter, and switching between Arabic and English like a person does.
+"""The keyboards of this Mac: which key makes which letter, and switching between Arabic and English while typing.
 
-macOS answers these questions only on a program's first thread, and her tools run on others. So this file is also a little program of
-its own: one line in ("ar", "en", "back", "map", "now"), one line out. It puts the keyboard back when it ends, however it ends."""
+macOS answers these questions only on a program's first thread, and her tools run on others. So this file is also a small program:
+one line in ("ar", "en", "back", "map", "now"), one line out. It puts the user's keyboard back when it ends, however it ends."""
 from __future__ import annotations
 
 import json
@@ -25,7 +25,7 @@ class Unknown(LookupError):
 
 
 def pieces(text: str) -> list[tuple[str, str]]:
-    """[(language, words)] in typing order. Blanks, figures and signs stay with what came before them, as a hand would do."""
+    """[(language, words)] in typing order. Blanks, figures and signs stay with what came before them."""
     out: list[list[str]] = []
     for c in text:
         lang = "ar" if ARABIC.match(c) and not c.isdigit() else "en" if LATIN.match(c) else ""
@@ -38,8 +38,8 @@ def pieces(text: str) -> list[tuple[str, str]]:
 
 
 class Keyboards:
-    """Used from her hands. Without a helper, or without that keyboard on this Mac, letters are sent as they are: always right,
-    only without the switch."""
+    """Used from her hands. Without a helper, or without that keyboard on this Mac, letters are sent as they are: the text is right,
+    only the switch is missing."""
 
     def __init__(self, cmd: list[str] | None = None) -> None:
         self.cmd = cmd or [sys.executable, str(Path(__file__).resolve())]
@@ -82,15 +82,15 @@ class Keyboards:
 
 
 # ---- shortcuts ---------------------------------------------------------------------------------------------------------
-# A key press is sent as the number of a key, and macOS makes the letter of it with the keyboard that is active: key 0 is A on an
+# A key press is sent as the number of a key, and macOS makes the letter of it with the active keyboard: key 0 is A on an
 # American keyboard and Q on a French one, where Cmd+A would become Cmd+Q.
 _helper = Keyboards()                       # one for the whole program; nothing runs before it is needed
 _plain: tuple | None = None                 # the keyboards of this Mac, once it is known that shortcuts lie on all of them as on an American one
-_rest = 0.0                                 # no answer came: until then the American places are used
+_rest = 0.0                                 # no answer came: the helper isn't asked again before this time
 
 
 def enabled() -> tuple[str, ...]:
-    """The keyboards switched on in this Mac's settings, from the settings themselves: a few microseconds. () = unknown."""
+    """The keyboards switched on in this Mac's settings; reading them takes a few microseconds. () = unknown."""
     try:
         from CoreFoundation import CFPreferencesAppSynchronize, CFPreferencesCopyAppValue
         CFPreferencesAppSynchronize("com.apple.HIToolbox")
@@ -102,7 +102,7 @@ def enabled() -> tuple[str, ...]:
 
 def layout() -> dict:
     """The keyboard that is active now: {"cmd": {letter: key}, "plain": {letter: [key, shift]}}, or {} when the American places are right.
-    Asked for every shortcut, because he may have switched it a moment ago; not at all when it makes no difference on this Mac."""
+    Asked for every shortcut, because the user may just have switched it; not at all when it makes no difference on this Mac."""
     global _plain, _rest
     his = enabled()
     if his and (his == _plain or LIKE_US.issuperset(his)) or time.monotonic() < _rest:
@@ -116,7 +116,7 @@ def layout() -> dict:
 
 
 def warm() -> None:
-    """The helper needs a moment to start: not in the middle of the first shortcut."""
+    """Starts the helper early, so that the first shortcut doesn't wait for it."""
     if not LIKE_US.issuperset(enabled() or ("?",)):
         threading.Thread(target=layout, daemon=True).start()
 
@@ -180,7 +180,7 @@ def described(data: bytes) -> dict:
 
 def main() -> None:
     from dock_icon import no_icon
-    no_icon()                               # else a rocket jumps in his Dock whenever she types
+    no_icon()                               # else an icon jumps in the Dock whenever she types
     from Foundation import NSDate, NSRunLoop
     d = _carbon()
     get = lambda s, k: d["TISGetInputSourceProperty"](s, d[k])
@@ -202,14 +202,14 @@ def main() -> None:
         return known[name(s)]
 
     def active() -> dict:
-        """The active layout. "same" only if every keyboard he can switch to has its shortcuts in the American places."""
+        """The active layout. "same" only if every keyboard the user can switch to has its shortcuts in the American places."""
         s = d["TISCopyCurrentKeyboardLayoutInputSource"]()
         every = [x for x in d["TISCreateInputSourceList"](None, False) or [] if get(x, "kTISPropertyUnicodeKeyLayoutData") is not None]
         return {**about(s), "same": all(about(x)["same"] for x in [s, *every])}
     try:
         for line in sys.stdin:
             word, back = line.strip(), {"ok": False}
-            if word == "now":                       # only a turn of the run loop tells this program that he switched
+            if word == "now":                       # only a turn of the run loop tells this program that the user switched
                 NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.002))
             if word == "map":
                 back = {k: _letters(bytes(get(s, "kTISPropertyUnicodeKeyLayoutData"))) for k, s in boards.items()}
@@ -222,7 +222,7 @@ def main() -> None:
                 back = {"ok": name(cur) == name(boards[word]) or d["TISSelectInputSource"](boards[word]) == 0}
                 mine = name(boards[word])
             elif word == "back" and his is not None:
-                if name(now()) == mine:             # he may have switched it himself meanwhile: that stays
+                if name(now()) == mine:             # the user may have switched it meanwhile: that stays
                     d["TISSelectInputSource"](his)
                 his, back = None, {"ok": True}
             if word != "now":

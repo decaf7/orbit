@@ -1,4 +1,4 @@
-"""Tools for keeping things in sight, turning video into text, his taste, and who follows him."""
+"""Tools for keeping things in sight, turning video into text, the user's taste, and who follows them."""
 from __future__ import annotations
 
 import functools
@@ -112,7 +112,8 @@ def small(path: Path) -> bytes:
 
 def shown(jpeg: bytes):
     """A picture the way a tool hands it to Claude."""
-    from mcp.server.mcpserver import Image      # not at the top: the app reads NAMES from this file, and the server's package takes a quarter of a second
+    # not at the top: the app reads NAMES from this file, and the server's package takes a quarter of a second
+    from mcp.server.mcpserver import Image
     return Image(data=jpeg, format="jpeg")
 
 
@@ -185,7 +186,8 @@ def _start_claude(message: str) -> str:
     import crew_hook
     from options import WORKDIR
     text = "Orbit here: " + message.strip()
-    fd, name = tempfile.mkstemp(prefix="orbit-asks-", suffix=".txt")          # private; a long line typed into a shell gets cut off
+    # private; a long line typed into a shell gets cut off
+    fd, name = tempfile.mkstemp(prefix="orbit-asks-", suffix=".txt")
     with os.fdopen(fd, "w") as f:
         f.write(text)
     crew_hook.sent(text)

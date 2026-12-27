@@ -1,7 +1,7 @@
 """Motion for her face: springs that can be redirected at any moment, and small easing helpers.
 
-Pure maths, no drawing and no clock of its own: every step gets its dt from the caller, so the same
-code runs on the display link and, frame by frame, in the tests.
+No drawing and no clock of its own: every step gets its dt from the caller, so the same code runs
+on the display link and, frame by frame, in the tests.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from dataclasses import dataclass
 
 @dataclass(slots=True)
 class Spring:
-    """One value that moves to `target`. A new target keeps the current position AND speed, so nothing
-    ever jumps or stops dead. response = seconds it roughly takes, damping 1 = no overshoot."""
+    """One value that moves to `target`. A new target keeps the current position and speed, so nothing
+    jumps or stops dead. response = seconds it roughly takes, damping 1 = no overshoot."""
 
     value: float = 0.0
     response: float = 0.35
@@ -34,7 +34,7 @@ class Spring:
         return self.value != self.target or self.speed != 0.0
 
     def step(self, dt: float) -> bool:
-        """Exact solution of the spring, so a late frame can never make it explode. True while moving."""
+        """The exact solution, so a late frame can't make it explode. True while moving."""
         if not self.moving():
             return False
         w = 2 * math.pi / max(0.01, self.response)
@@ -85,8 +85,8 @@ def is_rtl(text: str) -> bool:
 
 
 class Glide(Spring):
-    """A spring that also sets off gently: what it chases moves to the target first, within ~50 ms.
-    A plain spring starts with its full pull, which on a long way reads as a kick."""
+    """A spring that also starts gently: what it chases moves to the target first, within ~50 ms.
+    A plain spring starts with its full pull, which on a long way looks like a kick."""
 
     def __init__(self, value: float, response: float = 0.4, lead: float = 20.0, eps: float = 0.01):
         super().__init__(value, response, eps=eps)

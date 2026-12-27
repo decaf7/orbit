@@ -1,6 +1,6 @@
-"""Small films on this Mac: scenes with pictures or clips, her voice, moving shots, captions and music, put together into one file.
+"""Small films on this Mac: scenes with pictures or clips, Orbit's voice, moving shots, captions and music, put together into one file.
 
-Runs as a program of its own (film.py FOLDER), so stop ends all of it and she can go on talking. FOLDER holds plan.json; every
+Runs as a program of its own (film.py FOLDER), so "stop" ends all of it and Orbit can go on talking. FOLDER holds plan.json; every
 picture and every spoken line is kept there, so a change to one scene makes only that scene again."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ SIZE = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080)}
 DRAWN = {"wide": "film", "tall": "reel", "square": "square"}
 MOVES = ("in", "out", "left", "right", "up", "still")
 FPS, SR, CROSS = 30, 48000, 0.5
-LEAD, TAIL = 0.45, 0.7          # quiet before and after the words of a scene
+LEAD, TAIL = 0.45, 0.7          # seconds of quiet before and after the words of a scene
 MOST, LONGEST = 24, 240.0
 CLIPS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 PICTURES = {".png", ".jpg", ".jpeg", ".heic", ".webp", ".tiff"}
@@ -37,7 +37,7 @@ class Stopped(Exception):
 
 
 def check(plan: dict) -> dict:
-    """The plan with everything filled in, or one sentence about what is wrong."""
+    """The plan with everything filled in; Trouble with one sentence about what is wrong."""
     scenes = plan.get("scenes")
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= MOST:
         raise Trouble(f"a film needs 1 to {MOST} scenes")
@@ -77,7 +77,7 @@ def guess(plan: dict) -> float:
 
 
 def work_time(plan: dict) -> float:
-    """Seconds it will take to make, roughly, as measured on this Mac."""
+    """Seconds it will take to make, roughly, from measured times."""
     said = any(s.get("say") for s in plan["scenes"])
     return 23 * sum("show" in s for s in plan["scenes"]) + (15 if said else 0) + 1.6 * guess(plan) + 5
 
@@ -122,7 +122,7 @@ def working(folder: Path) -> bool:
 
 
 def tell(folder: Path, end: dict) -> None:
-    """She says by herself that it is there, and it opens; after a stop she says nothing."""
+    """Orbit says by herself that it is there, and it opens; after a stop she says nothing."""
     import downloader
     try:
         plan = json.loads((folder / "plan.json").read_text())
@@ -153,7 +153,7 @@ def name_of(*what) -> str:
 # ---- her voice ----------------------------------------------------------------------------------------------------
 def speak(lines: list[tuple[str, str, Path]], stop=ask_stop, cmd: list[str] | None = None, voices: dict | None = None,
           ready=None) -> None:
-    """(words, language, file) -> one sound file each, in the voice she has now. ready(sentence, of how many, sound): each one as soon as it is made."""
+    """(words, language, file) -> one sound file each, in her voice of now. ready(sentence, of how many, sound): each one as soon as it is made."""
     import threading
     import soundfile as sf
     import mouth
@@ -212,7 +212,7 @@ def speak(lines: list[tuple[str, str, Path]], stop=ask_stop, cmd: list[str] | No
 
 # ---- words on the picture --------------------------------------------------------------------------------------------
 def lettering(text: str, width: int, size: float, heavy: bool = False):
-    """Words as a see-through picture, written by the Mac itself: Arabic joins and runs the right way, mixed lines too."""
+    """Words as a see-through picture, drawn by macOS: Arabic joins and runs the right way, in mixed lines too."""
     import AppKit as A
     from PIL import Image
     font = A.NSFont.systemFontOfSize_weight_(size, A.NSFontWeightBold if heavy else A.NSFontWeightSemibold)
@@ -345,7 +345,7 @@ def decode(file: Path) -> np.ndarray:
 
 
 def mix(total: float, voice: list[tuple[float, np.ndarray]], music: Path | None) -> np.ndarray:
-    """Her voice in front; the music makes room while she speaks and comes back after."""
+    """The voice in front; the music makes room while she speaks and comes back after."""
     n = int(total * SR)
     said, out = np.zeros(n, np.float32), np.zeros((n, 2), np.float32)
     for t, a in voice:
@@ -491,7 +491,7 @@ def render(folder: Path, plans: list[dict], size: tuple[int, int], total: float,
 
 
 def sheet(film: Path, to: Path, n: int = 6) -> Path:
-    """A few moments of it side by side, so she can look at what she made."""
+    """A few moments of it side by side, so Claude can look at what was made."""
     sec = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(film)], capture_output=True, text=True).stdout or 1)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(film), "-vf", f"fps={n}/{sec:.3f},scale=426:-2,tile=3x{(n + 2) // 3}", "-frames:v", "1", str(to)],
                    check=True, stdin=subprocess.DEVNULL)

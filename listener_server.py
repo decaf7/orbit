@@ -1,9 +1,9 @@
-"""The careful listener's own process (started by listener.py, runs in ~/.orbit/ears-venv).
+"""The second listener's own process (started by listener.py, runs in ~/.orbit/ears-venv).
 
-It has its own process because it needs newer packages than the app, and so that a crash here never takes her
-ears down.
+It needs newer packages than the app, and a crash here must not stop her from hearing.
 
-stdin:   one JSON line {"id":n, "n":samples, "prefer":"en"|"ar", "only":he speaks no other, "by":unix time}, then n float32 (16 kHz mono)
+stdin:   one JSON line {"id":n, "n":samples, "prefer":"en"|"ar", "only":no other language is spoken, "by":unix time}, then n float32 (16 kHz mono)
+         {"warm":true} runs the model once and gets no answer
 stdout:  one JSON line per request {"id":n, "text":str, "lang":"en"|"ar", "conf":0..1, "ns":0..1, "ms":int}
          and "unsure": true when the words are a guess; ns = how sure it is that nobody spoke
          {"id":n, "late":true} when nobody waits for that answer any more; {"id":n, "error":str}
@@ -28,17 +28,17 @@ import model_versions
 
 SR = 16000
 MODEL = os.environ.get("ORBIT_SECOND_MODEL", model_versions.EARS.place)
-# Exact versions, so an update on the net can never change how she hears.
+# Exact versions, so an update on the net can't change how she hears.
 PINNED = {p.place: p.version for p in (model_versions.EARS, model_versions.EARS_SMALL)}
-NO_SPEECH = 0.5        # the model ends at once when nobody speaks; its chance of that above this: no words
+NO_SPEECH = 0.5        # no words when the model's chance that nobody speaks is above this
 QUIET = 0.0010         # softer than this from start to end is an empty room
-LEAN = 0.02            # his language keeps the sentence unless the other one fits better than this
-UNSURE = 0.62          # real speech scored 0.74 and up in tests, a sneeze heard as a word 0.55
+LEAN = 0.02            # the preferred language keeps the sentence unless the other one fits better than this
+UNSURE = 0.62          # speech scored 0.74 and up in tests, a sneeze heard as a word 0.55
 PIECE = 30 * SR        # longer turns are cut at a quiet spot
 
 
 def folder(name: str) -> str:
-    """The model on this disk. Raises when it was never downloaded; it is not fetched while he waits."""
+    """The model on this disk. Raises when it was never downloaded; nothing is fetched while the user waits."""
     from huggingface_hub import snapshot_download
     return snapshot_download(name, revision=PINNED.get(name), local_files_only=True)
 
@@ -64,7 +64,7 @@ def pieces(x: np.ndarray) -> list[np.ndarray]:
 
 
 def loops(text: str) -> bool:
-    """The same few words over and over: what a decoder does with noise or a song, not what a person says."""
+    """The same few words over and over: what a decoder makes of noise or a song, not what a person says."""
     w = re.sub(r"[^\w\s]", " ", text.lower()).split()
     if len(w) >= 12 and len(set(w)) / len(w) < 0.3:
         return True
@@ -76,9 +76,11 @@ class Engine:
         import mlx.core as mx
         from mlx_audio.stt import load
         self.mx = mx
-        mx.set_cache_limit(16 << 20)                 # kept for reuse inside one sentence: measured on 76 clips, 120 MB less at rest and 140 at the peak, the same words, 3 ms more
+        # kept for reuse inside one sentence. Measured on 76 clips: 120 MB less at rest, 140 MB less at the peak, the same words, 3 ms more
+        mx.set_cache_limit(16 << 20)
         self.m = load(folder(name), lazy=True)
-        for head in ("word_timestamp_head", "word_boundary_head"):      # they say when each word was spoken; nobody here asks: 81 MB that never come in
+        # they say when each word was spoken, which nobody here asks: 81 MB that are never loaded
+        for head in ("word_timestamp_head", "word_boundary_head"):
             self.m.pop(head, None)
         self.m._alignment_tokenizer = None
         mx.eval(self.m.parameters())
@@ -143,7 +145,8 @@ class Engine:
         for i, part in enumerate(pieces(x)):
             budget = min(self.limit, int(24 + len(part) / SR * 14))      # nobody says more than that
             memory, valid = self._encode(part)
-            langs = [prefer, other] if i == 0 and not only else [lang]   # one turn is in one main language. only: he speaks no other
+            # one turn is in one main language
+            langs = [prefer, other] if i == 0 and not only else [lang]
             rows = self._decode(memory, valid, langs, budget)
             best = 0
             if len(rows) == 2 and rows[1][1] > rows[0][1] + LEAN:
@@ -168,13 +171,13 @@ class Engine:
 
 
 def main() -> None:
-    # Libraries print. Only answers may go to the real stdout, or one stray line would break the conversation.
+    # Libraries print. Only answers may go to the real stdout, one stray line would break the protocol.
     out = os.fdopen(os.dup(1), "w", buffering=1, encoding="utf-8")
     os.dup2(2, 1)
     say = lambda d: out.write(json.dumps(d, ensure_ascii=False) + "\n")
     t0 = time.perf_counter()
     try:
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")     # nothing is looked up on the net while he talks
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")     # nothing is looked up on the net while the user talks
         e = Engine()
         e.warm()
     except Exception as err:
@@ -213,7 +216,8 @@ def check_clips(folder: Path) -> None:
         with wave.open(str(f)) as w:
             a, sr = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768, w.getframerate()
         a = np.pad(resample_poly(a, SR, sr).astype(np.float32), SR // 2)
-        rows = e.hear(a, f.name[:2], raw=True).get("rows") or [("", "")]        # the first row is in the language it should be in
+        # the first row is in the language it should be in
+        rows = e.hear(a, f.name[:2], raw=True).get("rows") or [("", "")]
         out[f.name] = rows[0][1]
     (folder / "heard.json").write_text(json.dumps(out, ensure_ascii=False))
 

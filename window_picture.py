@@ -1,6 +1,6 @@
-"""Her eyes. Before, not one sentence reached her mind with a picture: she knew the names of buttons and the words, but no photo,
-film, colour, game or layout. Now a small picture is taken the moment he begins to speak, so nobody waits for it, and goes along with his
-sentence, but only when the screen looks different from what she saw last. Pictures stay in memory and are never saved."""
+"""Her eyes: a small picture of the screen, taken the moment the user begins to speak, so nobody waits for it. It goes along
+with the sentence, but only when the screen looks different from what she saw last. Pictures stay in memory and are never saved.
+"""
 from __future__ import annotations
 
 import base64
@@ -22,7 +22,7 @@ class Eyes:
         self.lock, self.busy, self.got, self.known = threading.Lock(), None, (-1e9, None, b""), b""
 
     def start(self) -> None:
-        """He begins to speak: look."""
+        """The user begins to speak: look."""
         with self.lock:
             if self.busy and self.busy.is_alive() or self.now() - self.got[0] < 0.8:
                 return
@@ -65,13 +65,13 @@ class Eyes:
 
 
 def words_tell(seen: str) -> bool:
-    """Do the words of the app (window_text.View) say what happened? Not in a photo, a film, a game, a drawing, a map: there is nothing to read or nothing new."""
+    """Do the words of the app (window_text.View) say what happened? In a photo, a film, a game or a map there is nothing to read or nothing new."""
     return seen.count("“") >= 7 and "nothing changed.]" not in seen and "nothing new.]" not in seen
 
 
 class After:
-    """What she sees after something she did: a small picture by itself, but only when the screen really changed and the words don't tell it.
-    Before, she often stopped in the middle of her work only to look, 1.6 s and a whole step of thinking each time."""
+    """What she sees after something she did: a small picture by itself, but only when the screen changed and the words don't tell it.
+    Without it she stops in the middle of her work only to look, 1.6 s and a whole step of thinking each time."""
     WIDE, CHANGED, MOST, SPAN = 768, 0.02, 12, 120.0      # about 490 tokens each; never more than 12 in two minutes
 
     def __init__(self, grab, front=lambda: "", on=lambda: True, now=time.monotonic) -> None:

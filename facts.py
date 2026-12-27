@@ -1,4 +1,4 @@
-"""What really happens while he uses her, in numbers: first word, tasks, mistakes, GPU and memory of her own parts. Never a word he said.
+"""What really happens while Orbit is used, in numbers: first word, tasks, mistakes, GPU and memory of her own parts. Never a word that was said.
 Read it: .venv/bin/python -I facts.py [days]"""
 from __future__ import annotations
 
@@ -107,13 +107,13 @@ def _procs(root: int) -> dict[int, tuple[int, float, str]]:
         path, _, rest = b.partition(b"\0")
         args = rest.lstrip(b"\0").split(b"\0")[:int.from_bytes(raw.raw[:4], "little")]              # the arguments only, never what is in its environment
         use = (c.c_uint64 * 64)()
-        lib.proc_pid_rusage(pid, 4, c.byref(use))                       # [9] is what it costs him (phys_footprint, as Activity Monitor says it); until 27 Dec 2026 this was [8], resident
+        lib.proc_pid_rusage(pid, 4, c.byref(use))                       # [9] is phys_footprint, the number Activity Monitor shows; [8] would be resident memory
         out[pid] = up.get(pid, 0), use[9] / 1024 ** 2, b" ".join(args).decode(errors="ignore")
     return out
 
 
 def family(root: int) -> dict[int, tuple[str, float]]:
-    """She and everything she started: pid -> (which part, memory in MB)."""
+    """Orbit and everything she started: pid -> (which part, memory in MB)."""
     try:
         rows = _procs(root)
     except (AttributeError, OSError, ValueError):
@@ -133,8 +133,8 @@ def family(root: int) -> dict[int, tuple[str, float]]:
 
 def room(root: int, cpu: dict[int, float], secs: float) -> dict[str, float]:
     """The memory of each of her parts (graphics memory included), her processor use since the last look, and how full the Mac is. cpu is updated.
-    res: the largest resident size of one of her processes and whose it is; these share pages, so they are never added up. An engine is one process, so it
-    has its own (voice_res): far below its memory, macOS has squeezed it, and it needs a moment before it speaks or hears again."""
+    res: the largest resident size of one of her processes and whose it is; processes share pages, so these are never added up. An engine is one
+    process with a number of its own (voice_res): far below its memory, macOS has squeezed it, and it needs a moment before it speaks or hears again."""
     out: dict[str, float] = collections.Counter()
     engines: dict[str, int] = {}
     used, most = 0.0, (0.0, "")
@@ -174,14 +174,14 @@ class Facts:
             self.log(f"✗ facts: {e}")
 
     def watch(self, busy=lambda: "") -> None:
-        """Every ten seconds, in its own thread: a line for each jump, and one every five minutes."""
+        """In its own thread, every ten seconds, or every minute on a strained Mac: a line for each jump, and one at every 30th look."""
         def run() -> None:
             before, last, shares, n = None, 0.0, [], 0
             cpu, looked, was, most = {}, time.monotonic(), 1, 0.0
             while not self.stop.wait(EVERY * (6 if health.strained() else 1)):
                 try:
                     now, t = gpu(), time.monotonic()
-                    if n % 3 == 0:                      # twice a minute: her memory; written down every five minutes, at a new peak, and when the Mac gets fuller
+                    if n % 3 == 0:                      # every third look: her memory; written down at every 30th, at a new peak, and when the memory pressure changes
                         r = room(os.getpid(), cpu, t - looked)
                         looked = t
                         if n % 30 == 0 or r["pressure"] != was or r.get("mb", 0) > most * 1.15:

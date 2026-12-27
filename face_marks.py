@@ -1,8 +1,7 @@
 """Things she draws on the screen: teaching marks (circle, arrow, box, note), click ripples, her pointer.
 
-Marks draw themselves on in about a quarter of a second, look placed by hand but stay sharp, keep off the
-thing they point at, and fade. Each is a coloured line over a thin dark one, so it reads on any page.
-"""
+Marks draw themselves on in about a quarter of a second, look placed by hand but stay sharp, keep off the thing they point at, and fade. Each is a coloured line
+over a thin dark one, so it reads on any page."""
 
 from __future__ import annotations
 
@@ -26,8 +25,7 @@ COLORS = {
 
 
 def ring_path(x: float, y: float, r: float):
-    """A circle as a hand draws it: it starts at the upper left and its end passes the start, a little
-    further out."""
+    """A circle as a hand draws it: it starts at the upper left, and its end passes the start a little further out."""
     p, n, start = Q.CGPathCreateMutable(), 72, math.radians(-128)
     for i in range(n + 1):
         t = i / n
@@ -202,7 +200,7 @@ class Mark:
 
 
 class Badge:
-    """A small number on a button. All of them come at once and stand still: nothing to draw again until they go."""
+    """A small number on a button. All of them come at once and stand still, so nothing is drawn again until they go."""
     lines: list = []
     label = None
 

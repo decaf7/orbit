@@ -1,8 +1,8 @@
-"""Watch me once: Dev does a job, she notes what he pressed, opened and wrote, and it becomes a routine she repeats without any AI call.
+"""Watch me once: the user does a job, she notes what was pressed, opened and written, and it becomes a routine she repeats without any AI call.
 
-Only while he asked for it, never longer than ten minutes, with a note on his screen the whole time. Controls are kept by their names, not
-by places on the screen. What he types is never read key by key: the field is read once, when he leaves it, and never a password field,
-a card or a code. Presses that send, buy, delete or post are noted as "his", and never become a step."""
+Only when asked, never longer than ten minutes, with a note on the screen the whole time. Controls are kept by their names, not
+by places on the screen. Typing is never read key by key: the field is read once, when the user leaves it, and never a password
+field, a card or a code. Presses that send, buy, delete or post stay the user's to do, and never become a step."""
 from __future__ import annotations
 
 import queue
@@ -22,11 +22,11 @@ OWN = re.compile(r"orbit|python", re.I)
 
 
 class Notes:
-    """What he did, as steps. No Mac in here: tests feed it by hand."""
+    """What the user did, as steps. Nothing here touches the Mac: tests feed it by hand."""
 
     def __init__(self) -> None:
         self.steps: list[dict] = []
-        self.his: list[str] = []            # what stays his to do
+        self.his: list[str] = []            # what stays the user's to do
         self.unclear: list[str] = []
         self.app = ""
 
@@ -76,13 +76,13 @@ class Notes:
 
 
 class Watcher:
-    """Looks on through a listen-only tap: it can't change or hold back anything he does."""
+    """Looks on through a listen-only tap: it can't change or hold back anything the user does."""
 
     def __init__(self, show=lambda text: None) -> None:
         self.show, self.notes, self.on = show, Notes(), False
         self._q: queue.Queue = queue.Queue()
         self._loop = None
-        self._field = None              # (element, its name): where he is typing now
+        self._field = None              # (element, its name): where the user is typing now
 
     def start(self) -> str:
         if self.on:
@@ -222,7 +222,7 @@ class Watcher:
 
 
 def _letter(code: int) -> str:
-    """The key of a shortcut: by the keyboard that is active, else by its place on an American one, the same on an Arabic one."""
+    """The key of a shortcut: by the active keyboard, else by its place on an American one, which is the same on an Arabic one."""
     table = {0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y",
              17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 25: "9", 26: "7", 28: "8", 29: "0", 31: "o", 32: "u", 34: "i", 35: "p",
              36: "return", 37: "l", 38: "j", 40: "k", 45: "n", 46: "m", 48: "tab", 49: "space", 51: "delete", 123: "left", 124: "right", 125: "down", 126: "up"}

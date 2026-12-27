@@ -9,8 +9,8 @@ LOW_BATTERY, LOW_GB, HEAVY = 12, 10, 150        # percent, gigabytes, percent of
 
 
 def strained() -> bool:
-    """The Mac is hot, or he has switched Low Power Mode on: work that nobody waits for can wait. Her voice, her hearing and what he asks for never do.
-    Costs about a microsecond."""
+    """The Mac is hot, or Low Power Mode is on: work that nobody waits for can wait. Her voice, her hearing and what the user asks for never do. Costs about a
+    microsecond."""
     try:
         from Foundation import NSProcessInfo
         p = NSProcessInfo.processInfo()
@@ -61,7 +61,7 @@ def trouble(f: dict) -> list[tuple[str, dict]]:
 
 
 class Health:
-    """Says each thing once; again only after hours, or when it was fine in between and came back much later."""
+    """Says each thing once, and again after six hours at the earliest."""
 
     def __init__(self, tell, look=look, now=time.monotonic) -> None:
         self.tell, self.look, self.now = tell, look, now

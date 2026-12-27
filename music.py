@@ -1,5 +1,5 @@
-"""Music without thinking: a song she chooses, another one than this, one by name. Spotify when it is here and signed in, else YouTube at once.
-Asking her mind for this took 10 to 60 seconds: it chose, searched, looked at the page and clicked."""
+"""Music without asking her mind, which takes 10 to 60 seconds: a song she chooses, another one than this, one by name. Spotify when it is here and signed in,
+else YouTube."""
 from __future__ import annotations
 
 import random
@@ -54,7 +54,7 @@ def mark(song: bool) -> None:
 
 
 def only_music(apps: list[str] | None) -> bool:
-    """Nothing but music plays. A song is no film: she keeps her voice and hears him without her name."""
+    """Nothing but music plays. A song is no film: she keeps her voice and listens without being called by name."""
     import actions
     return bool(apps) and all(a in ("Spotify", "Music") or a in actions.BROWSERS and SONG.exists() for a in apps)
 
@@ -88,7 +88,7 @@ def _next() -> None:
 
 
 def play(what: str, kind: str = "", stop=lambda: False, only: bool = False, has=here, tube=_tube, find=spotify.play, clock=time.monotonic) -> tuple[bool, str]:
-    """By name. only: he said "on Spotify"."""
+    """By name. only: "on Spotify" was said."""
     global _shut
     if not what.strip():
         return choose(stop, has=has, clock=clock)
@@ -97,7 +97,7 @@ def play(what: str, kind: str = "", stop=lambda: False, only: bool = False, has=
     if not only and clock() - _shut < SHUT:
         return tube(what)
     ok, said = find(what, kind, stop)
-    if not ok and said != "Stopped." and "did not come up" in said and not only:       # signed out, or it hangs: he wants music, not a reason
+    if not ok and said != "Stopped." and "did not come up" in said and not only:       # signed out, or it hangs: the user wants music, not a reason
         _shut = clock()
         return tube(what)
     return ok, said

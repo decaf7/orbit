@@ -1,6 +1,5 @@
-"""Puts BlackHole on the Mac, the free sound cable that voice messages and her voice in calls need. It comes from its makers, is checked, and macOS
-itself asks for the Mac's password; Orbit never sees it. Used by the card "Let the others hear me" (connections.py) and by the setup, which runs this file by itself
-right at its start: the one question of the Mac comes while somebody still sits there, and not alone in the middle of a long download."""
+"""Installs BlackHole, the free sound cable that voice messages and Orbit's voice in calls need. macOS itself asks for the password; Orbit never sees it.
+The card "Let the others hear me" (connections.py) uses it, and setup.sh runs it early, while somebody still sits in front of the Mac."""
 from __future__ import annotations
 
 import hashlib
@@ -11,12 +10,12 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-FILE = "https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg"         # exactly this one, as its makers published it
+FILE = "https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg"         # one fixed version; SUM is its checksum
 SUM = "57b540f27a3e29c37e310e01bee0fdfab76733087e47f997ef9dccf851400dcf"
 DRIVERS = Path("/Library/Audio/Plug-Ins/HAL")
 MAKER = "Developer ID Installer: Existential Audio Inc. (Q5C99V536K)"
-AGENT = "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X)"        # its site refuses a program that doesn't say what it is
-# As the Mac's owner allowed it: a copy nobody else can change is checked once more, installed, and the sound system looks again, so no restart is needed.
+AGENT = "Mozilla/5.0 (Macintosh; Apple Silicon Mac OS X)"        # the site refuses a program that doesn't say what it is
+# Runs as root. It checks and installs a copy that nobody else can change; coreaudiod starts again, so the Mac needs no restart.
 ROOT = """on run argv
   set {pkg, sum, why} to argv
   do shell script "set -e; d=$(/usr/bin/mktemp -d); trap '/bin/rm -f \\"$d/c.pkg\\"; /bin/rmdir \\"$d\\"' EXIT; /bin/cp " & quoted form of pkg & " \\"$d/c.pkg\\"; " & ¬
@@ -27,17 +26,17 @@ WHY = {"en": "Orbit wants to add BlackHole, the free sound cable for voice messa
 
 
 class NotNow(Exception):
-    """He closed the password question. That is an answer, not a fault."""
+    """The password question was closed or never answered. That is a decision, not a fault."""
 
 
 def _trust() -> ssl.SSLContext:
-    """Whom to believe on the net: macOS keeps the list in this file, and Orbit's own Python doesn't look there by itself."""
+    """macOS keeps its list of trusted certificates in this file, and Orbit's own Python doesn't look there by itself."""
     return ssl.create_default_context(cafile="/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)
 
 
 def fetch(folder: Path) -> tuple[Path, str]:
-    """The installer and its checksum. Nothing is kept that isn't exactly that file, signed by its makers. Only Python's own parts are used: at the start of the
-    setup there is nothing else yet."""
+    """(the installer, its checksum). A file with another checksum or signature is deleted. Only Python's own modules: at this point of the setup
+    nothing else is installed."""
     file = folder / "BlackHole.pkg"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
@@ -55,7 +54,7 @@ def fetch(folder: Path) -> tuple[Path, str]:
 
 
 def install(folder: Path, lang: str = "en", wait: float = 900) -> None:
-    """Returns when it is on the Mac. NotNow when he said no; any other error says what went wrong."""
+    """Returns when it is installed. NotNow: no password was given. Any other error says what went wrong."""
     file, sum_ = fetch(folder)
     try:
         r = subprocess.run(["/usr/bin/osascript", "-e", ROOT, str(file), sum_, WHY[lang]], capture_output=True, text=True, timeout=wait, stdin=subprocess.DEVNULL)
@@ -70,11 +69,11 @@ def install(folder: Path, lang: str = "en", wait: float = 900) -> None:
 
 
 def setup(folder: Path, say=print, wait: float = 240) -> None:
-    """One step of the setup. Whatever happens here, the rest goes on; what begins with "! " tells what was left out."""
+    """One step of the setup, which goes on whatever happens here. A line that begins with "! " says what was left out."""
     if any(DRIVERS.glob("BlackHole*.driver")):
         return say("voice messages are ready")
     say("getting BlackHole, the sound cable")
-    for last in (False, True):                          # the net can stumble once
+    for last in (False, True):                          # a second try, in case the net only stumbled
         try:
             say("your Mac asks for its password now, to add BlackHole")
             install(folder, wait=wait)

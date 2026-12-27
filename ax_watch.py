@@ -1,9 +1,8 @@
 """What an action changed, and the moment it did.
 
-Apps announce through Accessibility that a window opened, the cursor moved or a value changed. Notices
-listens to one app while her hands are busy, so a step can go on the moment something happens instead of
-after a fixed pause. look() is a cheap reading of what matters; difference() puts two of them in words.
-"""
+Apps announce through Accessibility that a window opened, the cursor moved or a value changed. Notices listens to one app
+while Orbit works in it, so a step can go on at once instead of after a fixed pause. look() reads what matters, difference()
+puts two of these readings into words."""
 from __future__ import annotations
 
 import sys
@@ -24,8 +23,7 @@ NAMES = ("AXFocusedWindowChanged", "AXFocusedUIElementChanged", "AXWindowCreated
 
 
 class Notices:
-    """Listens to one app at a time. Without permission, or for an app that refuses, `on` stays False and
-    every wait simply lasts its full time, as if it were a plain pause."""
+    """Listens to one app at a time. Without the permission, or when the app refuses, `on` stays False and every wait lasts its full time."""
 
     def __init__(self) -> None:
         self._bell = threading.Condition()
@@ -35,7 +33,7 @@ class Notices:
 
     def _run(self, ready: threading.Event) -> None:
         self._loop = Q.CFRunLoopGetCurrent()
-        # A run loop with nothing in it ends at once; this timer only keeps it alive.
+        # a run loop with nothing in it ends at once; this timer keeps it alive
         Q.CFRunLoopAddTimer(self._loop, Q.CFRunLoopTimerCreate(None, 0, 3600, 0, 0, lambda *_: None, None),
                             Q.kCFRunLoopDefaultMode)
         ready.set()
@@ -67,13 +65,13 @@ class Notices:
         self._obs, self.on = obs, any(taken)
 
     def leave(self) -> None:
-        """Stop listening: a busy web page announces something many times a second."""
+        """Stops listening: a busy web page announces something many times a second."""
         if self._obs is not None:
             Q.CFRunLoopRemoveSource(self._loop, AX.AXObserverGetRunLoopSource(self._obs), Q.kCFRunLoopDefaultMode)
         self._obs, self.pid, self.on = None, 0, False
 
     def wait(self, since: int, seconds: float) -> bool:
-        """Until something was announced after `since` (a value of .count), or the time is up."""
+        """Waits for an announcement after `since` (a value of .count). False when the time is up."""
         with self._bell:
             return self._bell.wait_for(lambda: self.count > since, seconds)
 
@@ -89,7 +87,7 @@ def _callback(_obs, _el, name, _ref):
     notices.heard(name)
 
 
-# ---- what is there now ---------------------------------------------------------------------------------------
+# ---- what is there now ----
 @dataclass
 class Look:
     app: str = ""
@@ -97,8 +95,8 @@ class Look:
     window: object = None
     title: str = ""
     dialog: bool = False
-    sheet: str | None = None        # the name of an open sheet; None = there is none
-    box: object = None              # the sheet, or the alert, that has to be answered before anything else in the app
+    sheet: str | None = None        # the name of the open sheet, None without one
+    box: object = None              # the sheet or alert that has to be answered first
     windows: int = 0
     focus: object = None
     focus_name: str = ""
@@ -129,7 +127,7 @@ def look(pid: int | None = None, el=None) -> Look:
 
 
 def inside(box, seconds: float = 0.25) -> tuple[str, list]:
-    """(its words in one line, the controls in it) of a dialog."""
+    """(the words of a dialog in one line, its controls)."""
     items, _ = ax_tree._walk(box, time.monotonic() + seconds)
     says = _clean(_attr(box, "AXTitle"))
     for it in items:
@@ -143,7 +141,7 @@ def _named(kind: str, name: str) -> str:
 
 
 def difference(a: Look, b: Look, heard: list[str] = ()) -> str:
-    """What is different, most important first, in a few words. Empty when nothing is."""
+    """What changed, the most important first, in a few words. "" when nothing did."""
     if a.pid != b.pid:
         return f"{b.app} is in front now"
     if a.sheet is None and b.sheet is not None:

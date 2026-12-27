@@ -1,10 +1,8 @@
 """"Tell me when...": waits for something on this Mac and says so, once.
 
-Her tools add watches to a small file; one Watcher (in main.py) looks after them, so they survive a
-restart of either side. A check is always something cheap and local: a file, a process, a window, the
-text in a window, a page, the battery, the clock. No AI call. Between checks the thread sleeps, and a
-check that turns out to be slow is simply done less often, so waiting costs next to nothing.
-"""
+Her tools add watches to a small file; one Watcher (started by app.py) looks after them, so they survive a restart of either side. A check is always cheap and
+local: a file, a process, a window and its text, a page, the battery, the clock. It never asks an AI. Between checks the thread sleeps, and a slow check is done
+less often."""
 from __future__ import annotations
 
 import ctypes
@@ -33,7 +31,7 @@ from routines import JsonFile, Refused
 FOLDER = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "watch"
 MOST, HOURS, MOST_HOURS = 20, 6.0, 72.0
 SHARE = 60          # a check may use at most 1/60 of the time; a slow one is repeated less often
-LONGEST_NAP = 20.0  # timers stand still while the Mac sleeps, so she looks at the clock again this often
+LONGEST_NAP = 20.0  # seconds; timers stand still while the Mac sleeps, so she looks at the clock again this often
 
 Found = dict[str, Any] | None  # what a check returns: None = not yet, else the words for the sentence
 
@@ -42,7 +40,7 @@ def log(msg: str) -> None:
     print(f"·  [watch] {msg}", flush=True)
 
 
-# ---- files --------------------------------------------------------------------------------------------
+# ---- files ----
 PARTIAL = (".crdownload", ".download", ".part", ".partial", ".opdownload")
 _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
 
@@ -134,9 +132,9 @@ def check_file(a: dict, s: dict) -> Found:
     return {"name": p.name}
 
 
-# ---- processes and apps ---------------------------------------------------------------------------------
+# ---- processes and apps ----
 def _started(pid: int) -> list[int] | None:
-    """When this process began: a number macOS gave to another process later must not count as the same."""
+    """When this process began, so that another process with the same number later does not count as this one."""
     b = ctypes.create_string_buffer(136)  # struct proc_bsdinfo; its last two fields are the start time
     return list(struct.unpack_from("QQ", b.raw, 120)) if _libproc.proc_pidinfo(pid, 3, 0, b, 136) == 136 else None
 
@@ -158,7 +156,7 @@ def _app_pids(app: str) -> list[int]:
 
 
 def _app_name(name: str) -> str:
-    """The app's real name for what he called it ("كروم", "what's app")."""
+    """The app's real name for what it was called ("كروم", "what's app")."""
     import actions
     if not name:
         return actions._name(actions.front_pid())
@@ -213,7 +211,7 @@ def check_app_quits(a: dict, s: dict) -> Found:
     return None if _app_pids(a["app"]) else {"name": a["app"]}
 
 
-# ---- windows ---------------------------------------------------------------------------------------------
+# ---- windows ----
 def windows(app: str = "", title: str = "") -> list[dict]:
     """Real windows on every space, minimised ones too: {"id", "pid", "app", "title"}."""
     import Quartz
@@ -268,7 +266,7 @@ def check_title_changes(a: dict, s: dict) -> Found:
     return {"name": now}
 
 
-# ---- the text in a window ----------------------------------------------------------------------------------
+# ---- the text in a window ----
 _TEXTS = ["AXTitle", "AXDescription", "AXValue", "AXSubrole", "AXChildren"]
 
 
@@ -308,7 +306,7 @@ def read_windows(app: str, title: str = "", budget: float = 1.5) -> Node | None:
     for pid in pids[:3]:
         root = AX.AXUIElementCreateApplication(pid)
         AX.AXUIElementSetMessagingTimeout(root, 0.4)
-        # Browsers and Electron apps only describe their pages to someone who asks for it.
+        # Browsers and Electron apps only describe their pages when asked to.
         AX.AXUIElementSetAttributeValue(root, "AXManualAccessibility", True)
         err, wins = AX.AXUIElementCopyAttributeValue(root, "AXWindows", None)
         for w in list(wins or [])[:6] if err == 0 else []:
@@ -368,9 +366,9 @@ def check_text_gone(a: dict, s: dict) -> Found:
     return {"name": a["text"], "app": a["app"]} if text_there(a["text"], a["app"], a.get("title", "")) is False else None
 
 
-# ---- "when Fahad replies" -------------------------------------------------------------------------------------
+# ---- "when Fahad replies" ----
 CHATS = ("WhatsApp", "Messages", "Telegram", "Slack", "Microsoft Teams", "Discord", "Mail", "Microsoft Outlook")
-# How chat apps mark his own last message, and lines that are about a person but are not a message.
+# How chat apps mark the user's own last message, and lines that are about a person but are not a message.
 _OWN = re.compile(r"(?:^|[\s,،])(?:you:|you sent|your message|sent to|انت:|أنت:|رسالتك|تم الارسال|تم الإرسال)", re.I)
 _IDLE = re.compile(r"typing|online|last seen|يكتب|متصل|اخر ظهور|آخر ظهور|missed|draft|مسودة", re.I)
 _CLOCK = re.compile(r"\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?|ص|م)?|\b(?:yesterday|today|now|امس|أمس|اليوم|الان|الآن)\b"
@@ -378,7 +376,7 @@ _CLOCK = re.compile(r"\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?|ص|م)?|\b
 
 
 def about(node: Node, who: str, up: int = 3) -> set[str]:
-    """The small pieces of a window that are about `who`: his row in a chat list, a banner with his name."""
+    """The small pieces of a window that are about `who`: a row in a chat list, a banner with the name."""
     want, out = norm(who), set()
 
     def walk(n: Node, parents: list[Node]) -> None:
@@ -397,7 +395,7 @@ def about(node: Node, who: str, up: int = 3) -> set[str]:
 
 
 def _banner() -> Node | None:
-    """The notification on screen now. Looking for its window is cheap; reading it only happens when it is there."""
+    """The notification on screen now. Looking for its window is cheap; it is read only when it is there."""
     import ApplicationServices as AX
     import Quartz
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []:
@@ -437,7 +435,7 @@ def check_reply(a: dict, s: dict) -> Found:
     return None
 
 
-# ---- a web page --------------------------------------------------------------------------------------------------
+# ---- a web page ----
 _NOISE = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?|\d+\s+(?:seconds?|minutes?|mins?|hours?|days?)\s+ago|منذ \S+ \S+"
                     r"|[\d.,]+\s*[kKmM]?\s+(?:views|likes|online|watching|reads|users|visitors|مشاهدة)")
 
@@ -473,7 +471,7 @@ def page_lines(body: str) -> list[str]:
 
 
 def fetch(url: str, tags: dict) -> list[str] | None:
-    """The page's lines, or None when the server says it hasn't changed. No cookies, nothing about him is sent."""
+    """The page's lines, or None when the server says it hasn't changed. No cookies and nothing about the user are sent."""
     head = {"User-Agent": "Mozilla/5.0 (page watcher)", "Accept": "text/html,*/*;q=0.5"}
     head |= {k: v for k, v in (("If-None-Match", tags.get("etag")), ("If-Modified-Since", tags.get("date"))) if v}
     try:
@@ -501,7 +499,7 @@ def start_page(a: dict) -> dict:
     except (OSError, ValueError) as e:  # HTTPError and timeouts are OSErrors
         log(f"page: {e}")
         lines = []
-    if sum(map(len, lines)) < 80:  # a page behind a login, or one that is built by scripts
+    if sum(map(len, lines)) < 80:  # a page behind a login, or one built by scripts
         raise Refused("I can't read that page from outside your browser.", "ما أقدر أقرأ هالصفحة من برا المتصفح.")
     return {"lines": sorted({digest(t) for t in lines}), "tags": tags}
 
@@ -526,7 +524,7 @@ def check_page(a: dict, s: dict) -> Found:
     return {"name": re.sub(r"^https?://(www\.)?|/.*$", "", a["url"]), "new": max(fresh, key=len)[:90] if fresh else ""}
 
 
-# ---- battery and clock ------------------------------------------------------------------------------------------------
+# ---- battery and clock ----
 def battery() -> tuple[int, bool, bool] | None:
     """(percent, plugged in, full), or None on a Mac without a battery."""
     out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=4).stdout
@@ -572,7 +570,7 @@ def check_time(a: dict, s: dict) -> Found:
     return {"name": f"{float(a.get('minutes') or 0):g}"} if time.time() >= s["due"] else None
 
 
-# ---- what she can wait for ------------------------------------------------------------------------------------------------
+# ---- what she can wait for ----
 @dataclass(frozen=True)
 class Kind:
     every: float                                    # seconds between two checks
@@ -625,7 +623,7 @@ def title(w: dict, lang: str = "") -> str:
 
 
 def sentence(w: dict, found: dict) -> str:
-    """What she says when it happened: her own words if she chose some, else a plain sentence."""
+    """What she says when it happened: the words chosen for it, else a plain sentence."""
     kind, ar = KINDS[w["kind"]], w["lang"] == "ar"
     if fail := found.get("failed"):
         return fail[ar]
@@ -642,7 +640,7 @@ def sentence(w: dict, found: dict) -> str:
     return _fill(kind.ar if ar else kind.en, found)
 
 
-# ---- the list (any process) ---------------------------------------------------------------------------------------------------
+# ---- the list (any process) ----
 class Watches:
     def __init__(self, folder: Path = FOLDER):
         self.folder = Path(folder)
@@ -652,8 +650,7 @@ class Watches:
         return [w for w in self.file.read() if isinstance(w, dict) and w.get("kind") in KINDS]
 
     def add(self, kind: str, lang: str = "en", say: str = "", hours: float = HOURS, **args: Any) -> dict:
-        """Start waiting; `say` = her own words for when it happens. Raises Refused when it is already so,
-        or can't be watched."""
+        """Start waiting; `say` = her own words for when it happens. Raises Refused when it is already so, or can't be watched."""
         if kind not in KINDS:
             raise Refused(f"I can wait for: {', '.join(KINDS)}.", "ما أقدر أنتظر هالشي.")
         if len(self.list()) >= MOST:
@@ -685,14 +682,14 @@ class Watches:
         return gone
 
     def claim(self, wid: str) -> bool:
-        """Take a watch off the list. Only the one who gets True may announce it, so it is said once."""
+        """Take a watch off the list. Only the caller who gets True may announce it, so it is said once."""
         with self.file.change() as all_:
             n = len(all_)
             all_[:] = [w for w in all_ if w.get("id") != wid]
             return len(all_) < n
 
 
-# ---- the one who looks (main.py) --------------------------------------------------------------------------------------------------
+# ---- the one who looks (app.py) ----
 class Watcher:
     """Looks after every watch and emits {"ev":"watch","id","text","lang"} exactly once for each."""
 
@@ -727,7 +724,7 @@ class Watcher:
             self._guard.close()
 
     def _go(self) -> None:
-        # Sleep until the next check, or until the list changes: its folder tells us, nobody has to ask.
+        # Sleep until the next check, or until the list changes: the kernel reports a change in its folder.
         folder = os.open(self.watches.folder, os.O_RDONLY)
         kq = select.kqueue()
         kq.control([select.kevent(folder, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR, select.KQ_NOTE_WRITE),
@@ -735,7 +732,7 @@ class Watcher:
         while not self._stop.is_set():
             try:
                 nap = self.tick()
-            except Exception as e:  # whatever happens to one round, the others must still come
+            except Exception as e:  # one failed round must not end the others
                 log(f"{type(e).__name__}: {e}")
                 nap = 5.0
             if any(e.ident == self._bell_r for e in kq.control(None, 4, max(0.05, min(nap, LONGEST_NAP)))):
@@ -798,7 +795,7 @@ class Watcher:
 
 
 class Watch(Watcher):
-    """The Watcher as main.py uses it: it works from the moment it exists."""
+    """The Watcher as app.py uses it: it works from the moment it exists."""
 
     def __init__(self, emit: Callable[[dict], Any], folder: Path = FOLDER):
         super().__init__(emit, folder)

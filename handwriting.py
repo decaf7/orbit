@@ -1,4 +1,4 @@
-"""Her handwriting: words set in a pen font, each letter split along its own middle line into the strokes a hand would make, in the
+"""Orbit's handwriting: words set in a pen font, each letter split along its own middle line into the strokes a hand would make, in the
 order it would make them (Arabic from the right, dots after the word). face_brush.py lets them appear under her brush."""
 
 from __future__ import annotations

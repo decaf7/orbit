@@ -1,8 +1,8 @@
 """Two listeners heard the same sentence: which words count, and what else it may have been.
 
-The live one knows the names in his life but guesses at foreign words. The careful one writes better sentences, but
-it knows no names ("ماجد" can come out as two other words, and it is sure of them) and sometimes answers in the wrong language. So neither
-simply wins, and when they really differ her mind gets both readings instead of a wrong one."""
+The live one knows the names in the user's life but guesses at foreign words. The careful one writes better sentences, but it knows
+no names ("ماجد" can come out as two other words, and it is sure of them) and sometimes answers in the wrong language. So neither
+simply wins, and when they really differ Claude gets both readings instead of a wrong one."""
 from __future__ import annotations
 
 import json
@@ -34,9 +34,9 @@ def arabic(t: str) -> bool:
     return a * 2 >= l and a > 0
 
 
-# ---- the names in his life --------------------------------------------------------------------------------
+# ---- the names in the user's life --------------------------------------------------------------------------------
 def names(extra=(), file: Path = NAMES_FILE) -> list[str]:
-    """Hers, those in names.txt (one person a line: Sara | سارة), and the people her memory knows."""
+    """Orbit's own, those in names.txt (one person a line: Sara | سارة), and the people her memory knows."""
     got = list(HERS)
     try:
         for line in file.read_text().splitlines():
@@ -86,8 +86,8 @@ def fix_names(text: str, live: str, known) -> str:
 
 # ---- which reading -----------------------------------------------------------------------------------------
 def _same_sounds(english: str, arab: str) -> bool:
-    """Is this the same sentence, only spelled in the other letters? In the logs this was tried on, it parts the two that were
-    English (1.00 and 0.72) from real Arabic pressed into English words (0.70 and less, and the live one unsure of it)."""
+    """Is this the same sentence, only spelled in the other letters? In the logs this was tried on, English scored 1.00 and 0.72, and real
+    Arabic pressed into English words 0.70 and less, with the live one unsure of it."""
     from memory import skeleton
     a, b = ("".join(skeleton(w) for w in re.findall(r"\w+", t)) for t in (english, arab))
     return len(a) >= 4 and near(a, b) >= 0.71
@@ -117,7 +117,7 @@ def mend(text: str) -> str:
 def choose(live: str, conf: float, second: str, known=()) -> tuple[str, str]:
     """(the words that count, the other reading or ""). conf: how sure the live one was."""
     if len(fold(second).split()) <= 2 and len(fold(live).split()) <= 3 and (only_her_name(live) or only_her_name(second)):
-        return "Orbit.", ""                          # he called her: a question about the misheard word is no answer to that
+        return "Orbit.", ""                          # she was called: a question about the misheard word is no answer to that
     second = fix_names(second, live, known)
     a, b = fold(live), fold(second)
     if not a or not b:
@@ -128,7 +128,7 @@ def choose(live: str, conf: float, second: str, known=()) -> tuple[str, str]:
     if arabic(second) and not arabic(live) and conf >= 0.6 and n >= 3 and _same_sounds(live, second):
         return live, ""                              # "أوكي أوبن نوتس" is "Okay, open Notes" in the wrong letters
     if arabic(live) and not arabic(second):
-        # Arabic sound pressed into English words. The live one can't do the opposite: it has no such habit.
+        # Arabic sound pressed into English words. The live one has no habit of doing the opposite.
         w = a.split()                                # one word over and over is no sentence
         keep = (conf >= 0.7 and n >= 2 or conf >= 0.8) and not (len(set(w)) < len(w) and len(set(w)) == 1 and len(b.split()) > n)
     elif arabic(live) == arabic(second):
@@ -140,7 +140,7 @@ def choose(live: str, conf: float, second: str, known=()) -> tuple[str, str]:
     return (live, second) if keep else (second, live)
 
 
-# ---- clips for the replay tests: only when he switches it on ---------------------------------------------------
+# ---- clips for the replay tests: only when the user switches it on ---------------------------------------------------
 class Clips:
     """Keeps the sentences the two listeners did not agree on, on this Mac only. Off unless settings say keep_clips."""
     MOST, DAYS = 300, 14

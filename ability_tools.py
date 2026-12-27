@@ -1,8 +1,7 @@
 """What she can do beyond pointing and typing: know-how when she needs it, downloads, installs, players, games.
 
-register(mcp, hands) adds them to her tool server; NAMES lists them. The work is in downloader.py, app_installer.py,
-player.py and games.py, the know-how in abilities/*.md (read only when asked for, so her prompt stays small).
-"""
+register(mcp, hands) adds them to her tool server; NAMES lists them. The work is in downloader.py, app_installer.py, player.py and games.py, the know-how in
+abilities/*.md (read only when asked for, so her prompt stays small)."""
 from __future__ import annotations
 
 import difflib
@@ -30,11 +29,11 @@ from routines import Refused
 NAMES = ("how_to", "download", "downloads", "install_app", "get_app", "player", "play_turn", "hold_keys", "react_keys")
 ABILITIES = Path(__file__).resolve().parent / "abilities"
 _hands = None  # mac_mcp's, set by register(): one pair of hands for every tool
-_allowed = None  # its questions before a click, a key or a word that pays, sends or runs something
-_board = None  # and its look at the window of a game, before a click
+_allowed = None  # mac_mcp's questions before a click, a key or a word that pays, sends or runs something
+_board = None  # mac_mcp's look at the window of a game, before a click
 
 
-# ---- know-how ---------------------------------------------------------------------------------------------------
+# ---- know-how ----
 _ONLY_IF = re.compile(r"(?ms)^\[if ([^\]\n]+)\]\n(.*?)^\[end\]\n?")      # lines in a note that count only on a Mac that has this file, app or command
 _PLACES = os.pathsep.join((os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin"))
 
@@ -95,7 +94,7 @@ def how_to(topic: str = "") -> str:
     return all_[ranked[0][1]][2] + (f"\n\n(See also: {', '.join(also)})" if also else "")
 
 
-# ---- downloads ------------------------------------------------------------------------------------------------------
+# ---- downloads ----
 def _state(s: dict) -> str:
     name, got, total = s["name"] or s["url"][:80], downloader.size(s["got"]) if s["got"] else "0", s["total"]
     if s["state"] == "done":
@@ -189,7 +188,7 @@ def _same_app(said: str, name: str) -> bool:
     return a == b or difflib.SequenceMatcher(None, a, b).ratio() > 0.9 or not re.search(r"[a-z]", a)
 
 
-# ---- players and games --------------------------------------------------------------------------------------------------
+# ---- players and games ----
 def player(action: str, value: str = "", app: str = "") -> str:
     """Remote control for the video or music that is open: YouTube, Netflix and others in the browser, Stremio, TV, Spotify,
     Music, QuickTime. action: status | play | pause | seek_by (value: seconds, or -30, "1m") | seek_to ("12:30") |
@@ -200,7 +199,7 @@ def player(action: str, value: str = "", app: str = "") -> str:
 
 
 class Stop:
-    """Called off by his word: the tool call is dropped, and the thread sees it at its next look."""
+    """Ends a tool when the user says stop: the call is dropped, and the thread sees it at its next look."""
 
     def __init__(self) -> None:
         self.cancel, self.since = threading.Event(), time.time()
@@ -297,7 +296,7 @@ def _turn(raw, region, grid, black, opponent, wait, stop, screen=Screen):
                 _allowed(*step, stop)
             s.do(step, stop)
             stop.wait(0.12)
-        # Mine first, then the answer: a slow opponent leaves the board still in between.
+        # Her own move first, then the answer: a slow opponent leaves the board still in between.
         mine, moved = games.settle(grab, first, 3.0 if todo else 0.1, stop)
         after, answered = games.settle(grab, mine, max(0.0, min(float(wait), 45.0)), stop) if wait else (mine, False)
         if _board:
@@ -318,7 +317,7 @@ def _turn(raw, region, grid, black, opponent, wait, stop, screen=Screen):
 
 
 async def _off_thread(fn, *a):
-    """In a thread that lets go when he says stop, so the mind is never stuck behind a game."""
+    """In a thread that lets go when the user says stop, so that the mind is never stuck behind a game."""
     stop = Stop()
     try:
         return await anyio.to_thread.run_sync(functools.partial(fn, *a, stop), abandon_on_cancel=True)
@@ -338,7 +337,7 @@ async def play_turn(region: list[float], moves: list | None = None, grid: str = 
 
 
 def _may_press(keys: str, stop) -> None:
-    """Return and space also press buttons. Once before the game begins: in the middle of it there is no time."""
+    """Return and space also press buttons, so they are asked about once before the game begins; during it there is no time."""
     for k in ("return", "enter", "space"):
         if _allowed and re.search(rf"(?i)\b{k}\b", keys):
             _allowed("key", k, stop)
@@ -385,7 +384,7 @@ async def react_keys(rules: list[dict], seconds: float = 20, end_still: float = 
     return await _off_thread(_react, rules, seconds, end_still, start_key)
 
 
-# ---- registration ------------------------------------------------------------------------------------------------------------
+# ---- registration ----
 def _plain(fn):
     """Why something can't be done is an answer, not a crash."""
     from computer import ActionError
@@ -410,7 +409,7 @@ def _plain(fn):
 
 
 def register(mcp, hands=None, board=None, allowed=None) -> tuple[str, ...]:
-    """hands: mac_mcp's _hands, held while keys and clicks go out so they don't mix with other tools'. board: its _board, asked before a click in a game.
+    """hands: mac_mcp's _hands, held while keys and clicks go out so that they don't mix with other tools'. board: its _board, asked before a click in a game.
     allowed: its _play_gate, the questions that every other click and key goes through too."""
     global _hands, _board, _allowed
     _hands, _board, _allowed = hands, board, allowed

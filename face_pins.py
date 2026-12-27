@@ -1,7 +1,6 @@
-"""What he wants to keep in sight: a note or a picture that stays on the screen, on every Space, until he closes it.
+"""Pins: a note or a picture that stays on the screen, on every Space, until the user closes it.
 
-He drags it anywhere by its body and closes it with its x. Pins are kept in pins.json, so they are there again tomorrow.
-"""
+They are dragged by their body and closed with the x. pins.json keeps them for the next start."""
 from __future__ import annotations
 
 import json
@@ -52,7 +51,7 @@ class Pin:
             body.addSubview_(v)
         if th:
             f = label(text, NSMakeRect(16, top + (ph + 10 if ph else 0), w - 32, th), SIZE, 0.96, 0.0, 0)
-            f.setSelectable_(True)                   # he can copy from it
+            f.setSelectable_(True)
             body.addSubview_(f)
         glass.addSubview_(body)
 
@@ -67,7 +66,7 @@ class Pin:
 
 class Pins:
     def __init__(self, sharing: int, solid, area, file: str = FILE):
-        """solid() and area() are asked when a pin is made: they may have changed since."""
+        """solid() and area() are asked for each new pin, because both can change."""
         self.sharing, self.solid, self.area, self.file = sharing, solid, area, file
         self.all: dict[str, Pin] = {}
         try:
@@ -81,7 +80,7 @@ class Pins:
     def _make(self, d: dict) -> None:
         ax, ay, aw, ah = self.area()
         p = Pin(d, self.sharing, self.solid(), self.close)
-        if d.get("x") is None or d.get("y") is None:      # the right edge, under the ones that are there
+        if d.get("x") is None or d.get("y") is None:      # at the right edge, under the pins that are there
             y = ay + 16 + sum(q.h + 12 for q in self.all.values() if q.spot()[0] > ax + aw - WIDE - 40)
             d["x"], d["y"] = ax + aw - p.w - 16, y if y + p.h < ay + ah else ay + 16
         d["x"] = min(max(float(d["x"]), ax), ax + aw - p.w)
@@ -91,7 +90,7 @@ class Pins:
 
     def add(self, text: str = "", image: str = "", title: str = "", x=None, y=None) -> None:
         old = next((i for i, p in self.all.items() if title and p.d.get("title") == title), None)
-        if old:                                            # the same title again: it is updated where it is
+        if old:                                            # the same title replaces the old pin, in its place
             x, y = self.all[old].spot()
             self._drop(old)
         while len(self.all) >= MOST:
@@ -109,7 +108,7 @@ class Pins:
         self.save()
 
     def remove(self, title: str = "") -> None:
-        """The ones whose title or text has these words; nothing said = all."""
+        """Those with these words in the title or the text; no words means all."""
         t = title.strip().lower()
         for i in [i for i, p in self.all.items() if not t or t in f"{p.d.get('title')} {p.d.get('text')}".lower()]:
             self._drop(i)

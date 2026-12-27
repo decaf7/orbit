@@ -1,6 +1,6 @@
-"""An app Dev named that is not on his Mac: which one it is, and where its maker gives it out. Homebrew's public list is only read here
-(address, checksum, what kind of file); nothing of Homebrew is run. The file is fetched by downloader.py and put in place by app_installer.py,
-which refuses everything that Apple hasn't checked."""
+"""An app the user named that is not on this Mac: which one it is, and where its maker gives it out. From Homebrew come only the address, the
+checksum and the kind of file; it never installs anything. The file is fetched by downloader.py and put in place by app_installer.py, which
+refuses everything that Apple hasn't checked."""
 from __future__ import annotations
 
 import difflib
@@ -37,7 +37,7 @@ def _get(token: str) -> dict | None:
 
 
 def _similar(token: str) -> list[str]:
-    """Names in the list on this Mac that look like it; empty without Homebrew."""
+    """Names that look like it, from the Homebrew on this Mac; empty without Homebrew."""
     brew = next((b for b in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew") if Path(b).exists()), "")
     if not brew:
         return []
@@ -78,7 +78,7 @@ def find(name: str, get=_get, similar=_similar) -> dict:
 
 
 def kind(p: Path) -> Path:
-    """The file with its right ending, read from what is in it: some addresses give none."""
+    """The file with its right ending, read from its content: some addresses give none."""
     if p.suffix.lower() in (".dmg", ".zip", ".pkg"):
         return p
     with open(p, "rb") as f:
@@ -92,7 +92,7 @@ def kind(p: Path) -> Path:
 
 
 def put_in(path: str, app: str, name: str, install=None, trash=None) -> tuple[str, str]:
-    """The last part, in the process of the download: into Applications, and the file she fetched to the Trash. (English, Arabic) to say."""
+    """The last part, in the process of the download: into Applications, and the fetched file to the Trash. (English, Arabic) to say."""
     import app_installer
     p = kind(Path(path))
     said = (install or app_installer.install)(str(p), app)

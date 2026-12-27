@@ -1,10 +1,11 @@
-"""Among others. Seen: the switch "Unhide on screen share" in her menu (or his word), until he switches it off; every start begins hidden.
-Heard: only when he tells her to talk to them, until he says so or the call ends.
+"""Orbit in a call with others: seen, heard, or both.
 
-Seen: her stage windows become visible to screen sharing. Notes, reminders, pins, cards and the menu are other windows: they stay hidden.
-Heard: the Mac's microphone becomes the silent cable for as long as it lasts. A small helper (call_sharing.py --bridge) sends his real microphone
-and her voice into it, and takes her out of his microphone when she speaks from loudspeakers, or the others would hear her twice.
-Whatever happens to the app, the helper sees its input end and gives him his microphone back; voice_message.back() does it again at start."""
+Seen: the switch "Unhide on screen share" in her menu, or the user's word, until it is switched off; every start begins hidden. Her stage windows become
+visible to screen sharing. Notes, reminders, pins, cards and the menu are other windows: they stay hidden.
+Heard: only when the user tells her to talk to them, until told otherwise or the call ends. The Mac's microphone becomes the silent cable for that time. A small
+helper (call_sharing.py --bridge) sends the real microphone and her voice into it, and takes her out of the microphone when she speaks from loudspeakers, or the
+others would hear her twice.
+Whatever happens to the app, the helper sees its input end and gives the microphone back; voice_message.back() does it again at start."""
 from __future__ import annotations
 
 import json
@@ -24,7 +25,7 @@ import voice_message as V
 
 SR, BLOCK = 48000, 480
 KEEP, MOST = 1440, 3840         # samples waiting between the two devices: usual, and where it skips ahead
-QUIET = 0.12                    # his microphone while she speaks from loudspeakers
+QUIET = 0.12                    # volume of the user's microphone while she speaks from loudspeakers
 
 
 class Pipe:
@@ -49,18 +50,18 @@ class Pipe:
 
 
 class Mix:
-    """His microphone and her voice, as the others hear it."""
+    """The user's microphone and her voice, as the others hear it."""
 
     def __init__(self, loud: bool) -> None:
         self.his, self.her, self.loud, self.gain, self.spoke = Pipe(), Pipe(), loud, 1.0, -1e9
         self.ref, self.ec = Pipe(BLOCK), None           # what the loudspeakers say
         self.want, self.pow, self.knows, self.heard = 1.0, [1e-9, 1e-9], False, 0.0
-        self.quick, self.first = [0.7, 1.4, 2.4, 4.0], deque(maxlen=300)                     # when to learn; her last 3 s
+        self.quick, self.first = [0.7, 1.4, 2.4, 4.0], deque(maxlen=300)                     # seconds of her voice after which it learns; her last 3 s
         self.since, self.box = None, []                 # what came in while it learns; the one that has learnt
 
     def mic(self, x: np.ndarray) -> None:
-        """His microphone without her: she is taken out of it, so he stays as loud as he is, also when he talks over her.
-        Only until the room is learnt (a second or two) he is turned down while she speaks."""
+        """The microphone without her voice, so the user stays as loud as before, also when talking over her.
+        Only until the room is learnt (a second or two) the microphone is turned down while she speaks."""
         if not self.loud:
             return self.his.put(x)
         import aec
@@ -71,7 +72,7 @@ class Mix:
             self.since.append((x, ref))
             if self.box:
                 new, better = self.box.pop()
-                if better:                              # it hears what was said meanwhile, then it does the work
+                if better:                              # it first hears what was said meanwhile
                     for a, b in self.since[:-1]:
                         new.process(a, b)
                     self.ec = new
@@ -111,13 +112,13 @@ class Mix:
 
 
 def bridge(mic: str, loud: bool) -> None:
-    """The helper: its own process, so that a sound device that hangs never hangs her. The first line it reads is the token: arguments can be read by everybody on this Mac."""
+    """The helper: its own process, so that a sound device that hangs never hangs Orbit. The first line it reads is the token, because arguments can be read by everybody on this Mac."""
     import sounddevice as sd
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("127.0.0.1", 0))
     mix, key = Mix(loud), bytes.fromhex(sys.stdin.buffer.readline().decode())
     if not key:
-        return                                  # the app was gone before it said so
+        return                                  # the app was gone before it sent the token
 
     def listen() -> None:
         while True:
@@ -156,7 +157,7 @@ def bridge(mic: str, loud: bool) -> None:
 
 
 def give_back() -> None:
-    """His microphone again, unless he has chosen another one himself in the meantime."""
+    """The user's microphone again, unless another one was chosen in the meantime."""
     if V.CABLES.search(V.Cable._name(V.input_now()) or ""):
         V.back()
     else:
@@ -215,7 +216,7 @@ class Share:
             raise OSError("the helper did not start")
         self.pin(uid)                               # first her own ears, then the switch: she never hears herself through the cable
         V.WAS.write_text(uid)
-        os.utime(V.WAS, (0, 0))                     # not a voice message: her ears stay open
+        os.utime(V.WAS, (0, 0))                     # marks it as no voice message: her ears stay open
         self.also(json.loads(line)["port"], token)
         if not V.set_input(dev):
             raise OSError("the Mac didn't take the sound cable")

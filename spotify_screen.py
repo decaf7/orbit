@@ -1,5 +1,5 @@
-"""Spotify by eye: when its window is open but gives her nothing to read, she looks at the search page as Dev does, finds the right row
-and clicks play there. Her pick is the same as always (spotify.pick); only where the rows come from is different."""
+"""Spotify by eye: when its window gives nothing to read, she looks at the search page, finds the right row and clicks play there.
+The pick is the usual one (spotify.pick); only the rows come from somewhere else."""
 from __future__ import annotations
 
 import difflib
@@ -119,20 +119,20 @@ def click(at: tuple[float, float], times: int = 1) -> None:
 
 def play(query: str, kind: str, pick, state, stop=lambda: False, see=look, press=None, clock=time.monotonic, sleep=time.sleep) -> tuple[str, str] | None:
     """The whole way by eye, once the search is on its way: (title, by) when it plays. None: nothing on the page fits, or it didn't start.
-    The search field has to show his words, so that the page of the last search is never taken for this one."""
+    The search field has to show the query, so that the page of the last search is never taken for this one."""
     from spotify import _words
     arabic = bool(re.search(r"[\u0621-\u064a]", query))
     end, last, was, tried = clock() + 6, None, state(), False
     while clock() < end and not stop():
         asked, found = see()
-        # An Arabic field is read badly; there the pick alone has to fit, and it does not fit the page of another search.
+        # An Arabic field is read badly; there the pick alone has to fit, and it doesn't fit the page of another search.
         mine = arabic or difflib.SequenceMatcher(None, "".join(_words(query)), "".join(_words(re.sub(r"^\W*[QO]?\s", "", asked).replace("+", " ")))).ratio() > 0.75
         best = pick(query, kind, found) if mine and found and found == last else None
         if arabic and best is None and found and found == last and not tried and see is look:
             tried = True                                # titles in Arabic letters: read once more for those (slow the first time)
             found = see(True)[1]
             best, found = pick(query, kind, found), last
-        if best and not best[2]:                        # the artist's name under a title has no place of its own: the first row by him has
+        if best and not best[2]:                        # the artist's name under a title has no place of its own: the first row by that artist has
             i = next(n for n, r in enumerate(found) if r[0] == best[0])
             best = next((r[0], r[1], r[2], best[0]) for r in reversed(found[:i]) if r[2])
         last = found
@@ -143,7 +143,7 @@ def play(query: str, kind: str, pick, state, stop=lambda: False, see=look, press
 
 
 def _press(place: str, state, was: dict, stop) -> bool:
-    """Spotify in front, one click on the row's play button, and seen that it plays; then the app he was in comes back."""
+    """Spotify in front, a click on the row's play button (a second one if nothing plays), then the app from before comes back."""
     from AppKit import NSRunningApplication
     from ax_tree import front_pid
     w, his = window(), front_pid()
@@ -162,7 +162,7 @@ def _press(place: str, state, was: dict, stop) -> bool:
     done = False
     for _ in range(2):
         at = button(place)
-        if stop() or at is None or front_pid() != w[2]:      # he went elsewhere: that click is not for his window
+        if stop() or at is None or front_pid() != w[2]:      # the user went elsewhere: that click is not for this window
             break
         click(at)
         end = time.monotonic() + 1.8

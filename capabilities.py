@@ -1,4 +1,4 @@
-"""Everything she can do, in one list that is read from the code itself, so it can never be out of date.
+"""Everything she can do, in one list. The orders and tools are read from the code itself; what each is for stands here.
 Who does it: her quick rules, her local mind (free wording), or Claude with one of its tools.   .venv/bin/python -I capabilities.py [word]"""
 from __future__ import annotations
 
@@ -24,14 +24,14 @@ ORDERS = {
     "player": ("skip ahead or back in a video, its speed, subtitles, skip the intro, one song over and over, shuffle", True), "sleep": ("put the Mac to sleep, or only the screen", False),
     "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space, reminders, the next meeting, downloads, what is open, the link of the page, a phone number, his Shortcuts", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
 
-LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs him
+LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs the user
 
 
 ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard, which app this is, the address in the network, whether he is online, how much of a video or song is left, his newest screenshot, her background jobs, which apps he has and which take the most memory, a stopwatch, the Mac kept awake or asleep in a while", ORDERS["tell"][1])
 
 
 class Tool(NamedTuple):
-    """One of Claude's tools. Every column is asked by somebody: needs by can_do.tool before it is tried, mistake and proof by mac_mcp._honest after it, most by report.py."""
+    """One of Claude's tools. can_do.tool asks for needs before it is tried, mac_mcp._honest for mistake and proof after it, report.py for most."""
     needs: str               # only what it surely can't work without: permissions (keys of connections.py), "net", "app:This|or that"
     mistake: str
     most: float              # seconds; over it something is wrong. A first guess, like in can_do.py: facts.jsonl has the real ones (kind "tool")

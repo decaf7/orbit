@@ -4,8 +4,9 @@ The process outlives the mind (which restarts now and then), picks up a broken l
 checks what arrived, and leaves the sentence she says about it with the watcher (watch.py). Its state is
 one small file per download, so "how far is it?" never has to ask the network.
 
-It only fetches. What arrives is marked as coming from the internet, so macOS makes its own checks when
-Dev opens it, and nothing is ever run, unpacked or installed from here.
+What arrives is marked as coming from the internet, so macOS makes its own checks when it is opened. A
+harmless kind of file (OPENABLE) is opened if that was asked for, and only an app the user said yes to is
+installed (app_catalog.py).
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ PARTIAL = (".crdownload", ".download", ".part", ".partial", ".opdownload")
 CHUNK = 256 * 1024
 TIMEOUT = 30
 TRIES = 8                  # breaks in a row without one new byte before it gives up
-KEEP_FREE = 2_000_000_000  # never fill the disk to the brim
+KEEP_FREE = 2_000_000_000  # bytes that stay free on the disk
 STALE = 90                 # seconds without a sign of life: the process is gone (restart, power)
 OPENABLE = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".tiff", ".mp3", ".m4a", ".wav", ".flac", ".aac",
             ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".txt", ".csv", ".epub", ".docx", ".xlsx", ".pptx", ".pages", ".numbers",
@@ -60,7 +61,7 @@ def clean(name: str) -> str:
 
 
 def pick_name(wanted: str, url: str, headers) -> str:
-    """Dev's word for it with the real file's ending; else what the site calls it; else the address."""
+    """The name that was asked for with the real file's ending; else what the site calls it; else the address."""
     m = Message()
     m["content-disposition"] = headers.get("Content-Disposition") or ""
     real = clean(m.get_filename() or "") or clean(urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]))
@@ -106,7 +107,7 @@ def _load(p: Path) -> dict | None:
 
 
 def states(folder: Path = STATE) -> list[dict]:
-    """Newest first. One that lost its process says so, instead of pretending to go on."""
+    """Newest first. One that lost its process is marked as broken off."""
     out = [s for p in folder.glob("*.json") if (s := _load(p))] if folder.is_dir() else []
     for s in out:
         if s["state"] == "running" and time.time() - s["updated"] > STALE:
@@ -128,7 +129,8 @@ def start(url: str, name: str = "", open_after: bool = False, lang: str = "en", 
     if old and old["state"] in ("running", "installing"):
         return old
     if old and old["state"] != "done" and old.get("part") and Path(old["part"]).exists():
-        s = old | {"state": "running", "note": "", "open_after": open_after, "lang": lang, "install": install or old.get("install")}  # goes on where it stopped
+        # goes on where it stopped
+        s = old | {"state": "running", "note": "", "open_after": open_after, "lang": lang, "install": install or old.get("install")}
     else:
         i = uuid.uuid4().hex[:6]
         s = {"id": i, "url": url, "wanted": name, "name": "", "path": "", "part": "", "tag": "", "total": 0, "got": 0,
@@ -304,7 +306,7 @@ def work(file: Path, pause=time.sleep) -> None:
             pause(min(30, 2 ** bad / 2))
         if stop.exists():
             stop.unlink()
-            if s["part"]:  # half a file of her own making is no use to anyone, not even in the Trash
+            if s["part"]:  # half a file is no use to anyone, not even in the Trash
                 Path(s["part"]).unlink(missing_ok=True)
             s |= {"state": "cancelled", "note": ""}
             return _save(s)
@@ -318,7 +320,7 @@ def work(file: Path, pause=time.sleep) -> None:
         s |= {"state": "done", "note": note, "path": str(final), "name": final.name, "got": final.stat().st_size, "ended": time.time()}
         if s["open_after"] and final.suffix.lower() in OPENABLE and not note:
             subprocess.run(["/usr/bin/open", str(final)], capture_output=True)
-        if s.get("install"):                            # he said yes to this app: it goes on by itself, and she tells him when it is there
+        if s.get("install"):                            # the user said yes to this app: install it, and tell them when it is there
             s["state"] = "installing"
             _save(s)
             try:
@@ -328,7 +330,8 @@ def work(file: Path, pause=time.sleep) -> None:
                     return {p for p in app_installer.APPS.glob("*.app")}
                 before = new()
                 said = app_catalog.put_in(s["path"], s["install"]["app"], s["install"]["name"]) if not stop.exists() else None
-                if stop.exists():                       # he called it off while it was being put in: what it brought goes, what was there stays
+                # called off while it was being installed: what it brought goes, what was there stays
+                if stop.exists():
                     stop.unlink()
                     left = [p for p in [*(p for p in new() - before if said and p.stem.lower() in (s["install"]["app"].lower(), s["install"]["name"].lower())), final] if p.exists() and not app_installer._trash(p)]
                     s |= {"state": "cancelled", "note": f"still there: {', '.join(p.name for p in left)}" if left else ""}
@@ -371,7 +374,7 @@ def folder_now(into: Path = INTO, newest: int = 5) -> tuple[list[tuple[str, int,
     except PermissionError:
         raise Refused("macOS doesn't let me look in Downloads. Allow it in Privacy & Security, Files and Folders.",
                       "الماك ما يسمح لي أشوف التنزيلات. اسمح لي من الخصوصية والأمان، الملفات والمجلدات.") from None
-    except FileNotFoundError:  # one of them got its real name while I was looking
+    except FileNotFoundError:  # one of them got its real name meanwhile
         if not into.is_dir():
             return [], []
         return folder_now(into, newest)

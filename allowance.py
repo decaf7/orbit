@@ -1,5 +1,6 @@
-"""How much of Dev's Claude plan is used: written notes at 80 % and 95 %, and a warning before a big job that may not
-finish. The numbers come with every answer; nothing extra is asked. Times are those of the Mac's own clock."""
+"""How much of the user's Claude plan is used: written notes at 80 % and 95 %, and a warning before a big job that may not
+finish. The numbers come with every answer, so nothing extra is asked.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -9,7 +10,7 @@ import time
 HERE = None      # the time zone: the Mac's own
 STEPS = (0.95, 0.80)
 WINDOWS = {"five_hour": ("5-hour", "حد الخمس ساعات"), "seven_day": ("weekly", "حد الأسبوع")}
-# What one big job takes of each window until real ones have been measured. Cautious guesses.
+# What one big job takes of each window until one has been measured: cautious guesses.
 COST = {"five_hour": 0.12, "seven_day": 0.02}
 BIG = re.compile(r"(?i)\b(?:video|film|movie|animation|paint|draw|drawing|painting|song|album|website|web ?site|app|game|presentation|slides|research|report|"
                  r"book|translate (?:the|this) (?:whole|book|document)|organi[sz]e (?:all|my))\b|فيديو|فلم|فيلم|ارسم|رسمة|لوحة|موقع|عرض تقديمي|بحث عن|تقرير|كتاب|لعبة|اغنية|أغنية")
@@ -29,7 +30,7 @@ def when(ts: float, arabic: bool, now: float) -> str:
 
 class Allowance:
     def __init__(self, note, load=lambda: {}, save=lambda d: None, now=time.time) -> None:
-        """note(key, text, kind, secs) writes beside the orb. load/save: what he was already told, so that a restart
+        """note(key, text, kind, secs) writes beside the orb. load/save: what was already told, so that a restart
         does not repeat it."""
         self.note, self.save, self.now = note, save, now
         self.used: dict[str, tuple[float, float]] = {}      # window -> (share used, when it resets)
@@ -64,7 +65,6 @@ class Allowance:
         return {"en": f"{int(u * 100)}% of your {WINDOWS[w][0]} Claude limit is used. It resets {when(r, False, self.now())}.",
                 "ar": f"استخدمت {int(u * 100)}٪ من {WINDOWS[w][1]}. يرجع {when(r, True, self.now())}."}
 
-    # ---- big jobs ----
     warned = None
     STEPWISE = "[His Claude allowance may run out during this job; he can read that beside you. Work in steps that are useful by themselves and save each one.]"
 
@@ -73,7 +73,7 @@ class Allowance:
         return bool(BIG.search(text) and MAKE.search(text))
 
     def before(self, text: str) -> str:
-        """He asks for something big. "" = enough left; otherwise it is written beside her, and this is for her mind."""
+        """For something big. "" = enough left; otherwise the warning is written beside her, and this is for her mind."""
         if not self.big(text):
             return ""
         self.job = {w: u for w, (u, r) in self.used.items() if r > self.now()}
@@ -82,14 +82,14 @@ class Allowance:
             return ""
         w = max(short, key=lambda k: self.used[k][1])       # the one that takes longest to come back
         t = self.words(w)
-        if self.warned == (w, int(self.used[w][0] * 20)):       # the same words at every drawing: once for each 5 % is enough
+        if self.warned == (w, int(self.used[w][0] * 20)):       # one warning for each 5 % is enough
             return self.STEPWISE
         self.warned = (w, int(self.used[w][0] * 20))
         self.note("use-job", {"en": "This job may stop partway. " + t["en"], "ar": "ممكن يوقف الشغل في النص. " + t["ar"]}, "problem", 40.0)
         return self.STEPWISE
 
     def after(self) -> None:
-        """The job is over: what it really took makes the next warning better."""
+        """The job is over: what it took makes the next warning better."""
         if self.job:
             for w, u in self.job.items():
                 took = self.used.get(w, (u, 0))[0] - u

@@ -1,4 +1,4 @@
-"""One page about how fast she is on this Mac and what takes the time: numbers only, never a word he said, and nothing is sent anywhere.
+"""One page about how fast Orbit is on this Mac and what takes the time. Only numbers, never a word that was said, and nothing is sent.
 .venv/bin/python -I report.py [days]     shows it and puts orbit-speed.txt on the Desktop"""
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def rows(folder: Path, since: float) -> dict[str, list[dict]]:
 
 
 def her(command: str = str(HERE)) -> int:
-    """The process that all the others belong to; 0 while she is closed."""
+    """The process that starts all the others; 0 while Orbit is closed."""
     out = subprocess.run(["ps", "-Axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=5).stdout
     for line in out.splitlines():
         p = line.split(None, 2)
@@ -82,7 +82,8 @@ def page(folder: Path, days: float = 2) -> list[str]:
         kinds = collections.Counter(r.get("type", "older") for r in wish)
         out.append("what he wanted: " + ", ".join(f"{name} {kinds[k]}" for k, name in (("order", "a quick order"), ("task", "a task"), ("talk", "an answer")) if kinds[k]))
         out.append(f"  checking that it worked {spread([r['check'] for r in wish if r.get('check')])}")
-        whole, other = [r for r in wish if not r.get("end")], collections.Counter(r["end"] for r in wish if r.get("end"))      # he went on speaking or wanted something else: no duration of hers, and no failure
+        # an order that was cut short by the next one says nothing about how long she takes, and it is no failure
+        whole, other = [r for r in wish if not r.get("end")], collections.Counter(r["end"] for r in wish if r.get("end"))
         for k, name in (("order", "quick orders"), ("task", "tasks"), ("talk", "answers")):
             if v := [r["s"] for r in whole if r.get("type") == k and r.get("ok") and "s" in r]:
                 out.append(f"  {name} from his last word to the end: {spread(v)}")

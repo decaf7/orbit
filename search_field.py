@@ -1,8 +1,8 @@
-"""A search field or an address bar asked for as a KIND of control, and why something was not found.
+"""Finds a search field or an address bar asked for as a KIND of control, and says why something was not found.
 
-ax_tree.match() compares words only, so "search bar" missed a control macOS itself calls a search field (Finder), a field with
-no name, and every Arabic way of saying it. Here the kind is read from what the app tells about the control (subrole, name,
-placeholder, identifier, web id), asked for in the cheapest places first, and a failure says which kind of failure it was.
+ax_tree.match() compares words only, so "search bar" would miss what macOS itself calls a search field, a field with no name, and
+most Arabic ways of saying it. Here the kind is read from what the app tells about the control (subrole, name, placeholder,
+identifier, web id), in the cheapest places first, and a failure says which kind of failure it was.
 """
 
 from __future__ import annotations
@@ -169,7 +169,7 @@ def weigh(k: str, explicit: bool, items: list, everything: list, page: bool = Fa
     out = _best(list(have.values()))
     if sure := [r for r in out if r.score >= SURE and r.visible and ("AX" + r.role in T.FIELDS or r.role == "Button")]:
         return sure
-    # No field: a control that says "Search" opens one. "search field" already found it by its words; the other ways of saying it do now too.
+    # No field: a control that says "Search" opens one, whichever way the field was asked for.
     if k == "search" and explicit and not any(r.score >= T.PRESS_MIN for r in out):
         for it in everything:
             # the whole name, not a part of it: "Search history" is another thing
@@ -192,7 +192,7 @@ def weigh(k: str, explicit: bool, items: list, everything: list, page: bool = Fa
             return out
     elif any(r.score >= T.PRESS_MIN for r in out) or not _nameless(only.el):
         return out
-    only.score = 0.99       # over a button's word match: she is asked for a field
+    only.score = 0.99       # over a button's word match, because a field was asked for
     return [only, *[r for r in out if r is not only]]
 
 
@@ -206,7 +206,7 @@ def again(pid: int, query: str) -> bool:
 
 
 def moved() -> None:
-    """She did something that worked: another page or window may be there now, so what was not found before is looked for with patience again."""
+    """Something was done that worked: another page or window may be there now, so what was not found is looked for with patience again."""
     _failed.clear()
 
 
@@ -215,13 +215,13 @@ def _err(el, name: str) -> tuple[int, object]:
     return err, v
 
 
-# ax_tree's codes in the words of the numbers (search_stats.py)
+# why_not()'s codes in the words of the statistics (search_stats.py)
 WORDS = {"permission": "no permission", "not_ready": "app not ready", "no_window": "app not ready", "timeout": "too slow",
          "not_found": "not found", "hidden": "hidden", "not_accessible": "not accessible", "wrong_window": "wrong window", "ax_failure": "ax failure"}
 
 
 def why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str = "", lead: str = "No control called") -> tuple[str, str]:
-    """(code, what to tell her) after a search in vain. When even asking why fails, the plain answer and no code."""
+    """(code, what to tell Claude) after a search in vain. When even asking why fails, the plain answer and no code."""
     try:
         return _why_not(pid, query, seen, app, items, want, lead)
     except Exception as e:  # noqa: BLE001 - a reason is never worth losing the answer
@@ -231,7 +231,7 @@ def why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str =
 
 
 def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str = "", lead: str = "No control called") -> tuple[str, str]:
-    """(code, what to tell her) after a search in vain. Only "not_found" says anything about the control itself."""
+    """(code, what to tell Claude) after a search in vain. Only "not_found" says anything about the control itself."""
     app = T._clean(app) or "the app"
     cant = f"Couldn't look for “{query}” in {app}: "
     if not getattr(AX, "AXIsProcessTrusted", lambda: True)():
@@ -298,7 +298,7 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
 
 
 def _hidden(win, query: str, k, end: float) -> str | None:
-    """Its name when the window does hold it, but it says itself that it is hidden, or it has no size: ax_tree leaves such a control out. None = it isn't there."""
+    """Its name when the window holds it but says that it is hidden, or gives it no size: ax_tree leaves such a control out. None = it isn't there."""
     queue, i = [(win, False, False)], 0
     while i < len(queue) and i < 4000 and time.monotonic() < end:
         el, off, page = queue[i]

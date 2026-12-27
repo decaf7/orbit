@@ -1,5 +1,6 @@
-"""One person's chat in one step, with the words written in its box. Nothing is ever sent from here: sending stays its own step,
-with the two seconds in which "stop" still catches it. It types only after it has seen that the right chat is open."""
+"""One person's chat in one step, with the words written in its box. Nothing is sent from here: sending stays its own step,
+with the two seconds in which "stop" still catches it. It types only after it has seen that the right chat is open.
+"""
 from __future__ import annotations
 
 import difflib
@@ -38,7 +39,8 @@ def _flat(t: str) -> str:
 
 class Chat:
     """hands: contacts(name), open(target) -> (ok, said), key(keys) -> pressed, type(text) -> (ok, said), title(), field() -> (role, label, text),
-    wait(s); for Discord listed() -> [(name, id, row)], press(row), home(), focus_box(), and found() -> (what stands in its search or None, first hit, all hits)."""
+    wait(s); for WhatsApp pick(name) -> (ok, said), focus_message(); for Discord listed() -> [(name, id, row)], press(row), home(), focus_box(),
+    and found() -> (what stands in its search or None, first hit, all hits)."""
 
     pressed = False
 
@@ -66,7 +68,8 @@ class Chat:
         people = self.h.contacts(person)
         same = [p for p in people if (p["name"] or p["org"] or "").strip().lower() == person.lower()]
         found = {n: p["name"] or p["org"] for p in same or people for x in p["phones"] if (n := number(x))}
-        if not found and hasattr(self.h, "pick"):       # no number in his contacts, but he writes with them: the name in WhatsApp's own list
+        # no number in the contacts: the name may still be in WhatsApp's own list of chats
+        if not found and hasattr(self.h, "pick"):
             return self._picked(person, text)
         if len(found) != 1:
             many = "; ".join(f"{who} +{n}" for n, who in list(found.items())[:5])
@@ -100,7 +103,7 @@ class Chat:
 
     @staticmethod
     def _is_box(f: tuple) -> bool:
-        """The place where a message is written, and not a search field. Judged from one single look: between two the keyboard may have moved."""
+        """The place where a message is written, not a search field. Judged from one single look: between two the keyboard may have moved."""
         return f[0] == "AXTextArea" and "search" not in f[1].lower() and "switcher" not in f[1].lower()
 
     def _is_search(self, f: tuple, holds: str = "") -> bool:
@@ -108,7 +111,7 @@ class Chat:
         return bool(f[0]) and not self._is_box(f) and _flat(f[2]).lower() == _flat(holds).lower()
 
     def _from_list(self, person: str) -> str:
-        """His own list of chats, as he would click it: the people he really writes with. "" when the click was made, or None: not in it."""
+        """Clicks the person in Discord's list of chats. "" when the click was made or nobody there fits, else what is unclear."""
         rows = self.h.listed()
         if not rows and self.h.home():
             self._until(lambda: bool(self.h.listed()), 2.0)
@@ -145,7 +148,8 @@ class Chat:
         if len(same) > 1:                               # several people can have the same name there
             self.h.key("Escape")
             return f"Not in his list of chats, and several people have that name: {'; '.join(r.split(', ')[-1] for r in same[:5])}. Nothing was opened. Ask him which one."
-        if _flat(value or "") != want or not is_him(person, first.split(", ")[0]):       # looked at again right before the Return
+        # looked at again right before the Return
+        if _flat(value or "") != want or not is_him(person, first.split(", ")[0]):
             self.h.key("Escape")
             return f"The search shows “{first[:60]}” first, which is not surely {person}. Nothing was opened. Ask him how the name is written there."
         return "" if self.h.key("Return") else "Another app came to the front, so Return was not pressed. Look."
@@ -155,7 +159,8 @@ class Chat:
         if not ok and "no window of it" not in said:
             return False, said
         up = lambda: len(self.h.title()) > len(" - Discord") and self.h.title().endswith(" - Discord")   # noqa: E731  no name while it loads
-        if not self._until(up, 8.0) and not up():       # it may still be starting or updating itself, or have come up behind another window
+        # it may still be starting or updating itself, or have come up behind another window
+        if not self._until(up, 8.0) and not up():
             self.h.open("Discord")
         if not self._until(up, 17.0):
             return False, "Discord is still starting or updating; nothing was typed. Try again in a moment."
@@ -181,7 +186,7 @@ class Chat:
         box = seen[0]
         if not self._until(there, 0.2):
             return False, f"{person}'s chat was open, but the keyboard moved. Nothing was written. Look."
-        if _flat(box[2]):                              # an empty box in Discord holds one invisible sign
+        if _flat(box[2]):                              # an empty box in Discord holds one invisible character
             return False, f"{person}'s chat is open, but something is already written in its box. Nothing was changed: ask him."
         ok, said = self.h.type(" ".join(text.split()))              # a new line would be a Return, and that sends
         return (True, f"In the Discord chat with “{who() or person}”, written and not sent. When he ordered it sent: press Return.") if ok else (False, said)

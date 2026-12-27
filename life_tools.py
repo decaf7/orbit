@@ -1,7 +1,6 @@
-"""The tools for his day and his Mac: routines, "tell me when", calendar, contacts, music, files, "this".
+"""Claude's tools for the day and the Mac: routines, "tell me when", calendar, contacts, music, files, "this".
 
-register(mcp) adds them to her tool server. NAMES lists them for anyone who needs to know which exist.
-"""
+register(mcp) adds them to the tool server; NAMES says which there are."""
 from __future__ import annotations
 
 import datetime as dt
@@ -231,7 +230,7 @@ def replace_selection(text: str) -> str:
 
 
 def _plain(fn):
-    """Why something can't be done is an answer, not a crash."""
+    """Refused is told to Claude as an answer; it is not a crash."""
     @functools.wraps(fn)
     def run(*a, **kw):
         try:
@@ -242,7 +241,7 @@ def _plain(fn):
 
 
 def register(mcp, hands=None) -> tuple[str, ...]:
-    """hands: mac_mcp's _hands, held while text goes into Dev's window so their keys don't mix."""
+    """hands: _hands of mac_mcp, held while text goes into the user's window, so that their keys don't mix with hers."""
     def with_hands(fn):
         @functools.wraps(fn)
         def run(*a, **kw):

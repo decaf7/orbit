@@ -1,8 +1,7 @@
 """PreToolUse hook: no home-made typing scripts.
 
-What this prevents: for 50 form questions she wrote a shell script that pressed keys through System Events, let it run blind for 75 seconds, and
-every question landed on the one before. do_steps types, sees after every step what came of it, stops at the first miss, and his word
-"stop" ends it. A script has none of that. One single key press is let through; this only ever refuses, it never allows anything."""
+A script that types can't see where its keys land, and "stop" doesn't end it. do_steps checks after each step and stops at the
+first miss. In Bash one or two key presses without a loop are let through. This hook only refuses, it never allows anything."""
 import json
 import re
 import sys

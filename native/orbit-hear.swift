@@ -1,9 +1,9 @@
 // Live words from macOS's own on-device recognisers, English and Arabic side by side.
 // They run on the Neural Engine, so they never compete with her voice for the GPU.
 //
-// stdin:  frames of [uint32 n][n float32 samples, 16 kHz mono]. n = 0 means "he finished: finalise now".
+// stdin:  frames of [uint32 n][n float32 samples, 16 kHz mono]. n = 0 means "the user finished: finalise now".
 // stdout: one JSON line per event:
-//   {"ev":"ready"}  {"ev":"error","lang":..,"why":..}
+//   {"ev":"ready"}  {"ev":"installing"}  {"ev":"error","lang":..,"why":..}
 //   {"ev":"part"|"final","lang":"en"|"ar","text":..,"conf":0..1,"a":sec,"b":sec}   a/b: position in the audio sent so far
 //   {"ev":"flushed","n":k,"at":sec}   the k-th finalise is complete, no more results before `at`
 import AVFoundation

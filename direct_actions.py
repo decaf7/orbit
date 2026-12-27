@@ -1,4 +1,4 @@
-"""Whole jobs in one step, without looking and clicking: a YouTube video, the right web page, a note. Each one says what it really did."""
+"""Whole jobs in one step, without looking and clicking: a YouTube video, the right web page, a note. Each one says what it did."""
 from __future__ import annotations
 
 import html
@@ -15,7 +15,7 @@ AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (K
 
 
 def _results(url: str, timeout: float = 6.0, enough: int = 9) -> str:
-    """The beginning of a YouTube results page, packed and only as far as it is needed: the whole page took 5 s, this less than 2."""
+    """The beginning of a YouTube results page, packed and only as far as it is needed: under 2 s instead of 5 for the whole page."""
     r = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en,ar;q=0.8", "Cookie": "SOCS=CAI", "Accept-Encoding": "gzip"})
     got = b""
     with urllib.request.urlopen(r, timeout=timeout) as f:
@@ -28,7 +28,7 @@ def _results(url: str, timeout: float = 6.0, enough: int = 9) -> str:
 
 
 def _open(url: str) -> str:
-    """Opened in his browser. "" when it went well."""
+    """Opened in the user's browser. "" when it went well."""
     r = subprocess.run(["open", url], capture_output=True, text=True, timeout=8)
     return r.stderr.strip()[:140] if r.returncode else ""
 
@@ -76,7 +76,7 @@ def play_video(what: str, get=_results, show=_open) -> tuple[bool, str]:
 
 
 def open_page(what: str, show=_open) -> tuple[bool, str]:
-    """DuckDuckGo's own "go to the first result" (its !ducky word), followed by his browser. Reading result pages by program is refused, rightly."""
+    """DuckDuckGo's own "go to the first result" (its !ducky word), followed by the browser. It refuses programs that read its result pages."""
     what = " ".join(what.replace("!", " ").split())
     if not what:
         return False, "Say which page."

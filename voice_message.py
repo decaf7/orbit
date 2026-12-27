@@ -1,8 +1,8 @@
 """A real voice message in her own voice: the app's own microphone button hears her.
 
-The Mac's sound input is set to a silent cable for as long as she speaks (a sound device whose output is its own input, such as
-BlackHole; the one Microsoft Teams brings along is refused by macOS as an input), and back to what it was at once. What it was is also written down, so a crash can't leave him without
-his microphone: back() runs when she starts."""
+While she speaks, the Mac's sound input is a silent cable: a sound device whose output is its own input, such as BlackHole (macOS
+refuses the one Microsoft Teams brings along as an input). The microphone comes back at once afterwards. It is also written
+down, so that a crash can't leave the user without one: back() runs when she starts."""
 from __future__ import annotations
 
 import ctypes
@@ -15,11 +15,11 @@ from options import WORKDIR
 
 CABLES = re.compile(r"blackhole|loopback|vb-cable|soundflower", re.I)
 NOTE = WORKDIR / "voice_note"           # the app she recorded a voice message in: its open microphone is no call
-KEPT = WORKDIR / "ear_kept"            # her own ear holds on to his real microphone: the input may change now
+KEPT = WORKDIR / "ear_kept"            # her own ear holds on to the real microphone: the input may change now
 WAS = WORKDIR / "mic_was"              # there while the input is the cable: the device it was before
 RECORD = re.compile(r"voice (?:message|note)|record|microphone|رسالة صوتية|تسجيل|الميكروفون", re.I)
 PAUSE = re.compile(r"^\W*(?:pause|stop)\b.*|إيقاف|ايقاف", re.I)
-# The buttons beside a recording that is already there. "Pause voice message recording" is no button to begin one with.
+# The buttons beside a recording that is already there. "Pause voice message recording" doesn't begin one.
 WAITING = re.compile(r"^\W*(?:pause|stop|resume|send|delete|discard|cancel)\b.*(?:voice|record)|(?:إيقاف|ايقاف|استئناف|إرسال|ارسال|حذف|إلغاء).*(?:صوت|تسجيل)", re.I)
 NOT = re.compile(r"call|video|play|مكالمة|فيديو|تشغيل|" + WAITING.pattern, re.I)
 
@@ -69,7 +69,7 @@ def cable() -> int | None:
 
 
 def back() -> bool:
-    """His own microphone again. True when there was something to put back."""
+    """The user's own microphone again. True when there was something to put back."""
     try:
         was = WAS.read_text().strip()
     except OSError:
@@ -88,8 +88,8 @@ def mark(app: str) -> None:
 
 
 def hers(app: str) -> bool:
-    """Is this app's open microphone only her voice message? WhatsApp keeps it open while a recording waits, and before
-    his "send it" was ignored for that: "he is on a call"."""
+    """Is this app's open microphone only her voice message? WhatsApp keeps it open while a recording waits, and that must not
+    count as a call, or she would not hear the user's "send it"."""
     try:
         return time.time() - os.stat(NOTE).st_mtime < 1800 and bool(was := NOTE.read_text().strip()) and app.startswith(was)
     except OSError:
@@ -97,7 +97,7 @@ def hers(app: str) -> bool:
 
 
 def let_go(apps: list[str]) -> None:
-    """The app has closed the microphone: the next time it opens it, it may be a call. Not in the first moments, it opens it only then."""
+    """The app has closed the microphone: the next time it opens it, it may be a call. Not in the first 20 s, when it has yet to open it."""
     try:
         if not any(hers(a) for a in apps) and time.time() - os.stat(NOTE).st_mtime > 20:
             NOTE.unlink(missing_ok=True)
@@ -129,7 +129,7 @@ class Cable:
             raise OSError("the others on the call hear her through the cable right now")
         KEPT.unlink(missing_ok=True)
         WAS.write_text(uid(input_now()))
-        end = time.monotonic() + 1.5                          # her ear sees this and holds on to his microphone, so she hears him all the while
+        end = time.monotonic() + 1.5                          # her ear sees this and holds on to the real microphone, so she goes on hearing the user
         while not KEPT.exists() and time.monotonic() < end:
             time.sleep(0.03)
         if not set_input(dev):

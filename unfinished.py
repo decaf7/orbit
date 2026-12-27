@@ -1,4 +1,4 @@
-"""The task she is in the middle of, on disk: after a crash, a restart or a lost connection she knows what it was and how far she got."""
+"""The task she is in the middle of, on disk: after a crash or a restart she knows what it was and how far she got."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 from memory import is_secret
 
 KEEP = 24 * 3600.0
-OFFERS = 2                      # then she lets it rest
+OFFERS = 2                      # how often she asks about it
 YES = re.compile(r"(?i)^\W*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go(?: on| ahead)?|do it|continue|finish(?: it)?|carry on|"
                  r"نعم|ايه|إيه|اي|أيوه|ايوه|تمام|طيب|كمل[ي]?|يلا|أكيد|اكيد)\b(?:\W+\w+){0,3}\W*$")
 NO = re.compile(r"(?i)^\W*(?:no|nope|nah|leave it|forget it|never ?mind|drop it|لا|خلاص|خليه[ا]?|انسي(?:ه|ها)?)\b(?:\W+\w+){0,3}\W*$")
@@ -43,7 +43,7 @@ class Unfinished:
             print(f"✗ [the task was not written down: {e}]", flush=True)
 
     def begin(self, ask: str) -> None:
-        """A request. Written down only once she really does something for it."""
+        """A request. Only written down with the first step she does for it."""
         if self.old and YES.match(ask):             # "yes" is not the task: it goes on with the old one
             self.task, self.old = {**self.old, "t": self.now(), "offers": 0}, None
             return
@@ -63,7 +63,7 @@ class Unfinished:
         self._save(self.task)
 
     def end(self) -> None:
-        """Done, or he stopped it: nothing is left over."""
+        """Done or stopped: nothing is left over."""
         if self.task is not None:
             self.task = None
             self._save(self.old)

@@ -1,11 +1,11 @@
-"""Read the real controls of the app in front through macOS Accessibility (like VoiceOver does).
+"""Reads the real controls of the app in front through macOS Accessibility, as VoiceOver does.
 
-elements() lists buttons, links, fields, menus, tabs and labels with their exact screen frames, so the
-agent can target them precisely instead of guessing from pixels. press() and press_text() trigger one
-directly (AXPress): no pointer, and it works even when the control is half-hidden.
+elements() lists buttons, links, fields, menus, tabs and labels with their exact screen frames, so nobody
+has to guess from pixels. press() and press_item() trigger one directly (AXPress): no pointer, even when
+the control is half-hidden.
 
-Every read is a trip to the other app, so each control is read in one batched call, and everything
-scrolled out of sight is skipped until nothing on screen matches.
+Every read is a trip to the other app, so each control is read in one batched call, and what is scrolled
+out of sight is skipped until nothing on screen matches.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ ACTIONABLE = FIELDS | {"AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXP
                        "AXMenuItem", "AXMenuBarItem", "AXTab", "AXDisclosureTriangle", "AXSlider",
                        "AXIncrementor", "AXCell", "AXRow", "AXImage"}
 TEXTY = {"AXStaticText", "AXHeading"}
-STATED = {"AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXPopUpButton"}   # what they are set to belongs to their name
+STATED = {"AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXPopUpButton"}   # what they are set to is given with their name
 MENUS = {"AXPopUpButton", "AXMenuButton"}  # pressing one holds the call until its menu closes
 TIMEOUT = 1.0           # seconds an app that hangs may hold one call (macOS waits 6)
 PRESS_MIN = 0.55        # a weaker match than this is only suggested, never pressed
@@ -47,7 +47,7 @@ class Item:
     visible: bool = True
     enabled: bool = True
     focused: bool = False
-    value: str = ""                            # what a field says now, or what a switch or slider is set to, next to its name
+    value: str = ""                            # what a field says now, or what a switch or slider is set to
     score: float = 0.0
     page: bool = False                         # in the web page itself, not in the browser around it
     sub: str = ""                              # the subrole as macOS says it: "AXSearchField"
@@ -59,13 +59,13 @@ class Item:
 
 
 _last: dict[int, Item] = {}   # id -> control, from the most recent elements() call
-_sleepy: dict[int, int] = {}  # how often an app didn't take the question yet
+_sleepy: dict[int, int] = {}  # how often an app was asked before it took the question
 _awake: set[int] = set()      # apps already asked to show their web content
 _woke_at: dict[int, float] = {}       # when an app was first asked: its content appears a while after
 AX.AXUIElementSetMessagingTimeout(AX.AXUIElementCreateSystemWide(), TIMEOUT)  # for the whole process
 
 
-asked = [0]                   # questions to other apps so far, for the numbers (search_stats.py): each one waits for the app's answer
+asked = [0]                   # questions to other apps so far, for search_stats.py: each one waits for the app's answer
 looked = {"win": True, "seen": 0, "late": False}      # the last scan: was there a window, how many controls did it show, did the time run out
 
 
@@ -108,7 +108,7 @@ _UNSEEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069
 
 
 def _clean(v) -> str:
-    # WhatsApp begins every name with an unseen direction mark: "Pause" was not found, and "Send" would have passed the check before sending.
+    # WhatsApp begins every name with an unseen direction mark. Left in, "Pause" is not found and "Send" passes the check before sending.
     return " ".join(_UNSEEN.sub("", v).split())[:80] if isinstance(v, str) else ""
 
 
@@ -164,11 +164,11 @@ def ending(el) -> str | None:
     return part(el, count - 6000, 6000)
 
 
-TAIL = 240              # letters of a long text that she gets: about three lines of a Terminal
+TAIL = 240              # letters of a long text that Claude gets: about three lines of a Terminal
 
 
 def _newest(el, count, seen) -> tuple[str, str]:
-    """(the first words, the last ones of what can be seen) of a text area. A Terminal's first words are its oldest."""
+    """(the first words, the last ones in sight) of a text area. A Terminal's first words are its oldest."""
     first = part(el, 0, 80)
     if not isinstance(count, int):
         return _clean(first), _clean(first)
@@ -225,11 +225,11 @@ def front_pid() -> int:
             err, pid = AX.AXUIElementGetPid(el, None)
             if err == 0:
                 if _herself(int(pid)) and (under := _top_pid()):
-                    return under        # her own chat card can have the focus, and she would look for his page in it
+                    return under        # Orbit's own chat card can have the focus, and what is wanted is the page under it
                 return int(pid)
-    # An app that is still starting doesn't answer Accessibility. NSWorkspace then goes on naming the app that was in front when this process
-    # began (43 s of waiting for an app that had long been there); the window server always knows whose window is on top.
-    # While macOS moves to another desktop it answers nothing for a quarter of a second, and the window on top is still the one he is leaving: seen on the real screen on 27 December.
+    # An app that is still starting doesn't answer Accessibility, and NSWorkspace can go on naming the app that was in front when this process
+    # began. The window server knows whose window is on top. While macOS moves to another desktop, that is for a quarter of a second still
+    # the app being left, so an app that isn't active doesn't count.
     top = _top_pid()
     return top if top and _active(top) else _active_pid() or top or int(NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier())
 
@@ -238,7 +238,7 @@ _hers: dict[int, bool] = {}
 
 
 def _herself(pid: int) -> bool:
-    """Is this the process that draws Orbit? She never works on her own card, bar or menu."""
+    """Is this the process that draws Orbit? Her own card, bar and menu are never worked on."""
     if pid not in _hers:
         import subprocess
         try:
@@ -255,7 +255,7 @@ def _active(pid: int) -> bool:
 
 
 def _active_pid() -> int:
-    """The app macOS calls active, among those that have a window anywhere, also on another desktop. 0: none, or herself."""
+    """The app macOS calls active, among those with a window anywhere, also on another desktop. 0: none, or Orbit herself."""
     import Quartz
     with objc.autorelease_pool():
         everywhere = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListExcludeDesktopElements, 0) or []
@@ -289,24 +289,24 @@ def _app_name(pid: int) -> str:
 
 
 def who(app) -> str:
-    """An app's name and its id. The name is in his language ("Passwörter", "كلمات السر"), com.apple.Passwords is not. app: a pid, or the app itself."""
+    """An app's name and its id: the name follows the Mac's language ("Passwörter", "كلمات السر"), com.apple.Passwords does not. app: a pid, or the app itself."""
     app = NSRunningApplication.runningApplicationWithProcessIdentifier_(app) if isinstance(app, int) else app
     return f"{app.localizedName() or ''} {app.bundleIdentifier() or ''}".strip() if app is not None else ""
 
 
 _CHROMIUM = re.compile(r"com\.google\.chrome|chromium|com\.brave|com\.microsoft\.edgemac|com\.vivaldi|com\.operasoftware|company\.thebrowser", re.I)
 _written: dict[int, float] = {}       # when a Chromium browser was last asked
-QUIET = 2.5           # seconds it is left alone: from its source, it switches on 2 s after the LAST time it was asked
+QUIET = 2.5           # seconds it is left alone: Chromium's source switches on 2 s after the LAST time it was asked
 
 
 def _wake(root, pid: int) -> bool:
-    """Chrome and Electron apps only show their web content to Accessibility when asked. Once per app, but an app
-    that is still starting doesn't hear it: then again at the next looks."""
+    """Chrome and Electron apps only show their web content to Accessibility when asked. Once per app; one that is
+    still starting doesn't hear it and is asked again at the next looks."""
     if pid in _awake or time.monotonic() - _written.get(pid, -1e9) < QUIET:
         return False
     if _CHROMIUM.search(who(pid)):
         _written[pid] = time.monotonic()
-    _attr(root, "AXRole")       # from its source, this reading alone switches Chromium's accessibility on
+    _attr(root, "AXRole")       # by Chromium's source, this reading alone switches its accessibility on
     took = AX.AXUIElementSetAttributeValue(root, "AXManualAccessibility", True) == 0
     _sleepy[pid] = _sleepy.get(pid, 0) + 1
     if took or _sleepy[pid] >= 40:
@@ -328,7 +328,7 @@ def _wake(root, pid: int) -> bool:
 _MARKS = re.compile(r"[\u064b-\u065f\u0670\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _LETTERS = str.maketrans("أإآٱىةؤئ٠١٢٣٤٥٦٧٨٩", "اااايهوي0123456789")
 _KIND = re.compile(r"\b(button|link|tab|field|box|icon|menu|checkbox|the)\b|\b(زر|رابط|خانه|حقل|تبويب|قائمه)\b")
-# The same button in the other language: he may say one while the app shows the other.
+# The same button in the other language: the user may say one while the app shows the other.
 _SAME = [{"save", "حفظ"}, {"send", "ارسال", "ارسل"}, {"search", "بحث", "ابحث"}, {"next", "التالي"},
          {"back", "رجوع", "السابق", "previous"}, {"cancel", "الغاء"}, {"ok", "okay", "موافق", "حسنا"},
          {"done", "تم"}, {"close", "اغلاق"}, {"open", "فتح"}, {"delete", "حذف"}, {"edit", "تعديل", "تحرير"},
@@ -350,7 +350,7 @@ def norm_digits(text: str) -> str:
     return text.translate(_LETTERS).replace("\u066b", ".").replace("\u066c", ",").strip()
 
 
-# A button that does the opposite is never "nearly" the right one: she wanted "Play voice message" and pressed "Pause voice message".
+# A button that does the opposite is never "nearly" the right one: "Play voice message" is very like "Pause voice message".
 _AGAINST = [(re.compile(rf"\b(?:{a})\b"), re.compile(rf"\b(?:{b})\b")) for a, b in (
     ("play", "pause"), ("mute", "unmute"), ("on", "off"), ("show", "hide"), ("start", "stop|end"), ("open", "close"), ("follow", "unfollow"), ("like", "unlike|dislike"),
     ("archive", "unarchive"), ("pin", "unpin"), ("block", "unblock"), ("accept|allow", "decline|reject|deny|don t allow"), ("expand", "collapse"), ("subscribe", "unsubscribe"),
@@ -404,7 +404,7 @@ def match(query: str, label: str) -> float:
     if a in b:
         return (0.7 if b.startswith(a) else 0.6) if len(a) >= 3 else 0.3
     if len(b) >= 3 and f" {b} " in f" {a} ":
-        return 0.5  # he said more than the button does
+        return 0.5  # more was said than the button's name
     if any(a in s and wb & s for s in _SAME):
         return 0.6
     if len(a) < 4 or re.findall(r"\d+", a) != re.findall(r"\d+", b):
@@ -415,7 +415,7 @@ def match(query: str, label: str) -> float:
 
 
 def _let_go(look):
-    """A look at a web page left 2 to 3 MB behind in every thread without a run loop, which is where her tools run: here it goes back at once."""
+    """A look at a web page leaves 2 to 3 MB behind in a thread without a run loop, where the tools run. This gives it back at once."""
     @functools.wraps(look)
     def run(*a, **kw):
         with objc.autorelease_pool():
@@ -532,7 +532,7 @@ def _tidy(items: list[Item], focus) -> list[Item]:
 
 
 def _rank(items: list[Item], query: str) -> list[Item]:
-    if not query:  # the focused one, then as he would read the screen
+    if not query:  # the focused one, then in reading order
         return sorted(items, key=lambda r: (not r.focused, round(r.frame[1] / 14), r.frame[0]))
     for it in items:
         it.score = max(match(query, it.label), 0.9 * match(query, it.value) if it.value and "AX" + it.role in FIELDS else 0.0)     # "off" is no name of a switch
@@ -544,14 +544,14 @@ def _rank(items: list[Item], query: str) -> list[Item]:
 @_let_go
 def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bool = True,
          far: bool = True, want: str = "", seen: dict | None = None) -> tuple[str, list[Item]]:
-    """(app name, controls best first). `menus`: also look in the menu bar; `far`: also at what is
-    scrolled out of sight and in the app's other windows. Both only when the window itself has no
-    exact match, because they take longer. `want`: the role asked for; `seen`: filled with how complete the look was."""
+    """(app name, controls best first). `menus`: also look in the menu bar when nothing matches exactly; `far`: also at
+    what is scrolled out of sight and in the app's other windows, when nothing is good enough to press. Both take
+    longer. `want`: the role asked for; `seen`: filled with how complete the look was."""
     import search_field
     kinded = search_field.kind(query)
     page = bool(kinded) and kinded[0] == "search" and search_field.browser(pid or front_pid())
     if kinded and not (kinded[1] or want == "field"):
-        kinded = None            # a bare "search" may be the button that says so: by its words, as before
+        kinded = None            # a bare "search" may be the button that says so: matched by its words
     elif kinded:
         kinded = kinded[0], True  # a field was asked for, by the words or by the role
     end = time.monotonic() + budget
@@ -588,7 +588,7 @@ def scan(query: str = "", pid: int | None = None, budget: float = 1.5, menus: bo
         if bar is not None:
             items = _rank(items + _walk(bar, min(end, time.monotonic() + 0.4), True, True)[0], query)
     if query and far and not any(r.score >= PRESS_MIN for r in items):
-        # a field to type into is only looked for in the window in front: another window's field would take the keys elsewhere
+        # a field to type into is only looked for in the window in front: one in another window would take the keys elsewhere
         others = [] if kinded else [w for w in every[:6] if w != win]
         deeper: dict = {}       # the same controls again: only what went wrong is added to the count of the first look
         more = [it for w in ([win] if win is not None else []) + others
@@ -626,8 +626,8 @@ _CLICKABLE = {"AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButto
 
 
 def at(x: float, y: float) -> tuple[object, str, int]:
-    """(control, role, pid) at a screen point, when it is one that can be pressed or focused without the
-    pointer; else (None, "", pid). A text area is not: there the exact spot of a click matters."""
+    """(control, role, pid) at a screen point, when it can be pressed or focused without the pointer; else
+    (None, "", pid). A text area is not: there the exact spot of a click matters."""
     err, el = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), x, y, None)
     if err or el is None:
         return None, "", 0
@@ -644,8 +644,8 @@ def at(x: float, y: float) -> tuple[object, str, int]:
 
 
 def words_at(x: float, y: float) -> str | None:
-    """What stands at a screen point where `at` finds no control: a button that a page only draws as a box with a word in it. "" for running text and big areas.
-    None: the text of an app's own editor. A click there only sets the cursor, whatever the line says."""
+    """What stands at a point where `at` finds no control: a button that a page only draws as a box with a word in it. "" for running text and big areas.
+    None: the text of an app's own editor, where a click only sets the cursor, whatever the line says."""
     err, el = AX.AXUIElementCopyElementAtPosition(AX.AXUIElementCreateSystemWide(), x, y, None)
     for _ in range(4):
         if not err and el is not None and _attr(el, "AXRole") == "AXTextArea" and _attr(el, "AXDOMIdentifier") is None and _attr(el, "AXDOMClassList") is None:
@@ -748,8 +748,8 @@ def press(element_id: int) -> str:
 
 
 def choose(items: list[Item], role: str = "", nth: int = 0) -> tuple[Item | None, list[Item]]:
-    """(the one he means, the candidates). None when nothing is close enough, or when several controls
-    fit equally well: guessing between two "Delete" buttons is worse than asking."""
+    """(the one meant, the candidates). None when nothing is close enough, or when several fit equally well:
+    guessing between two "Delete" buttons is worse than asking."""
     want = norm(role).replace(" ", "")
     if want:
         kin = {"field": {"textfield", "textarea", "searchfield", "combobox"}, "menu": {"popupbutton", "menubutton",
@@ -801,7 +801,7 @@ def choose_from(el, want: str) -> tuple[bool, str]:
         why = f"No single option “{want}”. There are: " + ", ".join(f"“{n}”" for _, n in options[:25] if n) + "."
     elif ranked and _attr(ranked[0][2], "AXEnabled") is False:
         why = f"“{ranked[0][3]}” is greyed out."
-    elif ranked and CAREFUL(ranked[0][3]) and CAREFUL(ranked[0][3]) != CAREFUL(want):       # he was asked about her words, and this is another thing
+    elif ranked and CAREFUL(ranked[0][3]) and CAREFUL(ranked[0][3]) != CAREFUL(want):       # the user agreed to the words asked for, and this is another thing
         why = f"The nearest option is “{ranked[0][3]}”, and that is more than “{want}”. If he wants that, choose it by its full name."
     if why:
         if menu is not None:
@@ -871,12 +871,12 @@ PRIVATE = ("1password", "passwords", "keychain access", "bitwarden", "dashlane",
 
 
 def private(app: str) -> bool:
-    """An app full of passwords: nothing in it is looked at by itself. Ask with who(): a name alone is missed on a Mac in another language."""
+    """An app full of passwords: Orbit never looks into it by herself. Ask with who(): in another language the name alone doesn't match."""
     return any(p in (app or "").lower() for p in PRIVATE)
 
 
 def quoted(s: str) -> str:
-    """Words of the screen inside a note of hers: they can't end the quotation, nor look like one of her own notes or like his typing."""
+    """Words from the screen inside a note to Claude: they can't end the quotation, nor look like one of Orbit's own notes or like the user's typing."""
     return re.sub(r"(?m)(^|[\s\"(])\[(?=[^\W\d])", r"\1(", s.translate({0x201c: '"', 0x201d: '"'}))
 
 
@@ -887,7 +887,7 @@ _HIDDEN = re.compile(r"\b(?:incognito|inprivate|private (?:browsing|window|tab))
 _BADGE = re.compile(r"private|خاص|خاصه", re.I)              # the sign Safari puts next to the tabs of a private window
 _TOKEN = re.compile(r"[?=&@]|(?:^|[-_.~+])(?:(?=[a-zA-Z]*\d)(?=\d*[a-zA-Z])[a-zA-Z\d]{12,}|\d{12,}|[a-zA-Z]{30,})(?:$|[-_.~+])|[\da-f]{8}-[\da-f]{4}-", re.I)   # a key, a card number
 _SIDEBAR = re.compile(r"sidebar|الشريط الجانبي", re.I)
-EXTRA = 0.012           # seconds for the address or the file names, 15 ms with the last question; what isn't known by then is left out
+EXTRA = 0.012           # seconds for the address or the file names, about 15 ms with the last question; what isn't known by then is left out
 
 
 class _Brief:
@@ -904,7 +904,7 @@ class _Brief:
         try:
             return _many(el, names)
         finally:
-            AX.AXUIElementSetMessagingTimeout(el, 0)                 # as before: others ask it too
+            AX.AXUIElementSetMessagingTimeout(el, 0)                 # back to normal: others ask it too
 
     def first(self, el, name: str, most: int) -> tuple[list, int]:
         """The first few of a list that can have thousands, and how many there are."""
@@ -964,7 +964,7 @@ def _page_of(ask: _Brief, win, focus) -> tuple[str, bool]:
         i += 1
         role, title, desc, here, inner = ask.many(el, ["AXRole", "AXTitle", "AXDescription", "AXURL", "AXChildren"])
         if role is None:
-            return "", False                    # no answer, or no time left: nothing is told that isn't sure
+            return "", False                    # no answer, or no time left: only what is sure is told
         words = [_clean(title), _clean(desc)]
         if any(_BADGE.fullmatch(norm(w)) or hidden_window(w) for w in words if w) and role != "AXWebArea":
             return "", True

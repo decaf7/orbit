@@ -1,4 +1,4 @@
-"""Painting in Krita with its own brushes: her strokes go to the small add-on (krita_addon) that paints them while he watches."""
+"""Painting in Krita with its own brushes: her strokes go to the small add-on (krita_addon), which paints them in the open window."""
 from __future__ import annotations
 
 import json
@@ -47,7 +47,7 @@ def alive() -> bool:
 
 
 def set_up() -> None:
-    """The add-on where Krita looks for it, and switched on. His own Krita settings stay as they are."""
+    """Puts the add-on where Krita looks for it and switches it on. The user's other Krita settings stay as they are."""
     for src in HERE.rglob("*"):
         if src.is_file() and src.suffix in (".py", ".desktop"):
             to = PLUGINS / src.relative_to(HERE)
@@ -66,7 +66,8 @@ def ready(stop: Callable[[], bool], wait: float = 60.0) -> None:
         return
     if not APP.exists():
         raise Trouble("Krita is not installed")
-    if not running():                       # Krita writes its settings when it closes, so they are only touched while it is shut
+    # Krita writes its settings when it closes, so they are only touched while it is shut
+    if not running():
         set_up()
         subprocess.run(["/usr/bin/open", "-a", str(APP), "--args", "--nosplash"], check=False)
     end = time.monotonic() + wait

@@ -1,6 +1,7 @@
-"""What this Mac is and how it is doing this moment: chip, memory and how tight it is. Heat needs no check
-of its own: a Mac that is slowed down answers late, and three late answers send the local mind to rest. The local mind asks before it loads and while it runs, so Orbit fits every Apple
-Silicon Mac instead of only the one she was built on.  .venv/bin/python -I hardware.py shows it."""
+"""What this Mac is and how it is doing: chip, memory, and how tight the memory is. The local mind asks before it loads and while it runs, so
+that Orbit fits every Mac with Apple silicon. Heat has no check of its own: a hot Mac answers late, and three late answers let the local mind
+rest.
+.venv/bin/python -I hardware.py shows it."""
 from __future__ import annotations
 
 import os
@@ -13,7 +14,7 @@ GB = 1024 ** 3
 
 
 def _own(name: str) -> str | None:
-    """One value straight from the kernel: starting a program for it cost 3 ms, this 5 microseconds. None = ask the program."""
+    """One value straight from the kernel, in 5 microseconds; starting sysctl takes 3 ms. None: ask that program."""
     import ctypes
     lib, size = ctypes.CDLL(None), ctypes.c_size_t(0)
     if lib.sysctlbyname(name.encode(), None, ctypes.byref(size), None, ctypes.c_size_t(0)) or not size.value:
@@ -29,8 +30,8 @@ def _own(name: str) -> str | None:
 
 
 def _sysctl(*names: str) -> list[str]:
-    """What macOS answers to these names, "" for one it does not know. It leaves such a line out, so each answer is found by its name;
-    and in a German or French setting it writes 1024,00M, so it is asked in plain English."""
+    """What macOS answers to these names, "" for one it doesn't know. sysctl leaves such a line out, so each answer is found by its name. It is asked
+    in plain English, because a German or French setting writes 1024,00M."""
     try:
         if None not in (got := [_own(n) for n in names]):
             return got
@@ -66,23 +67,23 @@ def this() -> Mac:
 
 
 def macos() -> tuple[int, int]:
-    """(27, 3). Asked of a program of macOS itself, because an older Python can be told an older number. (0, 0) when it is not known."""
+    """(27, 3), or (0, 0) when it is not known. From sysctl, because an older Python can be told an older number."""
     whole, _, rest = _sysctl("kern.osproductversion")[0].strip().partition(".")
     return _int(whole), _int(rest.partition(".")[0])
 
 
 def pressure() -> int:
-    """macOS's own word for it: 1 fine, 2 getting tight, 4 critical. 1 when it can't be read."""
+    """macOS's own word for its memory: 1 fine, 2 tight, 4 critical. 1 when it can't be read."""
     return _int(_sysctl("kern.memorystatus_vm_pressure_level")[0]) or 1
 
 
 @dataclass(frozen=True)
 class Memory:
-    """How full this Mac is right now, in GB. free: what macOS itself calls free, in percent of all of it."""
-    pressure: int = 1         # 1 fine, 2 getting tight, 4 critical
+    """How full this Mac is now, in GB. free is macOS's own number, in percent of all memory; fits() says why it is no answer to "is there room?"."""
+    pressure: int = 1
     free: int = 100
-    packed: float = 0.0       # what macOS squeezes together to make room
-    swap: float = 0.0         # what it had to put on the disk
+    packed: float = 0.0       # squeezed together to make room
+    swap: float = 0.0         # moved to the disk
 
     @property
     def tight(self) -> bool:
@@ -100,8 +101,8 @@ def memory() -> Memory:
 
 
 def of(pid: int) -> tuple[float, float, float] | None:
-    """(MB now, MB at its highest, seconds of processor so far) of one of his processes, graphics memory included: ps leaves that out, and it is
-    where the models live. None when it is gone or not ours to look at."""
+    """(MB now, MB at its highest, seconds of processor so far) of one of the user's processes. Graphics memory is in it: the models live there and
+    ps leaves it out. None when the process is gone or not ours to look at."""
     import ctypes
     raw = (ctypes.c_uint64 * 64)()
     try:
@@ -114,8 +115,8 @@ def of(pid: int) -> tuple[float, float, float] | None:
 
 
 def resident(pid: int) -> float:
-    """MB of one process that lie in the real memory now, 0 when it can't be read. Pages it shares with others are in it, so two of these are never added
-    up, and it is not what the process costs him: that is of()."""
+    """MB of one process in real memory now, 0 when it can't be read. Shared pages are in it, so two of these can't be added up. What a process
+    really costs is of()."""
     import ctypes
     raw = (ctypes.c_uint64 * 64)()
     try:
@@ -128,45 +129,46 @@ _host: list[int] = []
 
 
 def _counts() -> tuple[float, ...]:
-    """GB of the whole Mac: free, active, wired, cached (files macOS keeps and gives away at once, and what programs said may go). () when macOS doesn't say."""
+    """GB of the whole Mac: free, active, wired, cached (files macOS can drop at once, and what programs said may go). () when macOS doesn't say."""
     import ctypes
     raw, n = ctypes.create_string_buffer(256), ctypes.c_uint32(64)
     try:
         lib = ctypes.CDLL(None)
-        _host or _host.append(lib.mach_host_self())             # once: every asking would keep a port
+        _host or _host.append(lib.mach_host_self())             # once: each call would keep a port
         if lib.host_statistics64(_host[0], 4, raw, ctypes.byref(n)) or n.value < 38:         # HOST_VM_INFO64, struct vm_statistics64
             return ()
         page = os.sysconf("SC_PAGE_SIZE")
         free, active, wired, purgeable, early, files = (struct.unpack_from("I", raw.raw, at)[0] * page / GB for at in (0, 4, 12, 88, 92, 136))
     except (AttributeError, OSError, ValueError, struct.error):
         return ()
-    return free - early, active, wired, purgeable + files             # pages read ahead are counted as free and as files
+    return free - early, active, wired, purgeable + files             # pages read ahead are counted both as free and as files
 
 
 def pages() -> dict[str, float]:
-    """Two numbers of the whole Mac in GB, each for itself: active (touched lately, by anybody) and cached (the "Cached Files" of Activity Monitor). They
-    overlap: a file in use is in both. {} when macOS doesn't say. 12 microseconds."""
+    """GB of the whole Mac: active (touched lately) and cached ("Cached Files" in Activity Monitor). They overlap: a file in use is in both.
+    {} when macOS doesn't say. Takes 12 microseconds."""
     c = _counts()
     return {"active": round(c[1], 2), "cached": round(c[3], 2)} if c else {}
 
 
 def fits(gb: float) -> bool | None:
-    """Would this much more fit without the Mac getting tight? None when macOS doesn't say.
-    What macOS calls free (Memory.free) is no answer: it counts every page that is neither wired nor squeezed, those of running programs too. 65 % on a Mac
-    where 9 % were empty, so "less than 3.6 GB free" was never true on a Mac with 16. What is really empty is taken first; for the rest macOS squeezes other
-    programs to about half, and it calls the Mac tight when half of what isn't wired is squeezed. The numbers of a model can't be squeezed at all."""
+    """Would this many GB more fit without the Mac getting tight? None when macOS doesn't say.
+
+    Memory.free is no answer: it counts every page that is neither wired nor squeezed, also those of running programs (65 % where 9 % were empty).
+    Empty memory is taken first. For the rest macOS squeezes other programs to about half, and it calls the Mac tight when half of what isn't wired
+    is squeezed. The numbers of a model can't be squeezed at all."""
     c, has = _counts(), this().memory
     if not c or not has:
         return None
     short = gb - c[0] - c[3]
-    return short <= 0 or has * memory().free / 100 - 1.1 * short > (has - c[2]) / 2 + has / 20             # a little before that
+    return short <= 0 or has * memory().free / 100 - 1.1 * short > (has - c[2]) / 2 + has / 20             # has / 20: stop a little before that
 
 
 _ticks: list[float] = []
 
 
 def _tick() -> float:
-    """Nanoseconds in one tick of the processor's clock."""
+    """Nanoseconds in one tick of the clock that rusage counts with."""
     if not _ticks:
         import ctypes
         base = (ctypes.c_uint32 * 2)()

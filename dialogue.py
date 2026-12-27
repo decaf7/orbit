@@ -1,17 +1,17 @@
-"""What should happen with what he just said?
+"""What should happen with what the user just said?
 
-Pure logic: a turn and the state of things in, one decision out. No sound, no screen, no AI, so every
-situation that ever went wrong can be replayed in a test.
+Pure logic: a turn and the state of things in, one decision out. No sound, no screen, no AI, so any
+situation can be replayed in a test. The main kinds:
 
     ignore     not for her, or only "mm-hm": she carries on
-    yes        he only called her name
+    yes        the user only called her name
     hush       be quiet (work goes on)          stop_work   stop the work and be quiet
     resume     go on from where she was cut     skip        leave that, say the rest     repeat   say it again
-    pause      stop listening until he calls    wake        listen again
+    pause      stop listening until called      wake        listen again
     instant    simple commands, done without AI (Decision.steps)
-    ask        a new request                    extend      the rest of the sentence he just started
+    ask        a new request                    extend      the rest of the sentence just started
     steer      something more for the running task; it goes on
-    redirect   he changed his mind: stop what's running, do this instead
+    redirect   a change of mind: stop what's running, do this instead
     aside      small talk or a question while she works: answered at once, the work goes on
 """
 from __future__ import annotations
@@ -26,18 +26,18 @@ from instant import AR_DONT
 @dataclass
 class State:
     speaking: bool = False
-    said: str = ""                 # what he heard of her current (or just cut) reply
+    said: str = ""                 # what the user heard of her current (or just cut) reply
     current: str = ""              # the piece that was cut
     rest: str = ""                 # what she had not said yet
-    cut_ago: float = 1e9           # seconds since he cut her off
+    cut_ago: float = 1e9           # seconds since the user cut her off
     spoke_ago: float = 1e9         # seconds since she last made a sound
     asked: bool = False            # her last reply ended with a question
-    busy: bool = False             # the mind is running
+    busy: bool = False             # Claude is running
     acting: bool = False           # ...and already using the Mac
     paused: bool = False
     in_call: bool = False
     media: bool = False            # the Mac is playing something
-    ask_text: str = ""             # the last request sent to the mind
+    ask_text: str = ""             # the last request sent to Claude
     ask_gap: float = 1e9           # silence between that request and this one
     answered: bool = True          # she has started answering it
     talked_ago: float = 1e9        # since the last real exchange
@@ -49,7 +49,7 @@ class Decision:
     kind: str
     text: str = ""
     ack: str = ""                  # sound to make at once: yes, ok, on_it, listening, stopped
-    note: str = ""                 # what the mind should know about the situation
+    note: str = ""                 # what Claude should know about the situation
     steps: list | None = None
     why: str = ""                  # for the log
 
@@ -90,7 +90,7 @@ STOP = _set("stop", "ستوب", "ستب", "ستوبي", "ستوب ستوب", "st
             "stop what you're doing", "stop working", "stop working on that", "stop working on it", "stop everything", "stop the task", "وقفي شغل",
             "الغي", "الغيه", "الغيها", "انسي", "انسيها", "انسي الموضوع", "خليها", "خليه", "كنسلي", "كنسل", "اوقفي", "لا خلاص")
 _DOING = r"(?:draw|paint|sketch|mov|click|typ|writ|scroll|go|do|work|runn)ing"
-# He has said it before, or he sees that it still goes on: always a stop, busy or not.
+# Said before, or it is seen to still go on: always a stop, busy or not.
 ENOUGH = re.compile(
     r"^\W*(?:(?:no+|but|hey|okay|ok|orbit|please|and|why)\W+)*(?:"
     r"i (?:just |already )?(?:told|said|asked)(?: you)?(?: to)? (?:just )?(?:\w+ing )?stop\b(?! (?:the|at|by|when|in)\b).{0,20}"
@@ -122,7 +122,7 @@ ASLEEP = re.compile(rf"(?:(?:i|want|need|told|you|to|can|could|will|just|and|the
                     rf"|(?:wait|be quiet|stay quiet|stay silent|stay muted|quiet|do ?n[o']?t (?:talk|speak|answer|say anything)) {_TILL})"
                     rf"(?: (?:right|now|please|for now|okay|ok|for a (?:while|bit|minute)))*"
                     r"|(?:(?:طيب|خلاص|الحين|ابيك|ابغاك|يلا) )*(?:(?:اكتمي|كتمي|سكري) (?:نفسك|صوتك|المايك)|(?:اسكتي|انتظري|لا تتكلمين|لا تسمعين|لا تردين|اكتمي نفسك) (?:لين|لما|الين|حتى|الى ان) (?:اقولك|اقول لك|اناديك|اكلمك|اقول))(?: الحين)?")
-# "Just do the job, don't listen to me": her hands and mind go on, her ears and voice are off.
+# "Just do the job, don't listen to me": hands and Claude go on, ears and voice are off.
 _NOEAR = r"(?:do ?n[o']?t|stop|without|no) listen(?:ing)?(?: to (?:me|us|anyone))?(?: anymore)?"
 _JUST = r"(?:just |only |keep )+(?:work(?:ing)?|do(?:ing)? (?:the |your |that )?(?:job|work|task)|(?:finish(?:ing)?) (?:the |your )?(?:job|work|task))"
 JUST_WORK = re.compile(rf"(?:(?:please|ok|okay|orbit|now|and|you|can|mute yourself|be quiet|i want you to) )*(?:{_JUST}(?: and| but)? {_NOEAR}|{_NOEAR}(?: and| but)? {_JUST}|(?:turn on |start |go (?:in)?to |switch to )?(?:just )?work mode(?: on)?|mute yourself(?: and| but) {_JUST})"
@@ -131,7 +131,7 @@ JUST_WORK = re.compile(rf"(?:(?:please|ok|okay|orbit|now|and|you|can|mute yourse
 _MATES = re.compile(r"\b(?:work|working|go|continue|carry on|finish it) (?:on (?:it|this|that) )?(?:together|with (?:him|it|each other|claude|cloud|claude code|cloud code|your (?:team ?mate|friend|partner)))\b|\byou (?:two|guys|both) (?:just )?(?:work|go|continue|finish)\b"
                     r"|(?:اشتغلوا|اشتغلي معه|اشتغلي مع كلود|كملي معه|كملوا)")
 _EARS_OFF = re.compile(r"\b(?:no need (?:to|for you to)|you don'?t (?:need|have) to|do ?n'?t|dont|stop|without) listen(?:ing)?\b|لا تسمعين|لا تسمعون|لا تسمعي|ما يحتاج تسمع")
-# "Mute yourself" is about her voice: she still hears him and works on. "... until I tell you" is a real pause, see ASLEEP.
+# "Mute yourself" is about her voice: she still hears and works on. "... until I tell you" is a real pause, see ASLEEP.
 MUTE = re.compile(r"(?:(?:please|ok|okay|no|now|listen|hey|and|just|can|could|you|i|want|need|to|told|said|orbit|alright|then) )*(?:mute (?:yourself|your voice|your sound)|turn (?:off your voice|your voice off))(?: (?:please|now|right|okay|ok|for|a|bit|while))*"
                   r"|(?:(?:طيب|خلاص|الحين|يلا) )*(?:اكتمي|كتمي|طفي|سكري) صوتك(?: (?:الحين|شوي|خلاص))*")
 def whole(text: str, lang: str) -> bool:
@@ -143,7 +143,7 @@ def whole(text: str, lang: str) -> bool:
     return d.kind in ("voice", "pause", "work", "body")
 
 
-# "Shut yourself down": it used to take her 26 s and two tries, with commands in the Terminal. Now she simply goes.
+# "Shut yourself down": answered here, because Claude would look for a command in the Terminal.
 OFF = re.compile(r"(?:(?:oh|no|now|you|just|please|ok|okay|and|can|could|i|want|need|to|said|then|orbit|alright) )*"
                  r"(?:(?:shut|turn|switch|power) (?:yourself (?:down|off)|(?:down|off) yourself)|(?:close|quit|exit|kill) (?:yourself|orbit|the orbit app)|shut ?down orbit|(?:turn|switch) (?:off orbit|orbit off))"
                  r"(?: down)?(?: and (?:go (?:back )?to sleep|stay (?:off|closed)))?(?: (?:please|now|completely|fully|okay|ok|bye))*"
@@ -158,8 +158,7 @@ TYPE_ONLY = re.compile(rf"(?:.{{0,60}}\b(?:mute (?:yourself|your voice)|do ?n[o'
 VOICE_ON = re.compile(r"(?:(?:please|okay|ok|now|you can|can you) )*(?:unmute (?:yourself|your voice)|use your voice|(?:turn|switch) (?:on your voice|your voice (?:back )?on)|start talking"
                       r"|(?:talk|speak)(?: to me)? (?:again|out loud|aloud)|(?:go|switch|change)(?: back)? to voice(?: mode)?)(?: (?:again|now|please))*"
                       r"|(?:(?:خلاص|الحين|يلا|طيب) )*(?:ارجعي )?(?:تكلمي|كلميني|احكي) (?:بصوتك|بصوت|مره ثانيه|من جديد|عادي)(?: الحين)?|(?:شغلي|رجعي|افتحي) صوتك(?: الحين)?|فكي الكتم")
-# About the task that is running; without one, the words go to her mind.
-# One quiet mode for a film, a pause, or just to be left alone: she says nothing until he calls her. He asked where it was.
+# Quiet mode, for a film or a pause: she says nothing until she is called.
 _QUIET = r"(?:movie|film|cinema|quiet|pause) mode"
 _WHO = r"(?:them|everyone|everybody|people|others|the others|my friends?|the guys|the boys|the call|discord|(?:the |my )?(?:screen ?share|stream))"
 SHARES = [(re.compile(r"^(?:(?:please|okay|ok|now|can you|could you|you can|orbit|and|hey|so|then|يلا|ممكن|الحين|طيب) )*(?:" + en + "|" + ar + r")(?: (?:please|now|again|too|on discord|in discord|on the call|on the screen ?share|in the screen ?share|on my screen ?share|الحين|لو سمحتي|في ديسكورد|بالديسكورد))*$", re.I), what) for what, en, ar in (
@@ -174,7 +173,7 @@ TO_THEM = re.compile(rf"\b(?:tell|ask|greet|thank|answer) {_WHO}\b|\b(?:say|intr
 
 
 def shares(text: str) -> str:
-    """What he wants of her among the others: see, hide, hear, unheard, both, hide both, or nothing of it."""
+    """What is wanted of her among the others: see, hide, hear, unheard, both, hide both, or ""."""
     said = " ".join(re.sub(r"[^\w\s']", " ", text.lower().replace("\u2019", "'")).split())
     said = " ".join(w for w in said.split() if w not in NAMES)
     said = said.translate(str.maketrans("أإآىة", "اااىه"))
@@ -188,12 +187,13 @@ QUIET_OFF = re.compile(rf"(?:(?:please|okay|ok|can|you|turn|switch) )*(?:(?:off|
 CALLED = re.compile(r"^(\W*(?:hi|hey|hello|yo)\W+)(?:robert|herbert|orbert|hubert|norbert|orbot|or but|or bit)\b", re.I)     # her name, as the ears hear it
 CALLED_FIRST = re.compile(r"^(\W*)(?:corporate|orpeth|orbeth|or bet|or but)(?=\s*[,.!?]|\s*$)", re.I)     # another word that sounds like her name
 CALLED_LAST = re.compile(r"((?:\b(?:you|it|that|this|me|thanks|okay|ok|no|yes|please|now|up|here|there))[,.]? )(?:robert|herbert|orbert|hubert|norbert|orbot|or but|or bit)(\W*)$", re.I)     # her name at the end, misheard
+# About the task that is running; without one, the words go to Claude.
 FASTER = re.compile(r"(?:(?:please|okay|ok|come on|can you|could you|do it|do that|go|work|be|make it|a (?:bit|little)|much|way|no|yalla) )*(?:faster|quicker|quickly|hurry(?: up)?|speed (?:it |this )?up)(?: (?:please|now|come on))*"
                     r"|(?:(?:يلا|طيب|سويها|سويه|خليك|خليها|ابيك|ابيها|شوي) )*(?:اسرع|بسرعه|استعجلي|عجلي|اسرعي)(?: (?:يلا|شوي|لو سمحتي|الحين|اكثر))*")
 NIGHT = re.compile(r"(?:(?:please|okay|ok|turn|switch|go|put|set|start|enable|activate|disable|stop|on|off|to|into|in|the|your|be in) )*night mode(?: (?:on|off|please|now))*"
                    r"|(?:(?:شغلي|فعلي|طفي|وقفي|حولي|على) )*(?:وضع الليل|وضعك الليلي)(?: (?:الحين|لو سمحتي))?")
 _NIGHT_OFF = re.compile(r"\b(?:off|disable|stop|طفي|وقفي)\b")
-# Her hands, in plain words. Pointing at a thing needs eyes, so that one goes to her mind.
+# Her hands, in plain words. Pointing at a thing needs eyes, so that one goes to Claude.
 _NICE = r"(?:(?:please|now|okay|ok|hey|can you|could you|give me|show me|let me see|do|make) )*"
 _TAIL = r"(?: (?:please|now|again|for me|at me|to me|to (?:him|her|them|us|everyone)|to the camera))*"
 _ILA = r"(?:(?:الحين|يلا|طيب|ممكن|تقدرين|وريني|خليني اشوف|سوي|سوي لي|عطيني) )*"
@@ -227,7 +227,7 @@ HELLO = _set("hi", "hey", "hello", "bye", "goodbye", "good night", "good morning
 FILLER = _set("the", "a", "i", "it", "is", "that", "this", "and", "but", "so", "you", "to", "uh", "um", "hmm", "hm", "mm", "ah", "oh", "well",
               "like", "of", "in", "و", "يعني", "اه", "امم", "thank you", "thanks for watching", "bye", "you")
 
-TURNS = re.compile(     # he changes his mind: what comes after is the new request
+TURNS = re.compile(     # a change of mind: what comes after is the new request
     r"^\W*(?:(?:no+|nope|nah|wait|stop|actually|instead|scratch that|forget (?:it|that)|never ?mind|cancel(?: that| it)?|hold on|not that|"
     r"i mean(?:t)?|sorry)\b|(?:لا+|لأ|مو هذا|مو كذا|مب كذا|اقصد|أقصد|قصدي|بدل(?: كذا| هذا)?|وقفي|خلاص|انسي|لحظة|اصبري)(?=[\s,،.!]|$))[\s,،.!-]*", re.I)
 CANCELS = re.compile(r"^\W*(?:cancel|stop) (?:the|my) \w", re.I)      # "cancel the timer": the verb of an order, not a change of mind
@@ -236,7 +236,7 @@ KIND = re.compile(    # friendly words that only look like a correction or an or
     r"^\W*(?:no (?:worries|problem|rush|hurry|need|stress)|take your time|don'?t (?:worry|rush|stress|hurry)|no,? (?:thanks|thank you)|"
     r"لا (?:تستعجل|تشيل|تهتم|تقلق|تحاتي)\w*|لا عادي|عادي|على راحتك|خذي راحتك|براحتك|ما عليك|لا بأس)", re.I)
 KEEP = re.compile(r"^\W*(?:don'?t forget|لا تنس\w*|forget (?:the|about)|skip the)\b", re.I)          # an addition, not a "don't"
-SMALL = re.compile(   # talk about him, her or the moment, not about the task
+SMALL = re.compile(   # talk about the user, her or the moment, not about the task
     r"^\W*(?:i'?m|i am|i (?:love|like|hate|feel|think|had|just|was|can'?t|miss)|you'?re|you are|that'?s|that is|it'?s|this is|thank|thanks|my|we|he|she|they|"
     r"good|great|nice|wow|so|hi|hey|hello|by the way|guess what|oh|انا|أنا|انتي|انت|الله|شكرا|مشكور\w*|يعطيك|والله|تعبان\w*|احبك|أحبك|اليوم|هلا|بكرة|بكره|حلو)\b", re.I)
 SOFT = re.compile(r"^\W*(?:sorry|خلاص|actually|wait|hold on|لحظة|اصبري)\b", re.I)      # openers that need a real change behind them
@@ -259,7 +259,7 @@ ACTION = re.compile(r"\b(?:open|play|draw|search|close|show|delete|make|create|w
 
 
 def core(text: str) -> tuple[list[str], bool]:
-    """His words without her name and politeness, and whether he said her name."""
+    """The words without her name and politeness, and whether her name was said."""
     w = _norm(text)
     named = any(x in NAMES or (len(x) > 3 and like(x, "orbit")) for x in w)
     w = [x for x in w if x not in NAMES and not (len(x) > 3 and like(x, "orbit"))]
@@ -270,14 +270,14 @@ def core(text: str) -> tuple[list[str], bool]:
     return w, named
 
 
-# "Say yes and I'll book it.": she waits for his word, though no question mark ends it.
+# "Say yes and I'll book it.": she waits for an answer, though no question mark ends it.
 INVITES = re.compile(r"\b(?:(?:just |only )?say (?:yes|yeah|ok|okay|go|the word|no|so|when)\b|give me (?:a|the) (?:yes|go|ok|okay)|(?:shall|should) i\b[^.!]*\?|(?:do you )?want me to\b[^.!]*\?|"
                      r"tell me (?:yes|no|if|when|which|to go)\b|is that ok(?:ay)?\b|yes or no\b|waiting for your (?:yes|word|ok))"
                      r"|(?:قل|قول|قولي|قلي|قل لي) (?:لي )?(?:نعم|اي|إي|ايه|إيه|تمام|اوكي|أوكي|لا)|عطني (?:الموافقة|الاوكي|اوكي)|(?:تبيني|تبغاني|تبغيني) [^.!]*[؟?]", re.I)
 
 
 def waits(text: str) -> bool:
-    """Did she just leave him something to answer? Then his "yes" is an answer and no nodding along."""
+    """Did she just leave something to answer? Then "yes" is an answer and no nodding along."""
     return text.rstrip().endswith(("?", "؟")) or bool(INVITES.search(text))
 
 
@@ -295,8 +295,8 @@ def tasky(text: str) -> bool:
 
 
 # ---- what only makes sense with what was done a moment ago ----------------------------------------------------
-# "No, the other way", "this one too", "bring it back", "لا الثانية": short, and nothing else in it. It becomes the plain order the quick rules read, about
-# the last step and nothing else, so there is still one way to act. What is not whole and clear here goes on to the quick brain and to her mind as before.
+# "No, the other way", "this one too", "bring it back", "لا الثانية": short, and nothing else in it. It becomes the plain order the quick rules
+# read, always about the last step, so there is still one way to act. What is not whole and clear here goes on to the quick brain and to Claude.
 FRESH = 45.0                   # seconds, the same as "again" in instant.py
 _LEAD = re.compile(r"^(?:(?:no|nope|nah|wait|oops|oh|sorry|actually|ok|okay|now|then|just|i mean|i meant|لا|لالا|طيب|الحين|والحين|يلا|بس|قصدي|اقصد) )+(?=\S)")
 _NO_THEN = re.compile(r"(?i)^\W*(?:orbit\W+)?(?:(?:no+|nope|nah|لا+)\s*[,،.!]|(?:sorry|i mean|i meant|قصدي|[اأ]قصد)\b)")          # "no, light" is a correction, "no light" may be a complaint
@@ -309,7 +309,7 @@ _TOO = re.compile(r"(?:thats |its )?(?:(?:way |a bit |a little )?too (?:much|far
 _MORE_ = re.compile(r"(?:still |thats )?not enough|(?:even |still )?(?:more|further)(?: more| than that| again)?|again|once more|one more time|(?:زيدي?|كمان|زياده|اكثر)(?: بعد)?|(?:لسا )?ما يكفي|مو كافي")
 _EVEN = r"(?:(?:even|still|much|go|make it|a lot|further) ){0,2}"
 _PAST = r"(?: than that| again| still| more| بعد| كمان)?"
-# last step -> its two ways: (how he says it, the order), and the one that stands against it
+# last step -> its two ways: (how it is said, the order), and the one that stands against it
 _TWO = {k: [(re.compile(_EVEN + f"(?:{said})" + _PAST), order) for said, order in v] for k, v in {
     "volume": [(r"up|louder|higher|ارفعيه?|عليه|اعلي|زيدي?ه", "turn it up"), (r"down|lower|quieter|softer|نزلي?ه?|وطي?ه?|قصري?ه?|خففي?ه?|اقل|اوطي", "turn it down")],
     "brightness": [(r"up|brighter|higher|ارفعيه?|زيدي?ه|اعلي", "brightness up"), (r"down|darker|dimmer|lower|نزلي?ه?|خففي?ه?|قللي?ه?|اقل", "brightness down")],
@@ -327,7 +327,7 @@ _CLOSE_IT = re.compile(r"(?:close|shut) (?:it|this|that|this one|that one)(?: ag
 _THIS_TOO = re.compile(r"(?:and )?(?:close )?this(?: one)? (?:too|also|as well)|and (?:this|that) one|و?هذا (?:بعد|كمان|برضو)(?: سكريه)?|وهذا (?:ال)?(?:تاب|تبويب)")
 _NEXT_ONE = re.compile(r"(?:and )?(?:the )?next one|(?:و)?اللي بعد(?:ه|ها)")
 _ONE_BACK = re.compile(r"(?:and )?(?:(?:go )?(?:back )?(?:to )?the (?:one before|previous one)|(?:go )?back to the last one|previous one|(?:go )?back one|one (?:more )?back)|(?:و)?اللي قبل(?:ه|ها)|(?:ارجعي|رجعي) واحده?")
-_PLAY_ON = re.compile(r"(?:turn it |put it )?back on|play it again|(?:كملي?|رجعي?|شغلي?)(?:ه|ها)")          # "go on" may be said to the one he stopped the music for
+_PLAY_ON = re.compile(r"(?:turn it |put it )?back on|play it again|(?:كملي?|رجعي?|شغلي?)(?:ه|ها)")          # "go on" may be meant for a person the music was stopped for
 _NTH = re.compile(r"(?:tab )?(?:the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)(?: one)?|(?:number )?(\d|one|two|three|four|five|six|seven|eight|nine)")
 _NOT_IT = re.compile(r"^(?:(?:no|nope|nah|oops|sorry|wait|i mean|i meant|not (?:that|this)(?: one)?|wrong one|لا|لالا|مو هذا|مو هذي|قصدي|اقصد) )+(?P<n>\S+(?: \S+){0,2})$")
 _ALSO_A_WORD = re.compile(r"(?i)music|messages|photos|books|numbers|pages|maps|mail|clock|weather|notes|contacts|reminders|calendar|(?:ال)?(?:موسيق[يى]|رسائل|صور|كتب|[اأ]رقام|صفحات|خرا[ئي]ط|بريد|ساع[ةه]|طقس|تقويم)")          # "no music"
@@ -381,10 +381,10 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     size, bare = " a little" if m["a"] or m["b"] else "", m["x"]
     act = str(a.get("act") or a.get("op") or "")
     front = str(ctx.get("front_app") or "")
-    here = not a.get("app") or a["app"] == front          # the window he means is the one in front
+    here = not a.get("app") or a["app"] == front          # the window meant is the one in front
 
     def two(kind: str, now: int) -> str:
-        """More of it, the other way, too much of it, or the way he names."""
+        """More of it, the other way, too much of it, or the way that was named."""
         ways = _TWO[kind]
         if (w := next((i for i, x in enumerate(_WRONG_WITH.get(kind, ())) if re.fullmatch(_STILL_ + f"(?:{x})(?: now| still| مره)?", " ".join(_norm(text)))), None)) is not None:
             return ways[w][1] + ("" if w == now else " a little")
@@ -410,7 +410,7 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
         way = act[6:]
         order = f"move the window {way if _MORE_.fullmatch(bare) else {'left': 'right', 'right': 'left', 'up': 'down', 'down': 'up'}[way]} a little"
     elif op in ("window", "open") and (m := _SIDE.fullmatch(said)) and act not in ("minimize", "restore"):
-        # "right" alone is a yes, and so is "okay, right": he has to say no, now, side, or where to. "On top" and "to the top" may be other things
+        # "right" alone is a yes, and so is "okay, right": it takes a no, a now, a side, or where to. "On top" and "to the top" may be other things
         way, side = (m["p"] or m["q"] or "").strip(), _WHERE_.get(m["w"] or m["x"], m["w"])
         led = no or whole.startswith(("now ", "and now ", "الحين ", "والحين ")) or whole.endswith((" instead", " i mean", " i meant"))
         if (led or m["h"] or way not in ("", "the")) and (led or m["h"] or m["x"] or side not in ("top", "bottom")) and (op == "window" or way not in ("", "the") and m["x"] != "نص"):
@@ -441,7 +441,7 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     elif op == "appearance" and corrects and said in ("light", "dark", "فاتح", "غامق"):
         order = {"فاتح": "light", "غامق": "dark"}.get(said, said) + " mode"
     if said in ("undo", "undo it", "take it back", "تراجعي") and op in ("window", "volume", "brightness", "appearance", "hide", "quit", "reopen") and float(ctx.get("last_age") or 0) <= 15:
-        order = "undo that"                              # what she did just now, not his writing in the app in front
+        order = "undo that"                              # her last change, not the writing in the app in front
     if not order and op in ("quit", "hide") and (name := str(a.get("app") or "")) and _AGAIN_IT.fullmatch(said):
         order = "open " + name
     if order:
@@ -452,7 +452,7 @@ def _goes_on(text: str, lang: str, ctx: dict, match) -> list | None:
     if not verb:
         return None
     if m := _NOT_IT.match(whole):
-        name = m["n"] if op == "open" and (corrects or whole.startswith("لا") and not _ALSO_A_WORD.fullmatch(m["n"]) or not re.match(r"(?:no|nope|nah|لا|لالا) (?!not|i mean|wrong|مو)", whole)) else ""            # which one to close instead, after the wrong one is gone: that is asked, not guessed
+        name = m["n"] if op == "open" and (corrects or whole.startswith("لا") and not _ALSO_A_WORD.fullmatch(m["n"]) or not re.match(r"(?:no|nope|nah|لا|لالا) (?!not|i mean|wrong|مو)", whole)) else ""            # the wrong app is gone already, and which one to close instead is asked, not guessed
     elif m := _AND_IT.match(_LEAD.sub("", whole)):
         name = (m["a"] or m["b"] or m["c"]) if m["a"] or m["b"] or m["t"] else ""
     else:
@@ -507,14 +507,14 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
 
     if said in HELLO:
         return Decision("aside" if s.busy else "ask", text, note=_cut_note(s))
-    # "No, stop.", "be quiet": small control phrases, however he strings them together.
+    # "No, stop.", "be quiet": small control phrases, in any order and number.
     said = " ".join(words)
     if said not in QUIET | STOP | HOLD | NOD and (made := _made_of(words, STOP, QUIET, HOLD, GLUE)):
         said = "stop" if STOP in made else "quiet" if QUIET in made else "wait" if HOLD in made else said
     nodding = bool(_made_of([w for w in words if not LAUGH.match(w)], NOD) or _made_of(raw.split(), NOD) or all(LAUGH.match(w) for w in words)) and not (
         s.asked and s.spoke_ago < 90)
 
-    if s.spoke_ago < s.ctx.get("last_age", 0) and _JUST_MORE.fullmatch(said):          # she has told him something since: he wants more of that, not of the volume before it
+    if s.spoke_ago < s.ctx.get("last_age", 0) and _JUST_MORE.fullmatch(said):          # more of what she told since, not of the volume before it
         s.ctx = {**s.ctx, "last_steps": []}
     # A film or song is on and she is silent: these words are for the player.
     if s.media and match and not talking and not s.busy and (said in STOP or said == "pause" or words in (["وقف"], ["وقفي"])):
@@ -526,7 +526,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if what := shares(text):
         return Decision("share", what)
 
-    if ENOUGH.match(text):      # she may think that she has stopped: he can see whether that is true
+    if ENOUGH.match(text):      # she may think that she has stopped: the user can see whether that is true
         return Decision("hush", text) if talking and not s.busy else Decision("stop_work", ack="stopped")
 
     plainly = " ".join(w for w in raw.split() if w not in NAMES)
@@ -557,7 +557,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if said in SLEEP and not (said == "pause" and (s.media or s.busy or talking)):
         return Decision("pause", ack="ok")
     if said in QUIET:
-        if s.busy and not talking and words[0] not in ("quiet", "shh", "hush") and not {"quiet", "talking", "speaking", "تتكلمين", "كلام"} & set(words):   # she is silent, so he means the work
+        if s.busy and not talking and words[0] not in ("quiet", "shh", "hush") and not {"quiet", "talking", "speaking", "تتكلمين", "كلام"} & set(words):   # she is silent, so the work is meant
             return Decision("stop_work", ack="stopped")
         return Decision("hush", text) if talking or s.busy else Decision("ignore", why="already quiet")
     if said in STOP:
@@ -579,14 +579,14 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if said in AGAIN and s.said and not nodding and (s.speaking or s.spoke_ago < 90 or fresh_cut) and not (said == "again" and s.ctx.get("last_steps")
                                                                                          and s.ctx.get("last_age", 0) < s.spoke_ago):
         return Decision("repeat")
-    if nodding:                  # "mm-hm", "yeah": he follows; she just goes on
+    if nodding:                  # "mm-hm", "yeah": the user follows; she just goes on
         return Decision("ignore", why="he is only nodding along")
     if "?" not in text and "؟" not in text and set(words) <= FILLER or all(re.fullmatch(r"[uh]*m+|ا+م+|ه?م+|ا+ه+", w) for w in words) or (len(words) == 1 and len(words[0]) == 1):
         return Decision("ignore", why="only a filler")
     if conf < 0.3 and not named and not over_her and s.talked_ago > 40 and not s.asked:
         return Decision("ignore", why=f"too unsure ({conf:.2f}) and not talking to her")
 
-    # He goes on with the sentence she took for finished ("open the..." - "...second email").
+    # The rest of a sentence she took for finished ("open the..." - "...second email").
     if s.ask_text and s.ask_gap < 1.6 and not s.answered and not s.acting and not TURNS.match(text) and not (
             match and not HANGING.search(s.ask_text) and match(text, lang, s.ctx)):
         both = f"{s.ask_text.rstrip(' .,،…')} {text}"
@@ -602,7 +602,7 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if s.busy and said in WRONG:
         return Decision("redirect", text, ack="ok", note="[That was wrong for him. Stop, and fix it; ask in a few words only if you can't tell what he meant.]")
 
-    turned = None if AR_DONT.search(text) else TURNS.match(text)          # "لا تفتحين الواتساب": that no belongs to the verb. Cut off, it opened WhatsApp
+    turned = None if AR_DONT.search(text) else TURNS.match(text)          # "لا تفتحين الواتساب": that no belongs to the verb. Cut off, it would open WhatsApp
     rest = text[turned.end():].strip() if turned else text
     if turned and s.busy and (QUESTION.search(rest) and not REQUEST.match(rest) or SMALL.match(rest)
                               or SOFT.match(text) and _norm(text)[0] == "خلاص" and not tasky(rest)):

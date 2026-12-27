@@ -1,9 +1,9 @@
-"""The talk between Orbit and Claude Code while they work together, so Dev can follow it: a small chat beside her orb.
+"""The talk between Orbit and Claude Code while they work together: a small chat beside her orb, so that the user can follow it.
 
 It is drawn once for each new line and then stands still, so it costs the graphics chip nothing. Only while one of them is at it three small
 dots change, three times a second.
 It is also the working mode: as long as the two are at work it stays, says so, and has her voice and her ears on two buttons.
-He drags it by its body, its x closes it until they speak again, and it goes by itself when the work is over and they have been quiet for a while."""
+It can be dragged by its body. Its x closes it until they speak again, and it goes by itself when the work is over and they have been quiet for a while."""
 from __future__ import annotations
 
 import time
@@ -23,13 +23,13 @@ WHO = {"Orbit": (0.80, 0.68, 1.0), "Claude Code": (1.0, 0.70, 0.52), "Dev": (0.6
 
 
 def shown(who: str) -> str:
-    """"Dev" stands for whoever this Mac belongs to; on the screen it is that person's own name."""
+    """The name on the screen: the user's key in WHO becomes the name of the person this Mac belongs to."""
     from options import owner
     return who if who != "Dev" else owner() or "You"
 
 
 CLIP = 260                                    # letters of one line on the card: the rest is in crew.jsonl
-OLDER = 90                                    # and of the lines before the last two: two long ones used to push the whole talk off the card
+OLDER = 90                                    # and of the lines before the last two, so that the newest always fit on the card
 
 
 def clip(text: str, most: int = CLIP) -> str:
@@ -65,21 +65,21 @@ class TalkCard(Card):
         super().__init__(W, 80, sharing, solid, 18)
         self.panel.setMovableByWindowBackground_(True)
         self.panel.setTitle_("Orbit and Claude Code")
-        self.lines: list[dict] = []           # {who, text}; an empty text = still thinking of it
-        self.until, self.set = 0.0, False     # set: he dragged it somewhere, and there it stays
-        self.put, self.lift = None, 0.0       # where place() left it on the screen: anywhere else means that he moved it
-        self.team, self.host = False, None    # they are at work together; the overlay, for the two switches
+        self.lines: list[dict] = []           # {who, text, doing}; an empty text = still at it
+        self.until, self.set = 0.0, False     # set: it was dragged somewhere, and there it stays
+        self.put, self.lift = None, 0.0       # where place() left it on the screen: anywhere else means that the user moved it
+        self.team, self.host = False, None    # they are at work together; the overlay, for the switches
         self.keep: list = []
         self.body = Flat.alloc().initWithFrame_(NSMakeRect(0, 0, W, 80))
         self.glass.addSubview_(self.body)
 
     def say(self, who: str, text: str, area, now: float, doing: str = "") -> None:
-        """One more line. The same speaker's "…" becomes what is said; nothing said takes the "…" away."""
+        """One more line. It takes the place of the same speaker's "…"; without a text it is that "…", with what is being done."""
         who, text = who if who in WHO else "Claude Code", clip(text)
         waiting = next((x for x in self.lines if x["who"] == who and not x["text"]), None)
         if waiting is not None and not text and waiting.get("doing") == doing:
             self.until = now + STAY
-            return                             # nothing new to draw
+            return
         if waiting is not None:
             self.lines.remove(waiting)
         lines = [*self.lines, {"who": who, "text": text, "doing": doing}]
@@ -89,7 +89,7 @@ class TalkCard(Card):
         self.open(True)
 
     def work(self, on: bool, area, now: float) -> None:
-        """The work begins or is over. Nothing said yet: the card is there all the same."""
+        """The work begins or is over. When it begins the card opens, also with nothing said yet."""
         if on == self.team:
             return
         self.team, self.until = on, now + STAY
@@ -142,13 +142,13 @@ class TalkCard(Card):
                 self.place(self.x, self.y)
         if self.is_open() and not self.team and now >= self.until:
             if NSPointInRect(NSEvent.mouseLocation(), self.panel.frame()):
-                self.until = now + 3.0         # he is still reading
+                self.until = now + 3.0         # the user is still reading
             else:
                 self.close()
 
     def where(self) -> None:
-        """He may have dragged it: it stays where he put it. Before, the few points it is lifted while it fades were read back as its
-        place, on every frame, so it climbed until the top of the screen cut it off. Only a place that isn't ours counts."""
+        """The user may have dragged it, then it stays there. Only a place that isn't ours counts, and the few points it is lifted while it fades are
+        taken off, or it would climb to the top of the screen."""
         if self.put is None or not self.panel.isVisible():
             return
         x, y = self._stands()
@@ -190,7 +190,7 @@ class TalkCard(Card):
         return super().step(dt)
 
     def _buttons(self) -> None:
-        """Made once and never taken away again: only their pictures change."""
+        """The buttons are made once and never taken away: only their pictures change."""
         c = self.host.cfg if self.host else {}
         if not self.keep:
             for x, key in ((W - 125, "terminal"), (W - 94, "silent"), (W - 63, "work")):
@@ -212,7 +212,7 @@ class TalkCard(Card):
     def draw(self, area) -> None:
         self.where()
         for v in list(self.body.subviews()):
-            if v not in self.keep:             # a button that goes while his finger is on it loses the click
+            if v not in self.keep:             # a button that goes while it is being pressed loses the click
                 let_go(v)
         most, rows, h, last = W - 2 * PAD - 34, [], 38.0, ""
         said = [x for x in self.lines if x["text"]]
@@ -258,7 +258,7 @@ class TalkCard(Card):
             y += tall + 12 + 6
         self.h = round(y + 6)
         if self.set:
-            on = self.panel.screen() if self.panel.isVisible() else None         # he may have put it on another display
+            on = self.panel.screen() if self.panel.isVisible() else None         # it may stand on another display
             _, ay, _, ah = usable(on) if on else area
             self.y = max(ay + 8, min(self.y, ay + ah - self.h - 8))
             self._beside_her(area)

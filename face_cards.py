@@ -70,7 +70,7 @@ class XButton(NSButton):
     def mouseUp_(self, event):
         self.setAlphaValue_(1.0)
         p, now, was = self.convertPoint_fromView_(event.locationInWindow(), None), NSEvent.mouseLocation(), getattr(self, "down", None)
-        still = was is not None and abs(now.x - was.x) < 6 and abs(now.y - was.y) < 6      # the card grew under a finger that never moved
+        still = was is not None and abs(now.x - was.x) < 6 and abs(now.y - was.y) < 6      # the card can grow under a finger that never moved
         self.down = None
         if still or Quartz.CGRectContainsPoint(self.bounds(), p):
             self.pressed()
@@ -125,7 +125,7 @@ class Card:
 
 
 class JobsCard(Card):
-    """The jobs when he points at the satellites; only the finished one when a job ends."""
+    """The jobs while the pointer is on the orb; only the finished one when a job ends."""
 
     def __init__(self, emit, sharing: int, solid: bool):
         super().__init__(CARD_W, ROW + 12, sharing, solid)
@@ -145,7 +145,7 @@ class JobsCard(Card):
         self.update(now)
 
     def point(self, on: bool, now: float) -> None:
-        """The pointer is on the orb. Leaving gives him time to reach the card."""
+        """The pointer is on the orb. When it leaves there is time to reach the card."""
         self.pointing = on
         self.away = now + 0.35
         self.update(now)

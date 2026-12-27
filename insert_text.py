@@ -1,13 +1,13 @@
-"""Text into the field that has the keyboard, by the quickest way that really works there, and read back every time.
+"""Puts text into the field that has the keyboard, the quickest way that works there, and reads it back every time.
 
- 1. direct     the field itself is given the words (Accessibility). Native Mac apps: a thousand letters in about 20 ms, no key, no clipboard.
- 2. clipboard  one Cmd+V, then his clipboard is back as it was. Longer text on web pages and in apps built like one: they ignore 1 while macOS says OK.
- 3. batched    key events that carry 16 letters each. Short text there, terminals, and everything while his clipboard can't be put back.
- 4. value      the whole content of a one-line field (Accessibility), when keys did not reach it and it is empty or to be cleared. Web pages take this,
-               though they ignore 1, and it needs no keyboard at all.
- 5. single     one letter at a time: only where the others lost something, or where nothing can be read back.
+direct gives the words to the field itself (Accessibility): about 20 ms for a thousand letters, no key and no clipboard. It works in native
+Mac apps; web pages and apps built like one ignore it while macOS says OK. There longer text goes through the clipboard: one Cmd+V, then the
+user's clipboard is put back. batched sends key events with 16 letters each, for short text there, for terminals, and while the clipboard
+can't be put back. value sets the whole content of a one-line field (Accessibility) after keys did not reach it, if it is empty or to be
+cleared; web pages accept that, and it needs no keyboard. single types one letter at a time, where the others lost something or nothing
+can be read back.
 
-What an app really took is remembered while Orbit runs, so the second time goes straight to the way that works."""
+The way that worked in an app is remembered while Orbit runs and tried first the next time."""
 from __future__ import annotations
 
 import re
@@ -18,7 +18,7 @@ import ApplicationServices as AX
 import ax_tree
 
 DIRECT, PASTE, BATCH, SINGLE, VALUE = "direct", "clipboard", "batched", "single", "value"
-SHORT = 60              # up to here a web page gets key events: quicker than a paste, and his clipboard is never touched
+SHORT = 60              # up to this length key events are quicker on a web page than a paste, and the clipboard is not touched
 WEB = ("com.google.chrome", "com.apple.safari", "org.mozilla.", "com.microsoft.edgemac", "com.brave.", "company.thebrowser.", "com.operasoftware.", "com.electron.",
        "com.hnc.discord", "com.tinyspeck.slackmacgap", "com.microsoft.vscode", "md.obsidian", "notion.id", "com.spotify.client", "com.microsoft.teams")
 _works: dict[tuple[str, bool], str] = {}        # (app, short text?) -> the way that worked there last
@@ -52,7 +52,7 @@ def _settable(el) -> bool:
 
 
 def app_of(pid: int | None = None) -> tuple[str, str]:
-    """(bundle id, where it lies) of the app that has the keyboard."""
+    """(bundle id, path) of the app that has the keyboard."""
     try:
         from AppKit import NSRunningApplication
         a = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid or ax_tree.front_pid())
@@ -65,7 +65,7 @@ _kind: dict[str, bool] = {}
 
 
 def webby(el, app: str, path: str) -> bool:
-    """A web page, or an app that is one inside or comes from the iPad: these hear about new text only through keys or a paste."""
+    """A web page, or an app that is one inside or comes from the iPad. These notice new text only through keys or a paste."""
     if app.startswith(WEB) or ax_tree._attr(el, "AXDOMIdentifier") is not None or ax_tree._attr(el, "AXDOMClassList") is not None:
         return True
     if app not in _kind:
@@ -81,7 +81,7 @@ def webby(el, app: str, path: str) -> bool:
 
 
 def order(text: str, el, role: str, app: str, path: str, terminal: bool, readable: bool, long: bool = False) -> list[str]:
-    """The ways to try here, best first. long: too much stands there to read it whole, but the place around the cursor can be read."""
+    """The ways to try here, best first. long: there is too much text to read it whole, but the place around the cursor can be read."""
     if terminal:
         return [BATCH, SINGLE] if readable else [BATCH]                 # Claude Code there takes typed words and no paste at all
     short = len(text) <= SHORT and "\n" not in text
@@ -92,7 +92,7 @@ def order(text: str, el, role: str, app: str, path: str, terminal: bool, readabl
     else:
         ways = [BATCH, SINGLE] if short else [PASTE, SINGLE]
         if role in ax_tree.FIELDS and role != "AXTextArea" and "\n" not in text:
-            ways.insert(1, VALUE)                                       # after keys that did not arrive, other keys are the same try again
+            ways.insert(1, VALUE)                                       # when keys did not arrive, other keys won't either
     if role in ax_tree.FIELDS and not ("\n" in text and role != "AXTextArea") and not webby(el, app, path) and _settable(el):
         ways.insert(0, DIRECT)
     best = _works.get((app, short))
@@ -100,7 +100,8 @@ def order(text: str, el, role: str, app: str, path: str, terminal: bool, readabl
 
 
 def direct(el, text: str, clear: bool = False, wait: float = 0.25) -> str:
-    """"yes": it stands there exactly. "no": the field is as it was. "odd": something else happened. macOS says OK in every case, so only the field counts."""
+    """"yes": the text is there exactly. "no": the field is as it was. "odd": something else happened. macOS says OK in every case, so only
+    the content of the field counts."""
     many = ax_tree._attr(el, "AXNumberOfCharacters")
     if isinstance(many, int) and many > ax_tree.BOOK:
         return _direct_long(el, many, text, clear, wait)
@@ -133,20 +134,20 @@ _NUMBER = re.compile(r"([-\u2212]?)[$€£¥﷼]?\s?(\d[\d,]*)(?:\.(\d{1,2}))?\s
 
 
 def number_lost(text: str, now: str) -> bool:
-    """Did the field drop the point or the minus of this number? Then every digit stands there, and 10.50 has become 1050. "10,50" and "(5)" are right."""
+    """Did the field drop the point or the minus of this number? Then all its digits are there, but 10.50 has become 1050. "10,50" and "(5)" are fine."""
     m, there = _NUMBER.fullmatch(ax_tree.norm_digits(text)), ax_tree.norm_digits(now)
     if not m:
         return False                            # a date, a phone number, words
     if m[1] and not re.search(r"[-\u2212(]", there):
         return True
     if m[3] and re.search(rf"(?<!\d){m[2].replace(',', '')}[.,]{m[3]}(?!\d)", re.sub(r"[ ,.\u00a0](?=\d{3}(?!\d))", "", there)):
-        return False                            # it stands there as it should; a 1050 in another line of a letter is none of its business
+        return False                            # the number is there as it should be; a 1050 somewhere else in the text doesn't matter
     return bool(m[3]) and re.search(rf"(?<!\d){m[2].replace(',', '')}{m[3]}(?!\d)", re.sub(r"[ ,.\u00a0](?=\d{3}(?!\d))", "", there)) is not None
 
 
 def replaced(text: str, now: str, before: str = "") -> bool:
-    """After "clear and write": does the field say this text and nothing else? What a field makes of it by itself is right too: capitals, spaces, 055 123 4567,
-    +966 55 …, 01/02/2026, 1,000.00, an ending it proposes. What stood there before is not, and neither is a text that was cut off."""
+    """After "clear and write": does the field say this text and nothing else? What a field makes of it by itself is right too: capitals, spaces,
+    055 123 4567, +966 55 …, 01/02/2026, 1,000.00, an ending it proposes. Text that was there before is not, and neither is a text cut off."""
     a, b, old = bare(now), bare(text), bare(before)
     if number_lost(text, now):
         return False
@@ -169,7 +170,7 @@ def replaced(text: str, now: str, before: str = "") -> bool:
                     or len(parts(text)) > 1 and parts(text) == parts(now)
                     or re.fullmatch(r"[\d,. ]+\.\d\d?", now.strip()) is not None and _amount(now) is not None and _amount(now) == _amount(text))
         return False                            # 12 that reads back as 123 is another number
-    return a.startswith(b) and a != old         # "lofi" over "lofi jazz", and it still says "lofi jazz": nothing arrived
+    return a.startswith(b) and a != old         # "lofi" written over "lofi jazz" that still says "lofi jazz": nothing arrived
 
 
 def _amount(s: str) -> float | None:
@@ -180,7 +181,8 @@ def _amount(s: str) -> float | None:
 
 
 def value(el, text: str, clear: bool = False, wait: float = 0.4) -> str:
-    """The content of a one-line field as a whole, as in direct(). Only where nothing of his can get lost: an empty field, or one to be cleared."""
+    """Sets the content of a one-line field as a whole; the answers are those of direct(). Only for an empty field or one to be cleared, so that
+    nothing of the user's gets lost."""
     before = ax_tree._attr(el, "AXValue")
     if not isinstance(before, str) or before.strip() and not clear:
         return "no"
@@ -196,11 +198,11 @@ def value(el, text: str, clear: bool = False, wait: float = 0.4) -> str:
         time.sleep(0.004)
 
 
-AROUND = 40             # letters on both sides of the cursor that must stand there as before
+AROUND = 40             # letters on both sides of the cursor that must be the same afterwards
 
 
 def _direct_long(el, many: int, text: str, clear: bool, wait: float) -> str:
-    """The same in a book: only the place around the cursor and the length are read, before and after."""
+    """direct() for very long texts: only the length and the place around the cursor are read, before and after."""
     at = (0, many) if clear else _range(el)
     if at is None or at[0] + at[1] > many:
         return "no"

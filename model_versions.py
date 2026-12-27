@@ -1,5 +1,5 @@
-"""The models she is made of, each in exactly the version she was tested with. Only read: install.py fetches by this table, and what loads a model looks
-here for its version. A newer one is a new line here; install.py notices that the old one is not enough any more."""
+"""The models she is made of, each in exactly the version she was tested with. install.py fetches by this table, and what loads a model looks here for its
+version. A newer one is a new line here; install.py then notices that the old one is no longer enough."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,11 +21,11 @@ class Part:
 
 
 HF = "https://huggingface.co/"
-# The careful listener. The big one hears better, Arabic and English, above all in noise and when somebody else talks (4,678 clips, 27 Dec 2026), so everybody
-# gets it wherever it can live, and is never moved to the small one without being told (listener.py). Numbers are GB of memory in the Mac.
-BIG_FROM = 11.0                # below this it can't live at all: with her voice and her quick brain she would need 6 GB, and macOS has 3 of the 8
+# The careful listener. The big one hears better, Arabic and English, above all in noise and when somebody else talks (4,678 clips). So everybody gets it
+# wherever it can live, and nobody is moved to the small one without being told (listener.py). Numbers are GB of memory in the Mac.
+BIG_FROM = 11.0                # below this it can't live: with her voice and her quick brain she would need 6 GB, and macOS has 3 of the 8
 PLENTY = 20.0                  # below this both are on the disk: the small one listens while macOS itself says that memory is critical
-ENGLISH_SMALL = False          # True: who speaks only English has the small one on every Mac. Off: in the listening test it made a third more mistakes in English too
+ENGLISH_SMALL = False          # True: who speaks only English gets the small one on every Mac. Off, because it made a third more mistakes in English too
 TURN = Part("knows when he has finished", HF + "pipecat-ai/smart-turn-v3/resolve/", "f766f81d3cfdf7737ac64aad813d91bbfd56bf93", "smart-turn-v3.2-cpu.onnx",
             "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f", 0.01, 0, "small enough for the processor", "turn")
 VAD = Part("notices that somebody speaks", "https://raw.githubusercontent.com/snakers4/silero-vad/", "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01", "src/silero_vad/data/silero_vad.onnx",       # v6.3
@@ -37,12 +37,12 @@ EARS_SMALL = Part("careful listener, small", "mlx-community/cohere-transcribe-2.
 
 
 def only_english(home: Path) -> bool:
-    """He set her up without Arabic (install.py --english), and has not spoken it since."""
+    """Set up without Arabic (install.py --english), and no Arabic was spoken since."""
     return (home / "voices/english-only").exists() and not (home / "voices/arabic-spoken").exists()
 
 
 def ears(memory: float, english: bool = False) -> tuple[Part, ...]:
-    """The careful listeners such a Mac needs on its disk, the one that listens first. 0 = not known. english: he speaks nothing else."""
+    """The careful listeners such a Mac needs on its disk, the one that listens first. 0 = not known. english: the user speaks nothing else."""
     if 0 < memory < BIG_FROM or english and ENGLISH_SMALL:
         return (EARS_SMALL,)
     return (EARS, EARS_SMALL) if 0 < memory < PLENTY else (EARS,)

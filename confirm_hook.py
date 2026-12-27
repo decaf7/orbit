@@ -1,7 +1,7 @@
 """Claude Code runs this before each shell command and each page it fetches (PreToolUse). It stays quiet about harmless ones; the others need a click on Allow.
 
-What it can't read it refuses: a command nobody could judge must not slip through. That goes for its own mistakes too: Claude Code runs a command
-whose check broke down or took too long, so nothing in here may end without an answer.
+What it can't read it refuses. That goes for its own mistakes too: Claude Code runs a command whose check broke down or took too long, so
+nothing in here may end without an answer.
 """
 from __future__ import annotations
 
@@ -18,10 +18,10 @@ STOP = "Don't try it again, and don't reach the same thing another way, with ano
 NO = f"The user did not allow this command. {STOP}what was not done."
 NO_ANSWER = f"Nobody answered the question on the screen, so this command was not run; the user may be away from the Mac. {STOP}which step waits for their Allow."
 UNREADABLE = f"This command could not be checked, so it was not run. {STOP}what was not done."
-NEVER = {"sudo", "dd", "mkfs", "diskutil", "shutdown", "reboot", "halt", "csrutil"}         # mind.NEVER: Claude Code refuses these also after an Allow, so a question would be for nothing
+NEVER = {"sudo", "dd", "mkfs", "diskutil", "shutdown", "reboot", "halt", "csrutil"}         # mind.NEVER: Claude Code refuses these even after an Allow, so a question would be for nothing
 HIS_STEP = f"You may never run {{}}, and an Allow would not change that. {STOP}that this step is for the user, and how they do it."
-JUDGING = 4.0       # seconds for the rules themselves; nearly every command needs a thousandth of one. After that he is asked
-LAST = 80.0         # Claude Code waits 90: before it gives up on this program, the answer is no
+JUDGING = 4.0       # seconds for the rules themselves; nearly every command needs a thousandth of one. After that the user is asked
+LAST = 80.0         # Claude Code waits 90 seconds: before it gives up on this program, the answer is no
 
 
 LONG = "too long to be checked"
@@ -36,7 +36,7 @@ def _late(*_) -> None:
 
 
 def _risky(command: str, folder: str = "", page: bool = False) -> str:
-    """Why this is one to ask about, or "". A very long command built for it keeps the rules busy for minutes. What can't be judged in time is one to ask about."""
+    """Why this is one to ask about, or "". A very long command can be built to keep the rules busy for minutes, so what isn't judged in time is asked about too."""
     signal.setitimer(signal.ITIMER_REAL, JUDGING)
     try:
         if page:
@@ -75,7 +75,7 @@ def verdict(raw: str) -> tuple[str, str] | None:
 
 
 def _note(why: str, asked: bool, yes: bool) -> None:
-    """One line for him in guarded.jsonl: the kind, never the command. What comes of an allowed one isn't known here."""
+    """One line for the user in guarded.jsonl: the kind, never the command. What comes of an allowed one isn't known here."""
     try:
         import guarded                  # only now: the harmless ones, nearly all, don't wait for it
         guarded.write(guarded.kind(why), asked, "allowed" if yes else "refused", "not known" if yes else "not done")

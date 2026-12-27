@@ -1,11 +1,9 @@
 """The first time Orbit starts: a window where a person chooses the Claude account she thinks with.
 
-She never sees a password or a key. Signing in happens in Claude Code itself, the program its makers publish, in a Terminal window of
-its own (`claude auth login`). All this file does is open that, and ask Claude Code afterwards whether somebody is signed in.
+She never sees a password or a key: signing in happens in Claude Code itself, in Terminal (`claude auth login`), and this file only
+asks afterwards whether somebody is signed in. Then the window explains how her memory works, and the memory is made (brain_notes.py).
 
-Then she says how her memory works, and the memory itself is made (brain_notes.py).
-
-done() is what app.py calls. It is quick when the choice was made before, else it shows the window and waits.
+app.py calls done(). It is quick when the choice was made before, else it shows the window and waits.
 """
 from __future__ import annotations
 
@@ -145,7 +143,7 @@ class Steps:
             self.browse(GET_CLAUDE)
         elif do in ("again", "back"):
             self.look()
-        elif do in ("use", "without"):          # without an account she does what needs no thinking; the first time it does, a card offers the sign-in
+        elif do in ("use", "without"):          # without an account she does what needs no thinking; the first time something does, a card offers the sign-in
             self.on()
         elif do == "go":
             TOLD.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -239,7 +237,7 @@ def make_view(steps: Steps, finish):
             NSGradient.alloc().initWithStartingColor_endingColor_(colour(.075, .065, .13), colour(.03, .03, .055)).drawInRect_angle_(self.bounds(), 90)
             glow = NSGradient.alloc().initWithColors_([colour(.62, .38, 1, a) for a in (.30, .17, .07, .02, 0)])
             glow.drawFromCenter_radius_toCenter_radius_options_((W / 2, 158), 0, (W / 2, 158), 290, 0)
-            if not self.still:          # "Reduce motion" is on: she stands still
+            if not self.still:          # with "Reduce motion" on, the orb stands still
                 self.orb.step(p.orb)
             self.orb.draw(W / 2, 158, 84, 1.7)
             write(p.title, (30, 278, W - 60, 40), 28, .4, white(.97))
@@ -309,7 +307,7 @@ def make_view(steps: Steps, finish):
 
 
 def show() -> bool:
-    """The window, until an account is chosen (True) or it is closed (False). Runs in a process of its own."""
+    """True when an account was chosen, False when the window was closed. Runs in a process of its own."""
     import objc
     from AppKit import (NSApplication, NSApplicationActivationPolicyRegular, NSBackingStoreBuffered, NSObject, NSTimer, NSWindow, NSWindowStyleMaskClosable,
                         NSWindowStyleMaskFullSizeContentView, NSWindowStyleMaskTitled)
@@ -354,7 +352,7 @@ def show() -> bool:
 
 
 def done() -> bool:
-    """True when an account was chosen, now or on an earlier day. With her own settings already here it isn't the first time."""
+    """With her settings here and somebody signed in, it isn't the first time."""
     brain_notes.start()
     if CHOSEN.exists():
         return True

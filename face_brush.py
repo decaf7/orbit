@@ -1,7 +1,8 @@
-"""A real brush on the see-through layer over his screen: strokes with changing width, bristles, grain and soft edges.
+"""A brush on the see-through layer over the screen: strokes with changing width, bristles, grain and soft edges.
 
-A stroke is painted whole on a second thread and then uncovered along its own path, so it seems to be drawn now and moves
-smoothly however big it is. What is finished is laid together into one picture. The first half is plain numbers and is used by her tool too."""
+A stroke is painted whole on a second thread and then uncovered along its own path, so it moves smoothly however
+big it is. Finished strokes are laid together into one picture. The first half is plain numbers, her tool uses it too.
+"""
 from __future__ import annotations
 
 import math
@@ -12,13 +13,13 @@ import threading
 
 import numpy as np
 
-# The paint lies straight on what is on the screen: no canvas and no box behind it, and always the look of old oil, never a clean digital line.
+# The paint lies straight on what is on the screen, without a canvas or a box behind it, and looks like old oil.
 KINDS = ("brush", "ink", "chalk", "soft")
 NAMED = {"yellow": "ffc724", "red": "ff4f4d", "green": "3ddb7a", "blue": "4d9cff", "purple": "b37aff", "pink": "ff70b8", "white": "ffffff",
          "black": "141216", "orange": "ff8a2b", "brown": "8a5a35", "gold": "d9a441", "grey": "8d9099", "gray": "8d9099"}
-MOST, POINTS = 240, 300          # strokes in one call (60 was too few for a real drawing); points sent for one stroke
-SPEED, GAP, ALL = 1500.0, 0.05, 20.0   # points a second, the breath between two strokes, the longest a whole call may take
-PIXELS = 4.0e6                   # one stroke never gets more than this
+MOST, POINTS = 240, 300          # strokes in one call; points sent for one stroke
+SPEED, GAP, ALL = 1500.0, 0.05, 20.0   # points a second, the shortest pause between two strokes, seconds for all strokes of a call without the longer ways between them
+PIXELS = 4.0e6                   # for the picture of one stroke
 FADE = 0.35
 
 
@@ -44,7 +45,7 @@ def _number(s: dict, key: str, usual: float, lo: float, hi: float) -> float:
 
 
 def curve(pts: np.ndarray, closed: bool = False) -> np.ndarray:
-    """A soft line through every point; what else a point carries (its pressure) goes along."""
+    """A soft line through every point; the pressure a point may carry goes along."""
     keep = [0] + [i for i in range(1, len(pts)) if math.dist(pts[i, :2], pts[i - 1, :2]) > 1e-6]
     pts = pts[keep]
     if closed and len(pts) > 2 and math.dist(pts[0, :2], pts[-1, :2]) < 1e-6:
@@ -128,18 +129,17 @@ def prepare(comp, strokes) -> list[dict]:
 
 
 def timing(strokes: list[dict]) -> list[float]:
-    """Seconds each stroke takes to appear: long ones move faster, and all of it fits into ALL."""
+    """Seconds each stroke takes to appear. Long ones move faster, and together with the shortest pauses they fit into ALL."""
     secs = [min(max(_along(np.array(s["pts"], float))[-1] / SPEED, 0.1), 1.1) for s in strokes]
     return [x * min(1.0, (ALL - GAP * len(secs)) / sum(secs)) for x in secs] if secs else []
 
 
 def rest(a, b) -> float:
-    """The breath between two strokes: longer when her hand has further to go."""
+    """The pause between two strokes: longer when her hand has further to go."""
     return GAP + min(0.22, math.hypot(b[0] - a[0], b[1] - a[1]) / 2600)
 
 
 def lasts(strokes: list[dict], secs: list[float]) -> float:
-    """How long all of it takes to appear."""
     return sum(secs) + sum(rest(a["pts"][-1], b["pts"][0]) for a, b in zip(strokes, strokes[1:]))
 
 
@@ -183,8 +183,8 @@ LAY = {"brush": (0.10, 0.20, 0.05, 0.62, 0.55, 1.00, 0.36), "ink": (0.12, 0.15, 
 
 
 def paint(stroke: dict, scale: float = 2.0, seed: int = 0) -> tuple[np.ndarray, float, float, float]:
-    """One stroke of old oil paint as a picture (premultiplied RGBA, first row on top, nothing at all around the paint), its top left
-    corner and its pixels per point. First every pixel learns where under the brush it lies, then the paint is laid there."""
+    """One stroke as a picture (premultiplied RGBA, first row on top, clear around the paint), its top left corner and its
+    pixels per point. First every pixel learns where under the brush it lies, then the paint is laid there."""
     p, kind = np.array(stroke["pts"], float), stroke["kind"]
     rnd = np.random.default_rng(seed)
     edge, ragged, dry0, dry1, tooth, thick, uneven = LAY[kind]
@@ -252,7 +252,7 @@ def paint(stroke: dict, scale: float = 2.0, seed: int = 0) -> tuple[np.ndarray, 
     lit = np.zeros((H, W), np.float32)
     lit[1:-1, 1:-1] = (high_[2:, 1:-1] - high_[:-2, 1:-1]) * 0.75 + (high_[1:-1, 2:] - high_[1:-1, :-2]) * 0.65
     lit = np.clip(lit[on] * np.float32(thick * min(scale, 2.0) * 0.62), -0.30, 0.34) * thin
-    # the colour was never quite mixed: lighter, darker and a little warmer hairs
+    # the colour is not quite mixed: lighter, darker and a little warmer hairs
     tone = 1 + np.float32(uneven) * (_look_up(_strands(rnd, across, along), row, col) - 0.55) + 0.10 * (paper - 0.5)
     base = np.array(stroke["rgb"], np.float32)
     base = base * 0.93 + np.array([0.045, 0.032, 0.012], np.float32)             # old varnish
@@ -290,7 +290,7 @@ class Stroke:
 
 class Sheet:
     """One drawing: its strokes in order, and one picture of those that are finished."""
-    AHEAD, TOGETHER = 4, 10                     # painted in advance; so many finished ones are laid together
+    AHEAD, TOGETHER = 4, 10                     # strokes painted in advance; finished ones laid together at a time
 
     def __init__(self, area: tuple, scale: float) -> None:
         import Quartz as Q
@@ -304,7 +304,7 @@ class Sheet:
         self.lift = 0.0
         self.next_t, self.secs, self.ends, self.left = 0.0, 0.0, None, None
         self.fed = 0.0                                # artist.py: when the last strokes came
-        self.open = False                             # she is still writing it: more strokes follow (live_brush.py)
+        self.open = False                             # more strokes follow (live_brush.py)
         self.coming, self.last = 0, None              # writing that is still being prepared; where the brush was last
 
     def busy(self) -> bool:
@@ -358,7 +358,7 @@ class Brushwork:
         self._hire()
 
     def picture(self, some: list, now: float, area: tuple, scale: float, first: bool = False, last: bool = False) -> None:
-        """Strokes that artist.py has painted already, a handful together. They come while she is still painting the next ones."""
+        """Strokes that artist.py has already painted, a few together, while it paints the next ones."""
         if first:
             self.clear(now)
             self.canvas = self._new(area, scale)
@@ -386,8 +386,8 @@ class Brushwork:
         self._hire()
 
     def add(self, strokes: list, now: float, seconds: float, clear: bool | None, area: tuple, scale: float, live: str = "") -> None:
-        """live: "first", then "more" for each stroke as she writes it, "drop" when he stops her. The whole drawing then comes once more
-        without it: only what is missing is added. clear=None: it isn't known yet whether the old drawing goes."""
+        """live: "first", then "more" for each stroke while it is written, "drop" when she is stopped. The whole drawing then comes
+        once more without it, and only what is missing is added. clear=None: not known yet whether the old drawing goes."""
         good = []
         for s in strokes[:MOST]:
             p = np.array(s["pts"], float)
@@ -405,7 +405,7 @@ class Brushwork:
             same = good[:len(l["strokes"])] == l["strokes"]
             self.live, l["sheet"].open = None, False
             if same and l["gone"]:
-                return                                   # he had it wiped while she was still at it
+                return                                   # wiped while it was still being drawn
             if same:
                 if clear:
                     for s in self.sheets:
@@ -491,7 +491,7 @@ class Brushwork:
                 Q.CGContextDrawImage(ctx, ((x - ax, h - (y - ay) - sh), (sw, sh)), img)
             sheet.joined = Q.CGBitmapContextCreateImage(ctx)
         except Exception:
-            sheet.joined = False                         # then they simply stay as they are
+            sheet.joined = False                         # the strokes stay single layers
             raise
 
     def _begin(self, sheet: Sheet, st: Stroke, now: float, still: bool) -> None:
@@ -500,7 +500,8 @@ class Brushwork:
         st.layer, st.t0 = Q.CALayer.layer(), now
         st.layer.setFrame_(((x, y), (w, h)))
         st.layer.setContents_(img)
-        if still or st.what.get("fade"):                 # a hundred hairlines at once: they come up together, which costs nothing
+        # a hundred hairlines at once come up together, which costs next to nothing
+        if still or st.what.get("fade"):
             st.layer.setOpacity_(0.0)
         else:
             pts = st.what["pts"]
@@ -580,7 +581,8 @@ class Brushwork:
             e = min(1.0, max(0.0, (now - sheet.lift) / max(0.01, sheet.next_t - sheet.lift)))
             e = e * e * (3 - 2 * e)
             self.tip = x + (nx - x) * e, y + (ny - y) * e - 5 * math.sin(math.pi * e), tuple(sheet.wait[0].what["rgb"]), sheet.wait[0].what.get("rtl", False)
-        elif sheet.open and sheet.last and not still:                   # she is thinking where the next one goes: the brush waits above the paper
+        # the next stroke isn't there yet: the brush waits above the paper
+        elif sheet.open and sheet.last and not still:
             x, y, rgb = sheet.last
             self.tip = x, y - 5 * min(1.0, max(0.0, (now - sheet.lift) / 0.25)), rgb, False
         if sheet.joined is not None:

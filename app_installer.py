@@ -1,7 +1,7 @@
-"""Puts an app Dev asked for into Applications, but only one that macOS itself would trust.
+"""Puts an app the user asked for into Applications, but only one that macOS itself would trust.
 
 The app is copied first and checked as it lies there, under a hidden name; only then does it get its real
-one. The internet mark stays on it, so macOS still asks Dev the first time he opens it.
+one. The internet mark stays on it, so macOS still asks the user the first time it opens.
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def _team(app: Path) -> str:
 
 @contextmanager
 def _opened(path: Path):
-    """The folder with what is inside. Always closed again, also when something goes wrong."""
+    """The folder with what is inside. It is always closed again, even after an error."""
     with tempfile.TemporaryDirectory(prefix="orbit-install-") as tmp:
         inside = Path(tmp) / "in"
         inside.mkdir()

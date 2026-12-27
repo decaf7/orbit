@@ -1,9 +1,7 @@
-"""Her hands. They are not there until he asks: "wave", "point at it", "hold it". (Her drawn mouth was taken off on Dev's order.)
+"""Orbit's hands. They are only there when the user asks: "wave", "point at it", "hold it".
 
-They grow out of her and are of one piece with her (face_bones.py has the bones, face_flesh.py the body), and run back into her when
-they are done. A hand is a handful of numbers (where, which way, how far each finger is out), and each number rides on a spring, so
-any pose runs into any other.
-"""
+They grow out of her and run back into her (face_bones.py has the bones, face_flesh.py the body). A hand is a few numbers: where it is,
+which way it points, how far each finger is out. Each number rides on a spring, so any pose runs into any other."""
 
 from __future__ import annotations
 
@@ -15,12 +13,12 @@ import face_bones
 from face_flesh import Flesh
 from face_motion import Spring, approach, clamp, smooth
 
-#        seconds; "talk" stays as long as she speaks
+# seconds
 LASTS = {"thumbs_down": 2.6, "wave": 2.7, "point": 4.2, "thumbs_up": 2.6, "clap": 2.4, "shrug": 2.0, "look": 2.6, "hold": 6.0, "hands": 3.6,
          "reach": 4.0}
-ELBOW = {"clap": (2.05, 1.75), "hold": (2.25, 2.0), "look": (2.15, 0.35)}       # where an arm bends that cannot come straight
+ELBOW = {"clap": (2.05, 1.75), "hold": (2.25, 2.0), "look": (2.15, 0.35)}       # where an arm bends that can't come straight
 OPEN, POINT, THUMB = (0.9, 1, 1, 1, 1), (0.2, 1.12, 0.05, 0.05, 0.05), (1.15, 0.05, 0.05, 0.05, 0.05)      # thumb, then four fingers
-SIZE = 0.66                                        # a hand, against her
+SIZE = 0.66                                        # size of a hand, measured against her
 
 
 def f(digits: str) -> tuple:
@@ -31,8 +29,8 @@ def f(digits: str) -> tuple:
 _s = math.sin
 _beat = lambda t, v=8.0: abs(_s(t * v / 2))
 _up = lambda t, v=0.35: smooth(clamp(t / v))
-# name: seconds, (right hand, left hand) at time t, where the arms bend.
-# A hand is x, y in her radii (y down; x away from her middle), turn (0 = fingers up, + = outwards), fingers, how far they spread.
+# name: (seconds, (right hand, left hand) at time t, where the arms bend). A hand is x and y in her radii (y down, x away from her middle),
+# turn (0 = fingers up, + = outwards), fingers, how far they spread.
 MORE = {
     "peace": (3.0, lambda t: ((1.80, -0.35, 0.12 + 0.10 * _s(t * 5), f("09900"), 1.3), None), None),
     "rock": (2.8, lambda t: ((1.80, -0.40, 0.10 + 0.22 * _s(t * 11), f("09009"), 0.8), None), None),
@@ -58,18 +56,18 @@ MORE = {
     "listen": (3.0, lambda t: ((1.12, -0.05, -0.15 + 0.05 * _s(t * 4), f("89999"), 0.1), None), (2.2, 0.8)),
     "stretch": (3.4, lambda t: ((0.55 + 0.9 * _up(t - 1.6, 0.8), -1.50 + 0.9 * _up(t - 1.6, 0.8), -0.15 + 0.7 * _up(t - 1.6, 0.8), f("99999"), 0.5), (0.55 + 0.9 * _up(t - 1.6, 0.8), -1.50 + 0.9 * _up(t - 1.6, 0.8), -0.15 + 0.7 * _up(t - 1.6, 0.8), f("99999"), 0.5)), (1.9, -0.3)),
     "present": (3.2, lambda t: ((1.80, 0.25, 1.05, f("89999"), 0.3), (1.80, 0.25, 1.05, f("89999"), 0.3)), None),
-    # a big heart over her head: her two arms are its two sides, her fingers meet in the dip
+    # a big heart over her head: the arms are its sides, the fingers meet in the dip
     "love": (4.0, lambda t: ((0.40, -1.62 + 0.04 * _s(t * 5), -2.45, f("49999"), 0.0), (0.40, -1.62 + 0.04 * _s(t * 5), -2.45, f("49999"), 0.0)), (2.55, -3.10)),
 } | {str(n): (3.0, lambda t, n=n: ((1.80, -0.30, 0.10, f(("9" if n == 5 else "0") + "9" * min(n, 4) + "0" * (4 - min(n, 4))), 0.8), None), None) for n in range(1, 6)}
 LASTS |= {k: v[0] for k, v in MORE.items()} | {"custom": 0.0}
-# how a hand lies in space: rolled round itself (pi = we see its back), tilted
+# how a hand lies in space: rolled round itself (pi = its back is seen), tilted
 LEAN = {"hold": (math.pi, 0.0), "salute": (0.5, 0.0), "point": (0.35, 0.0), "come": (0.0, -0.25), "type": (math.pi, 0.5), "drums": (math.pi, 0.3), "stop": (0.0, 0.15)}
 ELBOW |= {k: v[2] for k, v in MORE.items() if v[2]}
 
 
 def steps_of(raw) -> list[tuple]:
-    """Moves she makes up herself: [{"right": [x, y, turn in degrees, "99999", spread], "left": ..., "secs": 0.5}, ...].
-    What is out of reach is brought back into it; what makes no sense is left out."""
+    """Moves that Claude makes up: [{"right": [x, y, turn in degrees, "99999", spread], "left": ..., "secs": 0.5}, ...].
+    What is out of reach is brought back into it, what makes no sense is left out."""
     out = []
     for s in list(raw or [])[:24]:
         two = []
@@ -90,7 +88,7 @@ def steps_of(raw) -> list[tuple]:
 
 
 def limb(kind: str, t: float, side: int, way: tuple[float, float]) -> tuple | None:
-    """Pose of the hand on this side (1 right, -1 left): x, y in her radii, turn, fingers, spread. None = not in this one."""
+    """Pose of the hand on this side (1 right, -1 left): x, y in her radii, turn, fingers, spread. None: this move doesn't use it."""
     s = math.sin
     if kind in MORE:
         return MORE[kind][1](t)[0 if side == 1 else 1]
@@ -121,7 +119,7 @@ def limb(kind: str, t: float, side: int, way: tuple[float, float]) -> tuple | No
 
 
 class Hand:
-    """One arm: a few numbers, each on a spring, so that any pose runs into any other."""
+    """One arm. Each of its numbers is on a spring."""
 
     def __init__(self, side: int):
         self.side = side
@@ -134,7 +132,7 @@ class Hand:
         self.fingers = [Spring(0.2, t, 0.80, eps=0.01) for t in (0.24, 0.18, 0.205, 0.235, 0.27)]
 
     def pose(self, p: tuple | None, elbow: tuple | None = None, touch: tuple | None = None) -> None:
-        """p: x, y, turn, fingers, spread, and if wanted roll and tilt. touch: her first finger is exactly there (face_bones.arm)."""
+        """p: x, y, turn, fingers, spread, and optionally roll and tilt. touch: a spot where her first finger has to be exactly (face_bones.arm)."""
         if p is None:
             self.out.target, self.x.target, self.y.target = 0.0, 0.5, 0.1
             self.touch = None
@@ -157,7 +155,7 @@ class Hand:
         return self.out.value >= 0.03
 
     def at(self, x: float, y: float) -> None:
-        """Her hand is at work: it is where the work is, now."""
+        """Jumps there: while the hand works it has to be where the work is."""
         self.x.jump(x)
         self.y.jump(y)
 
@@ -181,10 +179,10 @@ class Hand:
 
 class Limbs:
     def __init__(self, parent, scale: float = 2.0):
-        self.parent, self.doing = parent, None                      # doing: {side: pose} while her hands really work (face_reach.py)
+        self.parent, self.doing = parent, None                      # doing: {side: (pose, touch)} while her hands really work (face_reach.py)
         self.room = {1: 6.0, -1: 6.0}                              # how far she can reach to each side, in her radii
         self.held = 1.35, 1.35                                     # how large the thing in her hands is, in her radii
-        self.now_doing: list[tuple[str, float]] = []               # hands: one at a time, in order
+        self.now_doing: list[tuple[str, float]] = []               # moves with their start, one after the other
         self.steps: list[tuple] = []
         self.way, self.swap, self.still = (0.8, 0.6), False, False
         self.right, self.left = Hand(1), Hand(-1)
@@ -194,11 +192,11 @@ class Limbs:
         self.flesh, self.tool, self.paint = Flesh(scale), [], (1.0, 1.0, 1.0)      # tool: what lies in her hand (face_bones.brush)
         self.flesh.layer.setZPosition_(4)
         parent.addSublayer_(self.flesh.layer)
-        self.thing.setZPosition_(3.5)                             # her hands lie over its edges
+        self.thing.setZPosition_(3.5)                             # under the hands, which lie over its edges
         parent.addSublayer_(self.thing)
 
     def make_up(self, raw, times: int, now: float) -> bool:
-        """Play moves of her own, once or over and over."""
+        """Plays moves of her own, `times` times in a row."""
         self.steps = steps_of(raw)
         if not self.steps:
             return False
@@ -256,7 +254,7 @@ class Limbs:
                 h.pose((1.2 + (self.room[h.side] - 1.2) * e, 0.10 * math.sin(t * 5), 1.35, OPEN, 0.7))
             else:
                 pose = (self._own(t, side) if kind == "custom" else limb(kind, t, side, self.way)) if kind else None
-                if kind == "hold" and pose:                        # at the two sides of it, however wide it is
+                if kind == "hold" and pose:                        # one hand on each side of it, however wide it is
                     pose = (self.held[0] / 2 + 0.30, 1.30 + self.held[1] / 2 + pose[1] - 1.95, *pose[2:])
                 if pose and len(pose) < 6:
                     pose = (*pose, *LEAN.get(kind, (0.0, 0.0)))

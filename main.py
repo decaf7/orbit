@@ -6,12 +6,12 @@ import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TRYING = HERE / ".orbit-trying"         # a new version that has not answered yet, see "the code before" in update.py. How many starts came to no good end is in it
+TRYING = HERE / ".orbit-trying"         # a new version that has not answered yet, see "the code before" in update.py. It holds how many starts came to no good end
 
 
 def older_app() -> None:
-    """An Orbit.app from before says only "1" where a newer one says which app it is, and writes the log into another folder. It stays as it is, because macOS
-    ties its permissions to exactly that file: so the rest is put right here."""
+    """An older Orbit.app says only "1" where a newer one says which app it is, and writes the log into another folder. It can't be replaced, because
+    macOS ties its permissions to exactly that file, so both are put right here."""
     if os.environ.get("ORBIT_APP") != "1":
         return
     os.environ["ORBIT_APP"] = "/Applications/Orbit.app"
@@ -36,7 +36,7 @@ def start() -> None:
 
 
 def first_starts() -> None:
-    """Does it not start, or did it fall or hang two times before it ever answered? Then the version before comes back by itself."""
+    """A new version that does not start, or fell or hung twice before it ever answered: the version before comes back by itself."""
     import update
     n = int("0" + "".join(c for c in TRYING.read_text() if c.isdigit()))
     if n >= 2:

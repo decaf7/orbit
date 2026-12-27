@@ -1,4 +1,4 @@
-"""Things Dev taught her once and she repeats without any AI call.
+"""Things the user taught her once and she repeats without any AI call.
 
 A routine is a name, a few ways to say it (both languages) and steps in order. match() is strict on
 purpose: doing the wrong routine is worse than asking, so anything left over in the sentence, a
@@ -29,8 +29,8 @@ from actions import Result, Step, norm
 
 FOLDER = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "routines"
 MOST, MOST_STEPS, MOST_WAYS = 100, 30, 10
-STEP_LIMIT = 20.0        # no step may keep a routine hanging longer than this
-LATE = 15 * 60           # a routine for 8:00 still starts at 8:14 (the Mac was asleep), not at noon
+STEP_LIMIT = 20.0        # s: no step may keep a routine hanging longer than this
+LATE = 15 * 60           # s: a routine for 8:00 still starts at 8:14 (the Mac was asleep), not at noon
 
 
 def log(msg: str) -> None:
@@ -125,19 +125,19 @@ _ONE_OF = {  # op -> (argument, the values it may have)
 _ANY_OF = {"open": ("name", "url", "path"), "volume": ("to", "by", "mute"), "brightness": ("to", "by"),
            "hide": (), "quit": (), "screenshot": (), "lock": (), "press": ("keys",), "say": ("text",),
            "wait": ("seconds", "app", "text"), "play": ("playlist", "uri"),
-           "push": ("name",), "write": ("text",)}       # a control and a field by their names, as he showed them (routine_recorder.py)
-# A control with one of these words on it stays his to press.
+           "push": ("name",), "write": ("text",)}       # a control and a field by their names, as the user showed them (routine_recorder.py)
+# A control with one of these words on it is never pressed by a routine.
 _HIS = re.compile(r"(?i)\b(?:send|reply|post|publish|tweet|share|submit|buy|pay|order|checkout|check out|purchase|subscribe|unsubscribe|donate|transfer|delete|remove|"
                   r"erase|trash|discard|empty|reset|confirm|apply now|hand in|turn in|finish|log ?out|sign ?out|call|accept|agree|install|allow|erase)\b"
                   r"|ارسال|إرسال|أرسل|ارسل|نشر|انشر|شراء|اشتر|ادفع|دفع|طلب|تأكيد|حذف|احذف|مسح|إزالة|تسليم|خروج|اتصال|اتصل|موافق|تثبيت|سماح|مشاركة|تحويل|اشتراك")
-# By name she asks about more of them (button_names.CAREFUL). Those count here too, but for the few that undo nothing and that he may well want in a routine.
+# By name she asks about more of them (button_names.CAREFUL). Those count here too, except these few that undo nothing and make sense in a routine.
 _FINE = {"start", "record", "clear", "answer", "end", "quit", "restart", "format", "like", "love", "react", "heart", "upvote", "downvote", "rate", "follow", "unfollow", "place", "tip", "shut", "leave", "book", "join", "apply", "report",
          "اعجاب", "اعجبني", "لايك", "رد", "انضم", "تسجيل", "انهاء", "مغادره"}
 _BOOKS = re.compile(r"(?i)\bplace (?:my |your |the |an? )?(?:bid|order|bet)\b|^\W*book\b(?=\W*$| (?:now|it|this|a|an|the|my|your|flight|room|ticket|table|appointment)\b)|\bleave (?:group|chat|channel|server|team|page)\b|\breport (?:abuse|spam|junk|user|post|message|account)\b")
 
 
 def his_to_press(name: str) -> bool:
-    """A button that sends, buys, deletes, agrees or ends something: a routine never presses it for him."""
+    """A button that sends, buys, deletes, agrees or ends something: only the user presses it."""
     import ax_tree
     import button_names
     plain = ax_tree.norm(name)
@@ -245,7 +245,7 @@ def in_words(step: dict, lang: str = "en") -> str:
     return " ".join(x for x in (verb, what, detail.replace("_", " ")) if x)
 
 
-# ---- understanding which one he means ----------------------------------------------------------------
+# ---- understanding which one is meant ----------------------------------------------------------------
 _POLITE = re.compile(
     r"^(?:(?:hey|hi|ok|okay|so|and|now|please|orbit|can you|could you|would you|will you|i want you to|lets|let us|"
     r"يا|هي|اوربت|طيب|لو سمحت|لو سمحتي|من فضلك|ممكن|الله يعافيك|تكفين|الحين|ابيك|ابغاك)\s+)+"
@@ -275,12 +275,12 @@ def _plain(text: str) -> str:
 
 
 def _core(key: str) -> str:
-    """"good morning" and "morning mode" are both his morning thing, once he clearly asks for a routine."""
+    """"good morning" and "morning mode" are both the morning routine, once the user clearly asks for a routine."""
     return " ".join(w for w in key.split() if w not in ("good", "my", "the", "mode", "time", "خير", "وقت", "وضع")) or key
 
 
 def _ways(text: str) -> list[tuple[str, bool]]:
-    """What he may have called it: (words, did he clearly ask to run something?)."""
+    """What the user may have called it: (words, was it clearly a request to run something?)."""
     whole = _plain(text)
     out = [(words(text), False), (words(whole), False)]
     m = _RUN.fullmatch(whole)
@@ -404,7 +404,7 @@ class Routines:
         return None
 
     def get(self, name: str) -> Routine:
-        """The routine with this name, id or way of saying it."""
+        """By name, id or a way of saying it."""
         everyone, key = self.list(), words(name)
         for r in everyone:
             if name.strip() == r.id or key in (words(r.name), *map(words, r.say)):
@@ -453,7 +453,7 @@ class Routines:
         return self._change(put)
 
     def edit(self, name: str, /, **new: Any) -> Routine:
-        """Change name, say, steps, at or days; what is not given stays."""
+        """What is not given stays."""
         rid = self.get(name).id
 
         def put(everyone):
@@ -495,7 +495,7 @@ class Routines:
         return back
 
     def due(self, now: float | None = None) -> list[Routine]:
-        """Routines whose time has come. Each is handed out once a day, whoever asks."""
+        """Each is handed out once a day, whoever asks."""
         t = time.localtime(now)
         today, minute = time.strftime("%Y-%m-%d", t), t.tm_hour * 60 + t.tm_min
 
@@ -523,7 +523,7 @@ class Routines:
         return Run(r, lang or r.lang, self.stop_file, **kw)
 
     def stop_all(self) -> None:
-        """Stop every running routine, also one that another process started."""
+        """Also those that another process started."""
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.stop_file.write_text(str(time.time()))
 
@@ -537,8 +537,8 @@ class Outcome:
     status: str                                     # "done" | "failed" | "cancelled"
     done: int
     total: int
-    say: str = ""                                   # why it stopped, in his language; "" when all went well
-    spoken: list[str] = field(default_factory=list)  # say steps nobody could speak (no voice in this process)
+    say: str = ""                                   # why it stopped, in the user's language; "" when all went well
+    spoken: list[str] = field(default_factory=list)  # say steps without a voice in this process
 
     @property
     def ok(self) -> bool:
@@ -546,7 +546,7 @@ class Outcome:
 
 
 def _do(step: dict, lang: str) -> Result:
-    """One step for real. Everything the Mac can do lives in actions.py; here are only the extra kinds."""
+    """One step for real, by actions.py or one of the extra kinds here."""
     import actions
     op, a = step["op"], step["args"]
     if op == "open" and a.get("path"):
@@ -568,8 +568,8 @@ _fingers = None
 
 
 def by_name(op: str, a: dict, seconds: float = 6.0) -> tuple[bool, str]:
-    """Press a control, or write into a field, found by its name in the app he showed it in. Nothing is guessed: no control with
-    exactly that name, or several, and the routine stops there and says so."""
+    """Press a control, or write into a field, found by its name in the app it was shown in. Nothing is guessed: when no control has
+    exactly that name, or several do, the routine stops there and says so."""
     global _fingers
     import actions
     import ax_tree
@@ -661,7 +661,7 @@ class Run:
         return self._stop.is_set()
 
     def _bounded(self, work: Callable[[], Result]) -> Result | None:
-        """The result of one step, or None as soon as he says stop. The step itself runs beside this
+        """The result of one step, or None as soon as the user says stop. The step itself runs beside this
         thread, so even one that hangs can't hold "stop" back."""
         box: queue.SimpleQueue = queue.SimpleQueue()
 

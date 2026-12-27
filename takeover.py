@@ -1,14 +1,13 @@
-"""Notices when Dev himself uses the mouse or keyboard, so her hands let go at once.
+"""Notices when the user touches the mouse or keyboard, so her hands let go at once.
 
-A listen-only event tap: it can see that there was input, never change or block it. It keeps two
-facts only, that there was input and when. Key codes, characters and positions are never read.
+A listen-only event tap: it can see that there was input, never change or block it. It keeps only that there
+was input, when, and whether by mouse or keys. Key codes, characters and positions are never read.
 
-Her own events are recognised in two ways: everything computer.py posts carries TAG, and macOS notes
-the sending process on every made-up event, so keys sent by another part of her (actions.py in the
-main process) count as hers too. Real hardware has no sending process.
+Everything computer.py posts carries TAG, and macOS notes the sending process on every made-up event, so keys
+sent by actions.py in the main process count as hers too. Real hardware has no sending process.
 
-While she is not acting the tap is switched off (a mouse moves up to 1000 times a second), and
-since_user() asks macOS how long the Mac has been idle instead.
+While she is not acting the tap is off (a mouse moves up to 1000 times a second), and since_user() asks macOS
+how long the Mac has been idle instead.
 """
 from __future__ import annotations
 
@@ -28,7 +27,7 @@ NUDGE = 6.0          # points: a bumped desk is not a hand on the mouse
 NUDGE_WINDOW = 0.35  # seconds in which the small movements add up
 
 MOVES = (Q.kCGEventMouseMoved, Q.kCGEventLeftMouseDragged, Q.kCGEventRightMouseDragged, Q.kCGEventOtherMouseDragged)
-# No modifier keys here: holding one is how he starts talking to her, not how he takes the Mac back.
+# No modifier keys here: holding one is how the user starts talking to her, not how they take the Mac back.
 PRESSES = (Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown, Q.kCGEventOtherMouseDown, Q.kCGEventKeyDown)
 _OFF = (Q.kCGEventTapDisabledByTimeout, Q.kCGEventTapDisabledByUserInput)
 
@@ -54,7 +53,7 @@ _MOUSE = (*MOVES, Q.kCGEventLeftMouseDown, Q.kCGEventRightMouseDown, Q.kCGEventO
 
 
 def mouse_idle() -> float:
-    """Seconds since his hand was on the mouse or trackpad; very large when the last movement was hers."""
+    """Seconds since the user's hand was on the mouse or trackpad; infinite when the last movement was hers."""
     s = min(float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, t)) for t in _MOUSE)
     return s if s < (time.monotonic() - _last_post) - 0.05 else float("inf")
 
@@ -71,7 +70,7 @@ class Takeover:
         self._clock, self._idle = clock, idle
         self.on = False            # is the tap really listening?
         self._acting = False
-        self.by = ""               # what he used: "mouse" (the trackpad too) or "keys"
+        self.by = ""               # what the user touched: "mouse" (the trackpad too) or "keys"
         self._told = False         # one takeover per stretch of acting, not one per event
         self._last = float("-inf")
         self._moves: deque[tuple[float, float]] = deque()
@@ -81,7 +80,7 @@ class Takeover:
 
     # ---- what the rest of her uses -----------------------------------------------------------
     def start(self) -> "Takeover":
-        """Start listening. Without the permission it is simply off, and says so once."""
+        """Start listening. Without the permission it stays off, and says so once."""
         ready = threading.Event()
         threading.Thread(target=self._run, args=(ready,), name="takeover", daemon=True).start()
         if not ready.wait(2.0):
@@ -95,7 +94,7 @@ class Takeover:
             self._loop = None
 
     def acting(self, on: bool) -> None:
-        """She is (not) using his screen now. Only between True and False can he take over."""
+        """Only between True and False can the user take over."""
         if on and not self._acting:
             self._last = max(self._last, self._clock() - self.since_user())  # what happened while the tap was off
             self._moves.clear()
@@ -105,14 +104,14 @@ class Takeover:
             Q.CGEventTapEnable(self._tap, self._acting)
 
     def since_user(self) -> float:
-        """Seconds since his last real input; a very large number when the watcher is off."""
+        """Seconds since the user's last real input; infinite when the watcher is off."""
         if not self.on:
             return float("inf")
         now = self._clock()
         seen = now - self._last
         if self._acting:
             return seen
-        # The tap is asleep. macOS counts her events as activity too, so its answer is only about him
+        # The tap is asleep. macOS counts her events as activity too, so its answer is only about the user
         # when it is newer than the last thing she posted.
         idle = self._idle()
         return min(seen, idle) if idle < (now - _last_post) - 0.05 else seen
@@ -141,7 +140,7 @@ class Takeover:
         self._last = now
         with self._lock:
             by = "keys" if kind == "key" else "mouse"
-            tell = self._acting and (not self._told or by == "mouse" and self.by == "keys")     # the mouse says more
+            tell = self._acting and (not self._told or by == "mouse" and self.by == "keys")     # the mouse counts more than keys, so it is told as well
             self._told = self._told or tell
             self.by = by if tell else self.by
         if tell:
@@ -151,7 +150,7 @@ class Takeover:
                 self._log(f"[takeover] handler failed: {e}")
 
     def rearm(self) -> None:
-        """His hands are still again and she goes on: the next touch counts as a new takeover."""
+        """The user is still again and she goes on: the next touch counts as a new takeover."""
         self._told = False
 
     def _callback(self, _proxy, etype, event, _ref):
@@ -164,7 +163,7 @@ class Takeover:
         if etype in MOVES:
             self.saw("move", abs(get(event, Q.kCGMouseEventDeltaX)) + abs(get(event, Q.kCGMouseEventDeltaY)), tag, pid)
         elif etype == Q.kCGEventScrollWheel:
-            if not get(event, Q.kCGScrollWheelEventMomentumPhase):  # the page rolling on after his swipe
+            if not get(event, Q.kCGScrollWheelEventMomentumPhase):  # the page rolling on after a swipe
                 self.saw("scroll", 0, tag, pid)
         else:
             self.saw("key" if etype == Q.kCGEventKeyDown else "press", 0, tag, pid)

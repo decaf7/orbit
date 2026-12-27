@@ -1,4 +1,4 @@
-"""Has he finished, or is he only pausing to think? (Smart Turn v3.2, BSD-2, runs on the CPU in ~15 ms.)
+"""Has the user finished, or is it only a pause to think? (Smart Turn v3.2, BSD-2, runs on the CPU in ~15 ms.)
 
 It listens to the melody of the voice, not the words, so "open the..." with a pause is not cut off and
 "open the mail." is answered at once. Works for English and Arabic.

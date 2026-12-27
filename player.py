@@ -2,7 +2,7 @@
 
 Four ways, the surest first: the app's own commands, the page's own media element, the player's buttons
 through Accessibility, and only then keys. Keys go out only when the state is known (a play/pause key
-toggles) and never while a text field has the cursor, because there "k" would be a letter in his comment.
+toggles) and never while a text field has the cursor, because there "k" would be a letter in a comment.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class Where:
     app: str
     pid: int
     url: str = ""
-    hers: bool = False           # on her own screen: only ways that name the app by pid
+    hers: bool = False           # on Orbit's own screen: only ways that name the app by pid
 
     @property
     def site(self) -> str:
@@ -67,7 +67,7 @@ def _on(value) -> bool | None:
 
 
 # ---- the page's own media element ------------------------------------------------------------------------------------
-# Runs in the page and only touches its largest video (or sound) and the player's own buttons.
+# Runs in the page and only touches one video or sound, one that plays before the largest, and the player's own buttons.
 JS = r"""(function(act, val){
   var all = Array.from(document.querySelectorAll('video,audio'));
   document.querySelectorAll('iframe').forEach(function(f){ try { all = all.concat(Array.from(f.contentDocument.querySelectorAll('video,audio'))); } catch (e) {} });
@@ -107,11 +107,11 @@ def _script(app: str, act: str, value) -> str:
 
 
 def page(w: Where, act: str, value=None) -> dict | None:
-    """What the page's player says after doing it; None when I can't talk to the page."""
+    """What the page's player says after doing it; None when the page can't be reached."""
     if w.hers or w.app not in A.CHROMIUM | {"Safari"} or time.monotonic() - _js_off.get(w.app, -1e9) < JS_OFF_FOR:
         return None
     ok, out = A._osa(_script(w.app, act, value))
-    if not ok and A.late(out) and act != "status":      # it was asked and did not answer in time: a second way could do it twice
+    if not ok and A.late(out) and act != "status":      # no answer in time: a second way could do it twice
         raise Late(f"{act} was sent to the page in {w.app}; no answer yet. Look before you say so or do it again.")
     if not ok:
         if re.search("JavaScript", out):  # the user's choice in the browser's menu; it is never switched on from here
@@ -234,12 +234,12 @@ def _url(app: str) -> str:
 
 
 def where(app: str = "") -> Where:
-    """The app he named; else the one in front if it can play; else the one that is making sound."""
+    """The app named; else the one Orbit has on her own screen; else the one in front if it can play; else the one that is making sound."""
     hers = False
     try:
         import virtual_display
         hers = virtual_display.active()
-    except Exception as e:  # her own screen is an extra: without it his screen is the only one
+    except Exception as e:  # her own screen is an extra: without it the user's screen is the only one
         print(f"[player] own screen: {e}", file=sys.stderr, flush=True)
     if hers and not app:
         name, pid = virtual_display.current()
@@ -312,12 +312,12 @@ def _control(action: str, value="", app: str = "") -> str:
 
 
 def _playing_app(song: bool) -> Where:
-    """What he means with "this song" while a page is in front: the player app that sounds. Else as always."""
+    """What "this song" means while a page is in front: the player app that sounds. Else the same as where()."""
     return where(next((n for n in A.playing() or [] if n in ("Spotify", "Music")), "") if song else "")
 
 
 def left(song: bool = False) -> float | None:
-    """Seconds until it is over; None when it does not say so, or when something else is what he hears."""
+    """Seconds until it is over; None when it does not say so, or when something else is heard."""
     w = _playing_app(song)
     if w.app in SCRIPTED:
         doc = "duration of front document) - (current time of front document" if w.app == "QuickTime Player" else f"duration of current track{' / 1000' if w.app == 'Spotify' else ''}) - (player position"
@@ -343,7 +343,7 @@ def mode(what: str, on: bool, song: bool = True) -> str:
             raise no
         ok, was = A._osa(f'tell application "{w.app}" to return ({name}) as text')
         if not ok or what == "repeat" and not on and was.strip() in ("off", "false"):
-            raise no                                     # nothing repeats, or only the one song in Spotify, which it does not tell: then he means something else
+            raise no                                     # nothing repeats, or only the one song in Spotify, which it does not tell: then something else is meant
         ok, now = A._osa(f'tell application "{w.app}"\nset {name} to {want}\nreturn ({name}) as text\nend tell')
         if not ok or now.strip() != want:
             raise Refused(f"{w.app} was told, and still says {name} {now.strip()[:40]!r}.", f"{w.app} ما سواها.")

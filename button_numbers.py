@@ -1,7 +1,7 @@
 """Numbers on the buttons: "show numbers", then "click 7". For what has no name, or shares it with another button.
 
-Read and pressed without her mind. A number means the very control it was drawn on: when that one has moved, changed or gone, or
-another window is in front, nothing is pressed. What sends, pays or deletes still goes to her mind, which is told what it is."""
+Works without Claude. A number means the very control it was drawn on: when that one has moved, changed or gone, or another
+window is in front, nothing is pressed. What sends, pays or deletes still goes to Claude, who is told what it is."""
 from __future__ import annotations
 
 import threading
@@ -65,7 +65,7 @@ def hide() -> None:
 
 
 def pick(n: int) -> tuple[bool, str]:
-    """(pressed, what happened). The numbers are used up by it: the page is another one afterwards."""
+    """(pressed, what happened). The numbers are gone afterwards, because the page may have changed."""
     import ax_tree
     import button_names
     with _lock:

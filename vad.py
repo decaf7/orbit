@@ -1,8 +1,6 @@
 """Speech detector (Silero VAD, MIT licence, runs locally on CPU in ~0.1 ms per block).
 
-Replaces "is it loud?" with "is a person speaking?": it hears normal and quiet voices, and it
-doesn't mistake music or leftover echo for speech, so nobody has to shout.
-"""
+It asks whether a person is speaking, not whether it is loud: normal and quiet voices count, music or leftover echo doesn't."""
 from __future__ import annotations
 
 from pathlib import Path

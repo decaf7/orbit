@@ -1,5 +1,5 @@
-"""Runs the picture maker (with its own Python) in small steps. Before each step it waits while the hold file is there, so the
-graphics chip is free whenever somebody talks. Freezing the program from outside is no good: the chip then gives the work up."""
+"""Runs the picture maker (with its own Python) in small steps. Before each step it waits while the hold file is there, so that
+the graphics chip is free whenever somebody talks. Freezing the process from outside doesn't work: the chip then drops the job."""
 import os
 import runpy
 import sys

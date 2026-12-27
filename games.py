@@ -1,9 +1,9 @@
 """Playing: one turn on a board, keys held down, and a small fast loop that reacts without the mind.
 
-The mind needs a second or more to look and decide. That is fine for a turn and far too slow for a jump, so
-for those she sets a few rules ("when this spot turns dark, press space") and the loop here follows them,
-looking about 60 times a second. Every key that went down comes up again, whatever happens; and the
-loop ends by itself when another app comes to the front, so no key ever lands in Dev's work.
+The mind needs a second or more to look and decide, too slow for a jump. For those she sets a few rules
+("when this spot turns dark, press space") and the loop here follows them, looking about 60 times a second.
+Every key that went down comes up again, whatever happens. The loop ends when another app comes to the
+front (looked at every quarter second), so that keys don't land in the user's work.
 
 Offline and casual games only. In games against other people such help is cheating, so those are refused.
 """
@@ -179,7 +179,7 @@ def play_keys(steps, keys: Keys, stop, clock=time.monotonic, sleep=time.sleep) -
             while (left := end - clock()) > 0:
                 if stop.is_set():
                     return "Stopped, all keys are up."
-                if clock() >= look:  # asking costs a few ms, so not at every beat
+                if clock() >= look:  # asking costs a few ms, so not every time round
                     if not keys.ok():
                         return f"Another app came to the front, so I let go after {n} of {len(steps)}."
                     look = clock() + 0.25

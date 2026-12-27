@@ -1,4 +1,4 @@
-"""Her menu, from a right-click on her: a slim sheet of glass with one line per thing.
+"""Orbit's menu, from a right-click on her: a slim sheet of glass with one line per thing.
 
 Rows light up under the pointer, switches slide, and what is chosen changes at once. A click elsewhere, Esc or a second
 right-click puts it away.

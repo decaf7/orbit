@@ -1,8 +1,8 @@
-"""What was protected, for him to read: when, what kind of thing, whether she asked, what he said, what came of it. One line each in ~/.orbit/guarded.jsonl, which only
-he can open; the oldest go by themselves. It never holds a word he said, a command, a text, an address or a name: the kind comes from the closed list below, and
-what is not in it is written as "something else". Nothing reads it but him, and it goes nowhere.
-"guard_list": false in settings.json switches it off (she can't write there herself).
-Read it: .venv/bin/python -I guarded.py [how many]"""
+"""The list of protected actions, for the user to read: when, what kind, whether Orbit asked, the answer and what came of it. One line each in
+~/.orbit/guarded.jsonl, which only the user's account can open; when it is full the older half goes. It holds no command, text, address, name
+or spoken word: the kind comes from the closed list below, anything else is written as "something else". The program itself never reads it,
+and it is sent nowhere. "guard_list": false in settings.json switches it off (Orbit can't write there herself).
+.venv/bin/python -I guarded.py [how many]     shows it"""
 from __future__ import annotations
 
 import json
@@ -13,20 +13,20 @@ import time
 from pathlib import Path
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
-FILE, MOST = "guarded.jsonl", 200_000         # letters: some 1,500 lines
+FILE, MOST = "guarded.jsonl", 200_000         # about 1,500 lines
 PAYS, SENDS, RUNS, TYPED, RULE, ASKED, ADDRESS, HIS_OWN = ("pays, or can't be taken back", "sends something", "opens a file that runs", "types a command in Terminal", "a new standing rule", "asks him first", "tells a website something", "runs one of your Shortcuts")
 KINDS = {PAYS, SENDS, RUNS, TYPED, RULE, ASKED, ADDRESS, HIS_OWN, "removes or moves files", "changes who may do what", "writes to a disk directly", "ends programs or the session", "runs by itself later",
          "reaches somebody else", "writes to a file outside this folder", "downloads something and runs a program", "removes files from inside a script", "sends data to a website",
          "hides what it does", "runs something that can't be seen here", "removes files or changes the Mac from inside a script", "runs a new script too long to look through", "too long to be checked",
          "deletes what is stored in a database", "switches off something that protects this Mac", "replaces parts of Orbit itself", "publishes or changes something online", "installs a program from an address",
          "puts a password or a key into an address", "puts what I know about you into an address", "puts a whole text into an address",
-         "touches keys or sign-ins", "changes settings that protect you", "tells the Mac to do something", "git or defaults", "could not be read"}       # the later ones are safety.why's own words
+         "touches keys or sign-ins", "changes settings that protect you", "tells the Mac to do something", "git or defaults", "could not be read"}       # from "removes or moves files" on these are the words of safety.why
 WENT = {"done", "no change seen", "not done", "stopped", "not known"}
-_open: dict = {}                              # one pair of hands: one at a time
+_open: dict = {}                              # the action that is going on; there is never more than one
 
 
 def kind(why: str) -> str:
-    """safety.why's reason without what stands in brackets: which program it was is more than the kind."""
+    """The reason safety.why gave, without its brackets: the name of a program would say more than the kind."""
     bare = re.sub(r"\s*\(.*$", "", why, flags=re.S)
     bare = "tells the Mac to do something" if bare.startswith("tells the Mac to") else "git or defaults" if re.match(r"(?:git|defaults) \w+$", bare) else bare
     return bare if bare in KINDS else "something else"
@@ -40,7 +40,7 @@ def on() -> bool:
 
 
 def write(what: str, asked: bool, answer: str, went: str) -> None:
-    """Never raises: a list must not be the reason that something else fails."""
+    """Doesn't raise when the file can't be written: the action itself matters more than this list."""
     try:
         if not on():
             return
@@ -61,7 +61,7 @@ def write(what: str, asked: bool, answer: str, went: str) -> None:
 
 
 def begin(what: str, asked: bool) -> None:
-    """Her hands are about to do something protected. The line is written when it is known what came of it."""
+    """A protected action starts. Its line is written once it is known what came of it."""
     close()
     _open.update(what=what, asked=asked, answer="none" if asked else "allowed")
 

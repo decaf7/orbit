@@ -1,14 +1,14 @@
-"""What she aims with. A place on the screen counts only as long as the screen still is what she saw when she chose it."""
+"""Checks a click before it goes out: a place on the screen counts only while the screen is still what Claude saw when choosing it."""
 from __future__ import annotations
 
 import re
 import time
 from dataclasses import dataclass, field
 
-OLD = 90.0              # a picture this old is no reason to click anywhere, however alike it looks
-AGAIN = 20.0            # a film or a game never stands still: the second try at the same place, from a new picture, goes through
+OLD = 90.0              # seconds: a picture this old is no reason to click anywhere, however alike it looks
+AGAIN = 20.0            # seconds: a film or a game never stands still, so the second try at the same place, from a new picture, goes through
 NEAR = 60
-HERS, SPOT = 15.0, 12   # seconds and points: where she has just clicked herself, the look may have changed (a month, a cursor, a line), the name may not
+HERS, SPOT = 15.0, 12   # seconds and points: just after her own click there, the look may have changed (a month, a cursor, a line), the name may not
 PART, WIDE = (45, 16), (110, 60)        # what is compared around the place; more of it when another window came to the front
 
 
@@ -19,12 +19,12 @@ class Look:
     window: tuple | None = None                             # where its front window was
     names: list[tuple[tuple, str]] = field(default_factory=list)      # (frame in the picture, words on it), the small ones first
     t: float = field(default_factory=time.monotonic)
-    own: bool = False                                       # a picture of her own screen says nothing about his, and the other way round
-    board: float = 0.0                                      # when a game last showed her its board (ability_tools._turn)
-    off: list[tuple] = field(default_factory=list)           # frames of the buttons that were grey then: what she types may switch them on
+    own: bool = False                                       # a picture of Orbit's own screen says nothing about the user's, and the other way round
+    board: float = 0.0                                      # when a game last showed its board (ability_tools._turn)
+    off: list[tuple] = field(default_factory=list)           # frames of the buttons that were grey then: typing may switch them on
 
     def names_at(self, x: float, y: float) -> list[str]:
-        """What she read at this place, the smallest first: the word on a button, then the button itself."""
+        """What was read at this place, the smallest first: the word on a button, then the button itself."""
         return [n for (l, t, w, h), n in self.names if l <= x <= l + w and t <= y <= t + h][:4]
 
     def was_off(self, x: float, y: float) -> bool:

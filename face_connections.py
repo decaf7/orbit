@@ -1,5 +1,6 @@
-"""The card with which she connects something (connections.py says what): one thing with one clear button, or the list of everything with its real state.
-A green check is only drawn for the state "ok". It never takes the keyboard, and it is not on a shared screen."""
+"""The card for connecting something (connections.py says what): one thing with one button, or the list of everything with its state.
+A green check is only drawn for the state "ok". It never takes the keyboard, and it is not on a shared screen.
+"""
 from __future__ import annotations
 
 import Quartz
@@ -17,7 +18,7 @@ GREEN = (0.24, 0.78, 0.47)
 
 
 class Pill(XButton):
-    """A button with a filled shape. Darker while it is held, as one expects."""
+    """A button with a filled shape, darker while it is held."""
 
 
 def pill(frame, text: str, act, fill=(1, 1, 1, 0.96), ink: float = 0.08, size: float = 13.0, on: bool = True):
@@ -72,7 +73,7 @@ class NeedCard(Card):
         self.open(True)
 
     def clicked_away(self) -> None:
-        """A click anywhere else closes the list. Not while something in it is being connected: that click may be his "Allow", or the window where he signs in."""
+        """A click anywhere else closes the list. Not while something in it is being connected: that click may be on "Allow", or in the window for signing in."""
         m = self.said
         if m and m.get("mode") != "one" and self.is_open() and not any(d.get("state") == "wait" for d in m["items"]):
             self._away()

@@ -16,8 +16,8 @@ MODEL = "klein-4b-8bit"
 RUN = str(Path(__file__).resolve().parent / "picture_run.py")
 SHAPES = {"wide": (1024, 768), "tall": (768, 1024), "square": (896, 896), "film": (1280, 720), "reel": (720, 1280), "sitting": (576, 704), "lying": (704, 576)}      # the last two: what artist.py paints from
 LIMIT = 240.0
-HOLD = 60.0         # at most this long in all does a picture wait for people talking (a TV never ends)
-FREE = 35           # percent of memory that must be free: her voice and his apps come first
+HOLD = 60.0         # seconds in all a picture waits for people talking (a TV never ends)
+FREE = 35           # percent of memory that must be free: her voice and the user's apps come first
 _one = threading.Lock()
 
 
@@ -79,7 +79,7 @@ def _end(p: subprocess.Popen) -> None:
 def make(about: str, shape: str = "wide", change: str = "", save_as: str = "", stop: Callable[[], bool] = lambda: False,
          talk: Callable[[], bool] = lambda: False) -> Path:
     """Make one picture, or change an existing one, and return its file. stop is asked ten times a second, and so is
-    talk: while somebody talks the work is held, so she hears and answers as fast as ever."""
+    talk: while somebody talks the work is held, so that Orbit hears and answers as fast as ever."""
     if not about.strip():
         raise Trouble("say what the picture should show")
     if shape not in SHAPES:

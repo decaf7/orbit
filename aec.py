@@ -1,7 +1,6 @@
-"""Echo cancellation: removes what the Mac itself is playing (her own voice) from the
-microphone, so only people in the room remain. The same idea smart speakers and call apps use.
+"""Echo cancellation: takes her own voice out of the microphone, so that only the people in the room remain.
 
-The reference is her own voice as it leaves the speakers (own_voice.py). SpeexDSP's adaptive filter
+The reference is her voice as it leaves the speakers (own_voice.py). SpeexDSP's adaptive filter
 learns how that sound reaches the mic (speaker, room, delay) and subtracts it; its preprocessor then
 suppresses what's left of the echo.
 """
@@ -14,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 SR = 16000
-SUPPRESS, SUPPRESS_ACTIVE, DENOISE = -30, -6, 0  # gentle: keeps the user's voice at its real loudness
+SUPPRESS, SUPPRESS_ACTIVE, DENOISE = -30, -6, 0  # dB, gentle: keeps the user's voice at its real loudness
 
 _lib = None
 
@@ -43,20 +42,20 @@ class EchoCanceller:
     def __init__(self, sr: int = SR) -> None:
         lib = _load()
         self.frame = sr // 100
-        self.st = lib.speex_echo_state_init(self.frame, sr * 3 // 10)            # it covers 300 ms of room echo; 500 learnt slower, 200 left more
+        self.st = lib.speex_echo_state_init(self.frame, sr * 3 // 10)            # 300 ms of room echo; 500 learnt slower, 200 left more
         rate = ctypes.c_int(sr)
         lib.speex_echo_ctl(self.st, 24, ctypes.byref(rate))            # SPEEX_ECHO_SET_SAMPLING_RATE
         self.pp = lib.speex_preprocess_state_init(self.frame, sr)
-        lib.speex_preprocess_ctl(self.pp, 24, ctypes.c_void_p(self.st))  # SET_ECHO_STATE: suppress leftovers
+        lib.speex_preprocess_ctl(self.pp, 24, ctypes.c_void_p(self.st))  # SET_ECHO_STATE
         for req, val in ((0, DENOISE), (2, 0), (20, SUPPRESS), (21, SUPPRESS_ACTIVE)):
             # DENOISE, AGC off, ECHO_SUPPRESS, ECHO_SUPPRESS_ACTIVE (how hard leftovers are pushed down
-            # while someone talks: -15 dB also pushed the person's own voice down, who then had to shout)
+            # while someone talks: -15 dB also pushed that person's voice down)
             v = ctypes.c_int(val)
             lib.speex_preprocess_ctl(self.pp, req, ctypes.byref(v))
         self._rest_mic = np.zeros(0, np.float32)
         self._rest_ref = np.zeros(0, np.float32)
 
-    def __del__(self) -> None:                      # quick learning makes a new one several times
+    def __del__(self) -> None:                      # ears.py and best_shift make several of these while they learn the room
         try:
             _lib.speex_echo_state_destroy(self.st), _lib.speex_preprocess_state_destroy(self.pp)
         except (AttributeError, TypeError):
@@ -100,10 +99,9 @@ def best_delay(mic: np.ndarray, ref: np.ndarray, max_ms: int = 500) -> int:
 
 
 def best_shift(mic: np.ndarray, ref: np.ndarray, history: float = 0.5) -> float | None:
-    """How early to feed the Mac's sound to the canceller, chosen by trying timings and keeping
-    the one that removes the most. `ref` holds `history` seconds more than `mic`, before it.
-    Takes ~0.25 s for 6 s of audio. On recordings it removed 14-16 dB of her own voice where the
-    fixed "100 ms early" rule removed 8-9 dB."""
+    """How many seconds early to feed the Mac's sound to the canceller: tries several timings and keeps the
+    one that removes the most. `ref` holds `history` seconds more than `mic`, before it. None = keep the old timing.
+    Takes ~0.25 s for 6 s of audio. On recordings it removed 14-16 dB of her voice, a fixed 100 ms only 8-9 dB."""
     rms = lambda a: float(np.sqrt(np.mean(a ** 2)) + 1e-9)
     h = int(history * SR)
     d = best_delay(mic, ref[h:]) / SR

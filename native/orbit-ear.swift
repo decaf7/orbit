@@ -1,8 +1,9 @@
-// The microphone with macOS voice processing: whatever the Mac itself plays (her voice, music, videos)
-// is removed by the system before we hear it, so only people in the room remain.
+// The microphone with macOS voice processing: whatever the Mac itself plays (Orbit's voice, music, videos)
+// is removed by the system before it gets here, so only people in the room remain.
 //
 // stdout: float32 16 kHz mono, continuous.   stderr: one JSON line per event.
 //   {"ev":"mic","mode":"voice"|"plain","rate":..,"device":".."}   {"ev":"mic_users","apps":["com.apple.FaceTime"]}   {"ev":"error","why":".."}
+//   {"ev":"mic_off"}   {"ev":"mic_on"}   {"ev":"change","why":".."}
 // stdin:  "off" lets go of the microphone (her ears are closed: no light, no work, the Mac may sleep), "on" takes it again;
 //         "voice" | "plain" switches the mode; "device <uid>" stays on that microphone, "device" follows the Mac again; end of input quits.
 import AVFoundation
@@ -87,9 +88,9 @@ final class Mic {
 
     private func device() -> AudioObjectID { propData(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0)).first ?? 0 }
 
-    /// The Mac says that its sound setup changed. Her own start says so too, and building everything new then says it again: sometimes she
-    /// went round in that circle for 20 seconds and heard nothing. So: many reports are one, sound that still flows is left alone, a stopped
-    /// engine is only started again, and a new one is built when the microphone is another one or nothing else helped, each time after a longer wait.
+    /// The Mac says that its sound setup changed. Her own start says so too, and building a new engine says it again, which can go round for 20 seconds
+    /// without any sound. So many reports count as one, sound that still flows is left alone, and a stopped engine is only started again. A new one is built
+    /// when the microphone is another one or nothing else helped, each time after a longer wait.
     private func changed() {
         if pending { return }
         pending = true
@@ -118,7 +119,7 @@ final class Mic {
         do {
             if voice {
                 try input.setVoiceProcessingEnabled(true)
-                // Leave Dev's music as loud as it is; and no automatic gain, which lifts the leftovers of her voice.
+                // Leaves the user's music as loud as it is; and no automatic gain, which lifts the leftovers of her voice.
                 input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
                 input.isVoiceProcessingAGCEnabled = false
             }

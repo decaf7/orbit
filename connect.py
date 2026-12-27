@@ -1,9 +1,8 @@
-"""Lets Claude Code and Orbit work together: Claude Code gets the tools in crew_mcp.py (ask Orbit, talk to it, share a job list), and what
-is asked in Orbit's own folder shows up in their shared chat (crew_hook.py). setup.sh asks before it runs this.
+"""Connects Claude Code with Orbit: it gets the tools of crew_mcp.py, and what is asked in Orbit's own folder shows up in their shared chat
+(crew_hook.py). setup.sh asks before it runs this.
 
-.venv/bin/python connect.py            connects them; a connection that belongs to another Orbit is left alone
-.venv/bin/python connect.py --remove   takes it out again
-"""
+.venv/bin/python connect.py            connects them; a connection to another Orbit is left alone
+.venv/bin/python connect.py --remove   takes it out again"""
 from __future__ import annotations
 
 import json
@@ -22,7 +21,7 @@ HOOKS = WORKDIR / ".claude/settings.local.json"         # only for Claude Code s
 
 
 def connected() -> list[str]:
-    """The command Claude Code reaches an Orbit with now; empty when there is none."""
+    """The command with which Claude Code reaches an Orbit now, [] without one."""
     place = Path(os.environ["CLAUDE_CONFIG_DIR"]) / ".claude.json" if os.environ.get("CLAUDE_CONFIG_DIR") else Path.home() / ".claude.json"
     try:
         s = json.loads(place.read_text()).get("mcpServers", {}).get("orbit")
@@ -32,7 +31,7 @@ def connected() -> list[str]:
 
 
 def gone(server: list[str]) -> bool:
-    """That Orbit was moved or deleted: nobody can use this connection any more. A disk that is only not plugged in doesn't count."""
+    """That Orbit was moved or deleted. One on a disk under /Volumes doesn't count: the disk may only be unplugged."""
     return server[-1].endswith("/crew_mcp.py") and not server[-1].startswith("/Volumes/") and not Path(server[-1]).exists()
 
 
@@ -44,7 +43,7 @@ def hooks() -> dict:
 
 
 def write_hooks(on: bool) -> None:
-    """Ours in or out; everything else in the file stays."""
+    """Puts our hooks in or takes them out; everything else in the file stays."""
     try:
         d = json.loads(HOOKS.read_text())
     except FileNotFoundError:
@@ -56,7 +55,7 @@ def write_hooks(on: bool) -> None:
         if not have[event]:
             del have[event]
     HOOKS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    file = HOOKS.resolve()                               # it may be a link into his own settings folder
+    file = HOOKS.resolve()                               # it may be a link into the user's own settings folder, which has to stay a link
     part = file.with_suffix(".part")
     part.write_text(json.dumps(d, indent=2, ensure_ascii=False))
     if file.exists():

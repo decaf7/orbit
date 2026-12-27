@@ -1,8 +1,6 @@
-"""Starts Orbit and connects her parts. No behaviour lives here: what she does is in orbit.py and dialogue.py.
+"""Starts Orbit and connects her parts. What she does is in orbit.py and dialogue.py.
 
-Order matters for how fast she feels: face first (he sees her at once), then ears and mind side by side,
-then the voice. She can already be typed to while the voice is still loading.
-"""
+The face comes first, so that the user sees her at once. She can be typed to while the voice is still loading."""
 from __future__ import annotations
 
 import functools
@@ -33,7 +31,7 @@ def log(msg: str) -> None:
 
 
 class Settings:
-    """settings.json as the app knows it. It is written by options.change_settings alone, the same way her tools write it."""
+    """settings.json as the app knows it. Only options.change_settings writes it, for her tools too."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -56,13 +54,13 @@ APP = os.environ.get("ORBIT_APP") or "/Applications/Orbit.app"      # the app th
 
 
 def permissions() -> list[str]:
-    """What macOS does not allow yet. It is only looked up: no question and no settings page opens by itself, the list (first_look) says what is missing and
-    a click on it opens that one thing. Asking for the microphone is left to the ears, which report it."""
+    """What macOS does not allow yet. This only looks: no question and no settings page opens by itself. The list (first_look) shows what is missing, and a
+    click there opens that one thing. The ears ask for the microphone and report it."""
     def screen() -> bool:
         import Quartz
         return bool(Quartz.CGPreflightScreenCaptureAccess())
 
-    def keys() -> bool:                 # without it she can't notice his hands, nor Esc Esc
+    def keys() -> bool:                 # without it she notices neither the user's hands nor Esc Esc
         import Quartz
         return bool(Quartz.CGPreflightListenEventAccess())
 
@@ -88,7 +86,7 @@ def permissions() -> list[str]:
 
 
 def another() -> str:
-    """Another Orbit app that is running (one made from another folder has its own data, so the lock below doesn't see it), or ""."""
+    """Another Orbit app that is running, or "". One made from another folder has its own data, so the lock below doesn't see it."""
     if not os.environ.get("ORBIT_APP") or os.environ.get("ORBIT_HOME"):
         return ""
     from AppKit import NSWorkspace
@@ -100,12 +98,12 @@ def another() -> str:
 
 
 def being_set_up(patience: float = 8.0) -> bool:
-    """Setup holds this lock while it changes her parts. It opens her itself as its very last act, so she waits a moment before she believes it."""
+    """Setup holds this lock while it changes her parts. It opens her as its very last act, so she waits a moment before she believes it."""
     end = time.time() + patience
     while True:
         try:
             with open(WORKDIR / "setup.lock", "r+") as f:
-                fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)           # the kind zsh uses; it goes again with the file
+                fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)           # the kind of lock zsh uses; it goes again with the file
             return False
         except FileNotFoundError:
             return False
@@ -118,7 +116,7 @@ def being_set_up(patience: float = 8.0) -> bool:
 def one_copy():
     """Two copies would both listen, both talk and fight over the mouse."""
     WORKDIR.mkdir(mode=0o700, exist_ok=True)
-    WORKDIR.chmod(0o700)                 # what is said here is for this account only, also on a Mac that others share
+    WORKDIR.chmod(0o700)                 # what is said here is for this account only, also on a shared Mac
     if being_set_up():
         subprocess.run(["osascript", "-e", 'display alert "Orbit is being set up" message "Its parts are changing right now. Open it again when setup is finished."'], capture_output=True, timeout=120)
         sys.exit(0)
@@ -148,8 +146,8 @@ def optional(name: str, make):
 
 
 class Film:
-    """On after three looks with sound (a ping is no film). Off five seconds after the player let go of the loudspeaker, or
-    after 25 silent seconds: films have quiet scenes."""
+    """On after three looks with sound (a ping is no film). Off five seconds after the player let go of the loudspeaker, or after 25 silent seconds, because
+    films have quiet scenes."""
     def __init__(self) -> None:
         self.on, self.n, self.line_t, self.loud_t = False, 0, 0.0, 0.0
 
@@ -159,7 +157,7 @@ class Film:
         if loud:
             self.loud_t, self.n = now, self.n + 1
         elif mine and self.on:
-            self.loud_t = max(self.loud_t, now - 5)             # she covers it: nothing is known, so nothing changes
+            self.loud_t = max(self.loud_t, now - 5)             # her voice covers it: nothing is known, so nothing changes
         elif not mine:
             self.n = 0
         if not self.on:
@@ -174,21 +172,21 @@ class App:
         self.set = Settings()
         self.silent = bool(self.set.get("silent"))
         self.tastes = tastes.Tastes()
-        self.lang = "en"                    # she always starts in English; Arabic when he speaks it or asks for it
+        self.lang = "en"                    # she always starts in English; Arabic when the user speaks it or asks for it
         self.vault = find_vault(self.set.get("obsidian"))
         self.ptt = False
         self.closing = False
         self.plan = Allowance(self.note, lambda: self.set.get("plan_told"), lambda d: self.set.save("plan_told", d))
         self.awake = None
 
-    # ---- which model thinks -------------------------------------------------------------------------
-    MODELS = tuple(MODELS)      # Opus 5.6 and Sonnet 5.6: his choice, in the menu or by voice; nothing ever changes it for him
+    # ---- which model thinks ----
+    MODELS = tuple(MODELS)      # the user chooses, in the menu or by voice; nothing else changes it
 
     def model(self) -> str:
         return m if (m := self.set.get("model")) in self.MODELS else "sonnet"
 
     def use_model(self) -> None:
-        """Applied when she is idle, in the same conversation: he never has to start again."""
+        """Applied when she is idle, in the same conversation."""
         now = self.model()
         for part in (self.parts.mind, self.parts.side):
             if part:
@@ -198,7 +196,7 @@ class App:
         self.push_config()
 
     def follow_settings(self) -> None:
-        """Her own tools change settings.json too ("use sonnet", "work slower"): take that over within two seconds."""
+        """Her own tools change settings.json too ("use sonnet", "work slower"): taken over within two seconds."""
         seen = (self.set.get("model"), self.set.get("speed"), self.set.get("owner"))
         quiet = bool(self.set.get("silent"))
         while not self.closing:
@@ -230,7 +228,7 @@ class App:
             self.parts.face.state("night", on)
 
     def stay_awake(self) -> None:
-        """The Mac must not fall asleep in the middle of her work; the moment she is done, it may again."""
+        """The Mac must not fall asleep in the middle of her work; when she is done, it may again."""
         jobs = self.parts.jobs
         busy = bool(self.core.busy_id) or bool(jobs and any(j["state"] == "running" for j in jobs.list()))
         if busy and self.awake is None:
@@ -241,12 +239,12 @@ class App:
             self.awake = None
 
     def asked_himself(self, about: str, cue: str) -> bool | None:
-        """Did he say anything like it, to her or while her hands were busy? (owner_asked.py)"""
+        """Did the user say anything like it, to her or while her hands were busy? (owner_asked.py)"""
         import owner_asked
         said = [owner_asked.fits(about, m.lately(), cue) for m in (self.parts.mind, self.parts.side) if m is not None and hasattr(m, "lately")]
         return True if True in said else False if False in said else None
 
-    # ---- parts -----------------------------------------------------------------------------------
+    # ---- parts ----
     def build(self) -> None:
         from orbit import Orbit, Parts
         from overlay_client import Face, Overlay
@@ -286,7 +284,7 @@ class App:
         self.parts.glance = glance.start
         self.parts.live = lambda text, always=False: "" if window_text.about(text) and not always else glance.text(always or bool(window_text.DO_HERE.search(text)))
         import voice_message
-        voice_message.back()                    # a crash while she spoke into an app must not cost him his microphone
+        voice_message.back()                    # after a crash while she spoke into an app, the user gets their microphone back
         from mistakes import Slips
         from next_step import Ahead
         from unfinished import Unfinished
@@ -357,9 +355,9 @@ class App:
         import spotify
         spotify.forget()                                # what she played last time is not kept
         brush = LiveBrush(self.overlay, comp)
-        self.parts.mind.brush = brush if os.environ.get("ORBIT_HOME") else Early(brush)     # a test never opens his apps
+        self.parts.mind.brush = brush if os.environ.get("ORBIT_HOME") else Early(brush)     # a test never opens the user's apps
         self.parts.side = optional("side mind", lambda: Mind(lambda e: post({**e, "side": True}), effort="low", tools=False, twin=self.parts.mind,
-                                                                 rest=0.0 if hardware.this().memory > 18 else 180.0, **how))      # where memory is short its process is there only while it can be needed
+                                                                 rest=0.0 if hardware.this().memory > 18 else 180.0, **how))      # where memory is short this process is there only while it can be needed
 
         self.routines = optional("routines", self._routines)
         self.watch = optional("watcher", self._watch)
@@ -393,7 +391,7 @@ class App:
             ears.tap_voice = lambda on: self.parts.mouth and self.parts.mouth.tap(*own.listen(on))
         self.working = ears.deaf = bool(self.set.get("ears_closed"))      # closed before the first sound comes in
         self.working and log("·  ears still closed, as he left them")
-        if self.working:                                # the menu was told before this was known: it said "Listening" while she heard nothing
+        if self.working:                                # the menu was told before this was known and would say "Listening"
             self.push_config()
             self.switched("just" if self.silent else "deaf")
         ears.start()
@@ -406,7 +404,7 @@ class App:
                       nothing_else=lambda: not (k := getattr(self, "keeper", None)) or k.bare)
 
     def listens(self, what: str) -> None:
-        """Which of her two listeners hears him, when that is not the one he should have. Written once, never spoken; "" = it is over."""
+        """Says which of her two listeners is used, when it is not the one it should be. Written once, never spoken; "" = it is over."""
         import listener
         import model_versions
         en, ar = ("I may hear you less well", "يمكن ما أسمعك زين") if model_versions.only_english(listener.HOME) else ("Arabic may be heard less well", "يمكن ما أسمع العربي زين")
@@ -426,12 +424,12 @@ class App:
         return r
 
     def routine(self, text: str, lang: str, ctx: dict):
-        """A job he taught her: understood and done without asking the mind."""
+        """A job the user taught her: understood and done without asking the mind."""
         from actions import Step
         r = self.routines.match(text, lang) if self.routines else None
         return [Step("routine", {"id": r.id, "lang": lang})] if r else None
 
-    # ---- what she needs (connections.py asks here for what only the running app knows) ---------------------------------------------
+    # ---- what she needs (connections.py asks here for what only the running app knows) ----
     def state(self, key: str):
         from connections import OFF, OK, UNKNOWN
         if key == "ears":
@@ -451,7 +449,7 @@ class App:
         return {"local"} if not local_mind.model_for().is_dir() else set()
 
     def fix(self, key: str) -> bool:
-        """Only after his click on that very card."""
+        """Only after a click on that very card."""
         if key == "ears":
             self.just_work(False, quiet=False)
         elif key == "voice":
@@ -476,7 +474,7 @@ class App:
         self.core.post({"ev": "connected", "key": key, "ask": ask})
 
     def lacking(self, step) -> None:
-        """Something did not work: is it because macOS does not let her, or because the app is not here?"""
+        """Something did not work: does macOS not let her, or is the app not here?"""
         key = self.needs.missing()
         if not key and step.op == "song" and self.needs.state("spotify")[0] == "off":
             key = "spotify"
@@ -485,7 +483,7 @@ class App:
 
     @functools.cached_property
     def can(self):
-        """What is true on this Mac at this moment, for the question whether an order can work at all (can_do.py)."""
+        """What is true on this Mac right now, for the question whether an order can work at all (can_do.py)."""
         import actions
         import can_do
         return can_do.See(online=lambda: not self.core.offline or self.core.net_kind == "claude", claude=lambda: not self.core.alone, allowed=lambda key: self.needs.state(key)[0], locked=actions.screen_locked)
@@ -535,7 +533,7 @@ class App:
         return actions.Result(out.ok, out.say, "cancelled" if out.status == "cancelled" else out.say)
 
     def halt(self) -> None:
-        """He said stop. Her hands look at the time of this file before every movement."""
+        """The user said stop. Her hands look at the time of this file before every movement."""
         try:
             halt_now()
         except OSError as e:
@@ -551,7 +549,7 @@ class App:
         self.core.post({"ev": "announce", "text": text})
 
     def _timed_routines(self) -> None:
-        """Routines with a clock time. Looking at the clock costs nothing and asks nobody."""
+        """Routines with a clock time. Only the clock is looked at; nobody is asked."""
         while not self.closing:
             try:
                 for r in (self.routines.due() if self.routines else []):
@@ -565,10 +563,10 @@ class App:
         from watch import Watch
         return Watch(self.core.post)
 
-    # ---- what she can know at a glance --------------------------------------------------------------
+    # ---- what she can know at a glance ----
     def look(self) -> str:
-        """Which apps are on his screen. Must stay under ~50 ms. The window's title, the page and the time stand in ax_tree.context_line, which goes
-        along with every sentence too: only there a private window stays private, and a title can't look like a note of hers."""
+        """Which apps are on the screen. Must stay under ~50 ms. Window title, page and time are left to ax_tree.context_line, which goes along with every
+        sentence: only there a private window stays private, and a title can't look like a note of hers."""
         import actions
         wins = [w for w in actions.windows() if not w.get("minimized")]
         front = next((w for w in wins if w.get("front")), None)
@@ -581,7 +579,7 @@ class App:
         import actions
         return bool(actions.playing())
 
-    # ---- clicks, menu, keys ----------------------------------------------------------------------------
+    # ---- clicks, menu, keys ----
     def on_face(self, ev: dict) -> None:
         kind, post = ev.get("ev"), self.core.post
         if kind == "command" and ev.get("text"):
@@ -620,7 +618,7 @@ class App:
             if job:
                 self.tell(job.get("note") or job.get("title") or "")
 
-    # One short word for each switch, the newest in place of the one before: he sees that it took, and never two at a time.
+    # One short line for each switch, in place of the one before, so that the user sees it took and never two at a time.
     SWITCHED = {"mute": ("Voice off. I keep working.", "صوتي مقفل، وأكمل شغلي."), "voice": ("Voice on.", "صوتي شغال."),
                 "deaf": ("Listening off. Hold right Option to talk to me.", "ما أسمعك الحين. اضغط Option اليمين وكلمني."),
                 "just": ("Listening and voice off. I just work.", "ما أسمع وما أتكلم، أشتغل بس."), "hears": ("Listening on.", "أسمعك الحين."),
@@ -666,11 +664,11 @@ class App:
             self.at_login(bool(val))
         self.push_config()
 
-    working = hushed = False                        # her ears are closed; her voice went away with them, and comes back with them
+    working = hushed = False                        # her ears are closed; her voice went with them, and comes back with them
 
     def just_work(self, on: bool, quiet: bool = True) -> None:
-        """"mute her, she just does the job, not listening to me", and later: her voice and her ears are two choices.
-        on: ears closed. quiet: her voice as well. Kept over a restart: only he opens them again, and her menu says so."""
+        """Closes or opens her ears. quiet: her voice as well, because the two are separate choices. Kept over a restart: only the user opens them again, and
+        the menu says so."""
         if on and quiet and not self.silent:
             self.silent = self.hushed = True
             self.parts.mouth.stop()
@@ -697,7 +695,7 @@ class App:
                             terminal=self.parts.terminal.state if self.parts.terminal else "")
 
     def at_login(self, on: bool) -> None:
-        """His choice in the menu, off by default."""
+        """The user's choice in the menu, off by default."""
         app = APP
         script = (f'tell application "System Events" to make login item at end with properties {{path:"{app}", hidden:false}}' if on
                   else f'tell application "System Events" to delete (every login item whose name is "{Path(APP).stem}")')
@@ -720,7 +718,7 @@ class App:
         self.ptt = on
         if self.parts.ears:
             self.parts.ears.held = on
-        if self.working and self.parts.ears:                 # held: she hears this one sentence, then her ears close again
+        if self.working and self.parts.ears:                 # while it is held she hears this one sentence, then her ears close again
             self.parts.ears.deaf = not on
             getattr(self.parts.ears, "listen", lambda: None)()
         if on:
@@ -764,7 +762,7 @@ class App:
             return key
         keyboard.Listener(on_press=sure(down), on_release=sure(up), daemon=True).start()
 
-    # ---- things that happen without him asking right now ------------------------------------------------
+    # ---- things that happen without being asked for right now ----
     def on_job(self, ev: dict) -> None:
         self.core.post(ev)
 
@@ -776,10 +774,10 @@ class App:
         return options.interpreting()
 
     def hello(self) -> None:
-        """Ready means ready: she says hello when she can really hear and speak."""
+        """She says hello when she can really hear and speak."""
         for n in range(400):
             if (self.silent or getattr(self.parts.mouth, "ready", lambda: True)()) and (n >= 100 or getattr(self.parts.ears, "ready", True)):
-                break                                   # where live words never come up she says hello all the same, ten seconds later
+                break                                   # where live words never come up she says hello after ten seconds all the same
             time.sleep(0.1)
         fresh = self.parts.memory.opening() if self.parts.memory else ""
         if fresh:
@@ -834,8 +832,8 @@ class App:
                 self.core.post({"ev": "film", "on": on})
 
     def watch_claude(self) -> None:
-        """Whether there is a Claude account, looked up at the start, so that the first sentence doesn't wait for a no. While there is none it looks
-        again now and then: somebody may sign in without the card."""
+        """Looks up at the start whether there is a Claude account, so that the first sentence doesn't wait for a no. While there is none it looks every two
+        minutes: somebody may sign in without the card."""
         import connections
         alone = False
         while not self.closing:
@@ -855,7 +853,7 @@ class App:
                 time.sleep(1)
 
     def keep_room(self) -> None:
-        """When the Mac gets short of memory, the part that he will miss least goes (model_keeper.py). Sizes are read, the seconds were measured on an M4 Pro."""
+        """When the Mac gets short of memory, the part that will be missed least goes (model_keeper.py). Sizes are read, the seconds were measured on an M4 Pro."""
         import model_keeper
         from options import talking
         mouth, ear, local = self.parts.mouth, getattr(self.parts.ears, "whisper", None), self.local
@@ -870,7 +868,7 @@ class App:
             parts.append(model_keeper.Part("the careful listener", ear.mb, ear.used, ear.give_back, back=1.3, felt=1.5, busy=lambda: bool(ear._wait) or getattr(ear, "talk", lambda: False)(),
                                      last=lambda: getattr(ear, "precious", False)))
         if local:
-            local.weighed = True                        # it used to leave by itself at every critical moment, also a second after an order: 27 times an hour
+            local.weighed = True                        # the keeper decides when it leaves, not the model itself
             parts.append(model_keeper.Part("the local mind", lambda: (hardware.of(local.p.pid) or (0.0,))[0] if local.p and local.ready else 0.0, lambda: local.used, local.stop, back=1.7))
         self.keeper = model_keeper.Keeper(parts, log, self.parts.facts and self.parts.facts.note, talking=talking)
         self.keeper.start()
@@ -891,7 +889,7 @@ class App:
                 log(f"[local mind] {e!r}")
 
     def watch_taste(self) -> None:
-        """What plays, every few seconds while something does. Nobody is asked anything and nothing leaves the Mac."""
+        """What plays, every few seconds while something does. Nobody is asked and nothing leaves the Mac."""
         import maclife
         while not self.closing:
             time.sleep(tastes.EVERY)
@@ -903,7 +901,7 @@ class App:
                 time.sleep(300)
 
     def reminders(self) -> None:
-        """What she promised to tell him at a time (promises.py). No AI is asked anything."""
+        """What she promised to say at a time (promises.py). No AI is asked."""
         from promises import AWAY, Promises
         from takeover import _idle as idle
         p, c, back = Promises(REMINDERS), self.core, []
@@ -925,12 +923,13 @@ class App:
             time.sleep(1)
 
     def then(self, what: str) -> None:
-        """What the Mac does after a promise was said: only sleep, and three seconds later or when nobody speaks any more, so that she can finish and he can say no."""
+        """What the Mac does after a promise was said. Only sleep, three seconds later or when nobody speaks any more, so that she can finish and the user can
+        say no."""
         if what == "sleep":
             import actions
             import options
             since, core = time.time(), self.core
-            talked = core.talked_t                  # his words, not last_voice_t: that is her own voice, and she has just begun to say it
+            talked = core.talked_t                  # the user's words, not last_voice_t: that is her own voice, and she has just begun to say it
 
             def sleep(tries: int = 0) -> None:
                 if options.halted(since) or core.talked_t != talked:
@@ -943,7 +942,7 @@ class App:
             threading.Timer(3.0, sleep).start()
 
     def learning(self) -> None:
-        """In quiet moments she turns recent talk into facts. Memory itself decides; without new talk it asks nothing."""
+        """In quiet moments she turns recent talk into facts. Memory decides; without new talk it asks nothing."""
         while not self.closing:
             time.sleep(60)
             c = self.core
@@ -956,7 +955,8 @@ class App:
                     self.lessons()
 
     def lessons(self) -> None:
-        """Once a day, in the evening: what went wrong becomes a way to do it better. He can read what she took from it."""
+        """Once a day, in the evening or when notes of yesterday are left: what went wrong becomes a way to do it better. The user can read what she took from
+        it."""
         s = self.parts.slips
         if s and not self.core.offline and s.due():
             if got := s.review():
@@ -964,7 +964,7 @@ class App:
                 self.note("lesson", {"en": "I learned from today: ", "ar": "تعلمت من اليوم: "}[self.core.lang] + " ".join(got), "good", 20.0)
 
     def usage(self) -> None:
-        """What every answer reports about his plan. The side mind has newer numbers when it spoke last, but the same plan."""
+        """What every answer reports about the user's plan. The side mind has newer numbers when it spoke last, but the same plan."""
         for part in (self.parts.side, self.parts.mind):
             if part and part.limits:
                 self.plan.look(part.limits, part.resets)
@@ -981,7 +981,7 @@ class App:
     HUNG, HUNG_AGAIN = 45.0, 900.0
 
     def mac_health(self) -> None:
-        """Every few minutes one look at the Mac itself. Never in the middle of a film or a task."""
+        """One look at the Mac every five minutes, never during a film or a task."""
         from health import Health
         h = Health(lambda text: self.core.post({"ev": "note", "key": "mac", "text": text, "kind": "info", "secs": 9.0}))
         time.sleep(90)
@@ -994,8 +994,8 @@ class App:
             time.sleep(300)
 
     def guard(self) -> None:
-        """Her core never waits for anything long. When it stands still she can't hear, answer or even quit:
-        write down where it hangs and open her again, at most once in a quarter of an hour."""
+        """Her core never waits for anything long. When it stands still she can't hear, answer or quit: this writes down where it hangs and opens her again, at
+        most once in a quarter of an hour."""
         import faulthandler
         mark = WORKDIR / "hung"
         while not self.closing:
@@ -1017,21 +1017,21 @@ class App:
                 log(f"✗ [guard: {type(e).__name__}: {e}]")
 
     def hands_off(self) -> None:
-        """Her mind wanted to click, or to look, and macOS does not let her (mac_mcp.py found out): the card, and afterwards she goes on with it."""
+        """Her mind wanted to click or to look, and macOS does not let her (mac_mcp.py found out): shows the card, and she goes on with it afterwards."""
         flag = WORKDIR / "hands.off"
         if flag.exists():
             key = "screen" if flag.read_text().strip() == "screen" else "hands"
             flag.unlink(missing_ok=True)
             log(f"? [she may not {'look' if key == 'screen' else 'click'} here: macOS does not allow it]")
-            self.needs.opened.pop(key, None)            # he is waiting for exactly this, so not "again in a few minutes"
+            self.needs.opened.pop(key, None)            # the user waits for exactly this, so the card may come again at once
             self.needs.open(key, self.core.ask_text)
 
     def first_look(self) -> None:
-        """Something she cannot do without is missing: the list of everything, with its real state, instead of a voice that fails later."""
+        """Something she cannot do without is missing: shows the list of everything with its real state, before a voice fails later."""
         time.sleep(3)
         try:
             off = [k for k in ("mic", "hands", "screen", "claude") if self.needs.state(k)[0] == "off"]
-            told = WORKDIR / "keys-told"                # the talk key: he sees once that it needs a switch, and may leave it off
+            told = WORKDIR / "keys-told"                # the talk key: shown once that it needs a switch, which may stay off
             if not off and not told.exists() and self.needs.state("keys")[0] == "off":
                 off = ["keys"]
                 told.touch()
@@ -1047,7 +1047,7 @@ class App:
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.close()                # ends by itself within 4 s, whatever hangs
 
-    # ---- life ----------------------------------------------------------------------------------------------
+    # ---- life ----
     def close(self) -> None:
         import spotify
         spotify.forget()
@@ -1058,8 +1058,8 @@ class App:
             self.awake.terminate()
         threading.Timer(4.0, lambda: os._exit(0)).start()       # quit must always quit
         self.core.running = False
-        self.copy_log()                             # already now: when something below hangs, the timer ends her, and the log that shows why would be gone
-        self.share.end()                            # his microphone first
+        self.copy_log()                             # already now: when something below hangs, the timer ends her before the log is kept
+        self.share.end()                            # the user's microphone first
         if getattr(self, "local", None):
             threading.Thread(target=self.local.stop, daemon=True).start()
         for name in ("trail", "ears", "mouth", "mind", "side", "jobs", "crew", "memory"):
@@ -1071,7 +1071,7 @@ class App:
                     except Exception as e:
                         log(f"[closing {name}: {type(e).__name__}: {e}]")
                     break
-        try:                                        # ended in the middle of a voice message: the one that would have put his microphone back is gone now
+        try:                                        # ended in the middle of a voice message: the thread that would have put the microphone back is gone
             import voice_message
             voice_message.back() and log("[his own microphone is back]")
         except Exception as e:
@@ -1081,7 +1081,7 @@ class App:
         self.keep_log()
 
     def keep_log(self) -> None:
-        """The next start empties the log, and with it what went wrong before. What becomes of old ones: aftercare.tidy."""
+        """Keeps the log, because the next start empties it. What becomes of old ones: aftercare.tidy."""
         if self.copy_log():
             first_log_kept(WORKDIR / "logs")
         try:
@@ -1092,7 +1092,7 @@ class App:
             log(f"[aftercare: {type(e).__name__}: {e}]")
 
     def answered(self) -> None:
-        """The first wish that came to a good end: from now on this version is the one that works, and stays."""
+        """The first wish that came to a good end: this version works, and stays."""
         self.parts.answered = None
         TRYING.unlink(missing_ok=True)
         log("[this new version has answered: it stays]")
@@ -1111,13 +1111,13 @@ class App:
     def run(self) -> None:
         import first_run
         if not first_run.done():        # who is she working for? Only asked once
-            sys.exit(0)                 # he closed the window: his choice, not a failed start
+            sys.exit(0)                 # the window was closed: a choice, not a failed start
         self._one = one_copy()
         cut = second_log(WORKDIR / "logs")
-        self.lacks = permissions()          # she starts all the same: her card shows what is missing, and waits with him until it is there
+        self.lacks = permissions()          # she starts all the same, and her card shows what is missing
         t, early = time.time(), []
 
-        def leave(*_):                      # also in the first seconds, while she is being put together: then she goes as soon as she can close everything
+        def leave(*_):                      # also in the first seconds: then she goes as soon as she can close everything
             early.append(1)
             if getattr(self, "core", None):
                 self.core.post({"ev": "quit"})
@@ -1153,7 +1153,7 @@ class App:
                 traceback.print_exc()
             sys.stdout.flush()
             sys.stderr.flush()
-            os._exit(code)                          # everything is closed: waiting for the timer of close() kept a new start out for four seconds
+            os._exit(code)                          # everything is closed: waiting for the timer of close() would keep a new start out for four seconds
 
 
 if __name__ == "__main__":

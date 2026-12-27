@@ -1,6 +1,6 @@
 """Can she do this now? One answer for every kind of order, from the code itself and from the Mac as it is this moment.
-capabilities.py knows what each order is for and whether she looks afterwards; actions.py knows its parts. Here stands only what neither of them says:
-what macOS must allow, whether it needs the internet, how bad a mistake is, how long it may take. A new order without a line here fails the test.
+capabilities.py knows what each order is for and whether she looks afterwards; actions.py knows its parts. This file adds
+what macOS must allow, whether it needs the internet, how bad a mistake is and how long it may take. A new order without a line here fails the test.
 
     can_do.now(Step("tell", {"what": "weather"}), see)  ->  Answer(ONLINE, "net", "That one needs the internet.", ...)
     .venv/bin/python -I can_do.py       the whole list"""
@@ -39,7 +39,7 @@ SAY = {     # what is in the way: (English, Arabic)
     "hands": ("I'm not allowed to use my hands on this Mac yet.", "ما عندي إذن أستخدم يديني على الماك."), "screen": ("I'm not allowed to see the screen yet.", "ما عندي إذن أشوف الشاشة."),
     "locked": ("The screen is locked.", "الشاشة مقفلة."), "tabs": ("There are no tabs in front.", "ما فيه تبويبات قدامك."), "page": ("There's no page in front.", "ما فيه صفحة قدامك."),
     "app": ("I can't find that on this Mac.", "ما لقيته على هالماك."), "light": ("I can't change this screen's brightness.", "ما أقدر أغير إضاءة هالشاشة."), "order": ("I don't know how to do that one.", "ما أعرف أسوي هذا.")}
-# what she says still works: only what is true now. (order, English, Arabic)
+# what she says still works, if it does now: (order, English, Arabic)
 STILL = (("open", "apps", "التطبيقات"), ("window", "windows", "النوافذ"), ("volume", "sound", "الصوت"), ("type", "typing", "الكتابة"), ("tell", "timers", "المؤقت"))
 
 
@@ -69,7 +69,7 @@ class Ability:
 
 @dataclass
 class See:
-    """What is true this moment, filled in by the app. Nothing in here may be slow: it is asked before every order."""
+    """What is true this moment, filled in by the app. It is asked before every order, so nothing in here may be slow."""
     online: Callable[[], bool] = lambda: True
     claude: Callable[[], bool] = lambda: True
     allowed: Callable[[str], str] = lambda key: "ok"                               # needs.state: "ok", "off", "unknown". Only a sure "off" stops her
@@ -85,7 +85,7 @@ class See:
         t, said = self._kept.get(key, (-1e9, ""))
         if time.monotonic() - t > self.keep:
             said = self.allowed(key)
-            if said != "off":                                                      # he may be switching it on right now
+            if said != "off":                                                      # "off" is not kept: the user may be switching it on right now
                 self._kept[key] = time.monotonic(), said
         return said != "off"
 
@@ -161,7 +161,7 @@ def stop(step: actions.Step, see: See) -> Answer | None:
 
 
 def tool(name: str, see: See, asked: bool = False) -> Answer:
-    """One of Claude's tools: it needs him, and he needs the internet. asked: he is calling it this moment, so only what the tool itself needs counts."""
+    """One of Claude's tools: it needs Claude, and Claude needs the internet. asked: Claude is calling it this moment, so only what the tool itself needs counts."""
     row = capabilities.TOOLS.get(name)
     if row is None:
         return Answer(NO, "order", *SAY["order"])

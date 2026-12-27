@@ -1,5 +1,5 @@
 // The setup window: Orbit installs itself without Terminal. make_setup.py builds "Install Orbit.app" from this file and puts Orbit's code
-// inside it. The work itself is done by setup.sh, the same script that people run from Terminal; this only asks, starts it and shows it.
+// inside it. The work is done by setup.sh, which also runs from Terminal; this only asks, starts it and shows it.
 import AppKit
 import Combine
 import Network
@@ -36,7 +36,7 @@ struct Need: Equatable { var chip = "", macos = 0, claude = false, account = fal
     }
 }
 
-/// What somebody chose. It is written down when the work starts, so that the window still knows it after it was closed.
+/// What somebody chose. Written down when the work starts, so that the window still knows it after it was closed.
 struct Choices: Equatable {
     var arabic = false, pictures = false, brain = false, notes = true, team = true
     var args: [String] {
@@ -115,7 +115,7 @@ struct Story: Equatable {
         steps[i].note = left ? String(steps[i].note.dropFirst(2)) : steps[i].name == "Voice messages" ? steps[i].note : ""
         steps[i].secs = max(0, Int(time.timeIntervalSince(steps[i].began)))
     }
-    /// Minutes without anything new while something is being fetched. Big pieces reach the disk a minute apart, so only three count.
+    /// Minutes without anything new while something is being fetched. Big pieces reach the disk a minute apart, so it counts from three on.
     func quiet(at time: Date) -> Int {
         guard all > 0, have < all, let n = now, n.note.hasPrefix("Getting") else { return 0 }
         let m = Int(time.timeIntervalSince(max(moved, n.began)) / 60)
@@ -133,7 +133,7 @@ struct Trouble: Error, Equatable {
     enum Kind { case offline, line, space, open, busy, damaged, taken, silent, paused, other }
     var kind: Kind, said = "", step = ""
 
-    /// The words are those of setup.sh, install.py, curl and pip.
+    /// The words are those of setup.sh, update.py, install.py, curl and pip.
     static func from(_ said: String, step: String) -> Trouble {
         let s = said.lowercased(), has = { (words: [String]) in words.contains { s.contains($0) } }
         let kind: Kind = has(["can't reach the internet"]) ? .offline
@@ -268,7 +268,7 @@ func runs(_ pattern: String) throws -> Bool {
     return p.terminationStatus == 0
 }
 
-/// The new code, still in its box, ends what an Orbit that fell left running. closing: the open Orbit too, the way its own menu does it; he pressed the button for that.
+/// The new code, still in its box, ends what a crashed Orbit left running. closing: the open Orbit too, the way its own menu does it, because the button for that was pressed.
 func makeRoom(_ new: URL, closing: Bool) {
     let p = Process()
     p.executableURL = data.appendingPathComponent("python/bin/python3")            // not there: then no Orbit was ever set up here
@@ -277,8 +277,8 @@ func makeRoom(_ new: URL, closing: Bool) {
     if (try? p.run()) != nil { p.waitUntilExit() }
 }
 
-/// The new code goes into a folder of its own beside Orbit's, with a copy of the Python packages that are there (on this disk it takes no space until something in it
-/// changes). The Orbit that works stays as it is until setup.sh has everything ready. What an unfinished setup left there is used again.
+/// The new code goes into a folder of its own beside Orbit's, with a copy of the Python packages that are there (on this disk a copy takes no space until it changes).
+/// The Orbit that works stays as it is until setup.sh has everything ready. The packages an unfinished setup left there are used again.
 /// Takes a second or two, so never on the main thread.
 func unpack(closing: Bool = false) throws {
     let fm = FileManager.default
@@ -343,7 +343,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
     var working: Bool { job != nil }
     var elsewhere: Bool { !story.app.hasPrefix("/Applications/") && FileManager.default.fileExists(atPath: "/Applications/Orbit.app") }
     var short: Bool { need.free < pick.space(here: need.here) }
-    /// A setup that stopped never touched the Orbit that was there.
+    /// Until setup.sh lets the two change places, the Orbit that was there is untouched; a step that fails after that puts it back.
     var still: String { [.offline, .line, .space, .paused, .other].contains(trouble.kind) && FileManager.default.fileExists(atPath: folder.appendingPathComponent("main.py").path) ? " The Orbit you had is still in its place." : "" }
     var hasLog: Bool { !story.steps.isEmpty && FileManager.default.fileExists(atPath: log.path) }
 
@@ -391,11 +391,11 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
             guard page == .needs || page == .choose else { return }
             if !n.chip.isEmpty {
                 need = n
-                if page == .needs, before == .unfinished, n.fits { page = .choose }        // he has seen this page
+                if page == .needs, before == .unfinished, n.fits { page = .choose }        // this page was seen before
             } else if need.chip.isEmpty { again = { self.begin() }; stop(Trouble(kind: .silent)) }
         }
     }
-    /// He was in System Settings or in the browser, and something may be different now.
+    /// The user was in System Settings or in the browser, and something may be different now.
     func back() {
         if page == .needs || page == .choose { look() }
         if page == .account { lookAtAccount() }
@@ -452,7 +452,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         }
     }
 
-    /// Asked first. What the job started stops with it (setup.sh sees to that); if it doesn't within some seconds, it is ended.
+    /// Asked first. What the job started stops with it (setup.sh sees to that); if it still runs after 8 seconds, it is ended.
     func stopNow() {
         guard let p = job else { return }
         stopping = true
@@ -521,7 +521,7 @@ enum Page { case hello, needs, choose, work, account, ready, trouble }
         page = .ready
     }
 
-    /// Everything is installed, so this window goes to the Trash however he leaves it: with the button, the red dot or cmd-Q. Signing in can wait, Orbit offers it itself.
+    /// The work is done, so this window goes to the Trash however it is left: with the button, the red dot or cmd-Q. It stays when a part was left out. Signing in can wait, Orbit offers it itself.
     @discardableResult func leave() -> URL? {
         guard page == .ready || page == .account else { return nil }
         let skipped = !story.skipped.isEmpty, done = DispatchSemaphore(value: 0)
@@ -634,7 +634,7 @@ struct Quiet: ButtonStyle {
     }
 }
 
-/// White on the dark ground, lighter or nearly white when somebody asked macOS for more contrast.
+/// White on the dark ground, nearly white when somebody asked macOS for more contrast.
 struct Soft: ViewModifier {
     @Environment(\.colorSchemeContrast) var contrast
     let much: Double

@@ -1,9 +1,7 @@
 """Her body on screen: the orb, its light, where it is, and the small satellites that stand for jobs.
 
-While something changes, one small picture of the orb is drawn per frame. When she is calm the picture
-stops: the slow breathing and the satellites run inside the window server, so this process sleeps.
-Positions are points on the desktop, y down, (0, 0) at the main screen's top left.
-"""
+While something changes, one small picture of the orb is drawn per frame. When she is calm that stops: the slow breathing and the satellites run inside the
+window server, so this process sleeps. Positions are points on the desktop, y down, (0, 0) at the main screen's top left."""
 
 from __future__ import annotations
 
@@ -23,7 +21,7 @@ JOB_STAY = 7.0             # seconds a finished job's satellite stays, in its ne
 SAT_COLOR = {"running": (0.86, 0.82, 1.0), "done": (0.36, 0.90, 0.56), "failed": (1.0, 0.45, 0.38),
              "cancelled": (0.62, 0.62, 0.68)}
 AMBER = (1.0, 0.66, 0.12) * 2                       # her voice is off
-MOON = (0.97, 0.97, 1.0, 0.36, 0.42, 0.86)         # quiet mode, for a film or a pause: moonlight; she waits until he calls
+MOON = (0.97, 0.97, 1.0, 0.36, 0.42, 0.86)         # quiet mode, for a film or a pause: moonlight, until she is called
 
 
 def color(r: float, g: float, b: float, a: float = 1.0):
@@ -31,12 +29,12 @@ def color(r: float, g: float, b: float, a: float = 1.0):
 
 
 def many(xs):
-    """A list for Core Animation. A Python list handed to it is never given back (the cards and the menu lost some at every drawing)."""
+    """A list for Core Animation. A Python list handed to it is never freed, so every drawing would leak some memory."""
     return NSArray.arrayWithArray_(xs)
 
 
 def let_go(view) -> None:
-    """Take a view away for good. Its click knows the view and the view its click: such a ring is never freed by itself."""
+    """Take a view away for good. Its click knows the view and the view its click, and such a ring is never freed by itself."""
     def open_ring(v) -> None:
         for u in list(v.subviews()):
             open_ring(u)
@@ -61,7 +59,7 @@ def radial(size: float):
 
 
 def slow(anim, fps: float = 30.0):
-    """Calm loops do not need 120 pictures a second; this lets the display rest too."""
+    """Calm loops do not need 120 pictures a second, so the display can rest too."""
     try:
         anim.setPreferredFrameRateRange_(Q.CAFrameRateRangeMake(fps * 0.5, fps, fps))
     except (AttributeError, TypeError, ValueError):
@@ -77,8 +75,7 @@ GESTURE_GAP = 1.2          # seconds of quiet after one: a body that keeps twitc
 
 
 def gesture(kind: str, t: float) -> tuple[float, float] | None:
-    """Body language: (dx, dy) t seconds in, y down. None when it is over. It swells and fades like one
-    breath, so it starts and ends with no speed at all, whatever else she is doing."""
+    """Body language: (dx, dy) t seconds in, y down. None when it is over. It swells and fades like one breath, so it starts and ends without speed."""
     if kind not in GESTURES:
         return None
     long, dx, dy, times = GESTURES[kind]
@@ -208,9 +205,9 @@ class Body:
                               color(0.0, 0.0, 0.02, 0.0)]))
         self.core.setLocations_(many([0.0, 0.585, 0.655, 0.76, 1.0]))
 
-    # ---- calm loop ---------------------------------------------------------------------------
+    # ---- calm loop ----
     def rest(self) -> None:
-        """Hand one slow breath to the window server: this process has nothing left to draw."""
+        """Hand one slow breath to the window server, so that this process has nothing left to draw."""
         if self.resting or self.still or self.orb.state != "idle":
             return                                            # paused, or Reduce Motion: simply still
         a = Q.CABasicAnimation.animationWithKeyPath_("transform.scale")
@@ -235,7 +232,7 @@ class Body:
         self.orb.last = 0.0
 
     def go(self, x: float, y: float) -> None:
-        """Fly there. A long way takes a little longer: speed stays calm to look at."""
+        """Fly there. A long way takes a little longer, so the speed stays calm to look at."""
         d = math.hypot(x - self.x.value, y - self.y.value)
         self.x.response = self.y.response = 0.40 + min(0.36, d / 3600)
         self.x.target, self.y.target = x, y
@@ -247,7 +244,7 @@ class Body:
             self.gestures = [(kind, at, much)]
             self._quiet = at + GESTURES[kind][0] + GESTURE_GAP
 
-    # ---- jobs --------------------------------------------------------------------------------
+    # ---- jobs ----
     def set_jobs(self, jobs: list[dict], now: float) -> None:
         """One satellite per running job. A finished one shows its colour for a few seconds and leaves,
         even if it stays in the list. A slot is kept while its job is here, so none of them hop."""
@@ -273,7 +270,7 @@ class Body:
         ends = [s.until for s in self.sats if s.until is not None and s.show.target > 0]
         return min(ends) if ends else None
 
-    # ---- time --------------------------------------------------------------------------------
+    # ---- time ----
     def step(self, state: str, level: float, now: float, dt: float) -> bool:
         """One frame. True while she needs another one."""
         moving = False
@@ -330,7 +327,7 @@ class Body:
         self._drawn = True
 
     def _light(self) -> None:
-        """The light inside her: her own colour, brighter with a voice. It ends at her edge (0.417 of this layer): what is behind her keeps its colour."""
+        """The light inside her: her own colour, brighter with a voice. It ends at her edge (0.417 of this layer), so what is behind her keeps its colour."""
         v = self.orb.vec
         g = clamp(float(v[IDX["glow"]])) * (0.5 + 0.9 * self.orb.level) * (0.0 if self.contrast else 1.0)
         c = self.orb.tone(0.5, self.dye, self.mix.value)

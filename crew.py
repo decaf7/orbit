@@ -1,7 +1,7 @@
 """Orbit and Claude Code working together: they ask each other for things and answer, like two people on one job.
 
 Claude Code reaches her through crew_mcp.py, she reaches it with her tool tell_claude_code. One private socket, one JSON line each
-way, and every line of it is kept in crew.jsonl so Dev can read who asked for what."""
+way, and what they say is kept in crew.jsonl, so the user can read who asked for what."""
 from __future__ import annotations
 
 import json
@@ -23,7 +23,7 @@ MOST = 4000              # characters of one message
 BOARD = WORKDIR / "board.json"
 STATES = ("waiting", "running", "stuck", "done", "dropped")
 WHO = ("Orbit", "Claude Code", "Dev")
-WORKS_FOR = 900.0        # and one who said or changed something this lately is at work: it reads her words at its next step
+WORKS_FOR = 900.0        # seconds: one who said or changed something this lately is at work, and reads her words at its next step
 
 
 def write_down(**what) -> None:
@@ -121,8 +121,7 @@ class Crew:
             pass                             # the other side went away
 
     def _calls(self, peer: int, idle: bool) -> int:
-        """Which Claude Code is this? From now on its end is noticed. Before, only the time of its last word counted, so a closed one
-        was "at work" for 15 more minutes: her words went nowhere and their card stayed."""
+        """Which Claude Code is this? From now on its end is noticed, so that a closed one doesn't count as at work for WORKS_FOR more."""
         try:
             pid = claude_of(peer)
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -164,7 +163,7 @@ class Crew:
             return "off" if not self._here else "idle" if any(not gone() for gone in self._idle) else "busy" if self._heard() or self._at_work() else "quiet"
 
     def state_line(self) -> str:
-        """For her mind, so that she never guesses whether it is there."""
+        """For Claude in the app, so that Orbit never guesses whether Claude Code is there."""
         n = sum(bool(m.get("wake")) for m in list(self._left))
         how = {"off": "not connected, no running Claude Code has talked with you", "idle": "connected and waiting for a word",
                "busy": "connected and at work", "quiet": "connected, quiet for a while"}[self.state()]
@@ -185,12 +184,12 @@ class Crew:
         return self._wait({"id": id, "secs": q.get("secs", 120), "gone": q["gone"]})
 
     def _just_work(self, q: dict) -> dict:
-        """Claude Code may close her ears when Dev asked it to; opening them again is Dev's alone."""
+        """Claude Code may close her ears when the user asked it to; only the user opens them again."""
         self.post({"ev": "work_on", "text": str(q.get("text") or "")})
         return {"ok": True, "text": "Her ears are closed now. Only the user opens them again, in her menu."}
 
     def _finish(self, q: dict) -> dict:
-        """The work they did together is over: she tells Dev. Her ears stay as he left them."""
+        """The work they did together is over: she tells the user. Her ears stay as they are."""
         text = str(q.get("text") or "").strip()[:600]
         if not text:
             return {"ok": False, "text": "say in one or two sentences what is finished"}
@@ -234,7 +233,7 @@ class Crew:
         return {"ok": True, "id": id, "status": a["status"] if a else "working", "text": a["text"] if a else "", "also": left}
 
     def _idles(self, q: dict) -> dict:
-        """An idle Claude Code window waits here. Only what she or Dev says to it wakes it, and it doesn't count as being at work."""
+        """An idle Claude Code window waits here. Only what she or the user says to it wakes it, and it doesn't count as being at work."""
         gone, ready = q["gone"], lambda: any(m.get("wake") for m in self._left)
         with self._new:
             self._idle.append(gone)
@@ -305,7 +304,7 @@ class Crew:
         if told:
             write_down(who=by, to="board", text=f"{told['title']}: {told['state']} {told['note']}".strip())
             self.post({"ev": "team", "by": by, **told})
-            if do == "add" and by == "Claude Code" and told["who"] == "Orbit":      # her part: she starts when he isn't talking to her
+            if do == "add" and by == "Claude Code" and told["who"] == "Orbit":      # her part: she starts when nobody is talking to her
                 self.post({"ev": "mate", "id": "", "text": f"Your part of the job you two share: {told['title']}. {told['note']}\n"
                                                            f"When it is done or stuck, say so with team_board (id {told['id']})."})
         return {"ok": True, "list": rows}

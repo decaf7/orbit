@@ -1,8 +1,8 @@
 """Her brush touches the screen while she is still thinking of the next stroke.
 
-Claude writes a drawing stroke by stroke, but the tool only runs once all of it is written: before, one looked at an empty
-screen for 12 to 14 seconds. Here every finished stroke goes to the overlay at once. The tool call that follows carries the same strokes
-again; the overlay knows them and adds only what is missing (face_brush.Brushwork.add)."""
+Claude writes a drawing stroke by stroke, but the tool only runs once all of it is written, after 12 to 14 seconds of empty screen.
+So every finished stroke goes to the overlay at once. The tool call that follows carries the same strokes again; the overlay
+knows them and adds only what is missing (face_brush.Brushwork.add)."""
 from __future__ import annotations
 
 import json
@@ -88,7 +88,7 @@ class LiveBrush:
         self.on = False
 
     def drop(self) -> None:
-        """He stopped her: no further stroke. What is painted stays."""
+        """The user stopped her: no further stroke. What is painted stays."""
         if getattr(self, "n", 0):
             self.overlay.send(op="brush", strokes=[], live="drop")
         self.on, self.n = False, 0

@@ -3,11 +3,9 @@
     native/orbit-ear   the microphone; macOS removes what the Mac itself plays
     vad.py             is a person speaking right now?
     native/orbit-hear  live words, English and Arabic side by side, on the Neural Engine
-    turn_end.py        did he finish, or is he only thinking?
+    turn_end.py        is the sentence over, or only a pause to think?
 
-Nothing here decides what to do about what he said. Every `speech_start` ends in exactly one `turn` or
-`dropped`, and each `dropped` says why.
-"""
+Nothing here decides what to do about the words. Every `speech_start` ends in exactly one `turn` or `dropped`, and each `dropped` says why."""
 from __future__ import annotations
 
 import difflib
@@ -33,7 +31,7 @@ import voice_message
 SR, BLOCK = 16000, 512            # 32 ms blocks: the speech detector's window
 SEC = SR / BLOCK                  # blocks per second
 NATIVE = Path(__file__).resolve().parent / "native"
-PREROLL = int(0.35 * SEC)         # sound kept from before he was noticed, so first words are whole
+PREROLL = int(0.35 * SEC)         # sound kept from before a voice was noticed, so that first words are whole
 ONSET, ONSET_LOUD = 3, 5          # voiced blocks (of the last 7) that start an utterance: quiet Mac / Mac playing
 SURE = int(0.32 * SEC)            # this much voice is a person talking, not a cough
 MAX_TURN = int(45 * SEC)
@@ -43,8 +41,8 @@ CALL_APPS = re.compile(r"facetime|zoom|teams|slack|discord|whatsapp|telegram|web
 _OPEN = re.compile(r"(?:\b(?:and|then|to|the|a|an|my|of|for|with|in|on|at|from|or|but|because|so|if|that|is|are|can|"
                      r"could|like|um+|uh+)|(?:^|\s)(?:و|ثم|بعدين|في|على|من|الى|إلى|عن|مع|او|أو|لكن|عشان|اللي|يعني|ابي|أبي|ابغى|أبغى|لأن|لان|حق|حقت|حقة))"
                      r"[\s,.…]*$", re.I)
-# These end in one of those words and are finished all the same: "zoom in", "copy that", "what is that", "I think so". Taking them for half a sentence
-# cost a second and more of silence, and "copy that" even went to her mind.
+# These end in one of those words and are finished all the same: "zoom in", "copy that", "what is that", "I think so". Taken for half a sentence they cost a
+# second or more of silence.
 WHOLE = re.compile(r"(?:\b(?:copy|undo|redo|save|paste|delete|do|did|done|doing|stop|after|before|like|about|what(?:'?s| is| was)|who(?:'?s| is| was)|where(?:'?s| is)|how(?:'?s| is)) that"
                    r"|\bzoom (?:back )?in|\b(?:log|sign|plug) (?:me |it )?in|^\W*(?:come|go|hold|hang) on|\b(?:turn|switch|put|leave|keep) (?:it|that|this|them|him|her)(?: back)? on"
                    r"|\b(?:turn|switch) (?:the |my )?(?:sound|music|lights?|wifi|wi-fi|bluetooth|dark mode|light mode|voice|mic|microphone|captions|subtitles)(?: back)? on"
@@ -58,7 +56,7 @@ WHOLE = re.compile(r"(?:\b(?:copy|undo|redo|save|paste|delete|do|did|done|doing|
 
 
 class _Hanging:
-    """Used like the pattern itself: .search(text) is something when he stopped in the middle of a sentence."""
+    """Used like the pattern itself: .search(text) finds something when the sentence stops in the middle."""
     rx = _OPEN
 
     def search(self, text: str):
@@ -80,13 +78,13 @@ def like(a: str, b: str) -> bool:
 
 
 def overlap(text: str, hers: str) -> float:
-    """Share of these words that are in her sentence."""
+    """Share of these words that are in Orbit's sentence."""
     w, h = norm(text), set(norm(hers))
     return sum(any(like(x, y) for y in h) for x in w) / len(w) if w else 0.0
 
 
 def strip_echo(text: str, hers: str) -> str:
-    """Take her own words out of a transcript that mixes both voices; what's left is his part, or ""."""
+    """Takes Orbit's own words out of a transcript that mixes both voices; what is left is the user's part, or ""."""
     raw = text.split()
     toks = [(norm(w) or [""])[0] for w in raw]
     h = norm(hers)
@@ -95,7 +93,7 @@ def strip_echo(text: str, hers: str) -> str:
     hit = [any(like(t, y) for y in h) if t else True for t in toks]
     keep = [True] * len(raw)
     i = 0
-    while i < len(raw):          # a run of her words is echo; one shared word inside his sentence is his
+    while i < len(raw):          # a run of her words is echo; one shared word inside the user's sentence is theirs
         j = i
         while j < len(raw) and hit[j]:
             j += 1
@@ -124,7 +122,7 @@ class Utt:
     end: float = float("inf")
     t_end: float = 0.0
     flush: int = 0                                  # number of the last finalise asked for
-    raw: list = field(default_factory=list)         # the untouched sound of it, when she spoke at the same time
+    raw: list = field(default_factory=list)         # the untouched sound of it, when Orbit spoke at the same time
     flushed_here: bool = False                      # already asked during this pause
     early: tuple | None = None                      # (how much of it was voiced, the careful listener's words) from a pause
     asked: int = -1                                 # voiced blocks when that was asked for
@@ -132,11 +130,11 @@ class Utt:
     paused: bool = False
     shown: str = ""
     helper: int = 0                                 # which recogniser heard it (they are replaced)
-    torn: bool = False                              # that one was not there from the first word on: it got the sentence later, in one go
+    torn: bool = False                              # that recogniser was not there from the first word on and got the sentence later, in one go
 
 
 class Faults:
-    """An error in one line of sound or words must not end the thread that carries all of them. Told the first time, then every hundredth."""
+    """An error in one line of sound or words must not end the thread that carries all of them. Logged the first time, then every hundredth."""
 
     def __init__(self, log, what: str) -> None:
         self.log, self.what, self.seen = log, what, {}
@@ -151,26 +149,26 @@ class Faults:
 
 
 class Hear:
-    """The live recogniser process. Survives crashes; `ok` is False while it is away.
-    Nothing here waits for it: what does not fit into its pipe waits in `rest`, and one that takes no sound is ended."""
+    """The live recogniser process. It is started again after a crash; `ok` is False while it is away. Nothing here waits for it: what does not fit into its
+    pipe waits in `rest`, and a process that takes no sound is ended."""
 
-    STUCK = 2.0                                     # seconds a piece of sound may wait for it (its pipe holds one second more)
+    STUCK = 2.0                                     # seconds a piece of sound may wait (the pipe holds one second more)
 
     def __init__(self, on_words, names=(), log=print) -> None:
         self.on_words, self.names, self.log = on_words, list(names), log
         self.born, self.planned = time.monotonic(), False
-        self.on_new = None                          # called for every new process: its clock starts at 0
+        self.on_new = None                          # called for every new process, whose clock starts at 0
         self.on_ready = None                        # called with `go` when it listens; go(sound) gives it that sound first
         self.rest: deque = deque()                  # [since when, bytes] that did not fit into the pipe
         self.ok, self.closing = False, False
-        self.over = threading.Event()               # set by close(): nobody sleeps on after that
+        self.over = threading.Event()               # set by close(), so that nobody sleeps on
         self.lock, self.cv = threading.Lock(), threading.Condition()
         self.sent, self.flushes, self.flushed = 0, 0, 0
         self.p: subprocess.Popen | None = None
         threading.Thread(target=self._run, daemon=True, name="hear").start()
 
     def _run(self) -> None:
-        falls, fault = 0, Faults(self.log, "live words")         # falls: in a row that did not last 20 s
+        falls, fault = 0, Faults(self.log, "live words")         # falls: starts in a row that did not last 20 s
         while not self.closing:
             ready = None
             try:
@@ -212,7 +210,7 @@ class Hear:
                             self.cv.notify_all()
                     elif k in ("error", "installing"):
                         self.log(f"[ears: {line.decode(errors='replace').strip()}]")
-                        if k == "error" and e.get("lang") and ready and time.monotonic() - ready > 20:      # one of the two languages ended in the middle, the process goes on without it. At the start it means: not on this Mac
+                        if k == "error" and e.get("lang") and ready and time.monotonic() - ready > 20:      # one of the two languages ended in the middle and the process goes on without it. At the start this error means: not on this Mac
                             self.restart()
                 except Exception as err:  # noqa: BLE001
                     fault(err)
@@ -222,9 +220,9 @@ class Hear:
             with self.cv:
                 self.flushed = 1 << 30              # nobody waits for a process that is gone
                 self.cv.notify_all()
-            falls = 0 if ready is not None and time.monotonic() - ready > 20 else falls + 1       # "ready" alone is no proof: one that died right after it was started twice a second
+            falls = 0 if ready is not None and time.monotonic() - ready > 20 else falls + 1       # "ready" alone is no proof: a process can die right after it, again and again
             if self.planned and not self.closing:
-                self.planned = False                # a fresh one at once, no waiting
+                self.planned = False                # a fresh one at once, without waiting
             elif not self.closing:
                 self.log("[ears: live words stopped; starting them again]")
                 self.over.wait(self._pause(falls))
@@ -235,7 +233,7 @@ class Hear:
         return 60.0 if falls >= 20 else min(0.5 * 2 ** max(0, falls - 1), 10.0)
 
     def _go(self, sound=()) -> None:
-        """It listens. First it gets what he has said of this sentence so far, from now on every piece as it comes."""
+        """The recogniser listens now. First it gets what was said of this sentence so far, then every piece as it comes."""
         with self.lock:
             self.sent, self.ok = sum(map(len, sound)), True
             if len(sound):
@@ -246,7 +244,7 @@ class Hear:
         return struct.pack("<I", len(x)) + x.astype(np.float32).tobytes()
 
     def _write(self, data: bytes) -> None:
-        """With self.lock. Never waits: the thread of the microphone comes through here."""
+        """Call with self.lock held. Never waits: the microphone thread comes through here."""
         if not self.rest:
             data = data[self._put(data):]
             if not data:
@@ -264,7 +262,7 @@ class Hear:
             return len(data)                        # it is gone: _run notices and starts a new one
 
     def _push_on(self, p) -> None:
-        """Only while its pipe is full: the rest goes in, in order, as it reads on. If it does not, it is ended."""
+        """Runs only while the pipe is full: writes the rest in order as the process reads on, and ends a process that does not."""
         gate = select.poll()
         try:
             gate.register(p.stdin.fileno(), select.POLLOUT)
@@ -293,7 +291,7 @@ class Hear:
 
     def feed(self, x: np.ndarray) -> None:
         with self.lock:
-            if self.ok:                             # while it is away the sentence is kept in Ears, and given to the next one whole
+            if self.ok:                             # while it is away the sentence is kept in Ears and given whole to the next one
                 self._write(self._frame(x))
                 self.sent += len(x)
 
@@ -305,8 +303,8 @@ class Hear:
             return self.flushes
 
     def wait(self, n: int, timeout: float) -> bool:
-        """Until finalise number n is complete (normally 30-60 ms). Asked right after it handed out a chunk
-        of words it can stall until more sound comes, so it gets a nudge of silence."""
+        """Until finalise number n is complete (normally 30-60 ms). Asked right after a chunk of words it can stall until more sound comes, so it gets a nudge
+        of silence."""
         end = time.time() + timeout
         while self.ok:
             with self.cv:
@@ -322,12 +320,12 @@ class Hear:
         return self.sent / SR
 
     def refresh(self) -> None:
-        """A fresh one before the old one can wear out."""
+        """A fresh process before the old one can wear out."""
         self.planned = True
         self.restart()
 
     def restart(self) -> None:
-        """It can go deaf without stopping: it takes the sound and writes nothing. _run starts a new one."""
+        """The recogniser can go deaf without stopping: it takes the sound and writes nothing. _run starts a new one."""
         self.ok = False
         if self.p and self.p.poll() is None:
             self.p.kill()
@@ -345,7 +343,7 @@ class Hear:
 
 
 class Cleaner:
-    """Echo removal in Python, for when macOS voice processing can't be used (a call has the mic)."""
+    """Echo removal in Python, for when macOS voice processing can't be used (a call has the microphone)."""
 
     def __init__(self, sysaudio, log=print) -> None:
         self.sys, self.log, self.pos = sysaudio, log, -10 ** 9
@@ -384,8 +382,8 @@ class Cleaner:
     QUICK = (0.7, 1.2, 1.8, 2.6, 4.0)                         # seconds of her voice after which the room is learnt from what was heard so far
 
     def _learn_quickly(self, x, ref, out) -> None:
-        """Her first seconds are the worst: the filter has not learnt the room yet, she hears herself and stops. It gets those same
-        seconds four times over, and takes over only when it really removes more. 0.03 s of work, five times in all."""
+        """In her first seconds the filter has not learnt the room yet, so she hears herself and stops. A new filter gets those same seconds four times over and
+        takes over only when it removes clearly more. 0.03 s of work, five times in all."""
         import aec
         self.first.append((x, ref, out))
         self.heard += len(x) / SR if len(ref) == len(x) and float(np.sqrt(np.mean(ref ** 2))) > 0.003 else 0.0
@@ -418,9 +416,9 @@ class Ears:
 
     def __init__(self, emit, prefer: str = "en", names=(), sysaudio=None, whisper=None,
                  complete=None, detector=None, turn_end=None, hear=None, log=print, known=(), clips=None) -> None:
-        """whisper(audio, prefer) -> text: a slower second opinion, asked only when the live words are unsure.
+        """whisper(audio, prefer) -> text: a slower second opinion, asked when the live words are unsure or Arabic, and early in a pause.
         complete(text, lang) -> bool: this is already a whole simple command, no need to wait for more.
-        names: hers. known: all names worth hearing right (listener_choice.names()). clips: listener_choice.Clips or None.
+        names: Orbit's own. known: all names worth hearing right (listener_choice.names()). clips: listener_choice.Clips or None.
         detector/turn_end/hear can be replaced in tests."""
         self.emit, self.prefer, self.sys = emit, prefer, sysaudio
         self.whisper, self.complete, self.log = whisper, complete or (lambda t, l: False), log
@@ -436,7 +434,7 @@ class Ears:
         self.words.on_new, self.words.on_ready = self._new_words, self._words_ready
         self._helper = 0                            # counts the recognisers
         self._missed, self._revived = 0, 0.0        # turns in a row without live words; when it was last restarted
-        self._used, self._quiet_t = 0, time.monotonic()         # sentences this recogniser has had; when he last spoke
+        self._used, self._quiet_t = 0, time.monotonic()         # sentences this recogniser has had; when the user last spoke
         self._blind = 0                             # turns in a row that nobody could read
         self._block_t = time.monotonic()            # when the last sound came in (this clock stands still while the Mac sleeps)
         self._mic_kicked, self._words_ok_t = -1e9, time.monotonic()
@@ -447,16 +445,16 @@ class Ears:
         self._cleaner = Cleaner(sysaudio, log)
         self._stopping = threading.Event()
         self._paused = False
-        self._her = (False, "", 0.0)                # talking?, what, when that last changed
+        self._her = (False, "", 0.0)                # is she talking, what, and when that last changed
         self._lock = threading.RLock()
         self._utt: Utt | None = None
         self._n = 0
         self._pre: deque = deque(maxlen=PREROLL)
         self._recent: deque = deque(maxlen=7)
         self._floor, self._leak, self._lvl = 0.0008, 0.004, 0
-        self.player = False                         # another app is playing something (app.py looks every moment)
-        self.players = None                         # asks that at once; for the end of a sentence
-        self._usual: deque = deque(maxlen=30)       # how loud he was in his last clear sentences
+        self.player = False                         # another app is playing something (set by app.watch_film)
+        self.players = None                         # asks that at once, for the end of a sentence
+        self._usual: deque = deque(maxlen=30)       # how loud the user was in the last clear sentences
         self._finals: list[dict] = []
         self._part: dict[str, dict] = {}
         self._jobs: queue.Queue = queue.Queue()
@@ -473,7 +471,7 @@ class Ears:
         self.log("[ears: turn model missing; using pauses only]")
         return None
 
-    # ---- outside ---------------------------------------------------------------
+    # ---- outside ----
     def start(self) -> None:
         self._block_t = self._words_ok_t = time.monotonic()
         threading.Thread(target=self._mic, daemon=True, name="ears-mic").start()
@@ -488,7 +486,7 @@ class Ears:
             except OSError:
                 pass
             try:
-                p.wait(1.0)                         # it gives his microphone back by itself; a frozen one would keep it
+                p.wait(1.0)                         # it gives the microphone back by itself; a frozen one would keep it
             except subprocess.TimeoutExpired:
                 p.kill()
             except AttributeError:
@@ -503,29 +501,29 @@ class Ears:
     _off = False
 
     def listen(self) -> None:
-        """The microphone is only on while somebody listens: with closed ears it is let go of (it went on for hours, a sixth of a
-        processor and a Mac that could not sleep, and threw everything away)."""
+        """The microphone is on only while somebody listens. With closed ears it would cost a sixth of a processor and keep the Mac awake, for sound that is
+        thrown away."""
         off = bool(self.deaf)
         if off != self._off:
             self._off, self._block_t = off, time.monotonic()
             self._tell("off" if off else "on")
 
     def pin(self, uid: str) -> None:
-        """Stay on this microphone, whatever the Mac's own choice is ("" = follow the Mac again)."""
+        """Stay on this microphone, whatever the Mac chooses ("" = follow the Mac again)."""
         self.pinned = uid
         self._tell("device " + uid if uid else "device")
 
     _saying = _kept = False
 
     def _hold(self, on: bool) -> None:
-        """She speaks into a chat: the Mac's input becomes a silent cable. Her ear stays on his own microphone, so "stop" still reaches her."""
+        """She speaks into a chat: the Mac's input becomes a silent cable. Her ear stays on the user's own microphone, so "stop" still reaches her."""
         self._saying, self._kept = on, False
         if on:
             try:
                 uid = voice_message.WAS.read_text().strip()
             except OSError:
                 return
-            self.pin(uid)                           # first the microphone, then the mode: the "plain" that is reported next is his
+            self.pin(uid)                           # first the microphone, then the mode: the "plain" reported next is then the user's microphone
             self.set_mode("plain")
         else:
             self.pin("")
@@ -549,7 +547,7 @@ class Ears:
         except (AttributeError, OSError, ValueError):
             pass                                    # the next start of the helper uses self.mode
 
-    # ---- the microphone ----------------------------------------------------------
+    # ---- the microphone ----
     def _mic(self) -> None:
         wait, falls, fault = 0.5, 0, Faults(self.log, "microphone")
         while not self._stopping.is_set():
@@ -579,22 +577,21 @@ class Ears:
                 return
             self.log(f"[ears: microphone stopped (code {p.poll()}); starting it again]")
             falls = 0 if time.time() - t0 > 20 else falls + 1
-            wait = 0.5 if not falls else min(wait * 2, 8) if falls < 20 else 60       # 1,455 starts in one night helped nobody; the card says that the microphone is gone
+            wait = 0.5 if not falls else min(wait * 2, 8) if falls < 20 else 60       # after 20 failed starts once a minute is enough; the card says that the microphone is gone
             self._stopping.wait(wait)
 
-    # It went deaf after some twenty minutes of talk, without a crash or an error, and no test could provoke it.
-    # So it never gets that old: a new one takes over (0.6 s) in a gap, long before.
-    OLD, WORN, GAP = 240.0, 15, 4.0                 # seconds, sentences, seconds he must be quiet
-    OLDEST, SHORT_GAP = 480.0, 1.5                  # he hardly pauses: then a shorter gap will do
+    # The recogniser can go deaf after about twenty minutes of talk, without a crash or an error. So a new one takes over (0.6 s) in a gap, long before that.
+    OLD, WORN, GAP = 240.0, 15, 4.0                 # seconds, sentences, seconds of quiet
+    OLDEST, SHORT_GAP = 480.0, 1.5                  # for somebody who hardly pauses, a shorter gap will do
     MIC_SILENT, MIC_AGAIN, WORDS_AWAY = 6.0, 20.0, 180.0
     CALL_OVER = 5.0
-    MIC_GONE, _mic_lost = 9.0, False                # a restart after 6 s usually brings it back: then nobody needs to know
+    MIC_GONE, _mic_lost = 9.0, False                # a restart after 6 s usually brings it back, so nobody needs to know
 
     def _guard(self) -> None:
         while not self._stopping.wait(0.3 if self._off else 1.0):
             try:
                 if self._off:
-                    self._block_t = time.monotonic()        # no sound is right now what he wants
+                    self._block_t = time.monotonic()        # no sound is what the user wants right now
                     if voice_message.busy():
                         voice_message.KEPT.touch()          # nobody holds the microphone: a voice message may have it at once
                 self._check()
@@ -602,14 +599,13 @@ class Ears:
                 self.log(f"[ears: guard: {type(e).__name__}: {e}]")
 
     def _check(self) -> None:
-        """Helpers that hang instead of stopping: a crash is noticed by itself, this is not.
-        A working microphone always sends sound, also in a silent room."""
+        """Looks for helpers that hang; a crash is noticed by itself. A working microphone always sends sound, also in a silent room."""
         now, p = time.monotonic(), self._p
         if now - self._block_t > self.MIC_SILENT and now - self._mic_kicked > self.MIC_AGAIN and p and p.poll() is None:
             self._mic_kicked = now
             self.log(f"[ears: no sound from the microphone for {now - self._block_t:.0f} s; starting it again]")
             p.kill()                                # _mic notices and starts a new one
-        gone = now - self._block_t > self.MIC_GONE and not self.deaf          # ears closed: no word about a microphone he told her not to use
+        gone = now - self._block_t > self.MIC_GONE and not self.deaf          # with closed ears she says nothing about the microphone
         if gone != self._mic_lost:
             self._mic_lost = gone
             self.emit({"ev": "mic_lost", "on": gone})
@@ -632,11 +628,11 @@ class Ears:
         if bool(calls) != self.in_call:
             self.in_call = bool(calls)
             self.log(f"[ears: {'a call or recording is using the mic: ' + ', '.join(calls) if calls else 'the mic is ours again'}]")
-            self.set_mode("plain" if calls else "voice")   # voice mode would make him quiet for the other side
+            self.set_mode("plain" if calls else "voice")   # voice mode would make the user quiet for the other side
             self.emit({"ev": "call", "on": self.in_call, "apps": calls})
 
     def _mic_events(self, p) -> None:
-        heard = threading.Event()               # a new helper only speaks up when somebody uses the mic: silence means the call is over
+        heard = threading.Event()               # a new helper only reports when somebody uses the microphone: silence means the call is over
         if self.in_call:
             t = threading.Timer(self.CALL_OVER, lambda: heard.is_set() or getattr(self, "_p", p) is not p or self._on_call([]))
             t.daemon = True
@@ -682,20 +678,20 @@ class Ears:
         except Exception as e:                      # one bad block must not make her deaf
             self.log(f"[ears: {type(e).__name__}: {e}]")
 
-    # ---- one block of sound --------------------------------------------------------
+    # ---- one block of sound ----
     @property
     def ready(self) -> bool:
-        """What he says now would be heard, or he wants it closed."""
+        """What is said now would be heard, or the ears are closed on purpose."""
         return self.deaf or self.words.ok
 
-    deaf = False                                    # "Just work": what the microphone hears is thrown away at once; a sentence he has begun is still taken
+    deaf = False                                    # "Just work": what the microphone hears is thrown away. A sentence that has begun is still taken, unless close() dropped it
 
     def close(self, on: bool) -> None:
-        """Listening off or on, at this moment: a sentence that is being said right now is dropped as well."""
+        """Listening off or on, at this moment. Off also drops the sentence that is being said right now."""
         self.deaf = on
         self.listen()
         if not on and self.whisper and hasattr(self.whisper, "expect"):
-            self.whisper.expect()                   # the careful listener sleeps after a while; have it awake before his first sentence, not after it (1.1 s)
+            self.whisper.expect()                   # the careful listener sleeps after a while and needs 1.1 s: wake it before the first sentence, not after it
         with self._lock:
             u, self._utt = (self._utt, None) if on else (None, self._utt)
         if u is not None:
@@ -712,10 +708,10 @@ class Ears:
         rms = float(np.sqrt(np.mean(x ** 2)))
         p = self.vad(x if rms > 0.02 else np.clip(x * min(8.0, 0.05 / (rms + 1e-6)), -1, 1))  # quiet voices count too
         her_on, _, her_t = self._her
-        # Only our own voice or the Mac's sound can leak; then ask for a clearer start.
+        # Only her own voice or the Mac's sound can leak; then ask for a clearer start.
         loud = her_on or t - her_t < 0.3 or bool(self.sys and self.sys.ok and self.sys.playing(0.5, t))
         bar = max(0.0012, 2.0 * self._floor, 1.3 * self._leak if loud else 0.0)
-        if self.player and self.source == "voice" and not self.held and len(self._usual) >= 3:       # the singing between his words is not his either
+        if self.player and self.source == "voice" and not self.held and len(self._usual) >= 3:       # singing between the user's words is not the user either
             bar = max(bar, min(0.008, 0.05 * sorted(self._usual)[len(self._usual) // 2]))
         voiced = p > 0.5 and rms > bar
         if p < 0.2:
@@ -725,7 +721,7 @@ class Ears:
         self._lvl += 1
         if self._lvl % 2 == 0:
             v = round(min(1.0, (rms / 0.06) ** 0.6) if voiced else 0.0, 3)
-            if v or self._shown:                    # silence is told once: the face takes no news for silence too, and is not woken 15 times a second
+            if v or self._shown:                    # silence is sent once: no news means silence to the face too, and it is not woken 15 times a second
                 self.emit({"ev": "level", "v": v})
             self._shown = v
         with self._lock:
@@ -740,12 +736,12 @@ class Ears:
             self.words.feed(x)
             u.peak = max(u.peak, rms if voiced else 0.0)
             if voiced and u.silent >= 3 and not u.blip:
-                u.blip = True                       # one block (32 ms) in a pause is a key, a click or a breath: hold the clock, don't start it again
+                u.blip = True                       # one block (32 ms) in a pause is a key, a click or a breath: the clock is held, not started again
             elif voiced:
-                u.voiced += 1 + u.blip              # a second one: he goes on, and the first was his as well
+                u.voiced += 1 + u.blip              # a second one: the user goes on, and the first block counts too
                 u.blip = False
                 u.silent, u.flushed_here = 0, False
-                if u.voiced >= SURE and not u.sure and not (self.source == "plain" and u.over_her):     # a trace of her own voice may be left: there it takes words
+                if u.voiced >= SURE and not u.sure and not (self.source == "plain" and u.over_her):     # a trace of her own voice may be left there, so it takes words
                     self._sure(u)
             else:
                 u.blip = False
@@ -768,12 +764,12 @@ class Ears:
         self.words.feed(np.concatenate(pre))
 
     def _faint(self, u: Utt, conf: float = 0.0) -> bool:
-        """Far quieter than he ever is. macOS takes the Mac's music out of the microphone, but a trace of the singing stays: 0.003 to 0.009
-        where his own words were 0.028 and more."""
-        if self.held:                               # the talk key: he means her, however softly he speaks
+        """Far quieter than the user ever is. macOS takes the Mac's music out of the microphone, but a trace of the singing stays: 0.003 to 0.009, where the
+        user's words were 0.028 and more."""
+        if self.held:                               # the talk key: this is for her, however softly it is said
             return False
         if len(self._usual) < 3:
-            return u.peak < 0.008 or u.peak < 0.012 and conf < 0.6            # just started: how loud he is isn't known yet
+            return u.peak < 0.008 or u.peak < 0.012 and conf < 0.6            # just started: how loud the user is isn't known yet
         his = sorted(self._usual)[len(self._usual) // 2]
         return u.peak < min(0.015, 0.1 * his) or u.peak < min(0.025, 0.2 * his) and conf < 0.5
 
@@ -789,23 +785,23 @@ class Ears:
 
     def _sure(self, u: Utt) -> None:
         if self.player and self.source == "voice" and self._faint(u):
-            return                                  # asked again with his next word: as soon as it is loud enough to be his
+            return                                  # asked again with the next word, once it is loud enough
         u.sure = True
         self.emit({"ev": "sure", "utt": u.n, "over_her": u.over_her})
 
     def _pause(self, u: Utt, t: float) -> None:
-        """He is quiet. Decide whether he finished: the melody, the words and the length of the pause vote."""
+        """The user is quiet. The melody, the words and the length of the pause decide whether the sentence is over."""
         s = u.silent / SEC
         if u.silent in (int(0.22 * SEC), int(0.35 * SEC), int(0.52 * SEC), int(0.75 * SEC)) and self.turn_end:
             a = np.concatenate(u.audio[-int(8 * SEC):])
             threading.Thread(target=self._ask_turn, args=(u, a), daemon=True).start()
-        # The recogniser hands out words in chunks of about a second; finalising brings the last ones now.
-        # It also costs it the context, so not at every little gap between words.
+        # The recogniser hands out words in chunks of about a second; finalising brings the last ones now. It also costs the recogniser its context, so not at
+        # every little gap.
         if not u.flushed_here and (s >= 0.35 or (s >= 0.24 and u.done >= 0.4)):
             u.flushed_here, u.flush = True, self.words.flush()
         if s >= 0.32 and u.asked != u.voiced and u.done < 0.8 and u.voiced > 0.3 * SEC and self.whisper and self.words.ok \
                 and not getattr(self.whisper, "coming", False):
-            u.asked = u.voiced                      # its words are needed anyway in a moment; its full stop helps to decide now
+            u.asked = u.voiced                      # its words are needed in a moment anyway, and its full stop helps to decide now
             threading.Thread(target=self._ask_early, args=(u, u.voiced, np.concatenate(u.audio)), daemon=True).start()
         if s < 0.24:
             return
@@ -835,7 +831,8 @@ class Ears:
             self._end(u, t)
 
     def _arabic(self, lang: str, text: str, conf: float) -> bool:
-        """The live words are clearly Arabic. Who told setup that he speaks only English is asked in English only, and would never be understood."""
+        """The live words are clearly Arabic. For somebody who told setup they speak only English the second opinion is asked in English only, and would never
+        understand this."""
         clear = lang == "ar" and conf >= 0.6 and len(re.findall(r"[\u0600-\u06ff]+", text)) >= 2
         if hasattr(self.whisper, "arabic"):
             self.whisper.arabic = clear
@@ -858,7 +855,7 @@ class Ears:
         except Exception as e:
             self._turn_fails += 1
             self.log(f"[ears: turn model: {e}{'; using pauses only' if self._turn_fails >= 3 else ''}]")
-            if self._turn_fails >= 3:               # once may be chance: it costs only this sentence
+            if self._turn_fails >= 3:               # once may be chance and costs only this sentence
                 self.turn_end = None
 
     def _end(self, u: Utt, t: float) -> None:
@@ -871,7 +868,7 @@ class Ears:
         self._used, self._quiet_t = self._used + 1, time.monotonic()
         self._jobs.put(u)
 
-    # ---- words ---------------------------------------------------------------------
+    # ---- words ----
     def _new_words(self) -> None:
         """A new recogniser counts from 0: words and positions of the old one would land in the wrong sentence."""
         with self._lock:
@@ -881,7 +878,7 @@ class Ears:
                 self._utt.start = 0.0
 
     def _words_ready(self, go) -> None:
-        """It listens. What he has said of this sentence goes to it first, under the lock: no block is missing, none comes twice."""
+        """The recogniser listens. It gets the sentence so far first, under the lock, so that no block is missing or comes twice."""
         with self._lock:
             self._helper += 1
             u = self._utt
@@ -893,8 +890,7 @@ class Ears:
         return self.words.ok and u.helper == self._helper
 
     def _deaf(self, missed: bool | None) -> None:
-        """Two sentences in a row that only the second opinion heard, or three that nobody could read:
-        the live recogniser is deaf."""
+        """The live recogniser counts as deaf after two sentences in a row that only the second opinion heard, or three that nobody could read."""
         if missed is not None:
             self._missed = self._missed + 1 if missed else 0
         if (self._missed >= 2 or self._blind >= 3) and time.time() - self._revived > 20:
@@ -931,12 +927,12 @@ class Ears:
             if not u.sure and len(norm(mine)) >= 1 and u.voiced >= ONSET + 2:
                 self._sure(u)
         if lang == "ar" and getattr(self.whisper, "coming", False):
-            self.whisper.expect()       # Arabic always gets a second opinion: have it there when he has finished
+            self.whisper.expect()       # Arabic always gets a second opinion: have it there when the sentence is over
         self.emit({"ev": "partial", "utt": u.n, "text": mine, "lang": lang, "over_her": u.over_her})
 
     def _text(self, u: Utt) -> tuple[str, str, float]:
-        """(language, words, how sure) for this utterance: the recogniser that is surer, leaning to the
-        language he has been speaking, so an accent doesn't flip her into Arabic."""
+        """(language, words, how sure) for this utterance, from the recogniser that is surer. The language spoken so far counts a little more, so that an accent
+        doesn't turn into Arabic."""
         best = ("en", "", 0.0)
         top = -1.0
         for lang in ("en", "ar"):
@@ -957,7 +953,7 @@ class Ears:
         return best
 
     def _his(self, text: str, u: Utt) -> str:
-        """His words only. With macOS removing her voice nothing of her is left, unless it is very quiet."""
+        """The user's words only. Where macOS removes her voice, only very quiet words can still be hers."""
         if not u.over_her or not text:
             return text
         if self.source == "plain":
@@ -966,7 +962,7 @@ class Ears:
             return ""
         return text
 
-    # ---- the end of an utterance -----------------------------------------------------
+    # ---- the end of an utterance ----
     def _finisher(self) -> None:
         while True:
             u = self._jobs.get()
@@ -983,17 +979,17 @@ class Ears:
         live = self._live(u)
         if live:
             whole = self.words.wait(u.flush, 0.45)
-            # It went away meanwhile, or has not got through all of it: what it wrote may be half of what he said. The careful one is asked.
+            # It went away meanwhile, or has not got through all of it: its words may be half of the sentence, so the careful one is asked.
             live = self._live(u) and bool(whole or not (u.torn or getattr(self.words, "rest", None)))
         with self._lock:
             lang, text, conf = self._text(u) if u.helper == self._helper else ("en", "", 0.0)
         audio = np.concatenate(u.audio)
         second, alt, alt_conf, live_conf = None, "", 0.0, conf
         if self._arabic(lang, text, conf) and u.early and u.early[2].get("only"):
-            u.early = None                                                      # it was asked before his words were known to be Arabic
+            u.early = None                                                      # it was asked before the words were known to be Arabic
         ready = bool(u.early and u.early[0] == u.voiced and u.early[1])         # the careful one has read it already: its words cost nothing
-        sure = 0.93 if len(text.split()) >= 4 else 0.8                          # "something more" for "something warm", and 0.85 sure of it
-        # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep: on a slower Mac that was most of the time it took.
+        sure = 0.93 if len(text.split()) >= 4 else 0.8                          # a long sentence at 0.85 can still have a wrong word: "something more" for "something warm"
+        # A whole order she knows, heard fairly well, does not wait up to 3 s for a listener that is asleep.
         clear = live and lang == "en" and conf >= 0.6 and not ready and getattr(self.whisper, "coming", False) and self.complete(self._his(text, u), lang)
         if clear:
             pass
@@ -1026,7 +1022,7 @@ class Ears:
             self._blind += 1
             self._deaf(None)
         if norm(text) and not re.search(r"[A-Za-z\u0621-\u064a0-9\u00c0-\u024f]", text):
-            return self._drop(u, "not words", text)     # “ハハハハ!”: somebody laughed; he speaks Arabic and English
+            return self._drop(u, "not words", text)     # “ハハハハ!”: somebody laughed; she understands Arabic and English
         if not norm(text):
             return self._drop(u, "no words", text)
         mine = self._his(text, u)
@@ -1041,7 +1037,7 @@ class Ears:
         if not named and not (len(toks) <= 3 and STOPS.search(mine)) and self._sung(u, live_conf):
             self.log(f"[ears: left to the song: “{mine[:50]}”] (loud {u.peak:.3f})")
             return self._drop(u, "words of a song", mine)
-        if conf >= 0.5 and not u.over_her and (not self.player or u.peak > 0.012):      # a silent browser tab counts as a player for hours: she still gets to know him
+        if conf >= 0.5 and not u.over_her and (not self.player or u.peak > 0.012):      # a silent browser tab counts as a player for hours, so a loud voice counts all the same
             self._usual.append(u.peak)
         self.emit({"ev": "turn", "utt": u.n, "text": mine, "lang": lang, "conf": round(conf, 2), "t_end": u.t_end,
                    "over_her": u.over_her, "paused": self._paused, "in_call": self.in_call, "named": named, "audio": audio,
@@ -1070,8 +1066,8 @@ class Ears:
             return False
 
     def _only_her(self, u: Utt, until: float) -> bool:
-        """A plain microphone, she is speaking: did it hear anything but her? Asked of the untouched sound, so it holds from her first word on,
-        while the echo removal is still learning the room."""
+        """Did a plain microphone hear anything but her while she speaks? Asked of the untouched sound, so it holds from her first word on, while the echo
+        removal is still learning the room."""
         if self.source != "plain" or not u.over_her or not (self.sys and self.sys.ok) or not self._cleaner.raw:
             return False
         raw = u.raw or list(self._cleaner.raw)[-min(len(u.audio), 100):]

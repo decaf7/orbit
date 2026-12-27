@@ -1,4 +1,4 @@
-"""What Claude Code gets to work with Orbit: ask her, wait for her, hear her, stop her. Started by Claude Code itself."""
+"""The tools Claude Code gets to work with Orbit: ask her, talk with her, wait for her, hear her, share a list of jobs. Started by Claude Code itself."""
 import json
 
 import anyio

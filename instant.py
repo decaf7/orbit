@@ -1,12 +1,9 @@
 """Simple commands in English and Saudi Arabic, understood without any AI call.
 
-match() turns "okay can you open Safari and make it full screen" or "افتح يوتيوب وبعدين كبر الشاشة"
-into Steps for actions.run(), or returns None. None is the safe answer: a wrong instant action is far
-worse than a slower right one. So there is no guessing here. Every clause must match a whole pattern
-from start to end, names must be apps, sites or folders that really exist, and one clause that is not
-understood sends the entire sentence to the mind. Nothing that deletes, sends, buys, posts or turns
-the Mac off has a pattern at all.
-"""
+match() turns "okay can you open Safari and make it full screen" or "افتح يوتيوب وبعدين كبر الشاشة" into Steps for actions.run(), or returns None.
+None is the safe answer, because a wrong instant action is far worse than a slower right one. Each clause must match a whole pattern, names must be
+apps, sites or folders that exist, and one clause that is not understood sends the whole sentence to Claude. No pattern deletes a file, sends, buys or
+posts anything, or turns the Mac off."""
 from __future__ import annotations
 
 import re
@@ -19,23 +16,23 @@ import quick_answers
 from actions import Step, norm
 
 MAX_CHARS = 140
-# Apps whose name is also an everyday word: "open home" or "open the preview" may mean something else.
+# apps whose name is also an everyday word: "open home" may mean something else
 NEEDS_APP_WORD = {"Home", "Games", "Tips", "Phone", "News", "TV", "Preview", "Journal", "Magnifier", "Stats"}
-# "Show me my calendar" asks what is in it; only "open my calendar" asks for the app.
+# "show me my calendar" asks what is in it, only "open my calendar" asks for the app
 ASKS_FOR_CONTENT = {"Weather", "Stocks", "Calendar", "Reminders", "Mail", "Messages", "Clock", "Contacts", "Notes",
                     "Photos", "Maps", "Calculator", "Google", "Google Maps", "Google Translate", "Gmail", "Activity Monitor"}
 
-# Here "move it to the left" is about a shape or an object on the page.
+# here "move it to the left" is about a shape or an object on the page
 CANVAS = {"Blender", "Keynote", "Freeform", "Unity", "GarageBand", "Pages", "Figma", "Microsoft PowerPoint", "Microsoft Word", "Preview"}
 
-# ---- cleaning up speech -------------------------------------------------------------------------
+# ---- cleaning up speech ----
 _HEARD = [(re.compile(p), r) for p, r in (
     (r"\bfull[- ]?(?:screen|scream|green|screens)\b", "full screen"),
     (r"\b(?:scrolled|stroll|scrawl|scroll)[- ](?:down|town|dawn)\b", "scroll down"),
     (r"\b(?:scrolled|stroll|scrawl)[- ]up\b", "scroll up"),
-    (r"\b(close|open|quit|hide|minimize|open up|go to) what'?s up\b", r"\1 whatsapp"),       # three seconds instead of none
-    (r"^((?:now |okay |ok )?)(close|open|quit|hide|minimize) (the |my )?\2 (?=\S)", r"\1\2 "),       # "close the close the Twitch": he began again
-    (r"\bودي (?=\S+(?: \S+)? (?:علي )?(?:ال)?(?:يمين|يسار)\b)", "حطي "),                      # "ودي" is also "I'd like to", and was dropped as that
+    (r"\b(close|open|quit|hide|minimize|open up|go to) what'?s up\b", r"\1 whatsapp"),       # "WhatsApp", misheard
+    (r"^((?:now |okay |ok )?)(close|open|quit|hide|minimize) (the |my )?\2 (?=\S)", r"\1\2 "),       # "close the close the Twitch": a false start
+    (r"\bودي (?=\S+(?: \S+)? (?:علي )?(?:ال)?(?:يمين|يسار)\b)", "حطي "),                      # "ودي" also means "I'd like to", and _LEAD would drop it
     (r"\bmake it for the screen\b", "make it full screen"),
     (r"\b(next|previous|new|close|this|the) (?:tap|tub)\b", r"\1 tab"),
     (r"\b(up|down) (?:\1 ?)(right|left)\b", r"\1 \2"), (r"\bscreen[- ]shot\b", "screenshot"), (r"\bun[- ]mute\b", "unmute"),
@@ -43,7 +40,7 @@ _HEARD = [(re.compile(p), r) for p, r in (
     (r"\b(?:per cent|percent)\b|%", " percent"),
     (r"\b(?:فل|فول|الفل|الفول) ?سكرين\b", "ملء الشاشه"), (r"\bملي? الشاشه\b", "ملء الشاشه"),
     (r"\b(?:التاب|تاب)\b", "التبويب"), (r"\b(لل|هال)تاب\b", r"\1تبويب"), (r"\bسكرين ?شوت\b", "سكرينشوت"))]
-# Only the sound of somebody still looking for the word: never the name of a song, an app or a page.
+# only the sound of somebody looking for the word, never the name of a song, an app or a page
 HUMS = re.compile(r"(?i)(?:(?:[ue]+[hrm]+|[ae]+r*h+m*|h*m+|mhm+|ا?[هح]?م{2,}|[اآأ]+ه+م*|[اإ]ه+م+|ه+م{2,}|يعني|like|you know)\s*)+")
 _NAME = r"(?:hey |hi |ok |okay |yo )?(?:orbit|orbits|orbet|orbitt|or bit)|(?:يا )?(?:اوربت|اوربيت|اوربيته|اوربتي)"
 _LEAD = re.compile(
@@ -59,7 +56,7 @@ _TAIL = re.compile(
 
 
 def _strip(s: str) -> str:
-    """Drop politeness, fillers and her name from both ends, however many there are."""
+    """Drops politeness, fillers and her name from both ends, however many there are."""
     while m := _LEAD.match(s):
         s = s[m.end():]
     while m := _TAIL.search(s):
@@ -77,7 +74,7 @@ def _clauses(text: str) -> list[str] | None:
     s = norm(text)
     for rx, to in _HEARD:
         s = rx.sub(to, s)
-    # A full stop or question mark ends a clause; a dot inside example.com does not.
+    # a full stop or question mark ends a clause, a dot inside example.com doesn't
     s = re.sub(r"[.!?؟؛;…]+(?=\s|$)", " , ", s.replace("،", " , ").replace("“", "").replace("”", "").replace('"', ""))
     s = " ".join(s.strip(" ,").split())
     if re.search(r"[^\w\s.,'/+\-:&\[\]=]", s):
@@ -90,7 +87,7 @@ def _clauses(text: str) -> list[str] | None:
     return out if 0 < len(out) <= 5 else None
 
 
-# ---- numbers and amounts ------------------------------------------------------------------------------
+# ---- numbers and amounts ----
 _ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
                                     "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -133,7 +130,7 @@ def _size(amount: str | None, little: float, normal: float, lot: float) -> float
     return lot if amount and re.fullmatch(_LOT, amount) else normal
 
 
-# ---- what we know while reading the sentence -------------------------------------------------------------
+# ---- what we know while reading the sentence ----
 class _State:
     """Carries "it" from one clause to the next."""
 
@@ -144,7 +141,7 @@ class _State:
         age = ctx.get("last_age")
         if age is None:
             age = actions.since_last()
-        # "again" means the thing that just happened, not something from ten minutes ago.
+        # "again" means what just happened, not something from ten minutes ago
         self.last: Step | None = steps[-1] if steps and (age is None or age < 45) else None
         self.age = age
         self.app = ""       # opened earlier in this sentence: "it" means this
@@ -157,9 +154,10 @@ class _State:
         self.away = self.alone or bool(ctx.get("offline"))
         last = getattr(steps[-1], "op", "") if steps else ""
         self.sound = bool(ctx.get("sound"))
-        self.between = bool(ctx.get("between"))         # she waits for his answer, or is at work
+        self.between = bool(ctx.get("between"))         # she waits for an answer, or is at work
         self.asked_music = last in ("song", "media", "video")
-        self.tune = self.asked_music and (self.sound or self.last is not None) or self.front in ("Spotify", "Music")    # "another one" is about music
+        # "another one" is about music
+        self.tune = self.asked_music and (self.sound or self.last is not None) or self.front in ("Spotify", "Music")
 
     def step(self, kind: str, /, **args) -> Step:
         if self.ar:
@@ -167,7 +165,7 @@ class _State:
         return Step(kind, args)
 
     def on_front(self, kind: str, /, **args) -> Step | None:
-        """A step for the app in front. After "open X and ..." it must wait until X is that app."""
+        """A step for the app in front. After "open X and ..." it waits until X is that app."""
         if self.site:
             return None  # a page that is still loading would ignore it
         if self.opened:
@@ -189,7 +187,7 @@ def _last_op(st: _State, *ops: str) -> bool:
     return st.last is not None and st.last.op in ops
 
 
-# ---- names ------------------------------------------------------------------------------------------------------
+# ---- names ----
 _DOMAIN = re.compile(r"(?:https?://)?((?:[a-z0-9-]+\.)+(?:com|net|org|sa|io|dev|app|ai|co|tv|me|gov|edu)(?:/[\w./-]*)?)")
 _KIND = re.compile(r"(.+?) (app|application|program|browser|website|site|web site|page|folder)")
 _AR_KIND = re.compile(r"(تطبيق|برنامج|متصفح|المتصفح|موقع|صفحه|مجلد) (.+)")
@@ -198,12 +196,12 @@ _KINDS = {"app": ("app",), "browser": ("app",), "متصفح": ("app",), "الم�
           "تطبيق": ("app",), "برنامج": ("app",), "موقع": ("site",), "صفحه": ("site",), "مجلد": ("folder",)}
 
 
-# A word that is an app's name as well, said as the thing it is: the arrow on the screen, a cake, a watch, "run the numbers".
+# words that are an app's name too, said as the thing itself: the arrow on the screen, a cake, a watch, "run the numbers"
 A_THING = re.compile(r"(?i)\b(?:the|my|this|that) cursor\b(?! (?:app|window|editor))|\brun (?:the|some|these|those|my) numbers\b|\bzoom (?:in|out|way|back|closer|all)\b|(?:^|\s)(?:[اأ]ب[يغ]\w*|ودي|سوي?) (?:ب|لي )?(?:كيك|ساع[ةه])(?=\s|$)")
 
 
 def _target(name: str) -> tuple[actions.Target | None, bool]:
-    """What a spoken name is, and whether he said what kind of thing it is ("the Home app")."""
+    """What a spoken name is, and whether its kind was said too ("the Home app")."""
     if A_THING.fullmatch(name.strip()):
         return None, False
     name = re.sub(r"^(?:up |the |my )+", "", name.strip())
@@ -217,12 +215,13 @@ def _target(name: str) -> tuple[actions.Target | None, bool]:
 
 
 def _open(st: _State, name: str, verb: str = "open", plain: bool = False) -> Step | None:
-    """plain: he said open, launch or start. "Bring up the numbers" and "go to the edge" are no apps that are missing."""
+    """plain: the verb was open, launch or start. "Bring up the numbers" and "go to the edge" don't name a missing app."""
     t, sure = _target(name)
     if t is None and plain:
         bare = re.sub(r" (?:app|application|program|browser)$|^(?:the |my )+|^(?:تطبيق|برنامج|متصفح) ", "", name.strip())
         t = actions.heard(bare)
-        if t is None and (bare == name.strip() or _KIND.fullmatch(name) or _AR_KIND.fullmatch(name)) and (known := actions.missing(bare)):       # a real app, only not here: she says so, or finds it in an unusual place
+        # a real app that isn't here: she says so, or finds it in an unusual place
+        if t is None and (bare == name.strip() or _KIND.fullmatch(name) or _AR_KIND.fullmatch(name)) and (known := actions.missing(bare)):
             st.opened, st.site, st.app = True, False, known
             return st.step("open", name=known, known=True)
     if t is None or (not sure and t.name in NEEDS_APP_WORD):
@@ -241,9 +240,9 @@ def _open(st: _State, name: str, verb: str = "open", plain: bool = False) -> Ste
 def _app(name: str) -> str | None:
     """The app a window command names, or None. "it", "this" and "the window" are handled before this."""
     if re.fullmatch(r"(?:the )?(?:google|chrome)(?: thing| window)?|(?:ال)?(?:قوقل|جوجل|كروم)", name) and (t := actions.resolve("google chrome", ("app",))):
-        return t.name                                    # there is no window called Google: he means the browser
+        return t.name                                    # no window is called Google: the browser is meant
     if (bare := re.sub(r" (?:window|app)$", "", name)) != name:
-        bare = re.sub(r"^(?:(?:the|my) )+", "", bare)    # "the cursor app" is the app; "the cursor" alone is the arrow (A_THING)
+        bare = re.sub(r"^(?:(?:the|my) )+", "", bare)    # "the cursor app" is the app, "the cursor" alone is the arrow (A_THING)
     t, _ = _target(bare)
     return t.name if t and t.kind == "app" else None
 
@@ -254,7 +253,7 @@ _NOT_A_SEARCH = re.compile(
 
 
 def _site(name: str, said_tab: bool = False) -> str | None:
-    """The site whose tab he means. "Close X" and "close Google" alone could be anything, so there he has to say tab."""
+    """The site whose tab is meant. "Close X" and "close Google" could be anything, so for these two the word tab has to be said."""
     t = actions.resolve(re.sub(r"^(?:the |my )+", "", name.strip()), ("site",))
     return t.name if t and t.name in actions.SITES and (said_tab or t.name not in ("X", "Google") or name.strip() in ("تويتر", "twitter")) else None
 
@@ -263,7 +262,7 @@ _POINTERS = {"it", "this", "that", "him", "her", "them", "me", "هذا", "هذي
 
 
 def _search(st: _State, where: str, what: str) -> Step | None:
-    # Only a plain phrase to look up. "my flight" or "... and tell me" wants an answer, not a results page.
+    # only a plain phrase to look up: "my flight" or "... and tell me" wants an answer, not a results page
     if len(what.split()) > 8 or _NOT_A_SEARCH.search(what) or what in _POINTERS:
         return None
     q = urllib.parse.quote_plus(what)
@@ -273,8 +272,8 @@ def _search(st: _State, where: str, what: str) -> Step | None:
     return st.step("open", name="Google", url="https://www.google.com/search?q=" + q)
 
 
-# ---- the grammar -----------------------------------------------------------------------------------------------------
-# Each rule is a whole-clause pattern and a function that gives one Step, a list of them, or None.
+# ---- the grammar ----
+# a rule: a pattern for a whole clause, and a function that gives one Step, a list of them, or None
 _RULES: dict[str, list[tuple[re.Pattern, Any]]] = {"en": [], "ar": []}
 
 
@@ -290,7 +289,7 @@ _SCREENS = r"(?:screen|display|monitor)"
 
 
 def _which(name: str | None) -> tuple[bool, str]:
-    """(understood, app name): "" for "it" and "the window", else an app that must exist."""
+    """(understood, app name). The name is "" for "it" and "the window", else an app that must exist."""
     if not name or re.fullmatch(_IT + "|page", name):
         return True, ""
     app = _app(name)
@@ -298,7 +297,7 @@ def _which(name: str | None) -> tuple[bool, str]:
 
 
 def _just_opened(st: _State) -> str:
-    """The app she opened with his last words, a moment ago: "close it" is about that one, also while the window from before still stands in front."""
+    """The app she opened a moment ago: "close it" means that one, also while the window from before is still in front."""
     if st.app or st.opened or not st.last or st.last.op != "open" or st.age is None or st.age > 15:
         return ""
     app = _app(str(st.last.args.get("name") or st.last.args.get("app") or "")) or ""
@@ -306,7 +305,7 @@ def _just_opened(st: _State) -> str:
 
 
 def _tab_just_made(st: _State) -> bool:
-    """He asked for a new tab a moment ago, and nothing else since: "close it" is that tab, not his window with all the others."""
+    """A new tab was asked for a moment ago and nothing else since: "close it" is that tab, not the window with all the others."""
     return bool(not st.app and not st.opened and _last_op(st, "tab") and st.last.args.get("act") == "new" and st.age is not None and st.age <= 15 and st.in_browser())
 
 
@@ -365,7 +364,7 @@ def _later(st, m, about: str = ""):
     if not long or not 0.15 <= long <= 24 * 60 or st.opened or re.search(r"\b(?:and|then|every|each|also|if|when|unless)\b|كل |واذا| لما ", about):
         return None
     if about and st.ar and not st.away:
-        return None                                     # said back to him it needs other words: "أكلم أمي" -> "تكلم أمك"
+        return None                                     # it would have to be said back in other words: "أكلم أمي" -> "تكلم أمك"
     return st.step("tell", what="timer", minutes=round(long, 3), **({"about": about} if about else {}))
 
 
@@ -399,8 +398,8 @@ def _ar_remind(m, st):
     return _later(st, m, m["w"] or "")
 
 
-# At a time of the clock, and what is in his calendar. Both live on this Mac. While Claude can be asked, only a sentence that leaves nothing open is done here:
-# whatever has a second reading ("the meeting at 5", "call her at 5", a five that may be morning) he does better.
+# Reminders at a time of the clock, and the calendar. While Claude can be asked, only a sentence that leaves nothing open is done here: what has a
+# second reading ("the meeting at 5", "call her at 5", a five that may be morning) is Claude's.
 _LEFT_OPEN = re.compile(r"\b(?:it|its|this|that|these|those|them|they|him|his|her|he|she|there|here|someone|something|anything|everything|stuff|things?|ones?|today|tomorrow|tonight|yesterday|before|after|until|till|or|but|about|again|instead|next|last|"
                         r"week|weeks|weekend|month|morning|afternoon|evening|night|at|by|from|every\w*|because|so|please|also|am|pm|hours?|minutes?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|remind|remember|actually|wait|sorry|no|not|don't|never|which|what|who|how|why|where)\b"
                         r"|(?:^| )(?:هذا|هذي|هذه|ذاك|ذيك|هناك|هنا|شي|شيء|اشياء|اليوم|بكره|بكرا|امس|قبل|بعد|بعدين|لين|او|بس|لكن|عن|مره|الاسبوع|الشهر|الصبح|الظهر|العصر|المغرب|العشا|الليل|بالليل|الساعه|لو|وش|كيف|ليش|لا|مو|كل|اله|لها|له|معه|معها|عليه|عليها|فيه|فيها|منه|منها|ذكريني|والله|اقصد|انتظري?|يوم)(?= |$)")
@@ -410,13 +409,13 @@ _NEEDS_MORE = re.compile(r"(?:.* )?(?:to|the|a|an|and|with|of|for|my|your|in|on|
 
 
 def _clear_time(at: str, g: dict, about: str, said: str) -> bool:
-    """With Claude there: is this one time and one thing, whatever way it is read?"""
+    """While Claude is there: is this one time and one thing, however it is read?"""
     if about and (_LEFT_OPEN.search(about) or _NEEDS_MORE.fullmatch(about) or len(about.split()) > 12) or "about" in g.get("by", ""):
         return False
     if about and g.get("late") and _HAPPENS.search(about):
         return False
     if g.get("p") or g["h"] in ("noon", "midnight") or re.match(r"(?:0|1[3-9]|2\d)", g["h"]):
-        return True                                      # he said which half of the day
+        return True                                      # the half of the day was said
     hour = int(at[11:13])
     if not about:
         return bool(re.match(r"wake|صح|قوم", said)) and 4 <= hour <= 11     # "set an alarm for 7" may be tonight
@@ -424,7 +423,7 @@ def _clear_time(at: str, g: dict, about: str, said: str) -> bool:
 
 
 def _his_words(step: Step, text: str) -> Step:
-    """The words of a reminder, or of what she looks for on a page, as he said them: the rules read them small, and without the letters Arabic is written with."""
+    """Puts the words of a reminder, or of a search on a page, back as they were said: the rules read them in small letters and with simplified Arabic."""
     key = "text" if step.op == "short" else "about"
     about, words = step.args.get(key), text.split()
     if step.op not in ("tell", "short") or not about:
@@ -448,7 +447,7 @@ def _at_clock(st, m, wake: bool = False) -> Step | None:
         return None
     at = quick_answers.at_clock(g["h"], g.get("p") or "", " ".join(filter(None, (g.get("d"), g.get("d2")))), g.get("q") or "", wake)
     if at and not st.away:
-        late = bool(about) and m.end("w") < m.end("h")   # the time stands behind the thing
+        late = bool(about) and m.end("w") < m.end("h")   # the time comes after the thing
         if not _clear_time(at, {**g, "late": late, "by": m[0][:m.start("w")].split()[-1] if about and not st.ar else ""}, about, m[0]):
             return None
         if about and st.ar:
@@ -681,7 +680,7 @@ def _display(m, st):
 
 
 def _goes_on(st: _State, name: str | None) -> bool:
-    """ "It" is the window only when she has just done something with it, or he says window or names the app."""
+    """"It" is the window only when she has just done something with it; otherwise the window or its app has to be named."""
     return bool(name and name not in ("it", "that", "this")) or _last_op(st, "window")
 
 
@@ -732,7 +731,7 @@ def _ar_shake(m, st):
     return st.window({"هز": "shake", "رج": "shake", "نطط": "bounce"}.get(m["w"], "circle"))
 
 
-# tabs and pages. "last tab" is left out: it means the previous one to some and the rightmost to others.
+# tabs and pages. "last tab" is left out: to some it means the previous one, to others the rightmost
 @_rule("en", r"(?:(?:open|make|create|start|add|give me|get me) )?(?:(?:up )?(?:a|another|one more) )?new tab", r"(?:open|give me) another tab")
 def _new_tab(m, st):
     return st.on_front("tab", act="new")
@@ -740,7 +739,7 @@ def _new_tab(m, st):
 
 @_rule("en", r"(?:(?:open|make|give me) )?(?:a )?new window")
 def _new_window(m, st):
-    # Elsewhere the same keys make a new mail, note or project.
+    # elsewhere the same keys make a new mail, note or project
     return st.step("press", keys="cmd+n") if st.front in actions.BROWSERS | {"Finder", "Terminal", "iTerm"} and not st.opened else None
 
 
@@ -812,7 +811,7 @@ def _scroll(st: _State, direction: str, g: dict) -> Step | None:
 def _scroll_across(m, st):
     g, way = m.groupdict(), {"يمين": "right", "يسار": "left"}.get(m["d"], m["d"])
     if m[0] == "scroll left":
-        return None                                      # these two words alone stay with her mind (tests/test_instant.py)
+        return None                                      # these two words alone are left to Claude (tests/test_instant.py)
     return st.on_front("scroll", dir=way, to_end=True) if g.get("end") else _scroll(st, way, g)
 
 
@@ -824,7 +823,7 @@ _EVENLY = r"slowly|smoothly|slow|smooth|softly|gently|fast|quickly"
        rf"(?:scroll|go|move)(?: (?:the page|it|this))? (?P<d>up|down)(?: (?P<how>{_EVENLY}))?(?: and)?(?: (?:{_ON}))",
        rf"(?:(?P<how>{_EVENLY}) )?scroll(?: (?P<d>up|down))?(?: (?P<how2>{_EVENLY}))")
 def _scroll_on(m, st):
-    """It runs like a film's credits until he says stop."""
+    """Scrolls like the credits of a film until "stop"."""
     g = m.groupdict()
     if "scroll" not in m.group(0) and not _last_op(st, "scroll"):
         return None
@@ -877,7 +876,7 @@ def _zoom_reset(m, st):
 def _edit(m, st):
     what = {"select": "select_all"}.get(m["e"], m["e"])
     if what in ("undo", "redo") and m.groupdict().get("o") and st.last and st.last.op not in ("edit", "press"):
-        return None  # "undo that" after she moved a window must not undo his writing: _take_back does that
+        return None  # after she moved a window "undo that" is about the window (_take_back), not the user's writing
     if t := m.groupdict().get("t"):
         n = 2 if t == "twice" else _number(t.split()[0])
         return st.on_front("edit", what=what, n=n) if n and n <= 10 else None
@@ -938,7 +937,7 @@ def _as_before(m, st):
 
 
 def _take_back(m, st):
-    """Only what she herself has just changed, and not his writing."""
+    """Only what she has just changed herself, not the user's writing."""
     return st.step("undo_last") if st.last and st.last.op in actions.CHANGES | {"undo_last"} else None
 
 
@@ -951,7 +950,8 @@ _KEYS = {"escape": "escape", "esc": "escape", "tab": "tab", "space": "space", "s
     f"{a}{d}{b}": d for d in ("up", "down", "left", "right") for a, b in (("", ""), ("", " arrow"), ("arrow ", ""))} | {
     f"f{i}": f"f{i}" for i in range(1, 13)}
 _AR_KEYS = {"سبيس": "space", "مسافه": "space", "المسافه": "space", "زر المسافه": "space", "مفتاح المسافه": "space", "اسكيب": "escape", "سكيب": "escape", "هروب": "escape"}
-_AR_NOT_KEYS = {"انتر", "اينتر", "ادخال", "ريترن", "ديليت", "دليت", "باك سبيس", "التبويب"}       # these send, delete or could be two things: her mind's
+# these send, delete or could be two things: Claude's
+_AR_NOT_KEYS = {"انتر", "اينتر", "ادخال", "ريترن", "ديليت", "دليت", "باك سبيس", "التبويب"}
 _NO_NAME = re.compile(r"(?:the |a |ال)?(?:button|link|icon|key|checkbox|switch|thing|زر|رابط|ايقونه|كلمه)|(?:it|that|this|here|there|them|these|those|on it|something|anything|(?:the )?(?:first|second|third|fourth|fifth|last|next|previous|other|same|right|left|top|bottom|red|blue|green|big|small)\b.*"
                       r"|.*\b(?:until|when|if|then|and|or|with|times?|again|if you|in the|on the|at the|of the|from)\b.*|هنا|هناك|هذا|هذي|عليه|عليها|الاول|الثاني|الثالث|الاخير|.* (?:لما|اذا|في|من|اللي) .*)", re.I)
 
@@ -961,18 +961,18 @@ def _named(m):
     return n if 1 < len(n) <= 40 and len(n.split()) <= 4 and re.search(r"[a-z\u0621-\u064a]{2}", n, re.I) and not _NO_NAME.fullmatch(n) else ""
 
 
-# Not one plain press: the other button, twice, held down, keys together. Taken for a plain press it opens what he only wanted a menu for.
+# Not one plain press: the other button, twice, held down, keys together. Taken for a plain press it would open what only needed a menu.
 _OTHER_PRESS = re.compile(r"\b(?:twice|thrice)\b|\b(?:right|double|triple|long)[ -]?(?:click|tap|press)|(?:^|\s)(?:ب?ال)?(?:يمين|ايمن|كليك|دبل|مرتين|مرتان|مرات|نقرتين|ضغطتين|كليكين|مطول\w*|باستمرار|كوماند|كومند|كنترول|كونترول|شفت|اوبشن)(?=\s|$)")
 
 
 def _touch(m, st):
-    """"Click Settings": by its name in the window in front (button_names.py). A key ("press tab") was tried before this."""
+    """"Click Settings": by its name in the window in front (button_names.py). Keys ("press tab") were tried before this."""
     import button_names
     n = _named(m)
     if _OTHER_PRESS.search(m[0]) or re.split(r"[ +-]", n)[0] in _MODS or n.removesuffix(" key") in {*_KEYS, "enter", "return", "delete", "backspace"}:
         return None
     if _number(re.sub(r"^(?:ال)?(?:number|رقم) ", "", n)) is not None or n in _AR_KEYS or n in _AR_NOT_KEYS:
-        return None                                      # a number or a key that was not hers a moment ago is no name of a button either
+        return None                                      # a number or a key that was no order for her a moment ago is no button's name either
     return st.step("touch", name=n) if n and not st.opened and not button_names.careful(n) else None
 
 
@@ -982,7 +982,7 @@ def _where(m, st):
 
 
 _MODS = {"command": "cmd", "cmd": "cmd", "control": "ctrl", "ctrl": "ctrl", "shift": "shift", "option": "alt", "alt": "alt"}
-# Only shortcuts that open, move or edit. Return, delete, quit and send shortcuts go to the mind.
+# only shortcuts that open, move or edit; Return, delete, quit and send are left to Claude
 _CHORDS = {f"cmd+{k}" for k in "acvzfstnwrlgop0123456789-=[],"} | {
     "cmd+shift+z", "cmd+shift+t", "cmd+shift+n", "cmd+shift+[", "cmd+shift+]", "ctrl+tab", "ctrl+shift+tab", "cmd+up", "cmd+down",
     "shift+tab", "cmd+left", "cmd+right", "cmd+`"}
@@ -1000,7 +1000,7 @@ def _numbers_off(m, st):
 
 @_rule("en", r"(?:(?:click|press|tap|hit|choose|pick|open)(?: on)?(?: the)?(?: button)? )?(?:number )?(?P<n>\d{1,2}|[a-z]+(?:[ -][a-z]+)?)")
 def _pick_number(m, st):
-    """Only while numbers stand on the screen; otherwise "press seven" is not hers to guess."""
+    """Only while numbers are on the screen."""
     import button_numbers
     if not button_numbers.active() or m["n"] in _LEVEL or (n := _number(m["n"])) is None or not 0 < n <= button_numbers.MOST:
         return None
@@ -1085,7 +1085,7 @@ def _leave_dialog(m, st):
 @_rule("en", r"(?:search|look)(?: on| in)? (?P<a>\S+(?: \S+)?) for (?P<q>.+)", r"(?:search for|search|look for|look up) (?P<q>.+) on (?P<a>\S+(?: \S+)?)")
 @_rule("ar", r"(?:ابحث|دور)ي?(?: لي)? (?:في |ب|علي )(?P<a>\S+) (?:عن |علي )(?P<q>.+)", r"(?:ابحث|دور)ي?(?: لي)? (?:عن |علي )(?P<q>.+) (?:في |علي |ب)(?P<a>\S+)")
 def _search_shop(m, st):
-    """The one site the quick brain has not learned: its own page of results. Buying anything there stays with her mind."""
+    """A search on Amazon: the quick brain has not learned its page of results. Buying there is left to Claude."""
     t = actions.resolve(m["a"], ("site",))
     if not t or t.name != "Amazon" or st.opened or len(m["q"].split()) > 8 or _NO_TITLE.search(m["q"]) or m["q"] in _POINTERS or re.search(r"\b(?:cheap|best|good|my order|under|less than|reviews?)\w*\b|ارخص|احسن|افضل|اقل من|طلب", m["q"]):
         return None
@@ -1111,7 +1111,7 @@ def _his_apps(m, st):
     return st.step("tell", what="apps") if not st.opened else None
 
 
-# "كوماند سي": the letters as they are said, only those that can't be two ("بي" is B and P).
+# the letters in "كوماند سي" as they are said, only those that can't be two ("بي" is B and P)
 _AR_MODS = {"كوماند": "cmd", "كومند": "cmd", "كنترول": "ctrl", "كونترول": "ctrl", "شفت": "shift", "اوبشن": "alt", "خيار": "alt"}
 _AR_LETTERS = {"اي": "a", "ايه": "a", "سي": "c", "في": "v", "اكس": "x", "زد": "z", "زي": "z", "اس": "s", "تي": "t", "ان": "n", "دبليو": "w", "ار": "r", "اف": "f", "ال": "l", "او": "o", "التبويب": "tab", "زائد": "=", "ناقص": "-"}
 
@@ -1161,7 +1161,7 @@ def _by(op: str, thing: str):
         g = m.groupdict()
         if g.get("it") and (st.last is None or st.last.op not in ("volume", "brightness", "media")
                             or (st.last.op == "brightness") != (op == "brightness")):
-            # "turn it up" on its own is the sound everywhere in the world; brightness needs to be the topic
+            # "turn it up" alone is about the sound; brightness has to be the topic
             if op == "brightness" or (st.last and st.last.op == "brightness"):
                 return None
         return _level(st, op, g["d"] in ("up", "increase", "raise"), g.get("a"), g.get("n"))
@@ -1263,7 +1263,7 @@ def _swap_song(m, st):
 @_rule("en", r"(?:next|skip)(?: one)?|(?:skip|swap|change|switch) (?:it|this|that)(?: one)?|(?:play |put on |give me )?(?:another|a different|the next) one|another|(?:play|put on) something else|put something else on|not this(?: one)?|i (?:don'?t|do not) like (?:it|this|that)(?: one)?")
 def _swap_it(m, st):
     if m[0] in ("next", "skip") and not (st.sound and st.asked_music):
-        return None                                     # alone it may be her own words he wants to skip, or the next thing on a list
+        return None                                     # alone it may be her own words that are to be skipped, or the next thing on a list
     return st.step("song", what="", swap=True) if st.tune and not st.opened else None
 
 
@@ -1294,7 +1294,7 @@ def _mood(m, st):
 
 
 def _song(st, what: str, sure: bool, kind: str = "", only: bool = False):
-    """By name: at once when he says that it is music, or when she has played it before. Everything else is for her mind."""
+    """By name: at once when it is surely music (said so, a known artist, or played before). Everything else is for Claude."""
     import spotify
     what = what.strip()
     if re.search(r"\b(?:youtube|video|movie|film|show|series|episode|netflix|twitch|game|trailer|clip|stream|apple music|soundcloud|anghami|stremio|podcast)\b|يوتيوب|مقطع|فيديو|فلم|فيلم|مسلسل|حلقه|انغامي", what):
@@ -1302,8 +1302,9 @@ def _song(st, what: str, sure: bool, kind: str = "", only: bool = False):
     if re.match(r"(?:before|after) (?:this|that)\b", what) or re.search(r"\S when (?:the|my|our|i|we|they|he|she|you)\b", what):
         return None                                     # "the song after this one", "some jazz when the guests arrive": no name, and not now
     if re.match(r"(?:about|for when|that (?:you|makes|fits)|you |عن |تناسب|تحبين|انت[يى]? |من ذوقك|علي ذوقك|علي كيفك|حلوه?$|حزين|رايق|هادي|حماسي)", what):
-        return None                                     # what it should be like, not what it is called: searched as a name it cost 9 seconds and found nothing
-    where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})      # "open YouTube and play X" means there; "open Discord and play X" is two things
+        return None                                     # what it should be like, not what it is called: searched as a name it takes 9 seconds and finds nothing
+    # "open YouTube and play X" means there; "open Discord and play X" is two things
+    where = st.opened and (st.site or st.app in (actions.PLAYERS | actions.BROWSERS) - {"Spotify"})
     sure = sure or what in music.ARTISTS or st.alone
     if where or not what or re.fullmatch(r"(?:it|this|that|me|something|anything|a|some|any|another|the|my|شي|اي|لي|ثاني|ثانيه|علي ذوقك)(?: .*)?", what):
         return None
@@ -1636,7 +1637,7 @@ def _search_en(m, st):
     return _search(st, "Google" if m["w"] == "google" else "YouTube", m["q"])
 
 
-# In an app that has its own link for it. What she should choose for him ("something good") and what belongs to a bigger wish stays her mind's.
+# In an app that has its own link for it. What she should choose ("something good") and what belongs to a bigger wish is left to Claude.
 _NO_TITLE = re.compile(r"\b(?:then|tell|send|book|buy|reply|summari[sz]e|my|yesterday|something|anything|everything|whatever|what|which|how|where|why)\b"
                        r"|\bو(?:قل|رسل|ارسل|احجز|اشتر|افتح|عط|خبر|شوف|لخص|شغل)|\b(?:شي|اي شي|حقي|وش|ايش|كيف|وين)\b")
 
@@ -1650,8 +1651,8 @@ def _in_app(st: _State, app: str, what: str) -> Step | None:
 
 
 def _just_there(st: _State, what: str) -> str:
-    """No app named: the one opened in this sentence, or just before and still in front. Not simply the one in front: "search for cheap flights" is no
-    word for the film he is watching. And with a place in it ("cats on Pinterest") it isn't meant for that app."""
+    """No app named: the one opened in this sentence, or just before and still in front. Being in front is not enough: "search for cheap flights" is no
+    word for the film that is on. With a place in it ("cats on Pinterest") it isn't meant for that app."""
     if re.search(r"\b(?:in|on|at|from)\b|(?:^|\s)(?:في|علي|من) ", what):
         return ""
     if st.opened:
@@ -1685,12 +1686,12 @@ def _close(m, st):
 def _quit(m, st):
     if re.fullmatch(r"(?:the |this |that |my |current )*window|it|this|that", m["n"]) and not m.group(0).startswith(("kill", "shut")):
         if m.group(0).startswith("close"):
-            if m["n"] in ("it", "this", "that") and (app := _just_opened(st)):       # "this window" is the one he looks at
+            if m["n"] in ("it", "this", "that") and (app := _just_opened(st)):       # "this window" is the one in front
                 return st.window("close", app)
             if m["n"] in ("it", "this", "that") and _tab_just_made(st):
                 return st.on_front("tab", act="close")
             if m["n"] in ("it", "this", "that") and not st.app and st.front in actions.BROWSERS | {""}:
-                return None  # the tab, a popup or the window with all his tabs? too much to lose
+                return None  # the tab, a popup or the window with all the tabs? too much to lose
             return st.window("close")
         return st.step("quit", **({"app": st.app} if st.app else {})) if m["n"] == "it" and (st.app or st.front) else None
     if re.fullmatch(r"(?:the|this|that) (?:app|application|program)", m["n"]):
@@ -1738,7 +1739,7 @@ def _hide(m, st):
     return st.step("hide", **({"app": app or st.app} if app or st.app else {})) if ok else None
 
 
-# ---- Arabic (spelling already evened out by norm: ا for أإآ, ه for ة, ي for ى) ----------------------------------------
+# ---- Arabic (spelling evened out by norm: ا for أإآ, ه for ة, ي for ى) ----
 def _v(*stems: str) -> str:
     """Imperatives as people say them: افتح / افتحي / افتح لي / تفتح / تفتحين."""
     return r"(?:ت|ا)?(?:" + "|".join(stems) + r")(?:ي|ين|لي)?(?: لي| لنا)?"
@@ -1991,7 +1992,7 @@ def _ar_quit(m, st):
     n = m["n"]
     if re.fullmatch(_AR_WIN, n):
         return st.window("close")
-    if n in ("ه", "ها", "هذا", "هذي", "ه هذا", "ها هذي"):       # the same care as "close it": never his browser with all its tabs
+    if n in ("ه", "ها", "هذا", "هذي", "ه هذا", "ها هذي"):       # as careful as "close it": never the browser with all its tabs
         if app := _just_opened(st):
             return st.window("close", app)
         if _tab_just_made(st):
@@ -2012,7 +2013,7 @@ def _ar_site_tab(m, st):
     return st.step("site_tab", act="show", name=name) if name else None
 
 
-# Everyday sentences that did not come at once.
+# more everyday ways to say the same
 @_rule("ar", r"(?:طفي?|فكيني من|فكني من|خلصت من|انتهيت من|تسكرين|تقفلين|تطفين)(?: لي)? (?P<n>.+)")
 def _ar_done_with(m, st):
     app = _app(m["n"])
@@ -2110,7 +2111,7 @@ def _ar_hide(m, st):
     return st.step("hide", **({"app": app or st.app} if app or st.app else {})) if ok else None
 
 
-# ---- what she could do already, in the words people use for it ----------------------------------------------------------------
+# ---- more words for what she can do ----
 _PLAYS = r"(?:the |this |that |my )?(?:video|movie|song|film|episode|show|track|clip|podcast)"
 _AR_PLAYS = r"(?:(?:ال|هال|هذا ال|هذي ال)(?:فيديو|مقطع|فلم|فيلم|اغنيه|حلقه|مسلسل|بودكاست))"
 
@@ -2137,7 +2138,7 @@ def _seconds_at(m) -> int | None:
 def _to_minute(m, st):
     g, at = m.groupdict(), _seconds_at(m)
     if at is None or st.opened or g.get("c") and not (g.get("t") or g.get("j")):
-        return None                                      # "go to 12:30" may be a time in his calendar
+        return None                                      # "go to 12:30" may be a time in the calendar
     return st.step("player", act="seek_to", value=at)
 
 
@@ -2263,7 +2264,7 @@ _ALSO_A_WORD = NEEDS_APP_WORD | ASKS_FOR_CONTENT | {"Music", "Podcasts", "Books"
 
 
 def _this_app(name: str) -> tuple[str, bool]:
-    """(the app that is called exactly so, he said that he means an app). "" when it is none: nothing is guessed for a question."""
+    """(the app that is called exactly so, whether the word app was said too). "" when it is none: for a question nothing is guessed."""
     bare = re.sub(r"^(?:the |my |ال)?(?:app |application |تطبيق |برنامج )|^(?:the|my) | (?:app|application|program)$", "", name.strip())
     t = actions._apps().get(actions._squash(bare))
     return (t.name if t and t.kind == "app" else ""), bare != re.sub(r"^(?:the|my) ", "", name.strip())
@@ -2287,7 +2288,7 @@ def _what_is_open(m, st):
 @_rule("ar", r"(?:هل )?عندي (?P<n>(?:تطبيق |برنامج )?\S+(?: \S+)?)(?P<i> (?:مثبت|علي الماك|بالماك|علي الجهاز))?(?P<i2>)", r"(?:هل )?(?P<n>\S+(?: \S+)?) (?P<i>مثبت|منزل)(?P<i2> عندي)?")
 def _do_i_have(m, st):
     if st.ar and not m[0].startswith("هل ") and not m["i"]:
-        return None                                      # "عندي واتساب" tells something
+        return None                                      # "عندي واتساب" is no question
     app, sure = _this_app(m["n"])
     app = app or actions.KNOWN.get(actions._squash(re.sub(r"^(?:the |my )|^(?:تطبيق|برنامج) | (?:app|application)$", "", m["n"])), "")
     return st.step("tell", what="have", name=app) if app and not st.opened and (sure or m["i"] or m["i2"] or app not in _ALSO_A_WORD) else None
@@ -2330,7 +2331,7 @@ def _her_work(m, st):
     return st.step("tell", what="list_of", of="jobs") if not st.opened else None
 
 
-# ---- the whole sentence -----------------------------------------------------------------------------------------------------
+# ---- the whole sentence ----
 _rule("en", r"(?:click|press|tap)(?: on)?(?: the)? (?P<n>.+?)(?: (?:button|link|checkbox|switch|icon|tab))?", r"(?:hit|push)(?: the)? (?P<n>.+?) button")(_touch)
 _rule("ar", r"(?:اضغطي|اضغط|دوسي|دوس|كبسي|انقري|انقر)(?: (?:علي|ع))?(?: (?:زر|كلمه|رابط))? (?P<n>.+)")(_touch)
 _rule("en", r"(?:where(?: is|'s| s)|show me|find|point (?:to|at)|highlight)(?: the| me the)? (?P<n>.+?) (?:button|link|checkbox|icon)", r"point (?:to|at)(?: the)? (?P<n>.+)")(_where)
@@ -2370,8 +2371,7 @@ _SAME_AGAIN = re.compile(r"(?:just |so |then |please )*(?:close|quit|kill|exit|s
 
 
 def _once(clauses: list[str]) -> list[str]:
-    """"Close, close Notes" is said twice and meant once. Only for opening and closing:
-    "scroll down, scroll down" is meant twice."""
+    """"Close, close Notes" is said twice and meant once. Only for opening and closing: "scroll down, scroll down" is meant twice."""
     out: list[str] = []
     if len(clauses) >= 2 and (_DONE_WITH.fullmatch(clauses[0]) and _SAME_AGAIN.fullmatch(clauses[1])
                               or (m := re.match(r"(close|quit|skip|hide|minimize) .", clauses[0])) and re.fullmatch(m[1] + r" (?:it|this|that)", clauses[1])):
@@ -2396,7 +2396,7 @@ _CORRECTED = re.compile(r"(?<!\bthen)(?<!\band)(?:\s*[,،.…]+\s*|\s+)(?:(?:no|
 
 
 def _both(text: str, ctx) -> list[Step] | None:
-    """Two apps in one wish: next to each other, or both closed. Only when both are surely apps on this Mac."""
+    """Two apps in one wish: next to each other, or in Arabic also both opened or both closed. Only when both are surely apps on this Mac."""
     said = " ".join(re.sub(r"[.!?؟]+(?=\s|$)", " ", norm(text)).split())
     said = re.sub(r"^(?:(?:ok|okay|now|please|orbit|hey|can you|could you|طيب|يلا|الحين|اوربت|ممكن) )+|(?: (?:please|now|for me|الحين|لو سمحتي))+$", "", said)
     arabic = bool(re.search(r"[\u0621-\u064a]", said))
@@ -2421,7 +2421,7 @@ def _both(text: str, ctx) -> list[Step] | None:
 
 
 def _mended(text: str, lang: str, ctx) -> list[Step] | None:
-    """"Set the volume to 50, no, 20": only the last word of it counts. Both halves have to be the same kind of command, else her mind decides."""
+    """"Set the volume to 50, no, 20": only the last value counts. Both halves have to be the same kind of command, else Claude decides."""
     parts = [p.strip(" ,،.…") for p in _CORRECTED.split(norm(text))]
     if len(parts) != 2 or not all(parts):
         return None
@@ -2438,8 +2438,8 @@ def _mended(text: str, lang: str, ctx) -> list[Step] | None:
     return now if now and len(now) == 1 and now[0].op == was[0].op else None
 
 
-# "Type hello" is dictation: those very words, into the field that has the keyboard. "Type a message to Mom", "type it in Arabic" or "type
-# hello and send it" are wishes for her mind. "Write" is never here: "write a poem" and "write hello" can't be told apart.
+# "Type hello" is dictation: those very words, into the field that has the keyboard. "Type a message to Mom", "type it in Arabic" and "type
+# hello and send it" are for Claude. English "write" is never here: "write a poem" and "write hello" can't be told apart.
 _TYPE = re.compile(r"\W*(?:(?:ok|okay|now|please|hey|orbit|can you|could you|just)[ ,]+)*type(?: in)?[ :,]+[\"“']?(?P<t>\S.*?)[\"”']?[.\s]*", re.I)
 _AR_TYPE = re.compile(r"\W*(?:(?:طيب|يلا|الحين|اوربت|أوربت|ممكن)[ ،]+)*(?:اكتب|أكتب|اكتبي|أكتبي) (?:لي )?كلمة [\"“']?(?P<t>\S+)[\"”']?[.\s]*")
 _NOT_DICTATED = re.compile(r"(?i)\b(?:sudo|mkfs|killall|shutdown)\b|\brm (?:-|minus |dash )|"          # what a Terminal would obey is not typed without a look
@@ -2454,7 +2454,7 @@ def _typed(text: str) -> list[Step] | None:
     return [Step("type", {"text": t})] if t and len(t.split()) <= 10 and re.search(r"\w", t) and not _NOT_DICTATED.search(t) else None
 
 
-# A click where his pointer stands. Only these words and nothing else: "click OK" is a button, and "click?" is a question.
+# A click where the pointer stands. Only these words and nothing else: "click OK" is a button, and "click?" is a question.
 _CLICK = re.compile(r"\W*(?:(?:ok|okay|now|please|just|hey|orbit|can you|could you|طيب|يلا|الحين|اوربت|أوربت|ممكن)[ ,،]+)*(?:"
                     r"(?P<right>right[ -]?click|(?:(?:اضغط|انقر|سو|دوس)ي? )?(?:كليك|كلك) (?:يمين|ايمن|أيمن)|رايت (?:كليك|كلك)|(?:اضغط|انقر|دوس)ي? بالزر (?:اليمين|الايمن|الأيمن))|"
                     r"(?P<double>double[ -]?click|(?:(?:اضغط|انقر|سو|دوس)ي? )?(?:(?:دبل|دوبل) (?:كليك|كلك)|(?:كليك|كلك) مرتين)|(?:اضغط|انقر|دوس)ي? مرتين)|"
@@ -2463,18 +2463,18 @@ _CLICK = re.compile(r"\W*(?:(?:ok|okay|now|please|just|hey|orbit|can you|could y
 
 
 def _clicked(text: str, ctx: dict[str, Any] | None) -> list[Step] | None:
-    """While she waits for his answer or is at work herself, a bare "click" is about that."""
+    """While she waits for an answer or is at work herself, a bare "click" is about that."""
     m = _CLICK.fullmatch(text) if not (ctx or {}).get("between") else None
     return [Step("click", {"how": m.lastgroup or "left", **({"lang": "ar"} if re.search(r"[\u0621-\u064a]", text) else {})})] if m else None
 
 
-# Small words around an order: "No, no, close this.", "Open WhatsApp for me? Go.", "Close Discord. Thanks." They cost three seconds each in her mind.
+# Small words around an order: "No, no, close this.", "Open WhatsApp for me? Go.", "Close Discord. Thanks." Left to Claude they cost three seconds each.
 _NO_FIRST = re.compile(r"(?i)^\W*(?:(?:no|nope|nah)\b[\s,.!،]*){2,}|^\W*(?:no|nope|nah)\s*[,.!]+\s*")
 _NO_FIRST_AR = re.compile(r"^\W*(?:(?:لا\s*[,.!،]+\s*)+|(?:لا[\s,.!،]+){2,})(?![\sت])")          # "لا تسكر" is "don't close": there the no stays
 _GO_LAST = re.compile(r"(?i)[\s,.!?؟،]+(?:go(?: go)*|go on|come on|thanks|thank you|good girl|do it|quickly|quick|hurry(?: up)?|please|yalla|يلا|شكرا|شكراً|بسرعة|تكفين)\W*$")
 
 
-# "Don't": no comma between the no and the verb, and the verb begins with ت. "لا، تفتحين الثاني" with a comma is a no and then a wish: that goes to her mind as well.
+# "Don't": a no and a verb that begins with ت. With a comma between them ("لا، تفتحين الثاني") it is a no and then a wish, which is left to Claude too.
 AR_DONT = re.compile(r"(?:^|[\s،,.])و?لا[\s،,]+(?:عاد )?ت[\u0621-\u064a]{2,}")
 
 
@@ -2499,10 +2499,10 @@ def _bare(text: str) -> str:
 _STRAY = re.compile(r"(?i)^(\W*(?:(?:ok|okay|now|please|hey|orbit|so|and|then)[\s,]+)*)(?:or|to|in|you|at|of|a)\s+(?=(?:open|close|quit)\s+\S)")
 
 
-# He takes it back before he has finished: "lock the screen, hold on, not yet". Only a new value for the same thing is still an order.
+# Taken back before the sentence is over: "lock the screen, hold on, not yet". Only a new value for the same thing is still an order.
 TAKES_BACK = re.compile(r"(?i)\w\W*[,،.…!;]\s*(?:(?:oh|um|uh|ah)\s+)?(?:no(?! more\b| problem\b| rush\b| hurry\b)|nope|nah|wait|hold on|hang on|actually|never ?mind|not yet|scratch that|forget (?:it|that)|i mean|i meant|(?:just )?kidding|leave it|let it (?:play|be))\b"
                         r"|\S\s*[,،.…!]\s*(?:و?لا [اأ]?قول|[اأ]قول|لا لا|لا(?=\s*[,،.]|$)|لحظ[ةه]|[اأ]?قصدي|[اأ]قصد|خلاص لا|مو الحين|(?:[اأ]و )?(?:تدرين |تدري )?(?:خلاص )?بلاش)(?!\w)|\S\s+خلي?[هي]ا? كذا(?!\w)")
-# Said to somebody in the room: "Sara, turn the volume down, I'm on a call". Her mind hears what was going on and decides; the reflex doesn't obey.
+# Said to somebody in the room: "Sara, turn the volume down, I'm on a call". Claude hears it with what went on before and decides.
 TO_SOMEBODY = re.compile(r"\W*(?:(?i:hey|hi|yo|يا)\s+)?(?:(?i:mom|mum|mama|dad|baba|bro|honey|babe|habibi|habibti|guys|kids|boys|girls)|La[iy]la|Sarah?|Nour|Noura|Nora|Fatima|Maryam|Mariam|Aisha|Huda|Reem|Lama|Dana|Hessa|Maha|Hind|Amal"
                          r"|Ahmed|Ahmad|Mohammed|Muhammad|Mohamed|Khaled|Khalid|Omar|Ali|Fahad|Fahd|Saud|Saad|Faisal|Abdullah|Abdulaziz|Turki|Sultan|Nasser|Yousef|Youssef|Hassan|Hussein|Ibrahim|John|James|Mike|Michael|David|Tom|Emma|Anna|Maria|Lisa|Kate"
                          r"|ماما|بابا|يمه|يبه|حبيبي|حبيبتي|ليلى|ساره|سارة|نورة|نوره|فاطمة|مريم|عايشة|هدى|ريم|لمى|دانة|حصة|مها|هند|أحمد|احمد|محمد|خالد|عمر|فهد|سعود|سعد|فيصل|عبدالله|تركي|سلطان|ناصر|يوسف|حسن|إبراهيم)\s*[,،]\s*\S")
@@ -2525,7 +2525,7 @@ _SAYING = re.compile(r"(?i)^\W*(?:(?:and|now|so|okay|ok|oh)\W+)*(?:the bottom li
 
 
 def not_hers(text: str) -> str:
-    """Why nothing in this sentence is an order to her for now, whatever verb stands in it. Her mind hears it and decides."""
+    """Why nothing in this sentence is an order to her for now, whatever verb stands in it, or "" when it may be one. Claude decides then."""
     return "later" if _FIRST_WAIT.search(text) else "somebody else" if _TO_A_ROLE.match(text) or _ANOTHER_HELPER.match(text) else "read out" if _READ_OUT.search(text) else "a saying" if _SAYING.match(text) else ""
 
 
@@ -2538,7 +2538,7 @@ _FLIP = {"up": 1, "higher": 1, "louder": 1, "brighter": 1, "down": -1, "lower": 
 
 
 def _said_in(piece: str) -> set[int]:
-    """The number a piece of his sentence ends with, if it does."""
+    """The number that this piece of the sentence ends with, if it does."""
     words = piece.split()
     return next(({n} for k in (3, 2, 1) if len(words) >= k and (n := _number(" ".join(words[-k:]))) is not None), set())
 
@@ -2550,11 +2550,11 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
     if len(got) == 2 and got[0] == got[1] and got[0].op == "song" and got[0].args.get("swap"):
         return got[:1]                                   # "ما عجبتني، اللي بعدها": the reason and the wish
     if got[0].args.get("what") == "sleep_in" and not re.search(r"(?i)\b(?:mac|macbook|computer|laptop|timer)\b|[\u0621-\u064a]|^\W*(?:(?:ok|okay|please|hey|orbit|now)\W+)*(?:sleep|cancel)\b", text):
-        return None                                      # "I want to sleep in 30 minutes" is about himself, "can you sleep" about her
+        return None                                      # "I want to sleep in 30 minutes" is about the user, "can you sleep" about her
     if all(s.op in ("volume", "brightness") for s in got) and _NOT_THE_MAC.search(text):
         return None                                      # "the radio in the kitchen is too loud, turn it down"
     if len(got) == 1 and got[0].op in ("volume", "brightness") and "to" in got[0].args and (said := [n for x in re.split(r"[,،.;!]", text) for n in _said_in(norm(x))]) and len(set(said)) > 1 and got[0].args["to"] != said[-1]:
-        return None                                      # "الصوت ستين، كثير، خليه خمسين": which one he means in the end is not the first one
+        return None                                      # "الصوت ستين، كثير، خليه خمسين": the number taken is not the last one said
     if len(got) == 1 and got[0].op == "volume" and "by" in got[0].args and (m := _IT_UP.search(text)) and not _ABOUT_SOUND.search(text):
         rest = text[:m.start()] + text[m.end():]
         if _ABOUT_LIGHT.search(rest) and "phone" not in rest.lower():
@@ -2565,7 +2565,7 @@ def _sense(text: str, got: list[Step] | None) -> list[Step] | None:
 
 
 def match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
-    """The steps this sentence asks for, or None when it needs thinking: as he said it, then without the small words around it."""
+    """The steps this sentence asks for, or None when it needs thinking. Tried as it was said, then without the small words around it."""
     if not isinstance(text, str):
         return _matched(text, lang, ctx)
     if ONCE_THAT.search(text) or TO_SOMEBODY.match(text) or not_hers(text):
@@ -2606,14 +2606,13 @@ def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[St
 def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     """The steps this sentence asks for, or None when it needs thinking.
 
-    ctx: front_app (name), last_steps (what ran before, newest last), and optionally last_age (seconds
-    since then; without it actions.since_last() is asked).
-    """
+    ctx: front_app (name), last_steps (what ran before, newest last), last_age (seconds since then; without it actions.since_last() is asked), and what
+    _State reads besides."""
     if not isinstance(text, str) or not 0 < len(text) <= MAX_CHARS or "\n" in text.strip():
         return None
-    # "Open, um, open Notes": he looks for the word, and said it once.
+    # "Open, um, open Notes": somebody looks for the word, and means it once
     text = re.sub(r"(?i)\b((?:open|close|play|put|move|go to|show)(?: the| my)?)(?:[ ,]+(?:uh+|um+|er+|أه))*[ ,]+\1\b", r"\1", text)
-    # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one (2 s each in her mind).
+    # "Okay, now scroll down. Let me see." is one wish; after a scroll "No, go up." is the next one. Left to Claude they take 2 s each.
     text = re.sub(r"(?i)(\w)[.,]+ (?:let me (?:see|look|check)|so i can see)\W*$", r"\1", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = _IN_TIME.sub(r"set a timer for \g<n>", text)
@@ -2622,7 +2621,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     text = _HALF.sub(_whole_minutes, text) if _FOR_TIME.search(text) else _BETWEEN.sub(r"\1 to \2", text)      # an "and" inside a number parts nothing
     if (ctx or {}).get("last_steps") and getattr(ctx["last_steps"][-1], "op", "") == "scroll":
         text = re.sub(r"(?i)^\W*(?:no+\W+)+(?=(?:scroll|go|move) (?:up|down|to the)\b)", "", text)
-    # "Move it left. No, keep moving it.": the last one is what he wants.
+    # "Move it left. No, keep moving it.": the last one counts
     if re.search(r"(?i)\bmov", text) and (m := re.search(r"(?i).*[.,!?]\s+((?:keep moving|move|slide)\s[^.,!?]*\b(?:until|till|til) i (?:tell|say)\b[^.,!?]*\bstop)\W*$", text)):
         text = m[1]
     if typed := _typed(text) or _clicked(text, ctx):
@@ -2648,18 +2647,18 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     return steps
 
 
-# ---- while he is still talking ------------------------------------------------------------------------------------------------
+# ---- while the user is still talking ----
 GENTLE = {"open", "scroll", "volume", "brightness", "zoom", "appearance"}         # harmless, and easily put back
 GENTLE_WINDOW = {"left", "right", "top", "bottom", "center", "maximize", "fullscreen", "exit_fullscreen", "top_left", "top_right", "bottom_left",
                  "bottom_right", "next_display", "focus", "restore", "grow", "shrink", "shake", "wiggle", "bounce", "circle"}
-# What follows may take it back or put it off: then nothing happens before he has finished.
+# what follows may take it back or put it off: then nothing happens before the sentence is over
 _WAITS = re.compile(r"(?:no|not|nope|don'?t|never ?mind|wait|actually|or|but|unless|if|when|after|before|once|later|tomorrow|tonight|at|in \w+ (?:minutes?|hours?)|"
                     r"لا|مو|او|بس|لو|اذا|لما|بعد|قبل|بكره|بعدين|انتظر|لحظه|الساعه)\b")
 
 
 def begun(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]:
-    """The steps she can already do while he is still speaking: whole commands at the start of his sentence that he has left
-    behind him ("open Safari and then ..."). Only gentle ones, and nothing when the next words could change their meaning."""
+    """The steps she can already do while the user is still speaking: whole commands at the start of the sentence, with more words behind them ("open
+    Safari and then ..."). Only gentle ones, and nothing when the next words could change their meaning."""
     parts = _clauses(text) if isinstance(text, str) and len(text) <= MAX_CHARS else None
     if not parts or len(parts) < 2 or TO_SOMEBODY.match(text) or not_hers(text) or any(_WAITS.match(x) for x in parts[1:]) or len(parts[-1].split()) < 2 and len(parts) == 2:
         return []

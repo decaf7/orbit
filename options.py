@@ -1,7 +1,7 @@
-"""What he chose, and where everything of hers lies. The lowest file: it imports nothing else of Orbit.
+"""The user's choices, and where Orbit's files lie. The lowest file: it imports nothing else of Orbit.
 
-His choices are in ~/.orbit/settings.json, for example {"silent": true, "obsidian": "auto", "model": "sonnet"}. Two programs write there, the app and
-her tools: both through change_settings(). ORBIT_HOME puts all of it into another folder, for the tests.
+The choices are in ~/.orbit/settings.json, for example {"silent": true, "obsidian": "auto", "model": "sonnet"}. The app and Claude's
+tools both write there, through change_settings(). ORBIT_HOME puts everything into another folder, for the tests.
 """
 
 from __future__ import annotations
@@ -16,17 +16,17 @@ import time
 from pathlib import Path
 
 if not os.environ.get("ORBIT_HOME") and Path(sys.argv[0] or ".").resolve().parent == Path(__file__).resolve().parent / "tests":
-    os.environ["ORBIT_HOME"] = tempfile.mkdtemp(prefix="orbit-test-")      # no test ever reaches his real files or the stop signal of the Orbit he is using
-WORKDIR = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")   # ORBIT_HOME: tests, so they never touch his
-HALT = WORKDIR / "halt"        # its time is the last moment he said stop
-TURN = WORKDIR / "asked"       # its time is when he last asked for something new
+    os.environ["ORBIT_HOME"] = tempfile.mkdtemp(prefix="orbit-test-")      # no test ever reaches the user's real files, or the stop signal of an Orbit in use
+WORKDIR = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
+HALT = WORKDIR / "halt"        # its time is the last moment the user said stop
+TURN = WORKDIR / "asked"       # its time is when the user last asked for something new
 
 
 TALK = WORKDIR / "talking"     # its time is when somebody was last heard talking
 
 
 class Patient:
-    """What she prints goes into a file. On a full disk a line of it is lost, never the step that wanted to write it (her whole loop ended with it)."""
+    """What Orbit prints goes into a file. On a full disk a line of it is lost, never the step that wanted to write it."""
 
     beside = None                      # second_log(): the same lines once more, in the program that is Orbit herself
 
@@ -59,9 +59,9 @@ def patient_log() -> None:
 
 
 def second_log(folder: Path) -> Path | None:
-    """The app empties agent.log before any of this code runs. When she crashed or was killed, what led to it was gone with the next start: only a proper end keeps
-    the log. So her lines are written a second time, and a crash of Python itself adds where it was. A proper end takes the second one away
-    (first_log_kept); if one is still here, she ended without closing. It is put with the others then, and this gives its new name."""
+    """A second copy of the log. The app empties agent.log at every start and only a proper end keeps it, so after a crash nothing would say why.
+    Python's own crash report goes in here too. A proper end removes this copy (first_log_kept); one that is still here is put with the
+    others, and this gives its new name."""
     import faulthandler
     try:
         folder.mkdir(exist_ok=True)
@@ -69,7 +69,7 @@ def second_log(folder: Path) -> Path | None:
         if now.exists() and now.stat().st_size:
             found = folder / time.strftime("agent-%Y-%m-%d-%H%M%S-cut.log", time.localtime(now.stat().st_mtime))
             now.replace(found); cut_log(found)
-            for f in sorted(folder.glob("agent-*-cut.log"))[:-10]:             # one that crashes at every start fills no disk
+            for f in sorted(folder.glob("agent-*-cut.log"))[:-10]:             # one that crashes at every start must not fill the disk
                 f.unlink()
         f = os.fdopen(os.open(now, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", buffering=1, encoding="utf-8", errors="replace")
         faulthandler.enable(f)
@@ -90,7 +90,7 @@ def first_log_kept(folder: Path) -> None:
 
 
 def cut_log(path: Path, most: int = 2_000_000) -> Path:
-    """Before a log is opened: one that has grown too long keeps only its newest half."""
+    """Before a log is opened: one that has grown too long keeps only its newest part, half of `most`."""
     try:
         if path.stat().st_size > most:
             end = path.read_bytes()[-most // 2:]
@@ -101,7 +101,7 @@ def cut_log(path: Path, most: int = 2_000_000) -> Path:
 
 
 def talking(quiet: float = 2.5) -> bool:
-    """Somebody talks right now, or did a moment ago and waits for her answer. Heavy work holds its breath then."""
+    """Somebody talks right now, or did a moment ago and waits for the answer. Heavy work waits then."""
     try:
         return 0 <= time.time() - os.stat(TALK).st_mtime < quiet
     except OSError:
@@ -115,7 +115,7 @@ def heard_talk() -> None:
         pass
 
 
-HURRY = WORKDIR / "hurry"       # there while he wants this one task done faster
+HURRY = WORKDIR / "hurry"       # there while the user wants this one task done faster
 
 
 def hurry(on: bool) -> None:
@@ -133,12 +133,12 @@ def hurrying() -> bool:
         return False
 
 
-PACE = {"careful": 1.6, "fast": 0.72}       # how long her pointer and her typing take, against the normal pace
+PACE = {"careful": 1.6, "fast": 0.72}       # how long the pointer and the typing take, against the normal pace
 
 
 def typing_mode() -> str:
-    """How text gets into a field. fast (what she does unless told otherwise): at once. normal: letter by letter like a person. careful: the same,
-    slow enough to follow. His own choice wins; the careful Pace in her menu means careful typing too."""
+    """How text gets into a field. fast (the default): at once. normal: letter by letter like a person. careful: the same, slow enough to
+    follow. A chosen setting wins over the Pace in the menu, where careful means careful typing too; "faster!" wins over both."""
     now = load_settings()
     if hurrying():
         return "fast"
@@ -146,19 +146,19 @@ def typing_mode() -> str:
 
 
 def pace(hurry: float = 0.62) -> float:
-    """The Pace in her menu. "Faster!", said for one task, wins."""
+    """The Pace in the menu. "Faster!", said for one task, wins."""
     return hurry if hurrying() else PACE.get(str(load_settings().get("speed")), 1.0)
 
 
-INTERPRET = WORKDIR / "interpret"          # there while she interprets between two people; its time is the last sentence
+INTERPRET = WORKDIR / "interpret"          # there while Orbit interprets between two people; its time is the last sentence
 
 
-# Something new on his Mac only when he said so himself: "install it", "download X", or a yes to her question about it. "Do it now" about something else is none.
-MAY_INSTALL = WORKDIR / "may_install"                 # its time is when he last said it
+# Something new is installed only when the user said so: "install it", "download X", or a yes to Orbit's question about it. "Do it now" about something else is no permission.
+MAY_INSTALL = WORKDIR / "may_install"                 # its time is when that was last said
 _GET = re.compile(r"(?i)\b(?:re-?)?install(?:ing)?\b|\bdownload(?:ing)?\b|\bset (?:it|that|this) up\b|\bset up (?!(?:an?|my|the|our|this|some)\b)\w+|\bput (?:it|that|this|\w+(?: \w+){0,3}) on (?:my|this|the) (?:mac|computer|laptop)\b"
                   r"|\b(?:get|grab|add) (?:me |us )?(?:the |an? )?(?:\w+ ){0,3}(?:app|program|software)\b|\bupdate (?!(?:me|my|the|your|our|us|it|him|her|them|this|that|on)\b)\w+|(?:^|[\s،.])(?:و|ف)?(?:ثبت|حمل|نزل|ركب|سطب)(?:ي|يه|يها|ه|ها|وه|لي|يلي|هالي|هولي)?(?=$|[\s،.؟?!])(?!\s+(?:ال|على)?\s*(?:صوت|اضاء|إضاء|سطوع|شاش|نافذ|تحت))|تثب(?:ت|يت)|تنزيل|تحميل")
 _NOT_GET = re.compile(r"(?i)\b(?:don'?t(?! have)|do not(?! have)|never|didn'?t|did not|no need to|stop|cancel|without|not(?! have)|un)\b[^,،.;]{0,30}?(?:install|download)|\bwhy\b.{0,40}(?:install|download)|(?:لا|ما|مو|ليش|وقف|الغ)\S*\s.{0,20}?(?:ثبت|حمل|نزل|تثب|تنزيل|تحميل)")
-# How she offers it herself: "Shall I get it for you?", "تبيني أثبته لك؟". Only ever read together with his yes.
+# How Orbit offers it: "Shall I get it for you?", "تبيني أثبته لك؟". Only ever read together with the user's yes.
 _OFFER = re.compile(r"(?i)\b(?:get|grab|fetch|add) (?:it|that|this|them) for you\b|\bput (?:it|that|this|\w+(?: \w+){0,3}) on (?:your|this|the) (?:mac|computer|laptop)\b"
                     r"|(?:^|[\s،.])(?:و|ف)?[أاتن]?(?:ثبت|نزل|حمل|ركب|سطب)(?:ه|ها|هم|لك|ه لك|ها لك)?(?=$|[\s،.؟?!])(?!\s+(?:ال|على)?\s*(?:صوت|اضاء|إضاء|سطوع|شاش|نافذ|تحت))")
 _YES = re.compile(r"(?i)\W*(?:(?:oh|ok|okay|uh|um|please|orbit)\W+)*(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|go for it|do it|do that|please do|of course|absolutely|why not|fine|"
@@ -166,7 +166,7 @@ _YES = re.compile(r"(?i)\W*(?:(?:oh|ok|okay|uh|um|please|orbit)\W+)*(?:yes|yeah|
 
 
 def about_install(text: str, she_said: str = "") -> None:
-    """Every sentence of his: does it allow an install, take it back, or say nothing about it?"""
+    """Read every sentence of the user: does it allow an install, take it back, or say nothing about it?"""
     try:
         if _NOT_GET.search(text) or re.match(r"(?i)\W*(?:no|nope|cancel|stop|لا|وقف|الغ)\b", text) and not _GET.search(text):
             MAY_INSTALL.unlink(missing_ok=True)
@@ -182,12 +182,12 @@ def _allow(said: str) -> None:
 
 
 def clicked_install(name: str) -> None:
-    """A click on the button that installs it is his word as well."""
+    """A click on the button that installs it is permission as well."""
     _allow(f"install {name}")
 
 
 def may_install(name: str = "") -> bool:
-    """An app he named may be installed; "install it" and "yes" count for one."""
+    """The app named may be installed for 20 minutes; an "install it" or "yes" without its name counts for one app only."""
     try:
         if not -60 < time.time() - MAY_INSTALL.stat().st_mtime < 20 * 60:
             return False
@@ -211,12 +211,12 @@ def interpret(on: bool) -> None:
 
 
 def halted(since: float) -> bool:
-    """Has he said stop after this moment? Asked before every movement of the mouse, by everything that has hands."""
+    """Was stop said after this moment? Asked before every movement of the mouse, by everything that has hands."""
     try:
         said, now = os.stat(HALT).st_mtime, time.time()
         if since > now + 1:                         # still to come: the clock was set back in the middle of it
             return said > since or now - 60 < said <= now + 1
-        return since < said <= now + 1              # a stop that is still to come is one from before the clock was set back: it stops nothing new
+        return since < said <= now + 1              # a stop still to come is from before the clock was set back: it stops nothing new
     except OSError:
         return False
 
@@ -228,7 +228,7 @@ def halt_now() -> None:
 
 
 def hands_wait(every: float = 2.0, _last=[0.0]) -> None:
-    """Her hands stand still for him (he uses the Mac) and are fine: her mind, in another process, must not take that for a tool that hangs."""
+    """Orbit's hands wait because the user is at the Mac. Claude's process must not take that for a tool that hangs."""
     if time.time() - _last[0] >= every:
         _last[0] = time.time()
         try:
@@ -256,7 +256,7 @@ def load_settings() -> dict:
         return {}
     except (OSError, ValueError) as e:
         print(f"✗ Ignoring {SETTINGS} ({e}).")
-        try:                    # the next thing she saves writes a new file: what he had in this one must not be gone with it
+        try:                    # the next save writes a new file: what was in this one must not be lost
             kept = SETTINGS.with_suffix(f".broken-{int(SETTINGS.stat().st_mtime)}")
             if isinstance(e, ValueError) and not kept.exists():
                 kept.write_bytes(SETTINGS.read_bytes())
@@ -274,14 +274,14 @@ def load_settings() -> dict:
     return {k: v for k, v in data.items() if k not in odd}
 
 
-# What a setting must be, where another kind would stop her at the start. The file can be written by hand.
+# What a setting must be, where another kind would stop Orbit at the start. The file can be written by hand.
 _SHAPE = {"voice_en": dict, "voice_ar": dict, "effort": str, "model": str, "speed": str, "typing": str, "owner": str, "owner_ar": str, "obsidian": (str, bool)}
 _told_odd: set[str] = set()
 
 
 def change_settings(new: dict, drop: tuple = ()) -> dict:
-    """The one way into settings.json, for the app and for her tools: read, change only these, swap in a whole new file. The lock is for both programs, so
-    that neither writes over what the other has just changed. A file that is there but can't be read is left alone (OSError). Returns what holds now."""
+    """The one way into settings.json, for the app and the tools: read, change only these, swap in a whole new file. The lock keeps one program
+    from writing over what the other has just changed. A file that is there but can't be read is left alone (OSError). Returns what holds now."""
     import fcntl
     SETTINGS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with open(SETTINGS.with_suffix(".lock"), "a") as gate:
@@ -289,7 +289,7 @@ def change_settings(new: dict, drop: tuple = ()) -> dict:
         now = load_settings()                              # a broken file is kept beside it, see there
         if SETTINGS.exists():
             try:
-                raw = json.loads(SETTINGS.read_text())     # what counts as not set stays in his file as he wrote it
+                raw = json.loads(SETTINGS.read_text())     # what counts as not set stays in the file as it was written
                 now = {k.replace("-", "_"): v for k, v in raw.items()} | now if isinstance(raw, dict) else now
             except ValueError:
                 pass
@@ -352,15 +352,15 @@ Obsidian: the user's notes are the Obsidian vault "{name}" at {vault}.
   names). Ask before deleting, renaming or rewriting a whole note."""
 
 
-MEMORY = WORKDIR / "memory.md"   # what the agent has learned about the user; it can edit this
+MEMORY = WORKDIR / "memory.md"   # notes about the user that Claude may edit (mind.py); what Orbit was told to remember is in LEARNED
 
 
-LEARNED = WORKDIR / "learned.md"          # what she was told to remember, in plain words: the owner can read and change it
+LEARNED = WORKDIR / "learned.md"          # what Orbit was told to remember, in plain words: the user can read and change it
 
 
 NAME = "Orbit"
-MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6"}   # the two the user chose; he alone switches
-RULES = WORKDIR / "rules.md"             # his standing instructions ("from now on ..."); he can edit it
+MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6"}   # only the user switches
+RULES = WORKDIR / "rules.md"             # the user's standing instructions ("from now on ..."); can be edited by hand
 REMINDERS = WORKDIR / "reminders.json"
 
 
@@ -368,7 +368,7 @@ PERSON = ("owner", "owner_ar", "pronoun")
 
 
 def person() -> dict[str, str]:
-    """Who she works for. The name is also kept in person.json, so that a damaged or emptied settings.json never makes her ask again."""
+    """Who Orbit works for. The name is also kept in person.json, so that a damaged or emptied settings.json never makes her ask again."""
     s = load_settings()
     if not str(s.get("owner") or "").strip():
         try:
@@ -405,7 +405,7 @@ _NO_NAME = set("back later when if a an the it that this not now again anything 
 
 
 def name_in(text: str) -> str:
-    """The name in "my name is ..." or "اسمي ...", or "". Anything less clear is left to her mind, which saves it with call_me."""
+    """The name in "my name is ..." or "اسمي ...", or "". Anything less clear is left to Claude, which saves it with call_me."""
     m = _NAMED.search(text)
     name = (m["en"] or m["ar"]).strip("'\u2019-") if m else ""
     if not name or name.split()[0].lower() in _NO_NAME:
@@ -414,23 +414,23 @@ def name_in(text: str) -> str:
 
 
 def owner() -> str:
-    """The name of the person she works for; empty until she has asked."""
+    """The name of the person Orbit works for; empty until she has asked."""
     return person().get("owner", "")
 
 
 def theirs(text: str) -> str:
-    """Her rules and tools were written about Dev. Everybody else's Orbit reads its own person's name there."""
+    """Rules and tools are written with the maker's name. Here it becomes the name of this Mac's user."""
     name = owner()
     return text if name == "Dev" else re.sub(r"\bDev\b", lambda _: name or "the user", text)
 
 
 def is_maker() -> bool:
-    """This Mac belongs to the one who made her. A name can't tell: anybody may be called Dev. "maker": true in settings.json, and only there."""
+    """This Mac belongs to Orbit's maker. A name can't tell, others may have the same one: "maker": true in settings.json, and only there."""
     return load_settings().get("maker") is True
 
 
 def person_section() -> str:
-    """For anyone but her maker: all her rules are written about Dev, so she is told who that is here."""
+    """Who the person at this Mac is, because all the rules are written about the maker: for the maker, for a namesake, for everybody else."""
     s = person()
     o = s.get("owner", "")
     if is_maker():
@@ -565,8 +565,8 @@ runs underneath you; if someone sincerely asks, say that you run on a large lang
 
 
 def _short_index(text: str) -> str:
-    """The brain's index as the names of its notes, those of one project on one line: enough to find a note, and she reads the
-    note itself when it matters. A few words about each cost three times as much, in every single request."""
+    """The brain's index as the names of its notes, those of one project on one line: enough to find a note and read it. A few words
+    about each would cost three times as much, in every single request."""
     groups: dict[str, list[str]] = {}
     for file in re.findall(r"^- \[[^\]]+\]\(([^)]+)\)", text, re.M):
         parts = file.removesuffix(".md").split("_")
@@ -577,7 +577,7 @@ def _short_index(text: str) -> str:
 
 
 def shelf() -> Path | None:
-    """The folder of notes her own note lies in, when the owner linked it there and that folder has an index (MEMORY.md): then she knows those notes too."""
+    """The folder of notes learned.md lies in, when the user linked it there and that folder has an index (MEMORY.md): then Orbit knows those notes too."""
     try:
         at = LEARNED.resolve().parent if LEARNED.is_symlink() else None
         return at if at and (at / "MEMORY.md").is_file() else None
@@ -586,8 +586,8 @@ def shelf() -> Path | None:
 
 
 def memory_now() -> str:
-    """What she has learned. It goes in front of the first words of a new conversation, never into her instructions: one new line there
-    and all 11,000 tokens of them had to be paid for afresh at every second new start."""
+    """What Orbit has learned. It goes in front of the first words of a new conversation, never into her instructions: one new line there and
+    all 11,000 tokens of them are paid for afresh."""
     try:
         learned = LEARNED.read_text().strip()
         if learned.startswith("---"):
@@ -623,7 +623,7 @@ delete these notes. """ if at else ""
 
 
 def rules_section() -> str:
-    """His standing instructions, for her system prompt."""
+    """The user's standing instructions, for the system prompt."""
     try:
         rows = [r for r in RULES.read_text().splitlines() if r.startswith("- ")][:40]
     except OSError:

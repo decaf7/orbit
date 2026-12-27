@@ -1,5 +1,5 @@
-"""A row of steps he stopped in the middle: what was done, what was under way, what never began. Written before every step, so it is
-still there when the hands were stopped, or the program behind them died. What she types is not in it, only how long it was."""
+"""A row of steps stopped in the middle: what was done, what was under way, what never began. Written before every step, so it is
+still there when the hands were stopped or their program died. Typed text is not in it, only how long it was."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import time
 from options import WORKDIR
 
 FILE = WORKDIR / "halfway.json"
-KEEP = 900.0                    # seconds: after that the screen has moved on, and so has he
+KEEP = 900.0                    # seconds: after that the screen has moved on, and so has the user
 
 
 def label(verb: str, v, o: dict) -> str:
@@ -21,7 +21,7 @@ def label(verb: str, v, o: dict) -> str:
 
 
 def step(x) -> str:
-    """One step as she sends it, {"press": "Save"}, in the same words."""
+    """One step as Claude sends it, {"press": "Save"}, in the same words."""
     if not isinstance(x, dict) or not x:
         return str(x)[:40]
     verb = next(iter(x))
@@ -36,11 +36,11 @@ def at(labels: list[str], n: int, states: list[str] | None = None) -> None:
             json.dump({"steps": labels, "at": n, "how": states or [], "t": time.time(), "pid": os.getpid()}, f, ensure_ascii=False)
         os.replace(tmp, FILE)
     except OSError:
-        pass                    # without it she only looks more carefully afterwards
+        pass                    # without it Claude only looks more carefully afterwards
 
 
 def over() -> None:
-    """The row came to its own end, well or not: she was told how."""
+    """The row came to its own end, well or not: Claude was told how."""
     try:
         if json.loads(FILE.read_text()).get("pid") == os.getpid():
             FILE.unlink(missing_ok=True)
@@ -49,7 +49,7 @@ def over() -> None:
 
 
 def told() -> str:
-    """For her mind, once: how far she got."""
+    """For Claude, once: how far the row got."""
     try:
         d = json.loads(FILE.read_text())
         FILE.unlink(missing_ok=True)

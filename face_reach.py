@@ -1,7 +1,8 @@
-"""Where her hands go when they really do something on the screen: writing and painting with a brush, holding a window, carrying it.
+"""Where her hands go when they do something on the screen: writing and painting with a brush, holding a window, carrying it.
 
-She flies along beside the work and her arm reaches the last bit; the hand itself is exactly at the tip of the brush, or on the
-edge of the window, in every picture."""
+She flies along beside the work and her arm reaches the last bit. The hand itself is exactly at the tip of the brush, or on
+the edge of the window, in every picture.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from face_bones import brush
 from face_hands import f
 from face_motion import clamp, smooth
 
-HOLD_S = 90.0                    # she lets go of a window by herself after this
+HOLD_S = 90.0                    # seconds after which she lets go of a window by herself
 LOOK_S = 0.05                    # how often she looks where the window she holds is
 
 
@@ -55,7 +56,8 @@ class Reach:
             self.grip = None
             return None
         x, y = window_moves.spot(g["way"], g["at"], g["to"], (now - g["t0"]) / g["secs"], area)
-        if now > end + 0.15 and g["wid"]:                  # only held: he may move it himself, and her hands stay on it
+        # only held: the user may move it, and her hands stay on it
+        if now > end + 0.15 and g["wid"]:
             if now - g["looked"] > LOOK_S:
                 g["looked"], g["live"] = now, bounds(g["wid"])
                 if g["live"] is None:
@@ -87,7 +89,7 @@ class Reach:
         ax, ay, aw, ah = area
         if tip:
             x, y, rgb, _ = tip
-            # she stays below and beside her hand, so that what she writes is never behind her
+            # she stays below and beside her hand, so that she never covers what she writes
             if x + 3.7 * r > ax + aw and self.side < 0:
                 self.side = 1
             elif x - 3.7 * r < ax and self.side > 0:
@@ -127,7 +129,7 @@ class Reach:
             mid, y, w = what
             wide = min(2.15 * r, w / 2 - 8)
             hands = {}
-            for side in (1, -1):                                    # her fingers over its upper edge, their backs to him
+            for side in (1, -1):                                    # her fingers over its upper edge, their backs to the user
                 x_, y_ = (mid + side * wide - body.at[0]) / r * side, (y - body.at[1]) / r - 0.10
                 hands[side] = (0.8 + (x_ - 0.8) * come, 0.1 + (y_ - 0.1) * come, math.pi - 0.12, f("36666"), 0.15, math.pi, 0.35), None
         self.limbs.doing = hands

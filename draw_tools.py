@@ -1,6 +1,6 @@
 """The tools she draws with: the pencil in any app, Krita, marks and a brush on the see-through layer, whole pictures, handwriting.
 
-register(mcp, core) adds them to her tool server. NAMES lists them for anyone who needs to know which exist.
+register(mcp, core) adds them to her tool server. NAMES lists them for other files.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pathlib import Path
 import anyio
 
 import face_brush      # her brush on the see-through layer
-import krita_painting        # Krita
+import krita_painting
 import live_brush
 import media_tools
 import pictures
@@ -26,7 +26,7 @@ from options import halted
 from overlay_client import shapes_to_logical
 
 NAMES = ("pencil", "paint", "annotate", "screen_brush", "artist", "write_on_screen")
-_core = None            # the running tool server: its hands, its eyes, its overlay. Looked up at each use, so that there is only one of each
+_core = None            # the running tool server with its hands, its eyes and its overlay; looked up at each use, so that there is only one of each
 
 CLOSED = ("circle", "ellipse", "rectangle", "triangle", "diamond", "path")      # shapes with an inside
 
@@ -84,7 +84,7 @@ def _round(mx: float, my: float, rx: float, ry: float, parts: int) -> list[list[
 
 
 def _edge(shape: dict) -> list[list[list[float]]]:
-    """The outline of a shape as pencil lines, in picture positions."""
+    """The outline as pencil lines, in picture positions."""
     shape = sketch.plain_shape(shape)
     kind, num = shape.get("type"), lambda name, other: float(shape.get(name, other))
     left, top = num("x", 0), num("y", 0)
@@ -103,7 +103,7 @@ def _edge(shape: dict) -> list[list[list[float]]]:
         return [[[left, top], [right, bottom]]]
     if kind == "arrow":
         length = math.hypot(right - left, bottom - top) or 1.0
-        ux, uy = (right - left) / length, (bottom - top) / length            # the way it points
+        ux, uy = (right - left) / length, (bottom - top) / length
         barb = lambda side: [right - 14 * ux - side * 8 * uy, bottom - 14 * uy + side * 8 * ux]
         return [[[left, top], [right, bottom]], [barb(1), [right, bottom], barb(-1)]]
     midx, midy = (left + right) / 2, (top + bottom) / 2
@@ -139,7 +139,7 @@ def pencil(shapes: list[dict], screenshot_after: bool = True) -> list | str:
     with _core._hands() as stop:
         for st in strokes:
             while len(st) >= 2:
-                if _core.touched.is_set():        # he needs the mouse: he gets it, and she goes on only if the page is still there
+                if _core.touched.is_set():        # the user needs the mouse and gets it; she goes on only if the page is still there
                     _core._step_aside(stop, _core._page)
                 if stop.is_set():
                     raise HandsOff("called off")
@@ -239,8 +239,8 @@ def screen_brush(strokes: list[dict], seconds: int = 0, clear_first: bool = True
         raise HandsOff("called off")
     _core.ov.status("acting", "Drawing on your screen")
     _core.ov.brush(out, seconds=max(0, min(int(seconds or 0), 3600)), clear=clear_first)
-    early = live_brush.left(os.environ.get("OVERLAY_SOCK", ""), len(out))      # most of it was painted while she was still writing it
-    if stop.wait((face_brush.lasts(out, face_brush.timing(out)) if early is None else early) + 0.4):     # she is busy until it is there, so "stop" still means this
+    early = live_brush.left(os.environ.get("OVERLAY_SOCK", ""), len(out))      # most of it was painted while Claude was still writing the strokes
+    if stop.wait((face_brush.lasts(out, face_brush.timing(out)) if early is None else early) + 0.4):     # she counts as busy until all of it is there, so that "stop" still means this
         _core.ov.clear()
         raise HandsOff("called off")
     return f"Sent {len(out)} strokes to his screen" + (f"; they go after {seconds} s." if seconds else "; they stay until cleared.")
@@ -336,7 +336,7 @@ def write_on_screen(text: str, x: float | None = None, y: float | None = None, s
 
 
 def register(mcp, core) -> tuple[str, ...]:
-    """core: mac_mcp as it runs; it is started as a program, so importing it here would make a second one."""
+    """core: mac_mcp as it runs. It is started as a program, so importing it here would make a second one."""
     global _core
     _core = core
     for name in NAMES:

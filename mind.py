@@ -1,8 +1,8 @@
-"""Her mind: one long-lived headless Claude Code process on Dev's own login.
+"""Orbit's mind: one long-lived headless Claude Code process on the user's own login.
 
     m = Mind(emit, overlay, (1280, 827), model="opus", effort="low", silent=False, vault=None)
     m.ask("open my mail and read the last one")   -> 1    a new turn
-    m.ask("no wait, the one before that")         -> 1    he spoke mid-task: it steers turn 1
+    m.ask("no wait, the one before that")         -> 1    said while it works: it steers turn 1
     m.interrupt()                                         stop now, stay alive, keep the conversation
 
 Events, in order, from one thread of their own (so a handler may call back into Mind):
@@ -12,16 +12,15 @@ Events, in order, from one thread of their own (so a handler may call back into 
     {"ev":"done","id":n,"text":str,"status":"ok"|"silent"|"interrupted"|"error"}
 Every turn gets exactly one `done`, whatever happens to the process, and nothing after it.
 
-Mind(..., tools=False, twin=m) is the half of her that keeps talking while `m` works: same person, no hands. Its
-events carry "side": True and its ids never meet those of the first one. `twin` lets it know what those two just said.
+Mind(..., tools=False, twin=m) is the half of her that keeps talking while `m` works: the same person without hands. Its events carry
+"side": True, its ids never meet those of `m`, and `twin` tells it what was said there.
 
-She sends nothing on her own: a request happens only because of something Dev said or typed (his allowance).
+Each request uses up the user's allowance, so one is only made for something that was said or typed. The exception is PROVE: after steps
+nobody looked at, she is asked once to check them.
 
-How it keeps count: each message carries its own id, and the process reports when it picks a message up
-("started"), drops it ("cancelled"), and when a run ends ("result"). A turn is over when nothing of it is
-running and nothing of it is still waiting. So a message that lands just as a turn ends is simply
-answered as the turn's next leg: never lost, never answered twice.
-"""
+Each message carries its own id. The process reports when it picks a message up ("started"), drops it ("cancelled"), and when a run ends
+("result"). A turn is over when nothing of it runs and nothing of it waits, so a message that lands just as a turn ends is answered as its
+next leg: not lost and not answered twice."""
 
 from __future__ import annotations
 
@@ -49,15 +48,15 @@ from options import cut_log, load_settings, BIN, LEARNED, MEMORY, MODELS, RULES,
 HERE = Path(__file__).resolve().parent
 WHILE_WORKING = "[he said this while you were working]"
 
-# ---- what she may touch (jobs.py uses the same rules) -----------------------------------------------
+# ---- what she may touch (jobs.py uses the same rules) ----
 NEVER = ("sudo", "dd", "mkfs", "diskutil", "shutdown", "reboot", "halt", "csrutil")      # not even with a yes
 DENY = [f"Bash({program}:*)" for program in NEVER]
 TOOLS = "Bash,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,ToolSearch"      # for background jobs
-HERS = "Bash,Read,Edit,Write,WebSearch,WebFetch,ToolSearch"                  # in talk every tool is read again with every sentence; the shell searches as well
+HERS = "Bash,Read,Edit,Write,WebSearch,WebFetch,ToolSearch"                  # each of these is sent again with every sentence, so Glob and Grep are left out: the shell can search
 
 
 def cli_version() -> tuple[int, ...]:
-    """Which Claude Code this is, read from where it lies (starting it would cost half a second); () when that doesn't say."""
+    """The version of Claude Code, read from its files because starting it takes half a second; () when they don't say."""
     here = Path(os.path.realpath(find_cli()))
     if m := re.search(r"/versions/(\d+)\.(\d+)\.(\d+)", str(here)):
         return tuple(map(int, m.groups()))
@@ -70,20 +69,21 @@ def cli_version() -> tuple[int, ...]:
 
 
 def guards() -> str:
-    """What looks at a command before it runs: no home-made typing scripts, and a click on Allow for the risky ones (safety.py).
-    Who has watched her long enough can put "ask_before_risky": false in settings.json."""
+    """Hooks that look at a command before it runs: no home-made typing scripts, and the user is asked about risky ones (safety.py).
+    "ask_before_risky": false in settings.json switches the question off."""
     def look(script: str, seconds: int) -> dict:
         return {"type": "command", "timeout": seconds, "command": f"{shlex.quote(sys.executable)} -I {shlex.quote(str(HERE / script))}"}
     before = [{"matcher": "Bash|Write|Edit", "hooks": [look("typing_guard.py", 5)]}]
     if load_settings().get("ask_before_risky") is not False:
         ask = look("confirm_hook.py", 90)
-        if cli_version() >= (2, 1, 295):            # Claude Code runs the command when its check can't start or takes too long, unless it is told not to; older ones don't know the word
+        # without onFailure Claude Code runs the command when this check can't start or takes too long; versions before this one don't know the word
+        if cli_version() >= (2, 1, 295):
             ask["onFailure"] = "block"
         before.append({"matcher": "Bash|WebFetch", "hooks": [ask]})
-    return json.dumps({"disableAllHooks": False, "hooks": {"PreToolUse": before}})        # said here it counts more than a settings file that somebody puts into her folder
+    return json.dumps({"disableAllHooks": False, "hooks": {"PreToolUse": before}})        # given on the command line this counts more than a settings file that somebody puts into her folder
 
 
-# Sign-ins of his programs, his messages and his mail; safety.KEYS asks about the same ones in the shell. No blanks in here: a star stands for one.
+# Sign-ins of other programs, messages and mail; safety.KEYS asks about the same ones in the shell. A blank isn't allowed here: a star stands for it.
 PRIVATE = ("Library/Application*Support/com.vercel.cli/auth.json", ".vercel/auth.json", ".config/stripe/**", ".config/gh/**", ".config/gcloud/**", ".npmrc", ".pypirc", ".claude.json", ".claude/.credentials.json", ".git-credentials", ".docker/config.json", ".kube/**", ".azure/**", ".password-store/**",
            "Library/Messages/**", "Library/Mail/**", "Library/Cookies/**", "Library/Safari/**", "Library/Containers/net.whatsapp.WhatsApp/**", "Library/Group*Containers/group.net.whatsapp.WhatsApp.shared/**")
 
@@ -92,9 +92,9 @@ def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list
     """(allowed, denied) rules. "dontAsk" refuses everything that is not allowed; "//abs/path" is an absolute path."""
     allow = ["Bash", *(["mcp__mac"] if hands else []), "Read", "Glob", "Grep", "WebSearch", "WebFetch", "Edit", "Write",
              f"Edit(/{MEMORY})", f"Edit(/{LEARNED})"]
-    # Off limits: the coding assistant's own settings and memory (hers go through the remember tool).
+    # not to be edited: Claude Code's own settings and memory (hers go through the remember tool), and the files that protect the user from her
     home = Path.home()
-    own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**", "/Applications/Orbit.app/**", f"{home}/Applications/Orbit.app/**", f"{WORKDIR}/**/.claude/**", "/**/.git/hooks/**",       # and what guards him from her
+    own = [f"{home}/.claude/**", str(SETTINGS), str(WORKDIR / "guarded.jsonl"), *{str(RULES), str(RULES.resolve())}, f"{HERE}/**", f"{home}/Library/LaunchAgents/**", f"{home}/.ssh/**", "/Applications/Orbit.app/**", f"{home}/Applications/Orbit.app/**", f"{WORKDIR}/**/.claude/**", "/**/.git/hooks/**",
            *(f"{home}/{f}" for f in (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile"))]
     deny = [*DENY, *(f"{tool}(/{p})" for p in own for tool in ("Edit", "Write")),
             *(f"Read(/{home}/{p})" for p in (".ssh/**", ".aws/**", ".gnupg/**", ".netrc", "Library/Keychains/**", *PRIVATE)),
@@ -108,11 +108,11 @@ def permissions(vault: Path | None, hands: bool = True) -> tuple[list[str], list
 def find_cli() -> str:
     return shutil.which("claude") or next(
         (p for p in (str(Path.home() / ".local/bin/claude"), str(Path.home() / ".npm-global/bin/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude")
-         if os.access(p, os.X_OK)), "claude")   # the Desktop launcher has a short PATH
+         if os.access(p, os.X_OK)), "claude")   # an app started from the Desktop has a short PATH
 
 
 def own_login() -> dict[str, str]:
-    """This process's environment without what would make Claude Code use a key or think it was started by another one."""
+    """Our environment without what would make Claude Code use an API key or think that another Claude Code started it."""
     env = os.environ.copy()
     for name in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         env.pop(name, None)
@@ -120,20 +120,20 @@ def own_login() -> dict[str, str]:
 
 
 def child_env(vault: Path | None = None, **extra: str) -> dict[str, str]:
-    env = own_login()                     # she runs on the owner's own login
+    env = own_login()                     # she runs on the user's own login
     env.pop("ORBIT_JOBS_SOCK", None)
     env.update({
-        # Rules meant for coding (~/CLAUDE.md) would slip into her head from the folder above hers.
+        # rules meant for coding (~/CLAUDE.md) would reach her from the folder above hers
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",
-        # Long work belongs to jobs.py; a command finishing in the background would start turns nobody asked for.
+        # long work belongs to jobs.py; a command that ends in the background would start a turn nobody asked for
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
         "ENABLE_TOOL_SEARCH": "true",     # rare tools are looked up when needed (mac_mcp.EVERYDAY are always there)
-        "BASH_MAX_OUTPUT_LENGTH": "8000",  # one careless command once put 24,000 letters into every request after it
-        "CLAUDE_CODE_MAX_RETRIES": "3",   # ten retries are minutes of silence; three are a few seconds
+        "BASH_MAX_OUTPUT_LENGTH": "8000",  # what a command prints stays in every request after it
+        "CLAUDE_CODE_MAX_RETRIES": "3",   # the usual ten are minutes of silence, three a few seconds
         **extra})
     if vault:
-        env["PATH"] = f"{BIN}:{env.get('PATH', '')}"   # `obsidian` = the guarded wrapper
+        env["PATH"] = f"{BIN}:{env.get('PATH', '')}"   # `obsidian` is the guarded wrapper
     return env
 
 
@@ -141,19 +141,19 @@ JOBS_SOCK = ""   # set by jobs.Jobs when it listens somewhere else
 
 
 def jobs_sock() -> str:
-    """Where jobs.Jobs listens. The same answer before and after it starts, so the order doesn't matter."""
+    """Where jobs.Jobs listens. The same before and after it starts, so the order doesn't matter."""
     return JOBS_SOCK or os.path.join(tempfile.gettempdir(), f"orbit-jobs-{os.getpid()}.sock")
 
 
 def _table() -> dict[int, tuple[int, str]]:
-    """pid -> (parent, start time) of everything running."""
+    """pid -> (parent, start time) of everything that runs."""
     out = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart="], capture_output=True, text=True, timeout=5).stdout
     rows = (line.split(None, 2) for line in out.splitlines())
     return {int(r[0]): (int(r[1]), r[2]) for r in rows if len(r) == 3}
 
 
 def kill_tree(proc: subprocess.Popen, grace: float = 1.5) -> None:
-    """End a process and everything it started. Only its own descendants, checked by start time."""
+    """Ends a process and everything it started. A start time that changed means the number belongs to another process now."""
     try:
         before = _table()
     except (OSError, ValueError, subprocess.SubprocessError) as e:
@@ -175,7 +175,7 @@ def kill_tree(proc: subprocess.Popen, grace: float = 1.5) -> None:
     if kids:
         after = _table()
         for p in kids:
-            if p in after and after[p][1] == before[p][1]:   # same process, not a reused number
+            if p in after and after[p][1] == before[p][1]:
                 try:
                     os.kill(p, signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
@@ -187,20 +187,20 @@ def kill_tree(proc: subprocess.Popen, grace: float = 1.5) -> None:
             pass   # unsent words in a dead pipe
 
 
-# ---- what she knows about herself -------------------------------------------------------------------
+# ---- what she knows about herself ----
 LIFE: set[str] = set()
-for _part in ("draw_tools", "self_tools", "life_tools", "ability_tools", "media_tools"):      # without one of them she works, just without what it adds
+for _part in ("draw_tools", "self_tools", "life_tools", "ability_tools", "media_tools"):      # when one of them is broken she works without its tools
     try:
         LIFE |= set(__import__(_part).NAMES)
     except Exception as e:
         print(f"✗ [{_part} is not there, so she works without its abilities: {type(e).__name__}: {e}]")
 
 
-PARKED = {"open_on_my_screen", "use_my_own_screen", "show_dev"}   # her own screen: wanted later; the code stays
+PARKED = {"open_on_my_screen", "use_my_own_screen", "show_dev"}   # her own screen: the code is there, but Claude may not use it yet
 
 
 def mac_tools() -> set[str]:
-    """Tool names mac_mcp.py really has today, so the prompt never promises a missing one."""
+    """The tools mac_mcp.py really has, so that the prompt never promises a missing one."""
     try:
         return (set(re.findall(r"@(?:mcp\.tool\(.*?\)|stoppable)\s*\n(?:async )?def (\w+)\(", (HERE / "mac_mcp.py").read_text())) | LIFE) - PARKED
     except OSError:
@@ -414,26 +414,26 @@ SAFETY = """SAFETY
 
 
 def system_prompt(w: int, h: int, vault: Path | None = None, hands: bool = True) -> str:
-    """Who she is and how she works. hands=False is the half of her that keeps talking while the other one works."""
-    # Both ways stand here and a note says which one counts (MODE): with only one of them in it, every "just type" and "talk again"
-    # changed the instructions, and the whole conversation was paid for afresh.
+    """Who she is and how she works. hands=False: the half that keeps talking while the other one works."""
+    # Both ways are in here, and a note says which one counts (MODE). With only one of them each "just type" and "talk again" would change the
+    # instructions, and the whole conversation would be paid for again.
     voice = ("Your words are spoken aloud while you write them, and shown next to your orb. After a note that says nothing is spoken, they "
              "only appear as text there, until a note says that your voice is back: then write like a person texting.")
     parts = [f"You are Orbit, a calm, warm voice assistant living on the user's Mac (macOS) with your own hands on it.{identity_section()}{rules_section()}",
              MANNERS, TALK.format(voice=voice), ARABIC, NOTES.format(while_working=WHILE_WORKING),
              _hands(w, h, mac_tools()) if hands else SIDE, BODY, SAFETY]
-    parts[1:] = map(theirs, parts[1:])          # not the first: who made her stands there
+    parts[1:] = map(theirs, parts[1:])          # not the first: it says who made her
     return "\n\n".join(parts) + "\n" + (obsidian_section(vault) if hands else "") + theirs(memory_section())
 
 
-# ---- small pieces ------------------------------------------------------------------------------------
+# ---- small pieces ----
 _TAG = re.compile(r"</?[A-Za-z_][\w-]*\s*/?>")
 _TAG_START = re.compile(r"<(/?([A-Za-z_][\w-]{0,30}\s{0,3})?/?)?$")
 _SILENT = re.compile(r"<\s*/?\s*silent\b", re.I)
 
 
 class Strainer:
-    """Lets the words of one text block through as they stream, minus tags like <silent/>.
+    """Lets the words of a text block through as they stream, without tags like <silent/>.
 
     A tag can arrive in pieces, so anything that may still become one waits for the next piece."""
 
@@ -451,7 +451,7 @@ class Strainer:
         return self._out(cut)
 
     def end(self) -> str:
-        """The block is complete: whatever was held is plain text after all, or was the silent word."""
+        """The block is complete: what was held back is plain text after all, or was the silent word."""
         if not self.text and re.fullmatch(r"\W*silent\W*", self.held, re.I):
             self.silent, self.held = True, ""
         elif _TAG_START.search(self.held) and _SILENT.search(self.held):
@@ -470,7 +470,7 @@ def is_arabic(text: str) -> bool:
     return len(re.findall(r"[\u0600-\u06ff]", text)) > len(re.findall(r"[A-Za-z]", text))
 
 
-TROUBLE = {   # kind: (English, Arabic). Sentences she can say, never an error code.
+TROUBLE = {   # kind: (English, Arabic). What she says; never an error code
     "restarted": ("Something in my head restarted halfway. Tell me if I should carry on.",
                   "صار عندي خلل وأعدت التشغيل في النص. تبيني أكمل؟"),
     "stuck": ("I got stuck on that and had to restart. Ask me again?", "علقت فيها وأعدت التشغيل. تعيدها علي؟"),
@@ -487,13 +487,13 @@ TROUBLE = {   # kind: (English, Arabic). Sentences she can say, never an error c
 
 def trouble_kind(text: str, status: int | None) -> str:
     if status is None and re.search(r"ENOTFOUND|EAI_AGAIN|ECONN\w+|ENETUNREACH|EHOSTUNREACH|getaddrinfo|fetch failed", text):
-        return "offline"            # also when the address it could not reach has "oauth" in it: he is not signed out
+        return "offline"            # comes first, because the address it could not reach may have "oauth" in it, and nobody is signed out
     if re.search(r"too long|context (window|limit|length)", text, re.I):
-        return "too_long"           # before the other limits: a full conversation is started afresh, his allowance is fine
+        return "too_long"           # before the limits: a full conversation is started afresh, the allowance is fine
     if re.search(r"\b(hit|reached) your\b.*\blimit|usage limit|limit reached|out of (extra )?usage", text, re.I):
         return "limit"
     if status == 429 or re.search(r"rate.?limit|too many requests", text, re.I):
-        return "busy"               # too many at once, over in a minute: his allowance is not used up
+        return "busy"               # too many at once, over in a minute; the allowance is not used up
     if status in (401, 403) or re.search(r"/login|authenticat|oauth|api key|not logged in", text, re.I):
         return "login"
     if (status or 0) >= 500 or re.search(r"overloaded|internal server", text, re.I):
@@ -504,14 +504,15 @@ def trouble_kind(text: str, status: int | None) -> str:
 
 
 def plain(kind: str, arabic: bool, detail: str = "") -> str:
-    m = re.search(r"(?:\bresets?\s+(?:at\s+|on\s+)?|, it's back |، يرجع )([^()·|\n]+?)\.?\s*$|\bresets?\s+(?:at\s+|on\s+)?([^()·|\n]+)", detail)      # the makers' words, or her own sentence in the other language
+    # in the words of Anthropic, or in her own sentence in the other language
+    m = re.search(r"(?:\bresets?\s+(?:at\s+|on\s+)?|, it's back |، يرجع )([^()·|\n]+?)\.?\s*$|\bresets?\s+(?:at\s+|on\s+)?([^()·|\n]+)", detail)
     when = (f"، يرجع {(m[1] or m[2]).strip()}" if arabic else f", it's back {(m[1] or m[2]).strip()}") if m else ""
     return TROUBLE.get(kind, TROUBLE["other"])[arabic].format(when=when)
 
 
 DOES = {"press", "press_text", "click", "type_text", "key", "drag", "fill_form", "choose", "Write", "Edit"}
 LOOKS = {"prove", "screenshot", "zoom", "read_screen", "elements", "read_form", "wait", "wait_for", "Read", "transcribe"}
-LOOSE = 3                                     # this many steps without a look, and she has to look before the task is over
+LOOSE = 3                                     # after this many steps without a look she has to check before the task is over
 PROVE = ("[Not from the user, he doesn't see this. You changed things without looking at what came of them. Check it now with prove (or read_screen). "
          "All as he wanted: answer only <silent/>. If not: one short honest sentence, put it right and prove it again.]")
 
@@ -540,8 +541,8 @@ NOT_HIM = re.compile(r"\[(?:This comes from Claude Code|Not (?:from )?the user)"
 
 
 def recap(rows: list[dict]) -> str:
-    """Past exchanges as one note in front of his next words."""
-    keep = [400] * (len(rows) - 4) + [1500] * 4            # the last four nearly in full: "the second one" must still mean something
+    """Past exchanges as one note, put in front of the user's next words."""
+    keep = [400] * (len(rows) - 4) + [1500] * 4            # the last four nearly in full, so that "the second one" still means something
     lines = [f"{theirs('Dev')}: {r['he'][:n]}\nYou: {r['she'][:n]}" + (f" (did: {'; '.join(r['did'][-4:])})" if r.get("did") else "")
              for r, n in zip(rows, keep[-len(rows):])]
     return "[Your conversation with " + (theirs("Dev")) + " so far, shortened:\n" + "\n".join(lines) + "]" if lines else ""
@@ -550,59 +551,57 @@ def recap(rows: list[dict]) -> str:
 @dataclass
 class _Turn:
     id: int
-    he: str = ""                              # what he said, without the notes in front
-    strange: bool = False                     # these words came from Claude Code or from the app, not from him
+    he: str = ""                              # what the user said, without the notes in front
+    strange: bool = False                     # these words came from Claude Code or from the app, not from the user
     did: list[str] = field(default_factory=list)            # what she did, in short
-    used: list[int] = field(default_factory=lambda: [0, 0, 0, 0])     # requests, tokens read at the low price, new ones, written by her
+    used: list[int] = field(default_factory=lambda: [0, 0, 0, 0])     # requests, tokens read from the cache, new ones, written by her
     arabic: bool = False
     waiting: dict[str, str] = field(default_factory=dict)   # message id -> text the process has not picked up yet
     picked: list[str] = field(default_factory=list)         # texts it has picked up
-    running: bool = False                     # the process is working on it right now
+    running: bool = False                     # the process is working on it now
     stopping: float = 0.0                     # when interrupt() was asked for
-    ended: bool = False                       # its last reply was complete (then a crash costs nothing)
+    ended: bool = False                       # its last reply was complete, so a crash costs nothing
     said: bool = False                        # words of it have been shown or spoken
     silent: bool = False
     tools: set[str] = field(default_factory=set)            # tool calls without a result yet
     acted: bool = False                       # it has used a tool, so running it again is not safe
-    loose: int = 0                            # steps on the screen or in files since she last looked at what came of them
+    loose: int = 0                            # steps on the screen or in files since she last looked at the result
     proved: bool = False                      # she was asked once to look
     tries: int = 0
-    again: str = ""                           # why the last of these tries was needed, one of wish_log.AGAIN
-    acts: int = 0                             # tool calls so far, and the seconds in which at least one was running: the rest of its time she was thinking
+    again: str = ""                           # why the last try was needed, one of wish_log.AGAIN
+    acts: int = 0                             # tool calls so far; hands: the seconds with at least one of them running, the rest of the time she was thinking
     hands: float = 0.0
     since: float = 0.0
-    theirs: dict[str, float] = field(default_factory=dict)  # a tool of Claude's own that runs (the web, files, the shell), since when; and what they took together
+    theirs: dict[str, float] = field(default_factory=dict)  # Claude Code's own tools that run (web, files, shell) -> since when; own: the seconds they took together
     own: float = 0.0
     size: int = 0                             # tokens of its largest request
-    doing: str = ""                           # the tool that runs, "do_steps:wait" when that is what its last step does
+    doing: str = ""                           # the tool that runs, "do_steps:wait" when its last step waits
     reply: str = ""
     block: Strainer | None = None             # the text block being written
-    ready: str = ""                           # a finished block, held until we know if a tool follows
+    ready: str = ""                           # a finished block, held until it is known whether a tool follows
     t0: float = field(default_factory=time.time)
     first: float = 0.0                        # seconds to the first words
 
 
-# ---- the mind -----------------------------------------------------------------------------------------
+# ---- the mind ----
 class Mind:
     LABEL = "mind"            # how it signs its log lines
-    STOP_GRACE = 1.5          # an interrupt normally takes 10 ms; after this the process is replaced
+    STOP_GRACE = 1.5          # seconds; an interrupt normally takes 10 ms, after this the process is replaced
     THINK_LIMIT = 45.0        # seconds without a sign of life while words are expected
     TOOL_LIMIT = 200.0        # the same while a tool runs (shell commands end at 150 s, see _env)
-    A_WHILE = 4.0             # seconds; a short answer is over by then, and nothing has to be started beside it
+    A_WHILE = 4.0             # seconds; most short answers are over by then, so nothing has to be started beside them
     SESSION_TTL = 12 * 3600   # every start is a new conversation; what was said within this time comes along, shortened
-    # Screenshots pile up: a day of use reached 145,000 tokens per request, slower and hard on the user's allowance.
-    # So a long conversation is folded while he is quiet: a new one starts, and his next words carry the last
-    # exchanges in front of them. That costs no request, unlike a written summary.
-    # It has to stand well above what a conversation weighs when it has only just begun: that is 34,600 now (tools 16,700, instructions
-    # 11,700, memory, recap and his screen 6,100). At 30,000 every pause of 10 to 30 s threw the talk away, and an answer in a new one
-    # starts some half a second later. 649 real requests played again: 45,000 costs 7% less than 30,000, 60,000 costs more again.
+    # A long conversation is slow and uses up the allowance, because every screenshot stays in it. So while the user is quiet a new one
+    # starts, and their next words carry the last exchanges in front. That costs no request, unlike a written summary.
+    # FOLD_AT has to stay well above what a new conversation weighs, about 34,600 tokens (tools 16,700, instructions 11,700, memory, recap and
+    # screen 6,100). At 30,000 every short pause threw the talk away. For 649 recorded requests 45,000 cost 7% less than 30,000; 60,000 cost more again.
     FOLD_AT, FOLD_IDLE, REMEMBER = 45_000, 60.0, 16
-    # He can talk for an hour without a quiet minute (it once reached 219,000), so the fuller it is, the shorter
-    # the gap that will do: (times FOLD_AT, times FOLD_IDLE).
-    # After an hour nothing is remembered for her at the low price and the whole conversation is paid for again. So before that hour
-    # is over a longer one is cleaned: his first words after a break find her light, and she answers sooner.
+    # After an hour Claude's cache is gone and the whole conversation is paid for again. Before that a longer one is folded, which also makes the
+    # first answer after a break quicker.
     COLD, COLD_AT = 55 * 60.0, 24_000
-    FOLD_SOONER = ((1.5, 0.05), (1.2, 0.17), (1.0, 0.5))      # 67k: 3 s, 54k: 10 s, 45k: 30 s
+    # Somebody can talk for an hour without a quiet minute, so the fuller it is, the shorter the pause that will do: (times FOLD_AT, times
+    # FOLD_IDLE), which is 67k after 3 s, 54k after 10 s, 45k after 30 s.
+    FOLD_SOONER = ((1.5, 0.05), (1.2, 0.17), (1.0, 0.5))
 
     def __init__(self, emit: Callable[[dict], None], overlay=None, shot_size: tuple[int, int] = (1280, 827),
                  model: str | None = "opus", effort: str = "low", silent: bool = False, vault: Path | None = None, *,
@@ -610,10 +609,11 @@ class Mind:
                  context: Callable[[], str] | None = None, tools: bool = True, twin: "Mind | None" = None, rest: float = 0.0) -> None:
         self.emit, self.shot, self.vault = emit, shot_size, vault
         self.tools, self.twin, self._twin_seen = tools, twin, 0
-        self.rest, self._away, self._used = rest, rest > 0, time.time()        # rest: after so many quiet seconds its process ends, until it can be needed again (see _needed)
+        # rest: after this many quiet seconds its process ends, until it can be needed again (_needed)
+        self.rest, self._away, self._used = rest, rest > 0, time.time()
         self.talk: deque[dict] = deque(maxlen=self.REMEMBER)   # the last exchanges, in short
         self._talked = 0              # how many there have ever been
-        self._mode = False            # what this conversation believes: is she only writing?
+        self._mode = False            # what this conversation was told last: does she only write?
         self._fresh = False           # this process knows nothing of the talk yet
         self.model, self.effort, self.silent = model or "opus", effort, silent
         self.overlay_sock = getattr(overlay, "sock_path", "") or ""
@@ -630,7 +630,7 @@ class Mind:
         self._ids = 0 if tools else 1_000_000
         self._proc: subprocess.Popen | None = None
         self._line: queue.SimpleQueue = queue.SimpleQueue()       # to the process, see _pass_on
-        self._gen = 0                 # goes up with every process, so a dead one can't speak
+        self._gen = 0                 # goes up with every process, so that a dead one can't speak
         self._eof = self._hold = self._restart = self._closed = self._met = False
         self._born = 0.0
         self._fails = 0               # processes in a row that died without a word
@@ -644,21 +644,21 @@ class Mind:
         self._speaker.start()
         with self._lock:
             if not self._away:
-                self._start()         # pay the start-up now, not on his first words
+                self._start()         # so that the first words don't have to wait for it
         self._keeper = threading.Thread(target=self._keep, daemon=True, name="mind-keeper")
         self._keeper.start()
         threading.Thread(target=self._context, daemon=True).start()   # loads the Accessibility modules
 
     # ---- for the app ----
     def ask(self, text: str, typed: bool = False, heard: str | None = None) -> int:
-        """Say something to her. Returns the id of the turn that will answer it.
+        """Says something to her. Returns the id of the turn that will answer it.
 
-        heard: after she was cut off, the part of her last reply he did hear ("" = nothing)."""
+        heard: after she was cut off, the part of her last reply that was heard ("" = nothing)."""
         text = text.strip()
         typed, text = typed or text.startswith("[typed]"), text.removeprefix("[typed]").strip()
         if not text or self._closed:
             return 0
-        he = text.splitlines()[-1] if text.startswith("[") else text   # notes come first, his words last
+        he = text.splitlines()[-1] if text.startswith("[") else text   # notes come first, the user's words last
         strange = bool(NOT_HIM.search(text.removesuffix(he)))
         head = [] if text.startswith("[") and re.search(r"front app:|local time:", text) else [self._context()]
         if self.twin:
@@ -688,7 +688,7 @@ class Mind:
             return turn.id
 
     def interrupt(self) -> None:
-        """Stop everything now. The process lives on, and so does the conversation."""
+        """Stops everything now. The process and the conversation stay."""
         with self._lock:
             live = [t for t in self._turns if not t.stopping]
             if live:
@@ -700,7 +700,7 @@ class Mind:
             return bool(self._turns)
 
     def long_at_it(self) -> bool:
-        """She has been at one thing for a while: now he may say something in between."""
+        """She has been at one thing for a while, so the other half may answer in between."""
         with self._lock:
             return any(time.time() - t.t0 > self.A_WHILE for t in self._turns if not t.stopping)
 
@@ -710,17 +710,17 @@ class Mind:
             return [*self.talk, *({"he": t.he, "she": t.reply, "strange": t.strange} for t in self._turns)]
 
     def talk_since(self, n: int) -> tuple[list[dict], int]:
-        """The exchanges after the first n there have been, and how many there are now."""
+        """The exchanges after the first n, and how many there have been in all."""
         with self._lock:
             new = min(self._talked - n, len(self.talk))
             return (list(self.talk)[-new:] if new > 0 else []), self._talked
 
     def reset(self) -> None:
-        """Forget the conversation and start a new one."""
+        """Forgets the conversation and starts a new one."""
         with self._lock:
             for t in list(self._turns):
                 self._finish(t, "interrupted")
-            self._gen += 1              # the old process may still name its conversation: don't listen
+            self._gen += 1              # the old process may still name its conversation
             self.session, self.context_tokens = None, 0
             self.talk.clear()
             (self.workdir / "mind_session.json").unlink(missing_ok=True)
@@ -729,8 +729,8 @@ class Mind:
 
     def update(self, silent: bool | None = None, effort: str | None = None, model: str | None = None,
                vault: Path | None | bool = False) -> None:
-        """Change settings. Applied as soon as she is idle, in the same conversation. Voice or text needs no new process: a note in
-        front of his next words tells her."""
+        """Changes settings as soon as she is idle, in the same conversation. `silent` needs no new process: a note in front of the next words
+        tells her."""
         with self._lock:
             if silent is not None:
                 self.silent = silent
@@ -741,7 +741,7 @@ class Mind:
         self._tick.set()
 
     def renew(self) -> None:
-        """He has just signed in (or installed Claude): a fresh process in the same conversation, before his next words."""
+        """After signing in or installing Claude: a fresh process in the same conversation, before the next words."""
         with self._lock:
             if not os.access(self.cli, os.X_OK):
                 self.cli = find_cli()
@@ -772,17 +772,17 @@ class Mind:
         return self._proc.pid if self._proc else 0
 
     def at_work(self) -> dict:
-        """What is really going on in the turn that runs, for the words she says meanwhile. tool: "" = she thinks; secs: how long that has lasted; quiet: seconds
-        without any sign from Claude; steps: tools so far; again: it had to be asked a second time. {} when nothing runs."""
+        """What goes on in the turn that runs, for the words she says meanwhile; {} when nothing runs. tool: "" = she thinks; secs: how long that has
+        lasted; quiet: seconds without any sign from Claude; steps: tools so far; again: how often it had to be asked once more."""
         with self._lock:
             if not self._turns:
                 return {}
             t, now = self._turns[0], time.time()
             return {"tool": t.doing if t.tools else "", "secs": now - (t.since if t.tools else self._heard), "quiet": now - self._heard, "steps": t.acts, "again": t.tries}
 
-    # ---- what he is looking at ----
+    # ---- what the user is looking at ----
     def _context(self) -> str:
-        """One line about the front app. Asking a hung app can block for seconds, so it gets 0.15 s at most."""
+        """One line about the front app. A hung app can block for seconds, so it gets 0.15 s at most."""
         if self._reading:
             return time.strftime("[local time: %a %d %b %Y %H:%M]")   # still stuck on the last one
         box: list[str] = []
@@ -806,7 +806,7 @@ class Mind:
 
     # ---- the process ----
     def _command(self) -> list[str]:
-        """The full command line (jobs.py has its own)."""
+        """The full command line; jobs.py has its own."""
         prompt = system_prompt(*self.shot, vault=self.vault, hands=self.tools)
         if not self.tools:
             return self._basics(prompt, tools="")
@@ -823,7 +823,7 @@ class Mind:
                 "--include-partial-messages", "--replay-user-messages", "--setting-sources", "project",
                 "--strict-mcp-config", "--tools", tools, "--permission-mode", "dontAsk",
                 "--model", MODELS.get(self.model, self.model), "--effort", self.effort, "--system-prompt", prompt,
-                # Without this a resumed conversation keeps its first prompt, and update() would do nothing.
+                # otherwise a resumed conversation keeps its first prompt and update() does nothing
                 "--system-prompt-snapshot", "off"]
         if self.vault and tools:
             args += ["--add-dir", str(self.vault)]
@@ -836,13 +836,13 @@ class Mind:
                          BASH_DEFAULT_TIMEOUT_MS="60000", BASH_MAX_TIMEOUT_MS="150000")
 
     def _start(self) -> None:
-        """Start a process and hand it every message that is still waiting. Call with the lock held."""
+        """Starts a process and hands it every message that is still waiting. Call it with the lock held."""
         self._gen += 1
         self._eof = self._hold = self._restart = self._met = False
         self._fresh = not self.session
         self._heard = self._idle_since = self._born = time.time()
         for t in [t for t in self._turns if t.stopping]:
-            self._finish(t, "interrupted")   # he stopped it while there was no process to tell
+            self._finish(t, "interrupted")   # stopped while there was no process to tell
         try:
             self._proc = subprocess.Popen(self._command(), cwd=self.workdir, env=self._env(), text=True, bufsize=1,
                                           encoding="utf-8", errors="replace", stdin=subprocess.PIPE,
@@ -853,7 +853,7 @@ class Mind:
             for t in list(self._turns):
                 self._finish(t, "error", "missing")
             return
-        self._line.put(None)             # the one before has nobody to write to any more
+        self._line.put(None)             # ends the writer of the process before
         self._line = queue.SimpleQueue()
         threading.Thread(target=self._pass_on, args=(self._proc, self._gen, self._line), daemon=True, name="mind-writer").start()
         threading.Thread(target=self._read, args=(self._proc, self._gen), daemon=True, name="mind-reader").start()
@@ -901,8 +901,8 @@ class Mind:
             self._line.put(json.dumps(msg) + "\n")
 
     def _pass_on(self, proc: subprocess.Popen, gen: int, line: queue.SimpleQueue) -> None:
-        """What she is told, in its order, into the process. In a thread of its own and without the lock: a pipe takes 64 KB, a picture of his screen has
-        more, and a process that had stopped reading held up "stop" as well."""
+        """Writes the messages into the process, in order. On a thread of its own and without the lock: a pipe takes 64 KB, a screenshot is bigger,
+        and a process that has stopped reading would hold up interrupt() as well."""
         while (text := line.get()) is not None:
             try:
                 proc.stdin.write(text)
@@ -922,8 +922,8 @@ class Mind:
         if self._proc and not self._hold and not self._eof:
             self._deliver(u, text)
 
-    eyes = None                     # window_picture.Eyes: a small picture of his screen with each sentence, when it changed
-    brush = None                    # open_app_early.Early around live_brush.LiveBrush: her strokes on his screen while she still writes them
+    eyes = None                     # window_picture.Eyes: a small picture of the screen with each sentence, when it changed
+    brush = None                    # open_app_early.Early around live_brush.LiveBrush: her strokes are drawn while she still writes them
 
     def _stop(self, *turns: _Turn) -> None:
         if self.brush and any(t.running for t in turns):
@@ -937,7 +937,7 @@ class Mind:
     def _take(self, ev: dict) -> None:
         self._heard = time.time()
         if ev.get("subtype") == "init" or ev.get("state") == "started":
-            self._met, self._fails = True, 0   # it really works (an unusable one also prints a line before it dies)
+            self._met, self._fails = True, 0   # now it really works: a broken one also prints a line before it dies
         if ev.get("parent_tool_use_id"):
             return
         if self._met and ev.get("session_id") and ev["session_id"] != self.session:
@@ -971,7 +971,7 @@ class Mind:
                 | {"status": info.get("status")}
 
     def _let(self, turn: _Turn, one: str = "") -> None:
-        """A tool has answered, or (one = "") none of them will any more."""
+        """A tool has answered. one = "": none of them will any more."""
         had = bool(turn.tools)
         turn.tools.discard(one) if one else turn.tools.clear()
         for k in [one] if one else list(turn.theirs):
@@ -992,7 +992,7 @@ class Mind:
             self._settle(turn)
 
     def _current(self) -> _Turn:
-        """The turn these words belong to. Words out of nowhere (a wake-up of her own) get a turn as well."""
+        """The turn these words belong to. Words without one (Claude Code can wake up by itself) get a new turn."""
         if self._turns and self._turns[0].running:
             return self._turns[0]
         self._ids += 1
@@ -1042,7 +1042,7 @@ class Mind:
     def _assistant(self, ev: dict) -> None:
         msg = ev.get("message") or {}
         if ev.get("error") or msg.get("model") == "<synthetic>":
-            return   # an error text or a filler from the program itself, not her words; `result` tells
+            return   # an error text or a filler of the program itself, not her words; `result` tells
         turn = self._current()
         for b in msg.get("content") or []:
             if b.get("type") == "tool_use":
@@ -1059,7 +1059,7 @@ class Mind:
                 turn.loose = loose(name, given, turn.loose)
                 self._push(turn, ev="tool", name=name, input=given)
             elif b.get("type") == "text" and msg.get("id") != self._streamed:
-                self._release(turn, more=True)   # not streamed: take the text whole
+                self._release(turn, more=True)   # it was not streamed: take the text whole
                 turn.block = Strainer()
                 self._words(turn, turn.block.feed(b.get("text", "")))
                 self._close_block(turn)
@@ -1109,7 +1109,7 @@ class Mind:
         print(f"✗ mind: {kind}: {detail[:200]}")
         safe = not turn.said and not turn.acted and turn.tries < 1
         if safe and kind in ("login", "too_long", "other"):
-            # A fresh process reads a renewed login; an overlong conversation starts over.
+            # a fresh process reads a renewed login; a conversation that is too long starts over
             if kind == "too_long":
                 self.session = None
             self._again(turn, {"login": "signed out", "too_long": "too long"}.get(kind, "error"))
@@ -1119,7 +1119,7 @@ class Mind:
         self._finish(turn, "error", kind, detail)
 
     def _again(self, turn: _Turn, why: str) -> None:
-        """Put what was picked up back in front of the line, under a new message id (an old id would be skipped)."""
+        """Puts what was picked up back in front of the line, under a new message id: an old one would be skipped."""
         turn.tries, turn.again = turn.tries + 1, why
         turn.waiting = {str(uuid.uuid4()): "\n".join(turn.picked), **turn.waiting}
         turn.picked, turn.running, turn.block, turn.ready = [], False, None, ""
@@ -1156,7 +1156,7 @@ class Mind:
         self._out.put((turn, self._event(ev="done", id=turn.id, text=text, status=status, cost=self._cost(turn, took), **({"kind": kind} if kind else {}), **({"unchecked": True} if turn.loose and status == "ok" else {}))))
 
     def _cost(self, turn: _Turn, took: float) -> dict:
-        """What this turn took, for the numbers of the wish. read: tokens that were in the cache, new: those that were not; size: the largest single request."""
+        """What this turn took, for wish_log. read: tokens from the cache, new: the others, size: the largest single request."""
         n, read, new, wrote = turn.used
         return {"calls": n, "read": read, "new": new, "wrote": wrote, "size": turn.size, "mind": took, "hands": turn.hands, "own": turn.own, "tools": turn.acts, "tries": turn.tries, **({"again": turn.again} if turn.tries else {})}
 
@@ -1171,7 +1171,7 @@ class Mind:
         while (item := self._out.get()) is not None:
             turn, ev = item
             if turn.stopping and ev["ev"] != "done":
-                continue   # it was on its way when he said stop
+                continue   # it was on its way when interrupt() came
             try:
                 self.emit(ev)
             except Exception as e:   # a bad handler must not stop the next event
@@ -1192,19 +1192,19 @@ class Mind:
         return bool(self._turns) or bool(self.twin and self.twin.long_at_it())
 
     def _comes_and_goes(self) -> bool:
-        """The talking half answers only while the working half is busy. On a small Mac its process (0.3 GB) is there from the moment that has
-        lasted a while, and goes when it was quiet for `rest` seconds. The conversation stays. True: nothing else to look after now."""
+        """The talking half answers only while the working half is busy. With `rest` its process (0.3 GB) starts when that has lasted a while and ends
+        after `rest` quiet seconds; the conversation stays. True: there is nothing else to look after now."""
         needed = self._needed()                       # before the lock: it asks the other half
         with self._lock:
             if self._closed:
                 return True
             if self._away:
-                self._restart = False                 # whatever changed: the next process starts with it
+                self._restart = False                 # whatever changed, the next process starts with it
                 if needed or self._turns:
                     if time.time() - self._idle_since > self.COLD and self.context_tokens > self.COLD_AT:
                         self.session, self.context_tokens = None, 0      # as in _fold: the last exchanges go along instead
                     self._away, self._used = False, time.time()
-                    self._start()                     # it hands over what he said meanwhile
+                    self._start()                     # it hands over what was said meanwhile
                 return True
             if needed or self._turns:
                 self._used = time.time()
@@ -1242,11 +1242,11 @@ class Mind:
                 self._start()
 
     def _trouble(self) -> str:
-        """Why the process must be replaced now, or ''."""
+        """Why the process must be replaced now, or ""."""
         now, turn = time.time(), (self._turns[0] if self._turns else None)
         if self._proc is None or self._eof:
             if self._fails >= 3 and not turn:
-                return ""                # it keeps dying: wait until he asks for something
+                return ""                # it keeps dying: wait for the next question
             return "died"
         if self._restart and (self._hold or not turn):
             return "settings"
@@ -1261,21 +1261,21 @@ class Mind:
         return ""
 
     def _hands_wait(self) -> float:
-        """When her hands last said that they only wait for him (options.hands_wait). He may work for three minutes at a time while she stands aside:
-        with the task around it that was longer than TOOL_LIMIT, and an honest task ended with "I got stuck"."""
+        """When her hands last said that they only wait for the user (options.hands_wait), who may work for minutes while she stands aside. Without this
+        such a task would run into TOOL_LIMIT."""
         try:
             return (self.workdir / "hands.alive").stat().st_mtime
         except OSError:
             return 0.0
 
     def _rescue(self, why: str) -> None:
-        """The process is gone. Decide for every turn: try again, carry on, or say so."""
+        """The process is gone. Decides for every turn: try again, carry on, or say so."""
         word = "went quiet" if why == "went quiet" else "ended" if why != "settings" else "settings"
         for t in list(self._turns):
             self._let(t)
             if t.stopping:
                 self._finish(t, "interrupted")
-            elif not t.running and t.waiting:         # it never saw this message: just send it again
+            elif not t.running and t.waiting:         # it never saw this message
                 t.tries, t.again = t.tries + (why != "settings"), t.again if why == "settings" else word
                 if t.tries > 2:
                     self._finish(t, "error", "stuck")
@@ -1285,7 +1285,7 @@ class Mind:
                 self._settle(t)
             elif not t.said and not t.acted and t.tries < 1:
                 self._again(t, word)
-            elif t.waiting and t.tries < 2:           # half done, but his newest words carry it on
+            elif t.waiting and t.tries < 2:           # half done, but the newest words carry it on
                 t.tries, t.again = t.tries + 1, word
                 t.running, t.block, t.ready = False, None, ""
             else:
@@ -1300,7 +1300,7 @@ class Mind:
             self.tidy()
 
     def tidy(self) -> None:
-        """Clean the chat but keep the thread: a new conversation that carries the last exchanges. Waits for a running turn."""
+        """Starts a new conversation that carries the last exchanges, once a running turn is over."""
         with self._lock:
             print(f"[{self.LABEL}: chat cleaned at {self.context_tokens // 1000}k tokens; the last {len(self.talk)} exchanges stay]")
             self.session, self.context_tokens, self._restart = None, 0, True
@@ -1309,8 +1309,8 @@ class Mind:
 
     # ---- the conversation outlives the app ----
     def _pick_up_talk(self) -> str | None:
-        """The last exchanges of an earlier run go in front of his first words; older things are in her memory. Never an old session
-        to resume, so always None. The talking half starts anew: its twin tells it what was said."""
+        """Loads the last exchanges of an earlier run, to go in front of the first words; older things are in her memory. Always None, because an old
+        session is never resumed. The talking half loads nothing: its twin tells it what was said."""
         kept = self.workdir / "mind_session.json"
         if self.tools and kept.exists():
             try:

@@ -3,7 +3,7 @@
     text     Splitter cuts the stream into sentences, speakable() turns each one into words a person says
     engine   mouth_server.py (own process, voice venv) turns sentences into sound, chunk by chunk
     player   `mouth.py --player` (own process) is the only thing that touches the speakers: one stream,
-             one queue, so a busy Mac or a dead engine can never make her stutter
+             one queue, so when the Mac is busy or the engine dies there is a soft pause and no stutter
     Mouth    ties them together, watches both processes and brings them back when they die
 
 Both pipes speak the same frames: one JSON line, followed by raw float32 samples when "bytes" is there.
@@ -33,7 +33,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 HOME = Path.home() / ".orbit"
-SR = 48000          # everything after the engine is 48 kHz mono float32
+SR = 48000          # Hz, mono float32, everything after the engine
 
 # ------------------------------------------------------------------------------------------- text
 SOUND_TAGS = r"\[(?:laugh|chuckle|sigh|gasp|happy|sarcastic|surprised|whispering|groan|clear throat|dramatic|cough|sniff|shush|crying|angry|fear)\]"
@@ -63,8 +63,8 @@ def shown(text: str) -> str:
 
 
 def voice_lang(text: str, hint: str = "en") -> str:
-    """Which voice says it: the one of the language she speaks now, for all of an answer. Two voices in one answer are two
-    women. Only a sentence that is really Arabic inside an English answer (he asked how to say it) needs the Arabic one."""
+    """Which voice says it: the one of the language she speaks now, for all of an answer, because two voices sound like two
+    women. Only a sentence that is really Arabic inside an English answer (how to say something) gets the Arabic one."""
     if hint == "ar":
         return "ar"
     text = re.sub(SOUND_TAGS, "", text)
@@ -78,7 +78,7 @@ _NEVER_ENDS = {"mr", "mrs", "ms", "dr", "prof", "st", "vs", "e.g", "i.e", "fig",
 _MAY_END = {"a.m", "p.m", "etc", "u.s", "u.k", "u.a.e", "inc", "ltd", "co", "corp", "jr", "sr", "ph.d", "b.sc", "no"}
 _STARTERS = {"It", "The", "I", "We", "You", "He", "She", "They", "This", "That", "So", "And", "But", "Then", "Now", "If", "In"}
 _CLOSERS = "\"'”’»)]*_`"
-_LONG = 260         # a sentence longer than this is cut at a pause inside it
+_LONG = 260         # letters; a longer sentence is cut at a pause inside it
 
 
 class Splitter:
@@ -98,7 +98,7 @@ class Splitter:
         return out + ([rest] if rest.strip() else [])
 
     def ended(self) -> bool:
-        """The buffer looks like a finished sentence that only lacks the space after it."""
+        """A finished sentence that only lacks the space after it."""
         t = self.buf.rstrip()
         return bool(t) and t.rstrip(_CLOSERS)[-1:] in tuple(".!?؟…") and self._end(self.buf + " \n", True) is not None
 
@@ -163,7 +163,7 @@ class Splitter:
 
     @staticmethod
     def _pause(s: str) -> int | None:
-        """A very long sentence: cut at its last real pause, else between two words."""
+        """Cuts a very long sentence at its last real pause, else between two words."""
         head = s[:_LONG]
         for pat in (r"[,،;؛:—](?=\s)", r"(?=\s)"):
             cuts = [m.end() for m in re.finditer(pat, head) if m.end() > 80]
@@ -358,7 +358,7 @@ def _file(m: re.Match) -> str:
 
 
 def _clean(text: str, arabic: bool) -> str:
-    """Take away everything that is for the eye only: markdown, code blocks, emoji, table lines."""
+    """Takes away what is only for the eye."""
     text = re.sub(MOVE_TAGS, " ", text, flags=re.I)
     text = re.sub(r"```.*?(?:```|$)", " ", text, flags=re.S)               # nobody wants code read aloud
     text = re.sub(r"(?m)^\s{0,3}(?:\d{1,3}[.)]|[-*•]|#{1,6}|>)\s+", "", text)
@@ -368,7 +368,7 @@ def _clean(text: str, arabic: bool) -> str:
     text = STUTTER.sub("", re.sub(SOUND_TAGS, " " if arabic else "\x01", text, flags=re.I))      # the Arabic voice has no tags
     text = shown(text)
     text = text.translate(str.maketrans("“”„«»‘’`٪٫٬" + "٠١٢٣٤٥٦٧٨٩", '"""""\'\'\'%.,' + "0123456789"))
-    text = re.sub(r"%\s?(\d[\d.,]*)", r"\1%", text)                          # "٪50"
+    text = re.sub(r"%\s?(\d[\d.,]*)", r"\1%", text)
     text = re.sub(r"[⌘⌥⇧⌃]+\s*\w?", lambda m: " ".join([_KEYS.get(c, c.upper()) for c in m.group(0) if c.strip()]) + " ", text)
     text = re.sub(r"\s*(?:→|⇒|->|=>)\s*", " إلى " if arabic else " to ", text)
     text = EMOJI.sub(" ", text)
@@ -476,7 +476,7 @@ def _english(t: str) -> str:
             + (f", {en_year(int(m[3]))}" if m[3] else ""), re.A)
     t = re.sub(r"\bthe the\b", "the", t)
     t = sub(r"\b(room|gate|seat|flat|apartment|apt\.?|unit|suite|platform|terminal|block|building|floor|row|exit|bus|class|grade|section)\s+(\d{1,4})([a-z])\b",
-            lambda m: f"{m[1]} {en_int(int(m[2]))} {m[3].upper()}")                                             # a room is not a billion
+            lambda m: f"{m[1]} {en_int(int(m[2]))} {m[3].upper()}")                                             # "room 12B" is not twelve billion
     t = sub(rf"\b({_YEAR})s\b|(?<=\bthe )'?([2-9]0)s\b|(?<=\bearly )([2-9]0)s\b|(?<=\blate )([2-9]0)s\b", lambda m: _decade(m[1] or m[2] or m[3] or m[4]))
     # times
     t = sub(r"\b(\d{1,2}):(\d\d):(\d\d)\b", lambda m: ", ".join(f"{en_int(int(v))} {_plural(u, str(int(v)))}" for v, u in zip(m.groups(), ("hour", "minute", "second")) if int(v)))
@@ -611,7 +611,7 @@ def speakable(text: str, lang: str = "en") -> str:
     t = _clean(text, arabic)
     pause = shown(text).rstrip()[-1:] in tuple(",،;؛:—")       # a clause: the voice must not fall as at an end
     if arabic:
-        t = HAHA.sub(" ", t)                    # a written laugh stays on the screen: her Arabic is best without one
+        t = HAHA.sub(" ", t)                    # a written laugh stays on the screen: the Arabic voice says it badly
     if not _LETTER.search(re.sub(SOUND_TAGS, "", t)) and not (not arabic and re.search(SOUND_TAGS, t)):
         return ""
     mostly_ar = len(re.findall(rf"[{AR}]", t)) >= len(re.findall(r"[A-Za-z]", re.sub(rf"{_URL}|{_PATH}", "", t, flags=re.I)))
@@ -620,7 +620,7 @@ def speakable(text: str, lang: str = "en") -> str:
     t = re.sub(r"\s+([.,!?;:،؟؛])", r"\1", re.sub(r"\s+", " ", t)).strip(" ,،-")
     t = re.sub(r"([,،;:])(?:\s*[,،;:])+", r"\1", t)
     t = re.sub(r"[,،;:]\s*([.!?؟])", r"\1", t)
-    t = re.sub(r"([!?؟])[.!?؟]+", r"\1", t).replace("!", ".")      # on the page it may stay; aloud it makes her jump
+    t = re.sub(r"([!?؟])[.!?؟]+", r"\1", t).replace("!", ".")      # on the screen it may stay; aloud it makes her voice jump
     if arabic:
         t = re.sub(r"^\s*[ا-ي]{0,1}\s*[،,]\s*", "", t)
     elif t[:1].islower():
@@ -632,7 +632,7 @@ def speakable(text: str, lang: str = "en") -> str:
 
 # ------------------------------------------------------------------------------------------- sound
 def frames_db(a: np.ndarray, sr: int = SR, hop: float = 0.01) -> np.ndarray:
-    """Loudness (dBFS) of every 10 ms."""
+    """dBFS of every 10 ms."""
     h = max(1, int(sr * hop))
     n = len(a) // h
     if not n:
@@ -641,7 +641,7 @@ def frames_db(a: np.ndarray, sr: int = SR, hop: float = 0.01) -> np.ndarray:
 
 
 def speech_level(a: np.ndarray, sr: int = SR) -> float:
-    """How loud the speech in it is: the frames within 20 dB of the loud ones, pauses left out."""
+    """Loudness of the speech alone: the frames within 20 dB of the loud ones."""
     e = frames_db(a, sr)
     if not e.size:
         return -90.0
@@ -650,7 +650,7 @@ def speech_level(a: np.ndarray, sr: int = SR) -> float:
     return 10 * float(np.log10(np.mean(10 ** (loud / 10)))) if loud.size else -90.0
 
 
-ONSET_DB, TAIL_DB = -50.0, -62.0       # measured on both voices: see tail()
+ONSET_DB, TAIL_DB = -50.0, -62.0       # dBFS, measured on both voices
 
 
 def onset(a: np.ndarray, sr: int = SR) -> int | None:
@@ -661,8 +661,8 @@ def onset(a: np.ndarray, sr: int = SR) -> int | None:
 
 
 def tail(a: np.ndarray, sr: int = SR) -> int:
-    """Sample where the voice has really faded out. Soft endings ("yes", "stuff") live 25-40 dB under
-    the speech; the old cut at 0.012 (-38 dBFS) removed them, this one follows them down to -62 dBFS."""
+    """Sample where the voice has really faded out. Soft endings ("yes", "stuff") are 25-40 dB under
+    the speech, so a cut at -38 dBFS removes them; this one follows them down to -62 dBFS."""
     e = frames_db(a, sr)
     hot = np.flatnonzero(e > TAIL_DB)
     return min(len(a), int((hot[-1] + 1) * 0.01 * sr) + int(0.04 * sr)) if hot.size else 0
@@ -682,7 +682,7 @@ def fade(a: np.ndarray, ms_in: float = 0, ms_out: float = 0, sr: int = SR) -> np
 
 
 def soft_limit(a: np.ndarray, knee: float = 0.75, top: float = 0.97) -> np.ndarray:
-    """The last guard: untouched under the knee, bent smoothly above it, never over `top`."""
+    """Untouched under the knee, bent smoothly above it, never over `top`."""
     x = np.abs(a)
     if not x.size or float(x.max()) <= knee:
         return a
@@ -706,7 +706,7 @@ def looping(a: np.ndarray, sr: int = SR) -> bool:
     f = f - f.mean(axis=0)
     f /= np.linalg.norm(f, axis=1, keepdims=True) + 1e-6
     if float(np.std(e[e > np.percentile(e, 95) - 30])) < 1.0:
-        return True                                 # speech breathes; a drone does not
+        return True                                 # speech gets louder and softer; a drone does not
     for lag in range(10, len(f) - 50):
         if float(np.mean(np.sum(f[lag:] * f[:-lag], axis=1))) > 0.9:
             return True
@@ -714,7 +714,7 @@ def looping(a: np.ndarray, sr: int = SR) -> bool:
 
 
 def expected_seconds(spoken: str) -> float:
-    """How long a sentence of this length takes her (measured: 13-19 characters a second)."""
+    """Measured: 13-19 characters a second."""
     plain = re.sub(SOUND_TAGS, "", spoken)
     return 0.35 + 0.062 * len(plain) + 0.8 * len(re.findall(SOUND_TAGS, spoken))
 
@@ -754,9 +754,8 @@ def _weights(raw: str, lang: str) -> list[list]:
 
 
 def word_times(raw: str, lang: str, sec: float, pcm: np.ndarray | None = None) -> list[float]:
-    """When each word on the screen is heard, in seconds from the start of the sentence. Longer words take
-    longer; the pauses that are really in the sound are matched with the commas and full stops, so an error
-    cannot add up over a long sentence."""
+    """When each word is heard, in seconds from the start of the sentence. Longer words take longer; the pauses in
+    the sound are matched with the commas and full stops, so errors don't add up over a long sentence."""
     words, count = _weights(raw, lang), len(shown(raw).split())
     if len(words) != count:                                     # a tag inside a word or a link: without the tags then
         words = [[1.0 + len(w), 0.0, w[-1:] in ",.;:!?،؟"] for w in shown(raw).split()]
@@ -809,13 +808,13 @@ def word_times(raw: str, lang: str, sec: float, pcm: np.ndarray | None = None) -
 
 
 class Leveler:
-    """Makes every sentence equally loud, in both languages, while it is still being made. It starts
-    from what this voice usually needs and moves gently towards what this sentence turns out to be."""
+    """Makes every sentence equally loud while it is still being made. It starts from what this voice usually
+    needs and moves gently towards what this sentence turns out to be."""
 
     TARGET, PEAK = -22.0, 1.0
 
     def __init__(self, usual: float = -23.0) -> None:
-        self.usual = usual      # usual speech level of this voice before correction
+        self.usual = usual      # speech level of this voice before correction
         self.begin()
 
     def begin(self) -> None:
@@ -840,8 +839,8 @@ class Leveler:
         return soft_limit(self._ride(a * ramp, e + 20 * float(np.log10(max(want, 1e-6))), sr))
 
     def _ride(self, a: np.ndarray, e: np.ndarray, sr: int) -> np.ndarray:
-        """A hand on the fader: words that come out much louder or softer than the rest are brought halfway back, slowly
-        enough that nobody hears it move, and never in a pause."""
+        """Words that come out much louder or softer than the rest are brought halfway back, slowly enough
+        that nobody hears it, and never in a pause."""
         hop, gains = int(0.01 * sr), []
         for x in e:
             if x > self.TARGET - 16:
@@ -891,7 +890,7 @@ class Pace:
             self.at += self.HALF * self.rate
         if last:
             if self.over is not None:
-                out.append(B[self.next:])       # the last frame simply runs on to the end
+                out.append(B[self.next:])       # the last frame runs on to the end
             else:
                 out.append(B)
         else:
@@ -937,13 +936,12 @@ class Segment:
 
 
 class Mixer:
-    """The sound of the next few milliseconds. No device, no clock: the callback asks for samples and
-    gets samples, so every rule in here can be tested exactly."""
+    """The sound of the next few milliseconds. It has no device and no clock, so every rule in here can be tested exactly."""
 
-    FADE = int(0.008 * SR)          # stop: 8 ms, short enough to feel instant, long enough not to click
+    FADE = int(0.008 * SR)          # 8 ms: feels instant and doesn't click
     DUCK, DOWN, UP = 0.55, 0.12, 0.4
-    NEED, NEED_MAX = 0.4, 1.6      # a calm start: a little in hand before the first word, more after a gap
-    MANNER = 0.4                    # seconds a change of volume takes: noticed only afterwards
+    NEED, NEED_MAX = 0.4, 1.6      # s: a little sound in hand before the first word, more after a gap
+    MANNER = 0.4                    # seconds a change of volume takes, slow enough not to be noticed
 
     def __init__(self, tell: Callable[[dict], None] = lambda m: None) -> None:
         self.tell = tell
@@ -968,7 +966,7 @@ class Mixer:
             seg.closed = seg.closed or last
 
     def drop(self, key: str) -> bool:
-        """Take a sentence out again, if nobody has heard any of it yet."""
+        """Takes a sentence out again, if none of it was heard yet."""
         with self.lock:
             seg = next((s for s in self.line if s.key == key), None)
             if seg is not None and seg.started:
@@ -978,7 +976,7 @@ class Mixer:
             return True
 
     def stop(self) -> dict:
-        """Everything goes; what was sounding fades out in the next 8 ms."""
+        """Drops everything; what is sounding fades out in 8 ms."""
         with self.lock:
             seg = self.line[0] if self.line else None
             at = {"key": seg.key, "sec": seg.played / SR} if seg and seg.started else {"key": "", "sec": 0.0}
@@ -1022,7 +1020,7 @@ class Mixer:
                 seg = self.line[0]
                 if not seg.started:
                     if not seg.closed and seg.held < self.need * SR:
-                        break                                       # wait until it can play without stopping
+                        break
                     wait = int(seg.gap * SR) - self.quiet
                     if wait > 0:
                         step = min(wait, n - i)
@@ -1067,7 +1065,7 @@ class Mixer:
 
     @staticmethod
     def _slide(now: float, goal: float, per_second: float, n: int):
-        """The gain for the next n samples on its way to the goal, without a step anywhere."""
+        """The gain for the next n samples on its way to the goal, without a step."""
         if now == goal:
             return now, np.float32(now)
         steps = now + np.sign(goal - now) * per_second / SR * np.arange(1, n + 1)
@@ -1076,7 +1074,7 @@ class Mixer:
 
 
 def _default_output() -> int:
-    """The Mac's current default output device (CoreAudio id), 0 if it cannot be read."""
+    """CoreAudio id of the default output device, 0 if it cannot be read."""
     import ctypes
     import ctypes.util
     global _coreaudio
@@ -1092,9 +1090,9 @@ def _default_output() -> int:
 
 
 class Speakers:
-    """One output stream that stays open and always follows the Mac's default output device. This
-    process owns PortAudio alone: following a device means restarting it, which would kill anybody
-    else's microphone in the same process."""
+    """One output stream that always follows the Mac's default output device. This process owns PortAudio
+    alone: following a device means restarting it, which would kill anybody else's microphone in the same
+    process."""
 
     BLOCK = 480         # 10 ms
 
@@ -1132,7 +1130,7 @@ class Speakers:
         self.latency, self.beat = float(self.stream.latency), time.monotonic()
         self.log(f"speaking through {info['name']}, {self.latency * 1000:.0f} ms behind")
 
-    REST = 30.0         # nobody has spoken for this long: the output is let go of. Open, it costs power all day and keeps the Mac awake
+    REST = 30.0         # s without a word until the output is let go of: open, it costs power all day and keeps the Mac awake
 
     def rest(self, idle: bool) -> None:
         now = time.monotonic()
@@ -1143,7 +1141,7 @@ class Speakers:
             self.asleep = True
 
     def rouse(self) -> bool:
-        """He has started to talk, or there is something to say. True when it had been asleep."""
+        """The user has started to talk, or there is something to say. True when it had been asleep."""
         self.used = time.monotonic()
         if not self.asleep:
             return False
@@ -1161,7 +1159,7 @@ class Speakers:
         return True
 
     def check(self) -> bool:
-        """Called a few times a second. True when the output had to be opened again."""
+        """True when the output had to be opened again."""
         if self.asleep:
             return False
         now = _default_output()
@@ -1232,7 +1230,7 @@ def player_main(args: list[str]) -> None:
     def render(n: int) -> np.ndarray:
         a = mixer.render(n)
         level.feed(a)
-        for to in list(also.values()):               # to the others on the call (call_sharing.py); a lost packet is only a tick of silence there
+        for to in list(also.values()):               # to the others on the call (call_sharing.py) and to her ears; a lost packet is only a tick of silence there
             try:
                 wire.sendto(to[1] + np.asarray(a, np.float32).tobytes(), ("127.0.0.1", to[0]))
             except OSError:
@@ -1271,7 +1269,7 @@ def player_main(args: list[str]) -> None:
             elif op == "save" and isinstance(out, FileSpeakers):
                 out.save()
                 say(ev="saved", t0=out.t0)
-        os._exit(0)                     # the app is gone: so is her voice
+        os._exit(0)                     # the app is gone
 
     out.busy = lambda on: say(ev="opening", on=on)
     threading.Thread(target=commands, daemon=True).start()
@@ -1290,7 +1288,7 @@ def player_main(args: list[str]) -> None:
                 say(**news.popleft()[1])
                 continue
         except IndexError:
-            pass                        # none, or the other thread was quicker
+            pass                        # none, or the other thread took it
         real = isinstance(out, Speakers)
         if call.is_set():
             call.clear()
@@ -1340,7 +1338,7 @@ class _OrbLevel:
         v = self.ready.pop()
         self.ready.clear()
         if v < 0.01 and self.last < 0.01:
-            return                      # silent: leave the orb to whoever else moves it (his own voice)
+            return                      # silent: leave the orb to whoever else moves it (the user's voice)
         self.last = v
         import socket
         try:
@@ -1354,7 +1352,7 @@ class _OrbLevel:
 
 
 # ------------------------------------------------------------------------------------------- acks
-# Short things she says at once. Each kind has several, and none is ever used twice in a row.
+# Short things she says at once. Each kind has several, and none is used twice in a row while there is another.
 ACKS = {
     "en": {"ok": ["Okay.", "Sure.", "Got it.", "Alright."],
            "on_it": ["Mm-hm.", "Ahh, okay.", "Oh, sure.", "Hmm, okay.", "Alright."],
@@ -1381,7 +1379,7 @@ ACKS = {
 ENGINES = {"en": "mlx-community/chatterbox-turbo-fp16", "ar": "~/.orbit/voices/saudi/model"}
 ENGLISH = "~/.orbit/voices/english"         # the English model as install.py keeps it: the same voice in half the space
 MAC_ARABIC = "Majed"        # the Mac's own Arabic voice speaks where the better one was not installed
-MHM_DB, MHM_SEC = -9.0, 0.5     # a sound of listening: under his voice, and over before he notices it
+MHM_DB, MHM_SEC = -9.0, 0.5     # a sound of listening: under the user's voice, and over before it is noticed
 DEFAULT_VOICE = "playful"
 # her English voice comes with her, see voices/ABOUT.txt; without it the model speaks in its own plain one
 OWN_ENGLISH = (Path(__file__).with_name("voices") / "ref-en.wav", "Okay, so, funny story. I was going through your notes this morning, and I found that list you made, like, two years ago? "
@@ -1393,14 +1391,14 @@ ACK_MOODS = {"sorry": "sorry", "mhm": "soft"}      # some clips sound better in 
 
 
 def engine_for(lang: str) -> str:
-    """The model of a language, or the name of the Mac's own Arabic voice when Orbit was installed without hers."""
+    """The model of a language; the Mac's own Arabic voice when hers isn't installed."""
     if lang == "ar" and not all((Path(ENGINES["ar"]).expanduser() / f).is_file() for f in ("t3.safetensors", "tokenizer.json")):
         return MAC_ARABIC
     return ENGINES[lang]
 
 
 def fingerprint(lang: str, refs: dict) -> str:
-    """Identifies the voice a clip was made with: model, voice files, and the phrases themselves."""
+    """Changes with the model, the voice files and the phrases: then clips are made again."""
     h = hashlib.sha1(json.dumps([engine_for(lang), RECIPE, ACKS[lang]], ensure_ascii=False).encode())
     for mood in ("", *sorted(set(ACK_MOODS.values()))):
         if path := refs.get(mood, {}).get("path"):
@@ -1409,8 +1407,8 @@ def fingerprint(lang: str, refs: dict) -> str:
 
 
 def brief(a: np.ndarray, hum: bool) -> np.ndarray | None:
-    """A sound of listening, short: only its first part ("mm-hm, mm-hm" -> "mm-hm"), and a hum that goes on
-    fades. A drawn-out word cannot be cut: None."""
+    """Only the first part of a sound of listening ("mm-hm, mm-hm" -> "mm-hm"); a hum that goes on fades.
+    A drawn-out word cannot be cut: None."""
     loud = np.flatnonzero(frames_db(a) > speech_level(a) - 22)
     if not loud.size:
         return None
@@ -1466,7 +1464,7 @@ class _Child:
 
 @dataclass
 class Piece:
-    """One sentence on its way: new -> making -> made, and on -> off when it is heard."""
+    """One sentence: new -> making -> made, and on -> off when it is heard."""
     raw: str
     text: str           # for the screen
     spoken: str         # for the voice
@@ -1509,8 +1507,7 @@ _TURNS = re.compile(r"(?:anyway|also|now|so|but|by the way|oh|one more thing|eit
 
 
 def breath(prev: Piece | None, raw: str, spoken: str) -> float:
-    """The quiet before a sentence, as people leave it: none inside a phrase, a little between
-    sentences, more after a question or before a new thought."""
+    """Seconds of quiet before a sentence: almost none inside a phrase, more after a question or before a new thought."""
     if prev is None:
         return 0.0
     if prev.spoken[-1:] in ",،":
@@ -1529,7 +1526,7 @@ def _kernel(name: bytes, unknown: int) -> int:
 
 
 def free_memory() -> int:
-    """Per cent of the memory macOS calls free. 100 when it does not say."""
+    """Per cent, as macOS counts it. 100 when it does not say."""
     return _kernel(b"kern.memorystatus_level", 100)
 
 
@@ -1539,7 +1536,7 @@ def tight() -> bool:
 
 
 def roomy(gb: float, percent: int) -> bool:
-    """Room for something that is only kept ready. With 20 GB and more macOS's own number is enough; on a smaller Mac it is far too kind (hardware.fits)."""
+    """Room for something that is only kept ready. With 20 GB and more macOS's own number is enough; on a smaller Mac it is far too high (hardware.fits)."""
     import hardware
     if free_memory() <= percent:
         return False
@@ -1553,19 +1550,19 @@ class Mouth:
     BEAT, LOADING, STUCK = 5.0, 90.0, 6.0
     PLAYER_BEAT = 3.0
     DUCK_MAX = 5.0          # nothing may keep her quiet for good
-    REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # nobody has talked for this long: her voice (2 GB) leaves the memory; on a full Mac; with her voice off
+    REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # s without talk until her voice (2 GB) leaves the memory: usual, on a full Mac, with her voice off
     LOST = 60.0             # an answer that found no voice for this long stays in writing. The time her voice loads does not count (LOADING at most)
-    _looked = 0.0           # when the watch last looked
-    late: tuple[int, str] = (0, "")     # the answer that stands there in writing because no voice is ready for it
-    LATE = 2.5              # her answer is there and her voice is not: from here on he can read it, and hears it when the voice comes
+    _looked = 0.0
+    late: tuple[int, str] = (0, "")     # the answer that is shown because no voice is ready for it
+    LATE = 2.5              # s that an answer waits for her voice before it is shown; it is still spoken when the voice comes
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
-    others_load = staticmethod(lambda: False)       # app.py: the careful listener is loading. Both at once took 6.3 GB for a moment, one after the other 5.6
-    AR_AHEAD = 5.0          # Arabic is loaded this long after English, so his first Arabic sentence doesn't wait 5 s for it
-    AR_AGAIN, _ar_given = 300.0, -1e9       # given back because memory was short: not taken again by itself for this long. His Arabic brings it at once
-    TIGHT = 25              # per cent of free memory below which that is not done
-    FULL = 8                # the same for somebody who speaks Arabic with her: 0.6 GB is less trouble than seconds of silence
-    ACKS_REST = 3.0         # a pause after every take
-    ACKS_IDLE = 300.0       # clips are made only when nobody has talked for this long, and no take is begun before that again
+    others_load = staticmethod(lambda: False)       # app.py: the careful listener is loading. Both at once peak at 6.3 GB, one after the other at 5.6
+    AR_AHEAD = 5.0          # Arabic is loaded this long after English, so the first Arabic sentence doesn't wait 5 s for it
+    AR_AGAIN, _ar_given = 300.0, -1e9       # given back because memory was short: not loaded again by itself for this long. Arabic from the user brings it at once
+    TIGHT = 25              # per cent of free memory: below it the Arabic voice leaves, and 15 more must be free before it loads by itself
+    FULL = 8                # the same when Arabic is spoken with her (7 more to load): 0.6 GB is less trouble than seconds of silence
+    ACKS_REST = 3.0         # s after every take
+    ACKS_IDLE = 300.0       # s without talk before a take is begun
 
     def __init__(self, emit: Callable[[dict], None], enabled: bool = True, *, home: Path = HOME, engine: list[str] | None = None,
                  player: list[str] | None = None, first: str = "en") -> None:
@@ -1580,7 +1577,7 @@ class Mouth:
         self.engine: _Child | None = None
         self.player: _Child | None = None
         self.ready_langs: set[str] = set()
-        self._en_ready, self._woken = 0.0, time.monotonic()        # just opened: he is about to talk
+        self._en_ready, self._woken = 0.0, time.monotonic()        # just opened: the user is about to talk
         self.coming: set[str] = set()           # voices the engine is loading
         self._load_at, self._load_most = time.monotonic(), {}      # when the loading last got on, and how long each voice may stand still in it (LOADING, doubled each time it was not enough)
         self._ar_used = 0.0
@@ -1632,7 +1629,7 @@ class Mouth:
             self._start()
 
     def begin(self, lang: str | None = None, queue: bool = False) -> int:
-        """A reply that arrives in pieces. It takes the place of what she is saying, unless queue=True."""
+        """It takes the place of what she is saying, unless queue=True."""
         if not queue:
             self._clear_for_new()
         with self.lock:
@@ -1642,7 +1639,7 @@ class Mouth:
             return self.ids
 
     def wake(self, lang: str = "en") -> None:
-        """A reply is coming soon (he has started to talk, say): the GPU sleeps after some seconds of rest, and
+        """A reply is coming soon (the user has started to talk, say): the GPU sleeps after some seconds of rest, and
         the first sentence after that would be 0.2-0.5 s later. Costs nothing when it is awake."""
         with self.lock:
             self._woken = time.monotonic()
@@ -1652,7 +1649,7 @@ class Mouth:
                 self._start_engine()
             if self.player:
                 self.player.send(op="wake")
-            if self.engine and self._wanted:            # a clip being made in the background: he comes first
+            if self.engine and self._wanted:            # the user comes before a clip that is being made
                 self.engine.send(op="cancel")
             if self.engine and lang in self.ready_langs:
                 self.engine.send(op="warm", lang=lang)
@@ -1678,7 +1675,7 @@ class Mouth:
         with self.lock:
             r = self._reply(id)
             if r is None or r.finished or not delta:
-                return                  # a reply that was stopped: the rest of its words are not hers any more
+                return                  # stopped meanwhile
             r.fed = time.monotonic()
             r.first_text = r.first_text or r.fed
             for raw in r.split.push(delta):
@@ -1703,7 +1700,7 @@ class Mouth:
         return id
 
     def ack(self, kind: str, lang: str = "en") -> int:
-        """A ready-made clip at once. 0 when she is already talking: two voices at a time help nobody."""
+        """A ready-made clip at once. 0 when she is already talking, so that two voices never overlap."""
         with self.lock:
             if not self._enabled or any(not p.off for r in self.line for p in r.pieces):
                 return 0
@@ -1713,7 +1710,7 @@ class Mouth:
     also_to: tuple = (None, "")
 
     def also(self, port: int | None, token: str) -> None:
-        """Her voice goes to the people on the call as well, or no longer."""
+        """Her voice goes to the people on the call as well; port None ends that."""
         with self.lock:
             self.also_to = (port, token)
             if self.player:
@@ -1772,15 +1769,15 @@ class Mouth:
             return self._enabled and any(not r.ack and (any(not p.off for p in r.pieces) or bool(r.split.buf.strip())) for r in self.line)
 
     def text(self) -> str:
-        """All words of what she is saying now (after the end: of what she said last)."""
+        """What she is saying now, else what she said last."""
         with self.lock:
             full = [self._full(r) for r in self.line if r.pieces]
             self.last_text = " ".join(full) or self.last_text
             return self.last_text
 
     def manner(self, volume: float = 1.0, pace: float = 1.0, mood: str = "") -> None:
-        """How she talks from now on: quieter when he whispers or it is late, quicker when he is in a
-        hurry, in a mood that her voice has a clip for ("sorry", "soft", "happy"...). The volume slides
+        """How she talks from now on: quieter when the user whispers or it is late, quicker when the user is
+        in a hurry, in a mood that her voice has a clip for ("sorry", "soft", "happy"...). The volume slides
         at once, the pace changes with the next sentence, the mood with the next reply."""
         with self.lock:
             self.mood = mood
@@ -1836,8 +1833,7 @@ class Mouth:
         r.pieces.append(Piece(raw, shown(raw), spoken, lang, breath(r.pieces[-1] if r.pieces else None, raw, spoken), n=len(r.pieces)))
 
     def _timing(self, p: Piece) -> dict:
-        """How long this sentence sounds and when each word on the screen comes. Exact lengths as soon as
-        the whole sound is there, before that an estimate."""
+        """How long this sentence sounds and when each word comes. An estimate until the whole sound is there."""
         if p.state == "made":
             pcm, sec = np.concatenate(p.pcm) if p.pcm else None, p.sec
         else:
@@ -1853,9 +1849,9 @@ class Mouth:
             self._news.put({"ev": "voice_time", "id": r.id, "piece": p.n, **self._timing(p)})
 
     def _show(self, r: Reply, text: str, last: bool | None = None, p: Piece | None = None) -> None:
-        """This sentence is being heard now. `last` can only be known once the reply is complete."""
+        """`last` can only be known once the reply is complete."""
         if r.ack:
-            return                      # an "mm-hm" is not a turn: nobody is told
+            return                      # an "mm-hm" is not a turn
         first, r.started = not r.started, True
         if first:
             self._news.put({"ev": "voice_start", "id": r.id})
@@ -1881,7 +1877,7 @@ class Mouth:
 
     # --- moving pieces along (always with the lock)
     def _work(self) -> None:
-        """Give the engine the next sentences and the player whatever is ready, in order."""
+        """Gives the engine the next sentences and the player what is ready, in order."""
         if not self._enabled:                       # muted: the words still reach the screen
             for r in self.line:
                 for p in r.pieces:
@@ -1919,12 +1915,12 @@ class Mouth:
                         self.player.send(op="add", key=key, gap=p.gap, last=True)
 
     def _left(self) -> float:
-        """Seconds of finished speech that are still to be heard."""
+        """Seconds of finished speech still to be heard."""
         now = time.monotonic()
         return sum(max(0.0, p.sec - (now - p.on_at if p.on else 0.0)) for r in self.line for p in r.pieces if p.pcm and not p.off)
 
     def _settle(self, r: Reply) -> None:
-        """Ends a reply once every sentence of it has been heard."""
+        """Ends a reply once all of it has been heard."""
         if r.finished and r in self.line and all(p.off for p in r.pieces):
             self.last_text = self._full(r) or self.last_text
             if r.carry or not r.started:
@@ -2073,7 +2069,7 @@ class Mouth:
                 self._work()
 
     def _again(self, r: Reply, p: Piece) -> None:
-        """Back to the start of the line with this sentence, under a new key and with another seed."""
+        """This sentence is made again, under a new key and with another seed."""
         old = self._key(r, p)
         self.keys.pop(old, None)
         self.making.pop(old, None)
@@ -2098,7 +2094,7 @@ class Mouth:
                     self._need(self.first)
                 self._log(f"{'English' if m['lang'] == 'en' else 'Arabic'} voice ready" + (f" after {time.monotonic() - child.born:.1f} s" if m["lang"] == "en" else ""))
             elif ev == "beat":
-                if m.get("moving"):                 # tokens are coming, just no sound yet
+                if m.get("moving"):                 # tokens are coming, but no sound yet
                     self._load_at = time.monotonic()
                     for k in self.making:
                         self.making[k] = time.monotonic()
@@ -2136,7 +2132,7 @@ class Mouth:
             self._work()
 
     def _judge(self, r: Reply, p: Piece, why: str) -> None:
-        """A sentence came back whole. If it sounds broken it is made again, once, unless he already hears it."""
+        """A sentence that sounds broken is made again once, unless it is already being heard."""
         why = why or ("" if p.pcm else "silent")
         if not why or p.tries:
             if why:
@@ -2215,13 +2211,13 @@ class Mouth:
             with self.lock:
                 try:
                     busy = self._look(time.monotonic())
-                except Exception as e:              # the watchdog itself must survive anything
+                except Exception as e:              # the watchdog must survive anything
                     self._log(f"watchdog: {e!r}")
                     busy = False
             time.sleep(0.02 if busy else 0.08)
 
     def _nap(self, now: float) -> None:
-        """Two gigabytes for a voice that has nothing to say. It is back in 3 seconds, and starts coming at the first sound he makes."""
+        """Frees the 2 GB of a voice that has nothing to say. It is back in 3 s, and starts loading at the first sound the user makes."""
         if self.engine is None or self.line or self.making or self._wanted or self.coming or "en" not in self.ready_langs:
             return
         idle = now - max(self.last_sound, self._woken, self._en_ready)
@@ -2238,7 +2234,7 @@ class Mouth:
         return got[0] if got else 0.0
 
     def used(self, lang: str = "") -> float:
-        """time.monotonic() of the last time her voice, or this language of it, was needed."""
+        """time.monotonic() when her voice, or this language of it, was last needed."""
         return self._ar_used if lang == "ar" else max(self.last_sound, self._woken, self._en_ready)
 
     def in_use(self) -> bool:
@@ -2248,7 +2244,7 @@ class Mouth:
         return self.engine is not None and lang in self.ready_langs
 
     def give_back(self, lang: str = "") -> None:
-        """The Mac is short of memory (model_keeper.py). "ar": only that voice; "": all of it. The first sound he makes brings it back."""
+        """The Mac is short of memory (model_keeper.py). "ar": only that voice; "": all of it. The first sound the user makes brings it back."""
         with self.lock:
             if self.engine is None or self.in_use():
                 return
@@ -2309,7 +2305,7 @@ class Mouth:
         elif self.making and now - min(self.making.values()) > (self.STUCK if loaded else self.LOADING / 3):
             self._engine_gone(e, "stuck on a sentence")
         elif not loaded and now - self._load_at > max(self._load_most.get(k, self.LOADING) for k in self.coming or {"en"}):
-            for k in self.coming or {"en"}:         # it beats, but its voice never gets ready: a new one is better than silence. A Mac that is only slow gets twice the time next
+            for k in self.coming or {"en"}:         # it beats, but its voice never gets ready: start a new one. A Mac that is only slow gets twice the time next
                 self._load_most[k] = 2 * self._load_most.get(k, self.LOADING)
             self._engine_gone(e, f"it lives, but no voice got ready in {now - self._load_at:.0f} s")
         if self.player and now - self.player.beat > (20.0 if self._opening else self.PLAYER_BEAT):
@@ -2326,7 +2322,7 @@ class Mouth:
             waiting = next((p for p in head.pieces if not p.off), None)
             since = max(self.last_sound, head.first_text)
             if waiting and not self.excused and now - since > 1.5 and not self.line[0].ack:
-                self.excused = True                 # she says that it takes a moment instead of just being silent
+                self.excused = True                 # she says that it takes a moment instead of being silent
                 self._ack("wait", head.lang, only_clip=True)
             if waiting and now - since - min(head.loading, self.LOADING) > self.LOST:
                 self._log(f"gave up speaking after {self.LOST:.0f} s without an engine: {waiting.text[:60]!r}")
@@ -2369,7 +2365,7 @@ class Mouth:
         return refs
 
     def _load_voices(self) -> dict:
-        """The voice he chose (settings.json), else the default one, else what she had before that."""
+        """The voice the user chose (settings.json), else the default one, else the one that comes with her."""
         folder = self.home / "voices"
         read = lambda f: x if f.exists() and isinstance(x := json.loads(f.read_text()), dict) else {}
         old = {"en": {"path": str(OWN_ENGLISH[0]) if OWN_ENGLISH[0].is_file() else "", "text": OWN_ENGLISH[1]}, "ar": {"path": str(folder / "saudi" / "ref-ar.wav") if engine_for("ar") != MAC_ARABIC else ""}}
@@ -2411,7 +2407,7 @@ class Mouth:
         return tuple(sorted(set(out)))
 
     def _watch_voices(self) -> None:
-        """Her voice files were improved while she runs: take them over, once they have stopped changing."""
+        """Her voice files can change while she runs: the new ones are used once they have stopped changing."""
         for lang in ("en", "ar"):
             now = self._stamp(self.voices[lang])
             if now != self._stamps[lang]:
@@ -2421,7 +2417,7 @@ class Mouth:
                 self._changing[lang] = now
 
     def _load_clips(self, lang: str) -> None:
-        """Only clips made with exactly the voice she has now count."""
+        """Only clips of the voice she has now count."""
         self.clips[lang] = {}
         try:
             self.prints[lang] = fingerprint(lang, self.voices[lang])
@@ -2457,7 +2453,7 @@ class Mouth:
         return r.id
 
     def _take(self, key: str, text: str, lang: str, seed: int) -> np.ndarray | None:
-        """One quiet take of a clip; real speech always goes first."""
+        """One take of a clip, made only while nobody talks."""
         while True:
             with self.lock:
                 if self._closed:
@@ -2474,7 +2470,7 @@ class Mouth:
             time.sleep(min(0.5, self.ACKS_IDLE / 4 + 0.01))
 
     def _make_clips(self, lang: str) -> None:
-        """Several takes of every phrase, the careful listener hears them, the best take of each is kept."""
+        """Several takes of every phrase; the careful listener hears them, and the best of each is kept."""
         import wave
         mark = self.prints[lang]
         folder, work = self.home / "acks" / f"{lang}-{mark}", self.home / "acks" / f".making-{lang}-{mark}"
@@ -2496,7 +2492,7 @@ class Mouth:
                         a = self._take(f"clip.{lang}.{kind}.{i}.{t}", text, lang, 31 * i + 7 * t + 5)
                         time.sleep(self.ACKS_REST)      # nobody waits for these: leave the Mac some air
                         if mark != self.prints[lang]:
-                            return              # the voice changed again meanwhile
+                            return              # the voice changed meanwhile
                         if a is None or verdict(a, speakable(text, lang)):
                             continue
                         if kind == "mhm" and (a := brief(a, "mm" in text.lower())) is None:

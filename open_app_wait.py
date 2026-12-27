@@ -1,13 +1,13 @@
-"""An app that needs its time. The order to open it was given and macOS took it; from then on it is only watched, never given again:
+"""Watches an app that needs its time to start. The order to open it goes out once; from then on it is only watched, never given again:
     asked  ->  running (its process is there)  ->  launched (it says so itself)  ->  window (its first one)  ->  ready (it is in front)
            ->  gone (it was there and went away again) or never (macOS took the order and nothing came)
 A slow start is no failure: a Mac that is short of memory can need half a minute for a browser. Only "gone" and "never" are, and only those are told.
 
-Six ways lead to an app: his quick word, a search by link, the head start while Claude still writes (open_app_early.py), and Claude's hand by name, by path or by link. Each asks claim()
-first, so the order goes out once, whichever is first and in whichever of her two processes.
+Six ways lead to an app: the user's quick word, a search by link, the head start while Claude still writes (open_app_early.py), and Claude's hand by name, by path or
+by link. Each asks claim() first, so the order goes out once, whichever is first and in whichever of Orbit's two processes.
 
-It is looked at a few times a second, on purpose. macOS has notices for this (NSWorkspace), but they come through the loop of the main thread, and neither of her processes
-runs one: there none arrives, and an app object that is kept never changes. Asked anew each time, the answer is fresh and costs 0.05 ms (measured 27 Dec 2026)."""
+It asks a few times a second on purpose. The notices of NSWorkspace come through the loop of the main thread, and neither process runs one: none would arrive, and an
+app object that is kept never changes. Asked anew each time, the answer is fresh and costs 0.05 ms."""
 from __future__ import annotations
 
 import hashlib
@@ -18,23 +18,23 @@ from pathlib import Path
 from typing import Callable
 
 LONGEST = 60.0          # seconds until an app of which nothing was seen counts as not started
-SHOWS = 20.0            # it has launched, but he looks at something else: then it is fine where it is
-LATEST = 180.0          # its process is there and it never says that it has launched (a few never do): from here on it counts as there
+SHOWS = 20.0            # seconds after its launch from which it counts as ready also behind another app
+LATEST = 180.0          # seconds after which a process counts as ready although it never says that it has launched (a few never do)
 CLOSED = "started, but closed again right away"         # what Claude reads then, and what a search looks for in it (search_in_app.py)
-BARE, LOADS = 5.0, 30.0         # in front, and still no window: some have none. So long it is waited for all the same: when it has launched, and while it is still loading
-GONE = 3.0              # this long without its process: gone. One that restarts itself (an update, a helper handing over) is back sooner
-EVERY, LATER = 0.25, 0.5        # how often it is looked at: in the first five seconds, and after them
+BARE, LOADS = 5.0, 30.0         # seconds an app in front is waited for without a window, because some have none: once it has launched, and while it is still loading
+GONE = 3.0              # seconds without its process until it is gone. One that restarts itself (an update, a helper handing over) is back sooner
+EVERY, LATER = 0.25, 0.5        # seconds between two looks: in the first five seconds, and after them
 
-tell: Callable[[dict], None] = lambda e: None        # app.py puts her core here: {"ev": "started", "name", "state", "secs", "ar"}
+tell: Callable[[dict], None] = lambda e: None        # app.py puts Orbit's core here: {"ev": "started", "name", "state", "secs", "ar"}
 _lock, _going = threading.Lock(), {}                 # name -> when it was asked
 _trace: dict[str, dict] = {}                         # name -> numbers for the trace: when macOS took the order, when the process was there, which wish it was
-_told: dict[str, Callable[[dict], None]] = {}        # name -> who hears how it ended, when that isn't `tell`: Claude's own openings are no news for him
-_old: set[str] = set()                               # these ran already when he asked: their order only brings them forward
-_where: dict[str, tuple[str, float]] = {}            # name -> (its place on the disk, when it was asked by the clock on the wall): to find out why, if it fails
+_told: dict[str, Callable[[dict], None]] = {}        # name -> who hears how it ended, when that isn't `tell`: Claude's own openings are no news for the user
+_old: set[str] = set()                               # these ran before they were asked for: the order only brings them forward
+_where: dict[str, tuple[str, float]] = {}            # name -> (its place on the disk, the wall clock when it was asked): to find out why, if it fails
 
 
 def _mark(name: str) -> Path:
-    """Her tools run in another process: a file for each app that is on its way tells the other one. Its age is read, and whether it is still empty: something in it means that its process was there."""
+    """The tools run in another process: a file for each app on its way tells the other one. Its age counts, and whether it is empty: anything in it means that the app's process was seen."""
     return Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "starting" / hashlib.sha256(name.casefold().encode()).hexdigest()[:16]
 
 
@@ -47,7 +47,7 @@ def share(name: str, on: bool = True) -> None:
         else:
             m.unlink(missing_ok=True)
     except OSError:
-        pass                                         # then the other process only does what it always did
+        pass                                         # then the other process doesn't know of it and gives its own order
 
 
 def _was_there(name: str, note: bool = False) -> bool:
@@ -96,7 +96,7 @@ def look(pid: int) -> tuple[bool, int] | None:
 
 
 def coming(name: str, pid: int | None = None) -> bool:
-    """It was asked for and isn't there yet: then nobody asks again. pid: its process, if there is one. One that was there and has gone is not coming: asking again is a new order."""
+    """It was asked for and isn't there yet, so nobody asks again. pid: its process, if there is one. One that was there and has gone is not coming: asking again is a new order."""
     secs = asked(name, LATEST)
     if not secs:
         return False
@@ -108,7 +108,7 @@ def coming(name: str, pid: int | None = None) -> bool:
     now = look(pid)
     if now is None:
         return secs < LONGEST
-    # Launched and no window yet: a moment later there is one, on a slow Mac after a longer one. If not, it may stand there closed or minimized, and his word is a
+    # Launched and no window yet: one follows in a moment, on a slow Mac after a longer one. If not, the window may be closed or minimized, and asking again is a
     # new order that brings it up.
     since = _launched(name)
     return not now[0] or not now[1] and since <= max(BARE, (secs - since) / 2)
@@ -131,7 +131,7 @@ def claim(name: str, pid: int | None = None) -> bool:
         if before:
             m.unlink(missing_ok=True)
         os.close(os.open(m, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:                             # the other one was a moment faster
+    except FileExistsError:                             # the other process was a moment faster
         return False
     except OSError:
         pass
@@ -139,7 +139,7 @@ def claim(name: str, pid: int | None = None) -> bool:
 
 
 def asked(name: str, most: float = LONGEST) -> float:
-    """Seconds since either of her two processes asked for it; 0 when it isn't on its way, or so long ago that the order may have been lost."""
+    """Seconds since either of the two processes asked for it; 0 when it isn't on its way, or so long ago that the order may have been lost."""
     try:
         secs = time.time() - _mark(name).stat().st_mtime
     except OSError:
@@ -185,11 +185,11 @@ def age(name: str) -> float:
         return time.monotonic() - _going[name] if name in _going else 0.0
 
 
-off: Callable[[], bool] = lambda: False              # he said stop to what her hands are doing (orbit.py): then nothing waits on
+off: Callable[[], bool] = lambda: False              # the user said stop to what the hands are doing (orbit.py): then nothing waits on
 
 
 def forget(name: str) -> None:
-    """He closes it himself: that it goes away is no news then."""
+    """The user closes it: that it goes away is no news then."""
     share(name, False)
     with _lock:
         _going.pop(name, None)
@@ -201,12 +201,12 @@ def forget(name: str) -> None:
 
 def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | None], ar: bool = False, sleep=time.sleep, now=time.monotonic, path: str = "", at: dict | None = None,
           told: Callable[[dict], None] | None = None, old: bool = False) -> threading.Thread | None:
-    """Follows it to its end in a thread of its own. Never more than one for an app. at: what is known for the trace so far (_trace).
-    told: who hears how it ended, instead of `tell`. old: it ran before he asked."""
-    ago = asked(name)                                   # the order may have gone out a while ago, from her other process too: its time counts from there
+    """Follows it to its end in a thread of its own, never more than one for an app. at: what is known for the trace so far (_trace).
+    told: who hears how it ended, instead of `tell`. old: it ran before it was asked for."""
+    ago = asked(name)                                   # the order may have gone out a while ago, from the other process too: its time counts from there
     with _lock:
         if name in _going:
-            if told is None:                            # he asked for it himself now: then he hears it
+            if told is None:                            # the user asked for it now, and hears how it ends
                 _told.pop(name, None)
             elif name in _told:                         # Claude waits for it once more
                 _told[name] = told
@@ -222,7 +222,7 @@ def watch(name: str, pid: Callable[[], int | None], front: Callable[[], int | No
 
     def follow() -> None:
         seen, lost, up, front_t, window, t0 = 0.0, 0.0, 0.0, 0.0, False, now() - ago
-        while going(name) and _trace.get(name) is at:   # else it was asked for anew, and that one is followed by another
+        while going(name) and _trace.get(name) is at:   # else it was asked for anew, and another thread follows that one
             try:
                 p = pid()
             except Exception:  # noqa: BLE001 - one question without an answer: ask again

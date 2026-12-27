@@ -1,16 +1,16 @@
 """The Terminal window Claude Code works in: out of the way while the two of them work, back when they are done.
 
-Only that one window of Apple's Terminal, found by the line (tty) its Claude Code runs on; an editor or another terminal app is left
-alone. Never while he types. Each time their card opens it goes down if it isn't yet; only his click on the card's button keeps it up."""
+Only that one window of Apple's Terminal, found by the line (tty) its Claude Code runs on; an editor or another terminal app is left alone. Never while the user
+types. Each time their card opens the window goes down if it isn't yet; a click on the card's button keeps it up for half an hour."""
 from __future__ import annotations
 
 import subprocess
 import threading
 import time
 
-IDLE = 3.0               # he has pressed no key for so long: he isn't in the middle of a line
-PATIENCE = 90.0          # and after so long of waiting for that it stays as it is
-AGAIN = 1800.0           # he brought it back: not hidden again for so long
+IDLE = 3.0               # seconds without a key pressed: the user isn't in the middle of a line
+PATIENCE = 90.0          # seconds of waiting for that, after which the window stays as it is
+AGAIN = 1800.0           # seconds it is not hidden again after the user brought it back
 FIND = '''on run {t, what}
 tell application "Terminal"
 repeat with w in windows
@@ -73,7 +73,7 @@ class TerminalWindow:
             if tty != self.tty:
                 self.tty, self.kept, self.ours = tty, -1e9, False
                 self._now("shown")
-                if self.on:                  # another window than before, in the middle of it: this one goes down too
+                if self.on:                  # another window than before, in the middle of the work: this one goes down too
                     threading.Thread(target=self.together, daemon=True, name="terminal").start()
 
     def _now(self, state: str) -> None:
@@ -97,7 +97,7 @@ class TerminalWindow:
         return ok
 
     def together(self) -> None:
-        """They begin: away with it, as soon as he isn't typing."""
+        """They begin: the window goes away as soon as the user isn't typing."""
         self.on = True
         self.asked += 1
         mine, end = self.asked, self.now() + PATIENCE
@@ -107,19 +107,19 @@ class TerminalWindow:
             self.sleep(0.5)
         if mine != self.asked or not self.tty or self.now() - self.kept < AGAIN:
             return
-        if self.tell(self.tty, "look") == "true":       # down already, by her or by him
+        if self.tell(self.tty, "look") == "true":       # down already, by her or by the user
             return self._now("hidden")
         self.ours = self._do("hide") or self.ours
 
     def done(self) -> None:
-        """The work is over: what he wants to read next is in there."""
+        """The work is over: what the user wants to read next is in there."""
         self.on = False
         self.asked += 1
         if self.ours and self.tty:
             self.ours = not self._do("show")
 
     def gone(self) -> None:
-        """Claude Code was closed. If only that, and its window is still down in the Dock, it comes back; then there is none to know."""
+        """Claude Code was closed. If its window is still down in the Dock, it comes back; after that no window is known."""
         tty = self.tty
         self.done()
         if self.tty == tty:                  # not a new one meanwhile
@@ -127,7 +127,7 @@ class TerminalWindow:
             self._now("")
 
     def flip(self) -> None:
-        """His click on the card's button."""
+        """A click on the card's button."""
         self.asked += 1
         if self.tty:
             hidden = self.tell(self.tty, "look") == "true"

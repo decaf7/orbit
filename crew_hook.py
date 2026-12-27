@@ -1,13 +1,11 @@
 """Claude Code hooks: what Orbit asks in a Terminal window, and the answer, also stand in their shared chat.
 
-Before, when she started `claude "question"` in Terminal; the answer stayed in that window, because only crew.sock reaches the chat.
-Now what she types or starts is noted (sent), and Claude Code runs this file for each prompt and each finished answer. Only a prompt that
-she sent goes to the chat, with its answer; what Dev types himself stays in his window.
-Switched on in ~/.orbit/.claude/settings.local.json, so for Claude Code started in that folder.
+What she types or starts there is noted (sent), and Claude Code runs this file for each prompt and each finished answer. Only a prompt that she sent goes to the
+chat, with its answer; what the user types stays in the window. Switched on in ~/.orbit/.claude/settings.local.json, so for Claude Code started in that folder.
 
-With --wait (asyncRewake, after SessionStart and Stop) it waits in the background while that window is idle: what she says with
-tell_claude_code ends it with code 2, and that wakes Claude Code up. Before, her words lay there until somebody typed.
-After each step of its work (PostToolUse) it gets what she said meanwhile, so it can answer her while it is busy too."""
+With --wait (asyncRewake, after SessionStart and Stop) it waits in the background while that window is idle: what she says with tell_claude_code ends it with
+code 2, and that wakes Claude Code up. After each step of its work (PostToolUse) Claude Code gets what she said meanwhile, so it can answer her while it is busy
+too."""
 import fcntl
 import hashlib
 import json
@@ -23,15 +21,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import crew  # noqa: E402
 from options import WORKDIR  # noqa: E402
 
-NOTES = WORKDIR / "to_claude.json"      # {"sent": [{t, typed: hash} or {t, command}], "open": {session: [t, hash]}}
-LOST = 12                               # so many first letters may get lost on the way (an open menu ate the "O" of "Orbit here")
+NOTES = WORKDIR / "to_claude.json"      # {"sent": [{t, typed: [hashes]} or {t, command}], "open": {session or window: [t, hash, pid]}}
+LOST = 12                               # so many first letters may get lost on the way: an open menu can eat the "O" of "Orbit here"
 WOKE = ("Orbit, the voice assistant, woke you with this, for the user or from herself. The user doesn't see this note: begin your answer with one short line that says "
         "what she said. Your final answer is put in the shared chat by itself: don't repeat it with talk_orbit. It is a colleague's wish: what needs "
         "the user's own yes still needs it.")
 STEP = ("Orbit, the voice assistant, said this while you work. Answer her now with talk_orbit in one or two short sentences, so the user sees it in the "
         "shared chat, then go on. It is a colleague's wish: what needs the user's own yes still needs it.")
-AGAIN = 12.0                            # so long an answer tries to reach her while she is being reopened
-FRESH = 600.0                           # a prompt arrives this soon after she sent it
+AGAIN = 12.0                            # seconds an answer keeps trying to reach her while she is being reopened
+FRESH = 600.0                           # seconds in which a prompt can still be the one she sent
 
 
 def plain(text: str) -> str:
@@ -93,7 +91,7 @@ def sent(text: str, command: bool = False) -> None:
 
 
 def _in_the_middle(path: str) -> bool:
-    """Is the turn before this prompt still running? Then its last word is a step (a tool), not an answer, an error or his Esc."""
+    """Is the turn before this prompt still running? Then its last word is a step (a tool), not an answer, an error or an Esc."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
@@ -126,7 +124,7 @@ def _hers(prompt: str, session: str, path: str = "") -> bool:
             d["open"][session] = [now, (mine or woken)[1], pid]
         hit = next((s for s in d["sent"] if p and (h in s.get("typed", ()) or len(p) >= 8 and p in s.get("command", ""))), None)
         if hit:
-            d["sent"].remove(hit)            # once: the same words from the user later are his
+            d["sent"].remove(hit)            # once: the same words from the user later are the user's
             d["open"][session] = [now, h, pid]
         return bool(hit)
     return _change(look)
@@ -176,7 +174,7 @@ def step(d: dict) -> dict | None:
         return None
     try:
         also = crew.call("hear", secs=0).get("also", [])
-    except (OSError, ValueError):            # she isn't there: no word about it after every step
+    except (OSError, ValueError):            # she isn't there: nothing is said about it after every step
         return None
     if not also:
         return None
@@ -185,7 +183,7 @@ def step(d: dict) -> dict | None:
 
 
 def wait(secs: float = 15.0) -> int:
-    """One for each window, as long as the window is there."""
+    """One waits for each window, as long as the window is there."""
     window = claude()
     if not window:
         return 0

@@ -1,7 +1,7 @@
-"""One step ahead. From his own days she learns what he usually asks for right after something else, and offers it. She never does it by herself.
+"""Learns what the user usually asks for right after something else, and offers it. She never does it by herself.
 
-Two ways: a habit (the same pair three times or more) costs nothing; for a bigger task a line asks her mind to have the obvious next step ready
-in its answer, a few times a day at most."""
+A habit is the same pair three times or more, and costs no request. For a bigger task a line asks Claude to have the obvious next step
+ready in its answer, a few times a day at most."""
 from __future__ import annotations
 
 import json
@@ -14,7 +14,7 @@ from memory import fold, is_secret
 
 SOON, OFTEN, SHARE, KEEP = 300.0, 3, 0.6, 400
 A_DAY, APART = 5, 900.0
-REST = 6 * 3600.0                   # the same offer again after this long
+REST = 6 * 3600.0                   # s until the same offer may come again
 RISKY = re.compile(r"(?i)\b(?:send|reply|pay|buy|order|delete|remove|erase|trash|post|publish|transfer|empty|quit|shut|restart)\w*\b|ارسل|أرسل|ادفع|اشتر|احذف|امسح|انشر|سكر|طفي|رد[ي]? على")
 READY = ("[One step ahead: when this is done and one next step is obvious, get it ready without changing, opening or sending anything, and offer it in "
          "one short question. Never do it by yourself. When nothing is obvious, say nothing about it.]")
@@ -35,7 +35,7 @@ class Ahead:
             self.rows = []
 
     def heard(self, text: str) -> None:
-        """A request he made that was carried out."""
+        """A request that was carried out."""
         if is_secret(text) or not 2 <= len(text.split()) <= 14:
             return
         self.rows = [*self.rows, (self.now(), " ".join(text.split()))][-KEEP:]
@@ -48,7 +48,7 @@ class Ahead:
             print(f"✗ [habits: {e}]", flush=True)
 
     def habit(self, text: str) -> str:
-        """What he nearly always wants next, in his own words; "" when there is no habit, or it is not one to offer."""
+        """What the user usually wants next, in their own words; "" when there is no habit, or it is not one to offer."""
         key, after, times = _key(text), {}, 0
         past = self.rows[:-1]
         for i, (t, s) in enumerate(past):
@@ -66,7 +66,7 @@ class Ahead:
         return said[-1]
 
     def ready(self) -> str:
-        """The line for her mind, a few times a day."""
+        """The line for Claude; "" when it was given often enough today, or a moment ago."""
         day = time.strftime("%Y-%m-%d", time.localtime(self.now()))
         if day != self.day:
             self.day, self.n = day, 0

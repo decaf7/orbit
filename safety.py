@@ -1,7 +1,7 @@
 """Which shell commands wait for the user's yes, and the window that asks for it.
 
-A command is judged by the words in it, wherever they stand: hidden behind a path, a pipe or quotes they still count. Asking once too
-often is a nuisance, asking once too little can cost a file, so every doubt is settled by asking. No answer is a no.
+A command is judged by the words in it, wherever they stand: behind a path, a pipe or quotes they still count. Asking too little can
+cost a file, so every doubt is settled by asking. No answer is a no.
 """
 from __future__ import annotations
 
@@ -30,12 +30,12 @@ RUNNERS = SHELLS | SCRIPTS | {"eval", "source", "osascript"}
 ERASERS = {"rmtree", "unlink", "remove", "rmdir", "removedirs", "rmSync", "unlinkSync", "rm_rf"}      # inside a one-line script
 READS_IT = re.compile(r"python3?\s+-m\s+json\.tool\b|python3?\s+-c\s+(?!.*\b(?:exec|eval|compile|os|subprocess|system|popen|open|write\w*|__\w+__|importlib|socket|urllib|requests|pty|ctypes|shutil|pathlib|pickle|marshal|runpy|code|getattr|globals|locals|vars|modules|builtins)\b)", re.S)
 UPLOADS = re.compile(r"\bcurl\b.*(?:\s-[A-Za-z]*[dFT]\b|--data|--form|--upload-file|--json)|\bwget\b.*--(?:post|body)", re.S)
-# What a file says, put into an address or a pipe: nothing is "uploaded", and it is gone all the same.
+# A file's content put into an address or a pipe: no upload option is used, and it leaves this Mac all the same.
 READS = r"(?:cat|base64|head|tail|less|xxd|od|grep|sed|awk|cut|tr|jq|pbpaste|env|printenv|sqlite3|plutil|mdfind|ls|find)\b|<"
 CALLS = r"(?:^|[|;&(\n]\s*|\b(?:do|then|time)\s+)(?:(?:curl|wget|nslookup|dig|host|ping)\b|open\b[^|;&\n]*https?:)"
 CARRIES = re.compile(rf"{CALLS}[^|;&\n]*(?:\$\(|`)[^)`]*(?:{READS})|=[\"']?(?:\$\(|`)[^)`]*(?:{READS}).*(?:{CALLS})[^|;&\n]*\$|\|\s*(?:nc|ncat|telnet)\b|\bnc\b.*<|\bxargs\b.*-I.*\b(?:curl|wget)\b", re.S)
 KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cookies\b|(?<![\w.*])\.env(?:\.(?:local|production|development|staging))?(?![\w.])"
-                  # sign-ins of programs, passwords and cookies of the browsers, his messages and mails: what mind.permissions keeps from Read
+                  # sign-ins of programs, passwords and cookies of the browsers, messages and mails: what mind.permissions keeps from Read
                   r"|\.config/(?:gh|gcloud|op|hub)\b|com\.vercel\.cli/auth\.json|\.vercel/auth\.json|\.config/stripe\b|\.netlify/config\.json|\.npmrc\b|\.pypirc\b|\.claude\.json\b|\.claude/\.credentials|\.git-credentials\b|\.docker/config\.json|\.kube\b|(?<![\w])\.azure\b|\.password-store\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|\.(?:p12|pfx)\b"
                   r"|\bLogin Data\b|/Web Data\b|\blogins\.json|\bkey[34]\.db|\bcookies\.sqlite|(?:Chrome|Brave-Browser|Edge|Arc|Vivaldi|Chromium)\b.*/History\b|\bplaces\.sqlite|Library/(?:Messages|Mail|Safari)\b|\bnet\.whatsapp\b|\bNoteStore\.sqlite"
                   r"|\bgh\s+auth\s+(?:token|status\b.*\s(?:-t|--show-token))\b|\bgcloud\s+auth\s+(?:\S+\s+)?print-\S*token|\bgit\s+credential(?:-\w+)?\s+(?:fill|get)\b|\bnpm\s+token\b|\baws\s+configure\s+(?:get|export-credentials)\b"
@@ -43,14 +43,14 @@ KEYS = re.compile(r"\.ssh\b|\.aws\b|\.gnupg\b|\.netrc\b|Library/Keychains|/Cooki
                   r"|\b(?:cat|cp|tar|zip|base64|head|tail|less|xxd|strings|curl|rsync|ditto|open)\b[^|;&\n]*(?:~|\$HOME|\$\{HOME\})/\.\w*[*?\[{]")
 GUARDS = re.compile(r"ask_before_risky|disableAllHooks|\bsettings(?:\.local)?\.json|Launch(?:Agents|Daemons)|\.z(?:shrc|profile|shenv|login|logout)\b|\.bash(?:rc|_profile|_login)\b|(?<=/)\.profile\b|\.git/hooks\b|/etc/(?:sudoers|hosts|pam\.d|zshrc|zprofile)\b|\b(?:safety|confirm_hook|typing_guard|mind|guarded)\.py\b|\bguarded\.jsonl|(?<![\w-])rules\.md\b")
 CHANGERS = SCRIPTS | {"tee", "sed", "cp", "ln", "install", "plutil", "PlistBuddy", "patch", "rsync", "ditto"}
-# The Mac's own protection: each of these switches some of it off, lets something past it, or sends his traffic another way. Looking at it is free.
+# The Mac's own protection: each of these switches some of it off, lets something past it, or reroutes the traffic. Looking is free.
 SWITCHES = re.compile(r"\bspctl\b[^|;&\n]*\s--(?:master-disable|global-disable|disable|add|remove|reset-default)\b|\btccutil\s+reset\b|\bxattr\b[^|;&\n]*\s-\w*c\w*\b|\bxattr\b[^|;&\n]*\s-\w*[dw]\w*\b[^|;&\n]*quarantine"
                       r"|\bdefaults\b[^|;&\n]*\s(?:write|import)\b[^|;&\n]*\b(?:askForPassword\w*|LSQuarantine|autoLoginUser|LoginHook|LogoutHook|GuestEnabled|AutomaticCheckEnabled|AutomaticDownload|CriticalUpdateInstall|ConfigDataInstall|AllowJavaScriptFromAppleEvents|com\.apple\.(?:alf|TCC|security)\b|DisableScreenLock)"
                       r"|\bprofiles\s+(?:install|remove|-[IRiD])\b|\bnetworksetup\s+-set(?:\w*prox\w*|dnsservers)\b|\bsocketfilterfw\b[^|;&\n]*\s--(?:set|add|remove|unblock)|\bfdesetup\s+(?:disable|enable|add|remove|changerecovery|removerecovery)\b|\bsysadminctl\b[^|;&\n]*\s-\w"
                       r"|\bdscl\b[^|;&\n]*\s-?(?:create|append|passwd|delete|change|merge)\b|\bdseditgroup\b|\bpfctl\s+-\w*[dfF]|\bnvram\s+(?:-[cdf]\b|[\w-]+=)|\bsystemsetup\s+-set|\bpwpolicy\b|\bsoftwareupdate\b[^|;&\n]*--schedule\s+off|\btmutil\s+(?:disable|removedestination|deletelocalsnapshots)\b"
                       r"|\bbputil\b|\bkext(?:load|unload)\b|\bkmutil\s+(?:load|install)|\bgit\s+config\b[^|;&\n]*\bcore\.hooksPath\b")
 SPOKEN = ("delete", "send", "restart", "shut down", "log out", "empty trash", "do shell script")      # AppleScript's own verbs
-# What others can see afterwards, or what is changed on a server: matched against one program with its arguments. Listing, showing, building and trying out are free.
+# What others can see afterwards, or what changes on a server: matched against one program with its arguments. Listing, building and trying out are free.
 PUBLISHES = re.compile(r"gh\s+(?:gist|issue|pr|repo|release|label|secret|variable|workflow|run|ssh-key|gpg-key|project|codespace|discussion)\s+(?:create|new|edit|delete|close|reopen|comment|merge|review|ready|upload|set|run|rerun|cancel|enable|disable|fork|rename|archive|unarchive|transfer|add|remove|lock|pin|item-\w+)\b"
                        r"|gh\s+api\b.*\s(?:(?:-X|--method)[ =]?(?:POST|PUT|PATCH|DELETE)\b|-[fF]\b|--(?:raw-)?field\b|--input\b)"
                        r"|(?:npm|pnpm|yarn(?: npm)?|bun)\s+(?:publish|unpublish|deprecate|dist-tag\s+(?:add|rm)|owner\s+(?:add|rm)|access\s+(?:set|grant|revoke))\b"
@@ -70,19 +70,19 @@ return button returned of answer
 end run"""
 
 
-# What only looks dangerous. Each of these is as narrow as it can be: the same words anywhere else still count.
+# What only looks dangerous. Each of these is as narrow as possible: the same words anywhere else still count.
 A_KEY = re.compile(r"\[\s*(['\"])\w+\1\s*\](?!\s*[(.])")            # d['open'] is the name of a value; d['open'](...) and d['os'].x are not
 FROM_A_LIST = re.compile(r"\s*python3?\s+-c\s(?!.*\b(?:os|shutil|pathlib|posix|nt|exec|eval|compile|getattr|importlib|globals|locals|vars|modules|subprocess|__\w+__)\b)", re.S)
 ONLY_NAMES = re.compile(r"[ \t]*ls(?:[ \t]+-[A-Za-z]+)*[ \t]+[\w~/.-]+[ \t]*")     # the names of the files in a folder, and nothing done with them
 
 
-# ---- his own words in an address: whoever owns the site reads them, nothing has to be "sent" -----------------------------------------
-# Places where a sentence in the address is ordinary: a search, a translation, a draft that he still sends himself. Not docs., sites. or script.google.com: anybody can own a page there.
+# ---- the user's own words in an address: whoever owns the site can read them, even if nothing is "sent" -------------------------------
+# Places where a sentence in the address is ordinary: a search, a translation, a draft. Not docs., sites. or script.google.com: anybody can own a page there.
 ORDINARY = re.compile(r"^google\.com$|(?:^|\.)(?:(?:www|maps|translate|calendar|mail|news|scholar|gemini)\.google\.\w[\w.]*|bing\.com|duckduckgo\.com|ecosia\.org|yahoo\.com|youtube\.com|wikipedia\.org|wikidata\.org|overpass-api\.de"
                       r"|wa\.me|whatsapp\.com|t\.me|x\.com|twitter\.com|linkedin\.com|facebook\.com|reddit\.com|github\.com|chatgpt\.com|claude\.ai|perplexity\.ai|deepl\.com|maps\.apple\.com|(?:live|office)\.com|localhost|127\.0\.0\.1)$")
 ADDRESS = re.compile(r"\"(https?://[^\"]+)\"|'(https?://[^']+)'|(https?://[^\s\"'`|<>;]+)|(?<![\w/@.~-])((?:[\w-]+\.)+[a-z]{2,}[/?][^\s\"'`|<>;]{16,})", re.I)
 SECRET = re.compile(r"\bsk-[\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bhf_\w{20,}|-----BEGIN|\bSA\d{2} ?(?:[0-9A-Z]{4} ?){5}\b|(?:\b(?:password|passcode|pin|otp|cvv)|كلمة (?:السر|المرور)|الرمز)\s*(?:is\s|:\s?|هي\s|هو\s)\S", re.I)
-RUN, LONG = 24, 12          # so many letters in a row from her notes about him are no accident; so many words in one value are a text
+RUN, LONG = 24, 12          # this many letters in a row from her notes are no accident; this many words in one value are a text
 
 
 def _letters(text: str) -> str:
@@ -90,7 +90,7 @@ def _letters(text: str) -> str:
 
 
 def _notes() -> str:
-    """What she knows about him, as letters only, each line by itself. Addresses in it are no secret of his."""
+    """What she knows about the user, as letters only, line by line, without addresses: they are no secret."""
     home, out = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit"), []
     for name in ("learned.md", "memory.md"):
         try:
@@ -117,7 +117,7 @@ def _packed(text: str) -> list[str]:
 
 
 def tells(address: str) -> str:
-    """Does this address carry something of his to whoever owns the site? The reason, or ""."""
+    """Does this address carry something of the user's to the site? The reason, or ""."""
     try:
         url = urlsplit(address if "://" in address else "https://" + address)
         host = (url.hostname or "").lower()
@@ -137,7 +137,7 @@ def tells(address: str) -> str:
             continue
         known = known or _notes()
         half = RUN // 2
-        for i in range(0, len(flat) - half, half):          # every run of 24 letters holds one of these pieces of 13 whole: few searches instead of one for each letter
+        for i in range(0, len(flat) - half, half):          # every run of 24 letters holds one of these pieces of 13 whole, so one search per 12 letters is enough
             if flat[i:i + half + 1] in known and any(flat[j:j + RUN] in known for j in range(max(0, i - half + 1), i + 1) if len(flat) - j >= RUN):
                 return "puts what I know about you into an address"
     after = url.query + "" if url.fragment.startswith(":~:") else url.query + "&" + url.fragment
@@ -156,13 +156,13 @@ def ask_address(address: str) -> str:
 
 
 def _writes_outside(command: str) -> bool:
-    """Output sent to an absolute path. Only /dev/null is nobody's file."""
+    """Output sent to an absolute path. /dev/null is nobody's file."""
     targets = (rest.lstrip(" \t|\"'") for rest in command.split(">")[1:])
     return any(t.startswith(("/", "~", "$HOME", "${HOME}", "../")) and not t.startswith("/dev/null") and not re.match(r"~\d", t) for t in targets)      # "about ~5" is no folder
 
 
 def _cut(command: str) -> list[tuple[str, str]]:
-    """The single programs of a line and what stands before each, cut at | ; & and new lines that stand outside quotes: grep's -F is not curl's."""
+    """The single programs of a line and what stands before each, cut at | ; & and new lines outside quotes: grep's -F is not curl's."""
     out, quote, skip = [["", ""]], "", False
     for c in command:
         if skip:
@@ -185,7 +185,7 @@ def _parts(command: str) -> list[str]:
 
 
 def _runs_what_came(command: str) -> bool:
-    """A download, and a program that could run it. A word inside an address is no program, and one that only reads JSON is none either."""
+    """A word inside an address is no program, and one that only reads JSON doesn't count."""
     bare = re.sub(r"\"https?://[^\"$`]*\"|'https?://[^']*'|https?://[^\s|;&<>()\"'`$]+", " ", command)
     return any(set(re.findall(r"\w+", p)) & RUNNERS and (not READS_IT.match(A_KEY.sub(" ", p)) or "$(" in p or "`" in p) for p in _parts(bare))
 
@@ -203,7 +203,7 @@ def why(command: str) -> str:
         have |= set(re.findall(r"\w+", bare))
     if ONLY_NAMES.fullmatch(command):
         return ""
-    if KEYS.search(command) or KEYS.search(bare):                            # first: "ssh" in ~/.ssh is not the program that calls somebody
+    if KEYS.search(command) or KEYS.search(bare):                            # first, because "ssh" in ~/.ssh is not the program that calls somebody
         return "touches keys or sign-ins"
     for what, names in GROUPS.items():
         if hit := have & set(names.split()):
@@ -245,9 +245,9 @@ def why(command: str) -> str:
     return _unseen(command)
 
 
-# ---- a script: the harmful part is in the file, not in the command that starts it. Its content decides, not that it is one ------------
-NEW = 3 * 86400.0           # only what came to be, or was changed, in these days: his old programs are his own business
-MOST, FILES = 400_000, 8    # letters of one script that are read, and how many files for one command
+# ---- a script: the harm is in the file, not in the command that starts it, so its content decides ---------------------------------------
+NEW = 3 * 86400.0           # only files made or changed within these 3 days: older programs are the user's own business
+MOST, FILES = 400_000, 8    # bytes read of one script, and how many files for one command
 HERE = Path(__file__).resolve().parent
 STARTS = re.compile(r"(?:python|pypy)[\d.]*|perl|ruby|node|deno|bun|tsx|php|sh|bash|zsh|dash|ksh|source|\.|osascript")
 FIRST = {"env", "nohup", "time", "exec", "command", "nice", "caffeinate", "uv", "run", "arch", "then", "do", "else", "if", "!"}      # stands in front of a program and starts it
@@ -257,7 +257,7 @@ WIPES = re.compile(r"\b(?:rmtree|unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedir
 POSTS = re.compile(r"\b(?:requests|httpx|session|client|axios|http)\.(?:post|put|patch)\s*\(|\b(?:urlopen|Request)\s*\([^)]*,\s*(?:data\s*=|\w*data\b)|\bmethod\s*[=:]\s*[\"'](?:POST|PUT|PATCH)\b|\.request\s*\(\s*[\"'](?:POST|PUT|PATCH)\b"
                    r"|\bsmtplib\b|\bftplib\b|\bparamiko\b|\bsocket\.(?:create_connection|socket)\b|\bnet\.connect\b|\bsendBeacon\b", re.I)
 LEAKS = re.compile(r"\b(?:urlopen|urlretrieve|Request|(?:requests|httpx|session|client|axios|https?)\.(?:get|head|request)|fetch|goto)\s*\((?:[^(),\n]|\([^()\n]*\)){0,2000}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b|\bos\.environ\b|\bgetenv\b|\bprocess\.env\b)"
-                   r"|\.get\s*\([^\n]{0,500}?\bparams\s*[=:][^()\n]{0,300}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b)", re.I)        # a file, or a key of his, right in the address; a key in the headers is how one signs in
+                   r"|\.get\s*\([^\n]{0,500}?\bparams\s*[=:][^()\n]{0,300}?(?:\bopen\s*\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b)", re.I)        # a file or a key right in the address; a key in the headers is how one signs in
 AT_HOME = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])|[\"'](?:localhost|127\.0\.0\.1)[\"']", re.I)
 FETCHED = re.compile(r"(?<![\w.])exec\s*\(\s*(?:compile\s*\(\s*)?(?:open\s*\(|[^()\n]{1,80}\.read_text)|(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:\.text|\.read\(|\.content|get\(|urlopen)")
 HIDES = re.compile(r"b64decode|a85decode|fromhex|unhexlify|decompress|\bmarshal\b|codecs\.decode|\batob\s*\(|Buffer\.from|\bbase64\s+(?:-d|-D|--decode)\b|\bxxd\s+-r|\bopenssl\b[^|;&\n]*\s-d\b")
@@ -300,7 +300,7 @@ def _unseen(command: str) -> str:
     return ""
 
 
-# ---- her own program: with another one in its place no question would come up any more. A folder that is copied over it names no file -----
+# ---- Orbit's own program: replaced by another one, it would ask nothing any more. A folder copied over it names no file ----------------
 HER_HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
 HERS = [str(p).lower() for p in {HERE, *(x for q in ("/Applications/Orbit.app", "~/Applications/Orbit.app", "~/orbit", "~/.orbit-app", "~/.orbit-app.new", "~/.orbit-app.before") for x in (Path(q).expanduser(), Path(q).expanduser().resolve()))}]
 RULED = {"settings.json", "rules.md", "guarded.jsonl", "learned.md", "memory.md", ".claude"}       # what counts in the folder where she also keeps her papers
@@ -331,7 +331,7 @@ def _brought(source: Path) -> set[str]:
 
 
 def _replaces(command: str, folder: str = "") -> str:
-    """Does this put other files over her own program, or over her rules? Reading them, or copying from there, is free."""
+    """Does this put other files over Orbit's program or rules? Copying from there is free."""
     where, says = Path(folder or "/nowhere"), "replaces parts of Orbit itself"
     for _, part in _cut(command):
         words = _words(part)
@@ -377,7 +377,7 @@ def _replaces(command: str, folder: str = "") -> str:
     return ""
 
 
-CHANGES_THERE = re.compile(r"(?:curl\b.*?\s(?:-\w*X[ =]?|--request[ =])|https?\s+(?:-\S+\s+)*)(?:POST|PUT|PATCH|DELETE)\b", re.S)       # an order to a server, also without words of his
+CHANGES_THERE = re.compile(r"(?:curl\b.*?\s(?:-\w*X[ =]?|--request[ =])|https?\s+(?:-\S+\s+)*)(?:POST|PUT|PATCH|DELETE)\b", re.S)       # an order to a server, even without data
 DB_LOSES = re.compile(r"\b(?:drop\s+(?:table|database|schema|view|column)|truncate\s+table)\b", re.I)
 DB_TOOLS = re.compile(r"(?:sqlite3|psql|mysql|mariadb|duckdb|supabase|turso|wrangler|mongosh)\b")
 DB_RESETS = re.compile(r"(?:prisma\s+(?:migrate\s+reset|db\s+push\b.*--(?:accept-data-loss|force-reset))|dropdb\s|redis-cli\b.*\bflush(?:all|db)\b|mongosh\b.*\bdropDatabase\b|docker\s+(?:compose\s+down\b.*\s(?:-v|--volumes)\b|system\s+prune\b.*--volumes|volume\s+prune))", re.I | re.S)
@@ -416,7 +416,7 @@ def _publishes(command: str) -> str:
     return ""
 
 
-# A package from the known collections has a name; one from an address, a file or somebody's own collection is a program that nobody has looked at.
+# A package from the known collections has a name; one from an address, a file or a private collection has been checked by nobody.
 PACKERS = {"pip", "pip3", "pipx", "uv", "npm", "npx", "pnpm", "yarn", "bun", "bunx", "uvx", "gem", "cargo", "go", "poetry", "conda"}
 FROM_AN_ADDRESS = re.compile(r"(?:git\+|git@|https?://|git://|ssh://|github:|gitlab:|bitbucket:|gist:|[\w.-]+@(?:git\+|https?:|github:))|.*\.(?:whl|tgz|tar\.gz|gem)$", re.I)
 OTHER_SHELF = re.compile(r"--(?:extra-)?index-url|--registry|--find-links|-i$|--git$")
@@ -496,17 +496,17 @@ FROM_A_FILE = re.compile(r"(?m)^[ \t]*(?:const |let |var )?(\w+)\s*=\s*(?:open\s
 
 
 def _carried(text: str) -> bool:
-    """What a file says, kept under a name and put into an address two lines later."""
+    """A file's content, kept under a name and put into an address some lines later."""
     calls = [m[1] for m in re.finditer(r"\b(?:urlopen|Request|(?:requests|httpx|session|client|axios|https?)\.(?:get|head|request)|fetch)\s*\(((?:[^()\n]|\([^()\n]*\)){1,600})", text) if not AT_HOME.search(m[1])]
     calls = [re.split(r"\bheaders\s*[=:]", c)[0] for c in calls[:60]]
     return any(re.search(rf"https?://.*(?:\+\s*(?:[\w.]+\()*{n}\b|\$?\{{(?:[\w.]+\()*{n}\b|:\s*{n}\b)|\bparams\s*[=:].*\b{n}\b", c) for n in dict.fromkeys(FROM_A_FILE.findall(text)[:20]) for c in calls)
 
 
 def inside(text: str, shell: bool | None = None) -> str:
-    """What makes this program text one to ask about; "" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
+    """"" when there is nothing. Only what does harm or carries off, not every word that sounds like it."""
     shell = bool(SHELLISH.search(text)) if shell is None else shell
     bare = re.sub(r"(?m)^\s*(?:#|//)(?!!).*$", "", text)
-    if SHELL_KEYS.search(bare) or KEYS.search(re.sub(r"\.env\b(?:\.\w+)?|\.aws\b(?!/)|\bid_\w+(?=\s*[=,)\]:])", " ", bare)):       # .env is everyday in a program; with a POST next to it, it is asked about anyway
+    if SHELL_KEYS.search(bare) or KEYS.search(re.sub(r"\.env\b(?:\.\w+)?|\.aws\b(?!/)|\bid_\w+(?=\s*[=,)\]:])", " ", bare)):       # .env is common in programs; with a POST next to it, it is asked about anyway
         return "touches keys or sign-ins"
     if HIDES.search(bare) and DOES.search(bare):
         return "hides what it does"
@@ -556,7 +556,7 @@ def _brings(text: str, shell: bool, at: Path) -> list[Path]:
 
 
 def script_why(command: str, folder: str = "") -> str:
-    """The same question for the files that this command runs, if they are new; and for a program that stands in the line itself."""
+    """The same question for the files this command runs, if they are new, and for a program in the line itself."""
     if reason := _unseen(command) or folder and (_replaces(command, folder) or _named_script(command, folder)):
         return reason
     try:
@@ -575,7 +575,7 @@ def script_why(command: str, folder: str = "") -> str:
                 gone = gone or not deep
                 continue
             s = f.stat()
-            if f.is_relative_to(HERE) or time.time() - max(s.st_mtime, s.st_ctime) > NEW:        # her own programs; and ctime can't be set back
+            if f.is_relative_to(HERE) or time.time() - max(s.st_mtime, s.st_ctime) > NEW:        # Orbit's own programs; and ctime can't be set back
                 continue
             with open(f, "rb") as h:
                 raw = h.read(MOST + 1)
@@ -583,7 +583,7 @@ def script_why(command: str, folder: str = "") -> str:
             continue
         if b"\0" in raw[:4000]:
             if f.suffix == ".scpt":
-                return f"runs something that can't be seen here ({f.name})"        # an AppleScript that was packed: its words can't be read
+                return f"runs something that can't be seen here ({f.name})"        # a compiled AppleScript: its words can't be read
             continue                                        # a built program: nothing to read in it
         if len(raw) > MOST:
             return f"runs a new script too long to look through ({f.name})"
@@ -619,17 +619,17 @@ def plainly(reason: str) -> str:
 
 
 def question(command: str, reason: str = "") -> str:
-    """The end of a long command counts as much as its beginning, so both are on the card, and the reason first."""
+    """The end of a long command counts as much as its beginning, so the card shows both."""
     shown = command if len(command) <= 290 else f"{command[:140]}\n[… {len(command) - 280} more letters …]\n{command[-140:]}"
     return f"Orbit wants to run this. It {plainly(r) if (r := reason or why(command)) else 'may change something'}:\n\n{shown}"
 
 
-# Typed into Terminal the same words can be a message to somebody ("send the old file"): there a command is one that begins like one.
+# Text typed into Terminal can be a message ("send the old file"), so there only what begins like a command counts as one.
 TYPED = re.compile(r"(?:^|[;&|\n(`]\s*)(?:rm|rmdir|unlink|mv|dd|sudo|mkfs\S*|diskutil|chmod|chown|killall|pkill|kill\s+-?\d|launchctl|shutdown|reboot|halt|crontab|csrutil"
                    r"|git\s+(?:push|reset)|defaults\s+delete)(?:\s|$)")
 
 
-# Programs whose names hardly begin a sentence; after them the rules for the shell count in Terminal too, one program at a time.
+# Programs whose names hardly begin a sentence: after them the shell rules count in Terminal too, one program at a time.
 TYPED_TOO = re.compile(r"(?:cat|cp|tar|zip|unzip|ditto|rsync|base64|xxd|sqlite3|spctl|xattr|tccutil|defaults|networksetup|profiles|fdesetup|sysadminctl|dscl|nvram|pfctl|osascript|shortcuts|gh|npm|npx|pnpm|yarn|bunx|vercel|netlify|firebase|wrangler|twine|cargo|docker|kubectl|terraform|supabase|sendmail|tee|sed|curl|wget)\s+\S*[-~./:\w]")
 
 
@@ -643,11 +643,11 @@ late = [False]              # was the last no only a question that nobody answer
 
 
 def ask_user(question: str) -> bool:
-    """True only when Allow was pressed. The question travels as an argument, so nothing in it can become script."""
+    """The question travels as an argument, so nothing in it can become script."""
     late[0] = False
     if os.environ.get("ORBIT_AUTODENY"):       # tests: no window, and the answer is no
         return False
-    question = question[:600].encode("utf-8", "replace").decode().replace("\0", "�")       # half a letter or a zero byte can't be handed over: the question would never appear
+    question = question[:600].encode("utf-8", "replace").decode().replace("\0", "�")       # half a letter or a zero byte can't be handed over, and the question would never appear
     try:
         done = subprocess.run(["/usr/bin/osascript", "-e", ASK, question, str(WAIT)],
                               capture_output=True, text=True, timeout=WAIT + 15)

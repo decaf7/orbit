@@ -1,7 +1,7 @@
-"""The last things he asked for, one after the other, with what each of them did and how long every part took. For a Mac where something is slow and nobody
-knows why: numbers and fixed words only, no sentence of his, nothing is sent anywhere.
+"""The last things the user asked for, with what each of them did and how long every part took. For a Mac where something is slow and nobody knows
+why. Numbers and fixed words only, none of the user's sentences; nothing is sent anywhere.
     .venv/bin/python -I timeline.py [how many, 10]     shows it and puts orbit-timeline.txt on the Desktop
-    .venv/bin/python -I timeline.py 10 --words         with his sentences, on this screen only; the file never has them"""
+    .venv/bin/python -I timeline.py 10 --words         with the sentences, on this screen only; the file never has them"""
 from __future__ import annotations
 
 import json
@@ -103,7 +103,7 @@ def wish(r: dict, all_: list[dict], words: str = "") -> list[str]:
 
 
 def said(folder: Path) -> list[tuple[str, str]]:
-    """(time of day, his sentence) from the log of this session."""
+    """(time of day, the user's sentence) from the log."""
     try:
         return [(m[1], m[2]) for line in (folder / "agent.log").read_text(errors="replace").splitlines() if (m := re.match(r"(\d\d:\d\d:\d\d) (?:🎙|⌨)\s+(.*?)  \(\w+", line))]
     except OSError:

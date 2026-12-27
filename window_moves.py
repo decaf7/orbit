@@ -1,8 +1,8 @@
-"""How she carries a window: the same few sums for the window (actions.py moves it) and for her hands (face_reach.py), so they stay together."""
+"""How Orbit carries a window: the same few sums for the window (actions.py moves it) and for her hands (face_reach.py), so they stay together."""
 import math
 
-GRAB = 0.24                      # her hands reach it, then it moves
-WAYS = {"go": 0.0, "shake": 0.9, "wiggle": 1.1, "bounce": 1.0, "circle": 2.4}      # what stays where it was, and how long it takes
+GRAB = 0.24                      # seconds until her hands reach it, then it moves
+WAYS = {"go": 0.0, "shake": 0.9, "wiggle": 1.1, "bounce": 1.0, "circle": 2.4}      # seconds; all but "go" end where they began, and "go" takes as long as its way is
 
 
 def seconds(way: str, a, b) -> float:

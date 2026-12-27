@@ -1,7 +1,8 @@
-"""One number for each wish, from his last word to hers, so that a single one can be followed: what kind it was, who took it and why not somebody else, how long
-each part took and how much of it was checking, what went wrong, and how full the Mac was before and after. It writes one line for each wish into facts.jsonl and puts the number on the lines that are there already.
+"""One number for each wish, from the user's last word to Orbit's, so that a single one can be followed: what kind it was, who took it and why not somebody else, how
+long each part took and how much of it was checking, what went wrong, and how full the Mac was before and after. Each wish gets one line in facts.jsonl, and the
+other lines there carry its number.
 
-Never a word he said: every text is looked up in a closed list, and what is not in it is written as "other".
+What the user said is never written: every text is looked up in a closed list, and what is not in it becomes "other".
 Read it: .venv/bin/python -I wish_log.py [how many | a number like k7f2q]"""
 from __future__ import annotations
 
@@ -26,9 +27,9 @@ MODELS = ("opus", "sonnet", "haiku", "fable")
 _SRC = Path(__file__).with_name("local_mind.py")
 REASONS = {"understood on this Mac", "several at once", "part of it at once", "he said yes", "no internet", "no account", "not asked",
            "not loaded", "too late", "she is busy", "after her question", "paused", "something plays", "not alone", "part of the talk"}
-COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "own", "line", "tools", "tries")       # seconds: local, mind, hands (of these the time in which a tool ran), own (of these the tools that are Claude's, not hers), line (waited for the orders before it)
-AGAIN = {"went quiet", "ended", "settings", "signed out", "too long", "error"}       # why her mind had to be asked a second time: silent too long, its program was gone, ...
-ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # not simply done or failed: he went on speaking, wanted something else, she was closed ...
+COSTS = ("local", "calls", "read", "new", "wrote", "size", "mind", "hands", "own", "line", "tools", "tries")       # seconds: local, mind, hands (of mind the time in which a tool ran), own (of hands the tools that are Claude's, not hers), line (waited for the orders before it)
+AGAIN = {"went quiet", "ended", "settings", "signed out", "too long", "error"}       # why Claude had to be asked a second time: silent too long, its program was gone, ...
+ENDS = {"joined", "went on", "changed", "next wish", "not heard", "closed", "lost"}      # neither done nor failed: the user went on speaking, wanted something else, Orbit was closed ...
 FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$"), ("stopped", r"cancelled|\bstopped\b"), ("permission", r"not allowed|permission|not authori[sz]ed|accessibility|-1743|-25211"),
           ("internet", r"internet|URLError|gaierror|can't reach|could not reach|Connection|offline"), ("too slow", r"time ?out|timed out|too long|no answer"),
           ("not there", r"isn't open|can't find|couldn't find|not installed|not on this Mac|is missing|nothing is in front|no tabs|no page|no .{1,60} folder|not in front|isn't ready"),
@@ -36,7 +37,7 @@ FAULTS = (("lost", r"^lost$"), ("no account", r"^(?:no account|login|missing)$")
 
 
 def reasons(src: Path = _SRC) -> set[str]:
-    """The local mind's own words for why a sentence was not its business, read from its code: a fixed list, nothing he said can be in it."""
+    """The local mind's own words for why a sentence was not its business, read from its code: a fixed list, nothing the user said can be in it."""
     try:
         text = src.read_text()
     except OSError:
@@ -50,7 +51,7 @@ def fault(detail: str) -> str:
 
 
 class Trail:
-    """note: Facts.note. It never raises and never waits: a lost number must not cost him anything."""
+    """note: Facts.note. It never raises and never waits: a lost number must not cost the user anything."""
 
     def __init__(self, note, folder: Path = HOME, look=hardware.memory, now=time.monotonic, known: set[str] | None = None) -> None:
         self._note, self.file, self.look, self.now, self.known = note, Path(folder) / NOW, look, now, known or reasons()
@@ -58,7 +59,7 @@ class Trail:
 
     # ---- one wish ----------------------------------------------------------------------------------------
     def begin(self, ended: float | None = None, typed: bool = False, lang: str = "en") -> str:
-        """A sentence has been read. ended: when he stopped talking, on the same clock."""
+        """A sentence has been read. ended: when the user stopped talking, on the same clock."""
         t, id_ = self.now(), "k" + "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(5))
         try:
             m = self.look()
@@ -69,7 +70,7 @@ class Trail:
             lost = [k for k, r in self.open.items() if t - r["t0"] > OPEN][:KEEP] or ([next(iter(self.open))] if len(self.open) >= KEEP else [])
             self.open[id_] = {"t0": t if ended is None else min(ended, t), "read": t, "lang": "ar" if lang == "ar" else "en", "typed": int(typed), "by": "nobody", "steps": 0, "act": 0.0, "check": 0.0, "was": was, "cost": {}}
         for k in lost:
-            self.end(k, False, "lost")                  # nobody ever said what became of it: that is worth knowing
+            self.end(k, False, "lost")                  # nobody said what became of it
         return id_
 
     def took(self, id_: str, by: str, why: str = "", model: str = "") -> None:
@@ -77,11 +78,11 @@ class Trail:
         self._put(id_, by=by if by in BY else "nobody", why=self._word(why), model=next((m for m in MODELS if m in model.lower()), "other") if model else "", asked=self.now())
 
     def sure(self, id_: str, conf: float) -> None:
-        """How sure the ears were of his words, 0 to 1."""
+        """How sure the ears were of the words, 0 to 1."""
         self._put(id_, conf=round(float(conf), 2))
 
     def cost(self, id_: str, numbers: dict | None) -> None:
-        """What her mind took for it (Mind._cost), and the local mind ("local": seconds it was asked, whatever came of it). A second turn for the same wish adds up."""
+        """What Claude took for it (Mind._cost), and the local mind ("local": seconds it was asked, whatever came of it). A second turn for the same wish adds up."""
         with self.lock:
             if r := self.open.get(id_):
                 for k, v in (numbers or {}).items():
@@ -95,8 +96,8 @@ class Trail:
         with self.lock:
             before = self.ties.get((kind, n))
             self.ties[kind, n] = id_
-        if before and before != id_:                    # he added something to what she was doing: from here on the newer wish stands for both. The
-            self.end(before, True, "joined")            # older one stayed open for ever, and counted as a task of 10 to 22 minutes that never was
+        if before and before != id_:                    # the user added something: from here on the newer wish stands for both
+            self.end(before, True, "joined")            # left open it would count as a task of many minutes
         with self.lock:
             while len(self.ties) > 4 * KEEP:
                 self.ties.pop(next(iter(self.ties)))
@@ -110,13 +111,13 @@ class Trail:
         return self.ties.get((kind, n), "")
 
     def over(self, id_: str) -> None:
-        """Her mind has finished with it; the line is written once her voice had time to begin."""
+        """Claude has finished; the line is written once her voice had time to begin."""
         with self.lock:
             if r := self.open.get(id_):
                 r.setdefault("over", self.now())
 
     def also(self, id_: str, own: str = "") -> None:
-        """He added something to the task that runs. own: the number of these words, when they have one: they end with it."""
+        """The user added something to the task that runs. own: the number of these words, when they have one: they end with it."""
         with self.lock:
             if r := self.open.get(id_):
                 r["also"] = r.get("also", 0) + 1
@@ -124,12 +125,12 @@ class Trail:
             self.end(own, True, "joined")
 
     def close(self) -> None:
-        """She is being closed: what is still open gets its line now. 41 of 252 wishes had none at all, because only a later wish ever looked for lost ones."""
+        """Orbit is being closed: what is still open gets its line now, because no later wish will find it lost."""
         for k, r in list(self.open.items()):
             self.end(k, "over" in r, "closed")
 
     def mark(self, id_: str, what: str) -> None:
-        """"wrote": the first word of the answer is there. "voice": it sounds. "tool": her mind did something for it. Only the first time counts."""
+        """"wrote": the first word of the answer is there. "voice": it sounds. "tool": Claude did something for it. "shown": it can be read, because her voice is late. Only the first time counts."""
         with self.lock:
             if what in ("wrote", "voice", "tool", "shown") and (r := self.open.get(id_)):
                 r.setdefault(what, self.now())
@@ -156,7 +157,7 @@ class Trail:
             self.ties = {k: v for k, v in self.ties.items() if v != id_}
         if not r:
             return                                      # ended already: the first end is the true one
-        t = max(r["over"], r.get("voice", 0)) if "over" in r else t      # she waits up to 5 s for her voice before this is called; that is not his waiting
+        t = max(r["over"], r.get("voice", 0)) if "over" in r else t      # this is called up to 5 s late, while she waits for her voice: the user didn't wait for that
         try:
             m, span = self.look(), {}
             for name, a, b in (("hear", "t0", "read"), ("think", "asked", "wrote"), ("voice", "wrote", "voice")):
@@ -172,7 +173,7 @@ class Trail:
             print(f"[trail: {type(e).__name__}: {e}]", flush=True)
 
     def wish(self) -> str:
-        """The wish this thread is working for; "" when there is none."""
+        """The wish this thread is working for, or ""."""
         return _here.get()
 
     def note(self, kind: str, **numbers) -> None:
@@ -184,7 +185,7 @@ class Trail:
         self._note(kind, **numbers, **({"id": id_} if id_ else {}))
 
     def _checked(self, id_: str) -> float:
-        """Seconds her tools spent checking for this wish: they run in another process and have written it down. Only the end of the file, so it costs nothing."""
+        """Seconds her tools spent checking for this wish: they run in another process and have written it down. Reads only the last 64 KB of the file."""
         try:
             with open(self.file.with_name("facts.jsonl"), "rb") as f:
                 f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
@@ -203,7 +204,7 @@ class Trail:
 
 
 def current(folder: Path = HOME, within: float = OPEN) -> str:
-    """For her tools (mac_mcp._note): the wish her mind is at."""
+    """For her tools (mac_mcp._note): the wish Claude is at."""
     try:
         f = Path(folder) / NOW
         said = f.read_text() if time.time() - f.stat().st_mtime < within else ""

@@ -6,15 +6,15 @@
 #   ./setup.sh --claude        the same, and lets Claude Code and Orbit work together
 #   ./setup.sh --english       without the Arabic voice, 2 GB less to download
 #   ./setup.sh --arabic        with the Arabic voice, also later
-#   ./setup.sh --obsidian      the same, and Orbit's memory and brain live in Obsidian, which is installed if it is missing
+#   ./setup.sh --obsidian      the same, with Orbit's memory and brain in Obsidian, which is installed if it is missing
 #   ./setup.sh --look          only says what this Mac has; the setup window (app/Setup.swift) asks this first
-#   ./setup.sh --account       only says whether Claude Code is there, signed in, and still open for signing in; the window asks it again and again
+#   ./setup.sh --account       only says whether Claude Code is there, signed in, or being signed in; the window asks it again and again
 #   ./setup.sh --sign-in       opens Claude Code's own sign-in in Terminal; if Claude Code is missing, its installer runs there first
 # Nothing has to be on the Mac before: Python comes into Orbit's own folder, and the setup window brings the helpers already built.
 # With ORBIT_WINDOW=1 the setup window runs it: nothing is asked, and lines with @ say how far it is.
-[[ $(sysctl -n sysctl.proc_translated 2>/dev/null) == 1 ]] && exec /usr/bin/arch -arm64 /bin/zsh "$0" "$@"      # a Terminal that runs under Rosetta: everything here is made for the chip itself
+[[ $(sysctl -n sysctl.proc_translated 2>/dev/null) == 1 ]] && exec /usr/bin/arch -arm64 /bin/zsh "$0" "$@"      # a Terminal under Rosetta: everything here is made for the chip itself
 set -eu
-unset PYTHONPATH PYTHONHOME                   # whatever Python this Mac has, and however it is set up, stays out of Orbit's
+unset PYTHONPATH PYTHONHOME                   # the Mac's own Python stays out of Orbit's, however it is set up
 export PYTHONNOUSERSITE=1 PIP_USER=0
 here=${0:A:h}
 log=$here/setup.log
@@ -43,12 +43,12 @@ fail() {
 }
 yes_to() { local a; (( window )) && return 0; (( person )) || return 1; read "a?  $1 [Y/n] "; [[ -z $a || $a == [Yy]* ]] }
 asks_for() { local a; read "a?  $1 [y/N] "; [[ $a == [Yy]* ]] }
-reason() {      # the last thing in the log that sounds like one, so that nobody has to guess
+reason() {      # the last line in the log that sounds like a reason
   local why; why=$(tail -60 "$log" | grep -aiE 'error|could not|cannot|not |denied|timed out|too slow|refused|no space|GB are free|still missing|line broke|failed' | grep -avE '^ *(Collecting|Downloading|Using cached|Requirement)' | tail -1 | tr -d '\r' | cut -c1-240)
   if ! curl -sI -m 8 -o /dev/null https://github.com; then print -r -- "This Mac can't reach the internet right now. Try again when it can; it goes on from here."
   else print -r -- "${why:-It gave no reason.}"; fi
 }
-later() {       # a part that is not needed did not work: what happened, and how to add it another time
+later() {       # an optional part did not work: what happened, and how to add it another time
   if (( window )); then print -- "  ! $1 Open Install Orbit again to add it."; else print -- "  ${c}!${n} $1 $2"; fi
 }
 step() {        # step "what it is" command...: quiet, with a spinner; the details go to setup.log
@@ -82,7 +82,7 @@ own_python() {
   { [[ ! -e $data/python ]] || mv "$data/python" "$part/damaged" } &&        # it is only fetched when the one there doesn't run
   mv "$part/python" "$data/python" && find "$part" -delete
 }
-own_room() {        # is .venv made from that Python? An older setup made it from whatever the Mac had, and the packages don't exist for every Python
+own_room() {        # is .venv made from that Python? An older setup used whatever the Mac had, and the packages don't exist for every Python
   runs "$here/.venv/bin/python" && [[ $("$here/.venv/bin/python" -I -c 'import os, sys; print(os.path.realpath(sys.base_prefix))') == ${python:A:h:h} ]]
 }
 runs() { [[ -x $1 ]] && "$1" -I -c 'import sys, ssl, venv; raise SystemExit(sys.version_info < (3, 11))' >/dev/null 2>&1 }
@@ -96,7 +96,7 @@ old_claude() {      # before 2.1.295 it runs a command when Orbit's question abo
   local v; v=$("$(claude_cli)" --version 2>/dev/null </dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+') || return 1
   autoload -Uz is-at-least; ! is-at-least 2.1.295 "$v"
 }
-signed_in() {       # that Claude Code is there says nothing about an account, so it is asked; after 12 seconds without an answer: no
+signed_in() {       # Claude Code can be there without an account, so it is asked; no answer in 12 seconds counts as no
   local c; c=$(claude_cli) || return 1
   env -u ANTHROPIC_API_KEY -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT perl -e 'alarm 12; exec @ARGV' "$c" auth status 2>/dev/null </dev/null | grep -qE '"loggedIn": *true'
 }
@@ -107,7 +107,7 @@ fetched() {         # KB of Orbit's voices, engines and models that are already 
   all=($^all(N)); (( $#all )) && du -skc $all 2>/dev/null | awk 'END {print $1}' || print 0
 }
 room() { print $(( $(df -k "$HOME" | awk 'NR==2 {print $4}') / 1000000 )) }        # GB free
-if (( account )); then      # is the Terminal still open? Asked first: whoever finishes in between is then signed in, and not "stopped"
+if (( account )); then      # is the sign-in still open? Asked first: whoever finishes in between then counts as signed in, not as stopped
   claude=0 account=0 signing=0
   pgrep -qf '/sign-in\.command' && signing=1
   has_claude && claude=1
@@ -153,8 +153,8 @@ if (( ! window )) || ! ready_made; then
   }
 fi
 if ! runs "$python"; then step "Python" own_python; fi
-# An open Orbit would go on with the old code, and lose files it has not read yet: it is closed, if he agrees. Then his data is copied, before anything changes.
-# What it can't do it says in its last line, "Orbit is open" for instance; the setup window knows these words.
+# An open Orbit would go on with the old code and lose files it has not read yet, so it is closed, if the user agrees. Then the user's data is copied, before
+# anything changes. The last line says what can't be done, "Orbit is open" for instance; the setup window knows these words.
 "$python" -I "$here/update.py" look >> "$log" 2>&1 || true          # what there was before, what stays and what goes
 { why=$( { "$python" -I "$here/update.py" before } 2>&1 >&3 ) } 3>&1 || { print -r -- "$why" >> "$log"; fail "${why##*$'\n'}" }
 if ! has_claude && yes_to "Claude Code is missing. Orbit thinks with it. Install it now?"; then

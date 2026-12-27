@@ -1,4 +1,4 @@
-"""Why an app did not start. Only looked at after it really failed (open_app_wait.py: "gone" or "never"): a few small files, about 20 ms, nothing is changed."""
+"""Why an app did not start. Asked only after open_app_wait.py said "gone" or "never"; it reads a few small files (about 20 ms) and changes nothing."""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 
 REPORTS = Path.home() / "Library/Logs/DiagnosticReports"
 ROSETTA = Path("/Library/Apple/usr/share/rosetta/rosetta")
-# what she says after "Chrome didn't start.", and what can be done about it
+# what Orbit says after "Chrome didn't start.", in English and Arabic
 SAY = {
     "missing": ("It isn't where it used to be; it may have been moved or deleted.", "ما عاد هو في مكانه، يمكن انتقل أو انحذف."),
     "damaged": ("Its files are incomplete. Installing it again should fix that.", "ملفاته ناقصة. لو تثبته من جديد يضبط."),
@@ -34,8 +34,8 @@ def _run(*cmd: str) -> str:
 
 
 def _arm(exe: Path) -> bool | None:
-    """Made for this kind of chip? Read from the first bytes of the program itself: the usual tools for it are not on every Mac, and asking for them
-    opens a window that wants to install them. None: can't tell."""
+    """Was it made for this kind of chip? None: can't tell. Read from the program's first bytes, because the usual tools are not on every Mac
+    and calling a missing one opens a window that offers to install it."""
     try:
         with open(exe, "rb") as f:
             head = f.read(4096)
@@ -51,7 +51,7 @@ def _arm(exe: Path) -> bool | None:
 
 
 def crashed(exe: str, since: float) -> bool:
-    """macOS wrote a crash report for it since then. Only its name and time are looked at."""
+    """Has macOS written a crash report for it since then? Only the report's name and time are read."""
     try:
         return any(e.name.startswith((exe + "-", exe + "_")) and e.name.endswith((".ips", ".crash")) and e.stat().st_mtime >= since - 1 for e in os.scandir(REPORTS))
     except OSError:
@@ -59,18 +59,19 @@ def crashed(exe: str, since: float) -> bool:
 
 
 def why(path: str, state: str, since: float, pressure: int = 1) -> str:
-    """The key of SAY. path: the app; since: when it was asked (time.time()); pressure: macOS's own word for its memory, 1 fine, 2 tight, 4 critical."""
+    """The key of SAY. since: time.time() when the app was asked for; pressure: macOS's own word for its memory, 1 fine, 2 tight, 4 critical."""
     app = Path(path)
     if not app.exists():
         return "missing"
     try:
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     except (OSError, ValueError, plistlib.InvalidFileException):
-        return "" if (app / "Wrapper").exists() else "damaged"           # an iPad app keeps its own inside
+        return "" if (app / "Wrapper").exists() else "damaged"           # an iPad app has its Info.plist further inside
     exe = str(info.get("CFBundleExecutable") or app.stem)
     if not (app / "Contents/MacOS" / exe).exists():
         return "damaged"
-    if _version(info.get("LSMinimumSystemVersion", "0"))[:2] > _version(platform.mac_ver()[0])[:2]:       # Safari asks for 27.3.1 and runs on what calls itself 27.3
+    # only the first two numbers: Safari asks for 27.3.1 and runs where macOS calls itself 27.3
+    if _version(info.get("LSMinimumSystemVersion", "0"))[:2] > _version(platform.mac_ver()[0])[:2]:
         return "newer"
     if crashed(exe, since):
         return "crashed"

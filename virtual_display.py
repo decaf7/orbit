@@ -1,16 +1,12 @@
-"""Her own screen: a private virtual display where she works while Dev keeps using his Mac.
+"""Her own screen: a private virtual display where she works while the user keeps using the Mac.
 
-How it stays out of Dev's way:
-- The display is virtual (no monitor), parked diagonally off a corner of his screen so his
-  pointer almost never wanders onto it.
-- Apps are opened in the background (`open -g`) and their windows are moved onto her screen.
-- Clicks go through Accessibility first (the control is pressed directly, no pointer at all),
-  then as mouse events sent only to that app; keys and typing go only to her app's process.
-  His pointer, keyboard focus and front app are never touched.
+The display is virtual (no monitor) and parked diagonally off a corner of the user's screen, so the pointer almost never wanders onto it. Apps are opened in the
+background (`open -g`) and their windows are moved there.
 
-The display lives in the process that created it (main.py); the tools (mac_mcp.py) find it by its
-vendor id.
-"""
+Clicks go through Accessibility first (the control is pressed directly, no pointer at all), then as mouse events sent only to that app; keys and typing go only
+to her app's process. The user's pointer, keyboard focus and front app are never touched.
+
+The display lives in the process that created it (overlay.py); the tools (mac_mcp.py) find it by its vendor id."""
 from __future__ import annotations
 
 import json
@@ -25,13 +21,13 @@ import keyboards
 
 VENDOR, PRODUCT = 0x3A1B, 0x5A4D
 W, H = 1440, 900
-SHOT_W, SHOT_H = 1280, 800  # what she sees (same size class as her normal screenshots)
+SHOT_W, SHOT_H = 1280, 800  # what she sees (about the size of her normal screenshots)
 STATE = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "desk.json"  # which apps she moved there
 
 _display = None  # the CGVirtualDisplay object; the screen exists while this is referenced
 
 
-# ---- the screen itself (created by main.py) -----------------------------------------------
+# ---- the screen itself ----
 def create() -> int | None:
     """Make her screen. Returns its display id, or None if macOS refused."""
     global _display
@@ -73,7 +69,7 @@ def create() -> int | None:
 
 
 def destroy() -> None:
-    """Remove her screen; macOS moves its windows back to Dev's screen."""
+    """Remove her screen; macOS moves its windows back to the user's screen."""
     global _display
     import objc
     with objc.autorelease_pool():
@@ -92,7 +88,7 @@ def _park(did: int) -> None:
     Quartz.CGCompleteDisplayConfiguration(cfg, Quartz.kCGConfigureForSession)
 
 
-# ---- finding it (any process) ----------------------------------------------------------------
+# ---- finding it (any process) ----
 def display_ids() -> list[int]:
     err, ids, n = Quartz.CGGetOnlineDisplayList(16, None, None)
     return list(ids or [])[:n] if not err else []
@@ -114,7 +110,7 @@ def bounds() -> tuple[float, float, float, float]:
     return b.origin.x, b.origin.y, b.size.width, b.size.height
 
 
-# ---- seeing ----------------------------------------------------------------------------------
+# ---- seeing ----
 def screenshot():
     """Her screen as a PIL image (its own pixels: W x H)."""
     import mss
@@ -137,15 +133,15 @@ def to_global(px: float, py: float) -> tuple[float, float]:
     return x + px * w / SHOT_W, y + py * h / SHOT_H
 
 
-# ---- apps and windows --------------------------------------------------------------------------
+# ---- apps and windows ----
 def _ax():
     import ApplicationServices as AS
     return AS
 
 
 def _pid(app: str) -> int | None:
-    """Process id of a running app by name. Asks the window server and Launch Services fresh each
-    time: NSWorkspace's list never updates in a process without a run loop (like her tool server)."""
+    """Process id of a running app by name. Asks the window server and Launch Services each time, because NSWorkspace's list never updates in a process without
+    a run loop (like her tool server)."""
     want = app.lower().removesuffix(".app")
     for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID) or []:
         if (w.get("kCGWindowOwnerName") or "").lower() == want:
@@ -209,7 +205,7 @@ def _remember(app: str, pid: int) -> None:
 
 
 def _mine_add(chrome_window_id: int) -> None:
-    """Chrome windows she opened herself (the only ones she may ever close)."""
+    """Chrome windows she opened herself, the only ones she may ever close."""
     try:
         st = json.loads(STATE.read_text())
     except (OSError, ValueError):
@@ -250,7 +246,7 @@ def take(app: str, newest_only: bool = False, timeout: float = 8.0) -> str:
 
 
 def give_back(app: str = "") -> str:
-    """Move her app's windows (or `app`'s) onto Dev's main screen so he can see them."""
+    """Move her app's windows (or `app`'s) onto the user's main screen."""
     app = app or (current()[0] or "")
     pid = _pid(app) if app else None
     if not pid:
@@ -271,12 +267,11 @@ def open_here(target: str) -> str:
     is_url = t.startswith(("http://", "https://")) or ("." in t and " " not in t and not t.startswith(("/", "~")) and not _is_app(t))
     if is_url:
         url = (t if t.startswith("http") else "https://" + t).replace('"', "%22")
-        if not _chrome():       # asking AppleScript for it would open a window "Where is Google Chrome?" on his screen
+        if not _chrome():       # asking AppleScript for it would open a window "Where is Google Chrome?" on the user's screen
             return ("Couldn't open it: web pages on my own screen need Google Chrome, and this Mac doesn't have it. "
                     "Offer to open the page in the browser on the user's screen instead.")
         x, y, w, h = bounds()
-        # Work ONLY through a reference to the window just made: never "window 1" or "active tab"
-        # of whatever is in front, which would be the user's own window and tabs.
+        # Work ONLY through a reference to the window just made. "window 1" or "active tab" of whatever is in front would be the user's own.
         script = (f'tell application "Google Chrome"\n'
                   f' set w to make new window\n'
                   f' set URL of active tab of w to "{url}"\n'
@@ -286,7 +281,7 @@ def open_here(target: str) -> str:
         if _pid("Google Chrome") is None:
             try:
                 subprocess.run(["open", "-g", "-a", "Google Chrome"], timeout=10)
-            except subprocess.TimeoutExpired:           # the order went out: this Mac only needs long to say so
+            except subprocess.TimeoutExpired:           # the order went out; this Mac only takes long to say so
                 pass
             began = time.time()
             while _loads("Google Chrome", window=time.time() - began < 1.5) and time.time() - began < SLOW and not _halted(began):
@@ -307,7 +302,7 @@ def open_here(target: str) -> str:
             return f"Couldn't find {t}."
         app = _app_for(path)
         pid0 = _pid(app) if app else None
-        before = list(_windows(pid0)) if pid0 else []   # his own windows of that app stay where they are
+        before = list(_windows(pid0)) if pid0 else []   # the user's own windows of that app stay where they are
         subprocess.run(["open", "-g", str(path)], timeout=10)
         return _take_new(app, before, ask=False) if app else "Opened it in the background."
     pid0 = _pid(t)
@@ -336,7 +331,7 @@ def _app_for(path: Path) -> str | None:
     return Path(str(url.path())).stem if url is not None else None
 
 
-SLOW = 30.0             # so long an app that is still starting is waited for, on her own screen
+SLOW = 30.0             # seconds an app that is still starting is waited for, on her own screen
 
 
 def _halted(since: float) -> bool:
@@ -345,7 +340,7 @@ def _halted(since: float) -> bool:
 
 
 def _loads(app: str, window: bool = False) -> bool:
-    """It is still on its way: no process yet, or it has not launched yet. window: nor shown its first window."""
+    """It is still on its way: no process yet, or not launched yet. window: nor shown its first window."""
     import open_app_wait
     if not (pid := _pid(app)):
         return True
@@ -354,8 +349,8 @@ def _loads(app: str, window: bool = False) -> bool:
 
 
 def _take_new(app: str, before: list, timeout: float = 6.0, ask: bool = True) -> str:
-    """Move only windows that weren't there before, so Dev's own windows of that app never move.
-    If the app made no new window (it was already open), ask it for one (Cmd+N, sent only to it)."""
+    """Move only windows that weren't there before, so the user's own windows of that app never move. If the app made no new window (it was already open), ask
+    it for one (Cmd+N, sent only to it)."""
     t0, asked, cold = time.time(), False, not before
     end = t0 + timeout
     while (now := time.time()) < min(end, t0 + SLOW) and not (now > t0 + timeout and _halted(t0)):
@@ -381,13 +376,13 @@ def _take_new(app: str, before: list, timeout: float = 6.0, ask: bool = True) ->
     return f"{app} is open, but it made no new window for me, so I left your windows where they are."
 
 
-# ---- acting without the user's pointer or keyboard ---------------------------------------------------
+# ---- acting without the user's pointer or keyboard ----
 def click(px: float, py: float, clicks: int = 1, right: bool = False) -> str:
     """Click at her screenshot pixel (px, py)."""
     gx, gy = to_global(px, py)
     AS = _ax()
     _, pid = current()
-    # 1) Accessibility: press the control under that point (no pointer at all)
+    # First Accessibility: press the control under that point, without a pointer.
     if clicks == 1 and not right:
         err, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), gx, gy, None)
         if err == 0 and el is not None:
@@ -399,7 +394,7 @@ def click(px: float, py: float, clicks: int = 1, right: bool = False) -> str:
             if e == 0 and acts and "AXPress" in acts and role not in ("AXWebArea", "AXGroup", "AXScrollArea"):
                 if AS.AXUIElementPerformAction(el, "AXPress") in (0, -25204):   # -25204: pressed, the answer is late
                     return f"Pressed {role.removeprefix('AX')}."
-    # 2) mouse events delivered only to that app (the pointer doesn't move)
+    # Else mouse events delivered only to that app; the pointer doesn't move.
     if pid:
         down, up = ((Quartz.kCGEventRightMouseDown, Quartz.kCGEventRightMouseUp) if right
                     else (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp))
@@ -472,7 +467,7 @@ def type_text(text: str) -> str:
     _, pid = current()
     if not pid:
         return "No app on my screen."
-    for i in range(0, len(text), 16):  # 16 UTF-16 units per event
+    for i in range(0, len(text), 16):  # 16 characters per event
         chunk = text[i:i + 16]
         for down in (True, False):
             ev = Quartz.CGEventCreateKeyboardEvent(None, 0, down)

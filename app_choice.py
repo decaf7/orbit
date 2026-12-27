@@ -1,6 +1,6 @@
 """Which app or site is best for a job on this Mac: what is installed, what is free, how she drives it, and what comes next if it fails.
 
-The list is hers, his choices win over it (kept in tools.json), and what is installed is looked up fresh every time."""
+The list is hers, the user's choices win over it (kept in tools.json), and what is installed is looked up every time."""
 from __future__ import annotations
 
 import json

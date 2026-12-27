@@ -1,9 +1,8 @@
-"""A short word in writing that comes out of the orb.
+"""A short written note on a card that comes out of the orb.
 
-A drop of what she is made of runs out of her and opens into a small card that stays joined to her by a liquid neck: it is
-always a part of her. A thin ring round the sign is the time to read; then she draws the card back in. It hangs below her
-(above, when she lives at the bottom), clear of the words beside her, and waits
-inside her while she is away working. She never says these.
+A drop runs out of her and opens into a small card that stays joined to her by a liquid neck. A thin ring round
+the sign shows the time left to read; then the card goes back in. It hangs below her (above, when she lives at the
+bottom), clear of the words beside her, and waits inside her while she is away working.
 """
 
 from __future__ import annotations
@@ -20,8 +19,8 @@ from face_motion import Spring, clamp, is_rtl
 from face_stage import rect_up
 
 TEXT_W, NOTES, GAP, SIZE = 200.0, 3, 6.0, 12.0
-DUE_LEFT, AWAY = 45.0, 60.0             # a reminder: seconds it stays once he is at the Mac; and after how long without a touch he is not
-LINES, STAY = 9, 6.0                   # of a panel; and how long a finished plan is still seen
+DUE_LEFT, AWAY = 45.0, 60.0             # a reminder: seconds it stays once the user is at the Mac; and seconds without a touch after which they are away
+LINES, STAY = 9, 6.0                   # lines of a panel; and how long a finished plan is still shown
 COLOR = {"problem": (1.0, 0.64, 0.26), "good": (0.40, 0.90, 0.58), "info": (0.60, 0.74, 1.0), "due": (0.60, 0.74, 1.0),
          "done": (0.40, 0.90, 0.58), "running": (0.86, 0.72, 1.0), "waiting": (0.62, 0.62, 0.74), "stuck": (1.0, 0.64, 0.26), "item": (0.80, 0.70, 1.0)}
 SIGN = {"problem": "exclamationmark", "good": "checkmark", "info": "sparkle", "due": "sparkle", "done": "checkmark", "stuck": "exclamationmark"}
@@ -41,12 +40,12 @@ def styled(text: str, kind: str):
 
 
 def untouched() -> float:
-    """Seconds since he last touched the mouse or the keyboard."""
+    """Seconds since the mouse or the keyboard was last touched."""
     return float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, Q.kCGAnyInputEventType))
 
 
 def reading(text: str, secs: float = 0.0) -> float:
-    """Long enough to read it, never longer: it comes, is read and goes."""
+    """Seconds to read it, 9 at most."""
     return min(secs, 9.0) if secs > 0 else min(9.0, max(4.5, 2.0 + len(text) / 16))
 
 
@@ -85,7 +84,7 @@ def outline(x: float, y: float, w: float, h: float, r: float, join: float, peak:
 
 
 class Press(Flat):
-    """Catches a click on the note: seen, away with it."""
+    """Catches a click on the note, which puts it away."""
 
     def mouseDown_(self, _):
         pass
@@ -129,7 +128,7 @@ class NoteCard:
         self.rim.setStartPoint_((0.5, 0.0))
         self.rim.setEndPoint_((0.5, 1.0))
         self.words = Q.CALayer.layer()
-        self.stuff.addSublayer_(self.words)       # inside what it is made of: nothing ever sticks out
+        self.stuff.addSublayer_(self.words)       # inside its body, so nothing sticks out
         for lay in (self.shade, self.stuff, self.rim):
             self.layer.addSublayer_(lay)
         self.layer.setHidden_(True)
@@ -153,7 +152,7 @@ class NoteCard:
 
     # ---- what it says ------------------------------------------------------------------------
     def set(self, key: str, text: str, kind: str, secs: float, now: float) -> None:
-        """No text takes the note away. The time runs only while he can see it."""
+        """No text takes the note away. The time runs only while it can be seen."""
         self.notes.pop(key, None)
         if text:
             secs = DUE_LEFT if kind == "due" else reading(text, secs)
@@ -179,7 +178,7 @@ class NoteCard:
         self.open(False)
 
     def hide_at(self, y: float) -> None:
-        """The note he clicked goes; the others stay and close up."""
+        """The note that was clicked goes; the others stay and close up."""
         key = next((k for k, end in self.spans if y <= end), self.spans[-1][0] if self.spans else None)
         self.notes.pop(key, None)
         if not self.notes:
@@ -195,7 +194,7 @@ class NoteCard:
     def next_change(self, now: float) -> float | None:
         ends = [n["until"] for n in self.notes.values() if n["until"] and n["until"] > now]
         if any(n["kind"] == "due" and n["until"] is None for n in self.notes.values()):
-            ends.append(now + 1.0)                             # look again whether he is back
+            ends.append(now + 1.0)                             # look again whether the user is back
         return min(ends, default=None)
 
     def pointed_at(self) -> bool:
@@ -205,7 +204,7 @@ class NoteCard:
         over = [n for n in self.notes.values() if n["until"] and n["until"] <= now]
         if over and self.pointed_at():
             for n in over:
-                n["until"] = now + 1.5                         # he is still reading
+                n["until"] = now + 1.5                         # the pointer is on it: still being read
         self.notes = {k: n for k, n in self.notes.items() if not n["until"] or n["until"] > now}
         if not self.notes:
             self.open(False)
@@ -258,7 +257,7 @@ class NoteCard:
         return [(k, n["text"], n["kind"], tuple(n.get("rows", ()))) for k, n in list(self.notes.items())[-NOTES:]]
 
     def run_down(self, ring, secs: float, part: float) -> None:
-        """The window server draws the ring down: nothing runs here meanwhile."""
+        """The window server draws the ring down, so nothing runs here meanwhile."""
         m = Q.CABasicAnimation.animationWithKeyPath_("strokeEnd")
         m.setFromValue_(clamp(part))
         m.setToValue_(0.0)
@@ -269,7 +268,8 @@ class NoteCard:
     # ---- the words ---------------------------------------------------------------------------
     def write(self) -> None:
         self.shown, fresh = self.key(), self.show.value < 0.05
-        if not fresh and not self.still:                        # another note joins or goes: the words melt over, the card grows with them
+        # another note joins or goes: the words melt over, the card grows with them
+        if not fresh and not self.still:
             fade = Q.CATransition.animation()
             fade.setType_("fade")
             fade.setDuration_(0.24)
@@ -431,11 +431,11 @@ class NoteCard:
         moved = p.step(dt) | self.w.step(dt) | self.h.step(dt) | self.neck.step(dt)
         if self.on and was < 0.6 <= p.value:
             self.neck.speed = -34.0                             # stretched thin for a moment, then it fills again
-        if self.on and self.rect()[2] > self.w.value * 0.90:   # there is room for them
+        if self.on and self.rect()[2] > self.w.value * 0.90:   # there is room for the words
             self.seen.target = 1.0
         moved = self.seen.step(dt) or moved
         if not self.on and p.value < 0.10 <= was:
-            self.push(5.5)                                      # and she swallows it
+            self.push(5.5)                                      # she swallows it
         if not self.on and not p.moving():
             if not self.layer.isHidden():
                 self.layer.setHidden_(True)

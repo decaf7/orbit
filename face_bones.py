@@ -6,14 +6,14 @@ import math
 
 from face_motion import clamp
 
-#           where it starts, how long, how thick; first finger to little finger, thumb side is negative x, fingers point up (negative y)
+# where it starts (x, y), how long, how thick; first finger to little finger, thumb side is negative x, fingers point up (negative y)
 FINGERS = ((-0.345, -0.28, 0.72, 0.158), (-0.115, -0.34, 0.80, 0.164), (0.125, -0.32, 0.75, 0.158), (0.350, -0.22, 0.60, 0.142))
 BONES = (0.44, 0.31, 0.25)
 CURL = (1.42, 1.72, 1.05)         # how far each joint bends in a fist
 
 
 def _turned(v, turn: float, roll: float, tilt: float):
-    """A point of the hand, rolled round its own long axis, tilted towards him, then turned in the picture."""
+    """A point of the hand, rolled round its own long axis, tilted towards the user, then turned in the picture."""
     x, y, z = v
     c, s = math.cos(roll), math.sin(roll)
     x, z = x * c + z * s, -x * s + z * c

@@ -1,6 +1,7 @@
 """Forms: every question of a page, a PDF or a window with what it says now, all answers in one go, each one read back.
 
-It never presses the button that hands a form in, and never touches a password, a card or a code."""
+It never presses the button that hands a form in, and never touches a password, a card or a code.
+"""
 from __future__ import annotations
 
 import re
@@ -29,7 +30,7 @@ def value(it: T.Item) -> str:
     if isinstance(v, str):
         hint = T._attr(it.el, "AXPlaceholderValue")
         return "" if v == hint else v
-    if isinstance(v, float) and v.is_integer():             # a day in a web page is 15.0: six right answers were called wrong for it
+    if isinstance(v, float) and v.is_integer():             # a day in a web page is 15.0, which would not match the answer 15
         v = int(v)
     return "" if v is None else str(v)
 
@@ -130,8 +131,8 @@ def _by_letters(it: T.Item, want: str, stop, write) -> bool:
 
 
 def fill(answers: list[dict], stop, press, write) -> str:
-    """press(item, stop) -> (ok, said) and write(words, stop, sure=False) -> (ok, said) are her hands; sure: all at once, not by hand. Stops at nothing but Dev: a question that
-    does not work is reported and the others go on."""
+    """press(item, stop) -> (ok, said) and write(words, stop, sure=False) -> (ok, said) are her hands; sure: all at once, not letter by letter.
+    Only the user's stop ends it: a question that does not work is reported and the others go on."""
     good, bad = [], []
     for a in answers:
         if stop.is_set():
@@ -178,7 +179,7 @@ def _one(it: T.Item, want, stop, press, write) -> str:
     want = str(want)
     if _says(it, want):
         return ""
-    for sure in (False, True):                              # letters got lost on the way: once more, all at once
+    for sure in (False, True):                              # letters can get lost on the way: once more, all at once
         ok, said = press(it, stop)
         if not ok:
             return said
@@ -190,7 +191,8 @@ def _one(it: T.Item, want, stop, press, write) -> str:
                 return ""
             time.sleep(0.02)
         if stop.is_set() or not isinstance(T._attr(it.el, "AXValue"), str) or not value(it):
-            break                                           # nothing arrived, or it can't be selected and written over: don't write it twice
+            # nothing arrived, or it can't be selected and written over: don't write it twice
+            break
     if not stop.is_set() and isinstance(T._attr(it.el, "AXValue"), str) and T.AX.AXUIElementSetAttributeValue(it.el, "AXValue", want) == 0:
         for _ in range(15):                                 # the keyboard lost letters twice: the field gets the words themselves
             if _says(it, want):

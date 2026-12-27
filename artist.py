@@ -1,7 +1,7 @@
-"""How a painter gets from a picture in the head to the canvas: big soft shapes first, then the forms, then edges, eyes and light.
+"""Turns a picture into brush strokes and paints them on the screen: big soft shapes first, then the forms, then edges, eyes and light.
 
-plan() turns a picture into strokes: each follows the form (across the steepest change of light), is as long as its colour holds, and is
-set only where the painting is still wrong. Numbers only, no layer; the brush itself is face_brush.paint."""
+plan() makes the strokes. Each follows the form (across the steepest change of light), is as long as its colour holds, and is set only where the
+painting is still wrong. The brush itself is face_brush.paint."""
 from __future__ import annotations
 
 import math
@@ -10,7 +10,7 @@ import time
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-# (width of the brush as a part of the picture's longer side, how wrong a spot must be, longest stroke in widths, kind, opacity)
+# (width of the brush as part of the picture's longer side, how wrong a spot must be, longest stroke in widths, kind, opacity)
 PASSES = ((1 / 17, 0.10, 6, "oil", 1.0), (1 / 34, 0.06, 7, "oil", 1.0), (1 / 70, 0.035, 9, "blend", 0.9), (1 / 140, 0.026, 11, "blend", 0.9), (1 / 260, 0.026, 12, "fine", 0.95),
           (1 / 420, 0.030, 12, "fine", 0.95))
 MOST = (400, 700, 1500, 2400, 2600, 2600)       # strokes of each pass
@@ -23,7 +23,7 @@ def _blur(a: np.ndarray, r: float) -> np.ndarray:
 
 
 def _within(a: np.ndarray, inside: np.ndarray, r: float) -> np.ndarray:
-    """Softened, without the background bleeding into the edge of the thing."""
+    """Softened, without the background bleeding into the edge of the subject."""
     m = (inside > 0.9).astype(np.float32)
     w = _blur(m, r)[..., None]
     far = _blur(m, r * 5 + 4)[..., None]
@@ -32,7 +32,7 @@ def _within(a: np.ndarray, inside: np.ndarray, r: float) -> np.ndarray:
 
 
 def _clean_rim(a: np.ndarray, inside: np.ndarray) -> np.ndarray:
-    """Along the edge the background shines into the colour, above all between hairs: there it takes the colour from further in."""
+    """Along the edge, above all between hairs, the background shines into the colour. There the colour is taken from further in."""
     out = 1 - (inside > 0.5).astype(np.float32)
     back = np.median(a[out > 0.5], 0) if out.any() else np.ones(3)
     back = np.array([1.0, 1.0, 1.0], np.float32) if back.min() < 0.7 else back
@@ -46,7 +46,7 @@ def _clean_rim(a: np.ndarray, inside: np.ndarray) -> np.ndarray:
 
 
 def _loose_end(inside: np.ndarray, rnd) -> np.ndarray:
-    """Where the picture ends in the middle of the subject (a shoulder), the painting runs out in loose strokes instead of a straight cut."""
+    """Where the picture cuts through the subject (a shoulder), the painting runs out in loose strokes instead of a straight line."""
     h, w = inside.shape
     out = inside.copy()
     for side in ("bottom", "left", "right"):
@@ -63,7 +63,8 @@ def _loose_end(inside: np.ndarray, rnd) -> np.ndarray:
 
 
 def _flow(light: np.ndarray, r: float) -> tuple[np.ndarray, np.ndarray]:
-    """Which way the form runs, agreed on by the neighbourhood: hair is painted along the hair. (gx, gy) across it, as long as it is clear."""
+    """Which way the form runs, averaged over the neighbourhood, so that hair is painted along the hair. (gx, gy) points across it and is as long
+    as the direction is clear."""
     gy, gx = np.gradient(light)
     from scipy.ndimage import gaussian_filter
     lo = lambda v: gaussian_filter(v, max(1.5, r), truncate=2.5)      # noqa: E731
@@ -73,7 +74,7 @@ def _flow(light: np.ndarray, r: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 def subject(a: np.ndarray, near: float = 0.10) -> np.ndarray:
-    """1 where the thing itself is: what hangs together with the edge of the picture and has its colour is background."""
+    """1 where the subject is. Background is what is connected with the edge of the picture and has its colour."""
     h, w = a.shape[:2]
     rim = np.concatenate([a[:4].reshape(-1, 3), a[: h // 2, :4].reshape(-1, 3), a[: h // 2, -4:].reshape(-1, 3)])
     back = np.median(rim, 0)
@@ -90,7 +91,7 @@ def subject(a: np.ndarray, near: float = 0.10) -> np.ndarray:
                     s[y] |= s[y - 1] & l[y]
         if seen.sum() - was < 4:
             break
-    # gaps between loose hairs: the colour of the background, and close to the outside; then what is thinner than a hair goes too
+    # gaps between loose hairs have the background's colour and lie close to the outside; then what is thinner than a hair goes too
     beside = np.asarray(Image.fromarray((seen * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(max(h, w) / 34)), np.float32) > 12
     seen |= beside & (np.abs(a - back).max(2) < near * 1.1)
     m = Image.fromarray((~seen * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
@@ -105,7 +106,7 @@ def _stroke(x: float, y: float, ref: np.ndarray, now: np.ndarray, gx: np.ndarray
         a, b = float(gx[int(py), int(px)]), float(gy[int(py), int(px)])
         n = math.hypot(a, b)
         if n < 0.0015:
-            nx, ny = (dx, dy) if dx or dy else (0.8, 0.6)       # flat: straight on, or the hand's own slant
+            nx, ny = (dx, dy) if dx or dy else (0.8, 0.6)       # flat: straight on, or the slant of a hand
         else:
             nx, ny = -b / n, a / n
         if dx * nx + dy * ny < 0:
@@ -151,7 +152,7 @@ def plan(pic: Image.Image, seed: int = 1, passes=PASSES, most=MOST, scene: bool 
         gx, gy = _flow(light, r * (1.6 if i < 3 else 0.8))
         now = np.asarray(canvas, np.float32) / 255
         off = np.abs(ref - now).mean(2)
-        off[empty] = 1.0                                   # bare canvas always comes first
+        off[empty] = 1.0                                   # bare canvas comes first
         off = off * (inside > 0.6)
         g = max(2, round(r * (1.05 if i < 2 else 1.25)))
         spots = []
@@ -183,7 +184,7 @@ def plan(pic: Image.Image, seed: int = 1, passes=PASSES, most=MOST, scene: bool 
 
 
 def _in_order(some: list[dict], cell: float) -> list[dict]:
-    """As a hand goes: one region after the other, top to bottom, back and forth."""
+    """The order of a hand: one region after the other, top to bottom, back and forth."""
     def key(s):
         x, y = s["pts"][0]
         row = int(y // cell)
@@ -191,8 +192,8 @@ def _in_order(some: list[dict], cell: float) -> list[dict]:
     return sorted(some, key=key)
 
 
-# ---- painting it, in a process of its own (python -I artist.py job.json): the orb's own process only shows what is finished ----
-BATCH = (14, 28, 70, 130, 170, 200)        # so many strokes go on together: a quick hand, not a printer
+# ---- painting, in a process of its own (python -I artist.py job.json); the process of the orb only shows what is finished ----
+BATCH = (14, 28, 70, 130, 170, 200)        # strokes that appear together, for each pass
 SECS = (0.30, 0.26, 0.22, 0.20, 0.18, 0.18)
 
 
@@ -206,7 +207,7 @@ def batches(strokes: list[dict]) -> list[list[dict]]:
 
 
 def paper(w: int, h: int, sc: float, tone=(0.975, 0.955, 0.915), folded: bool = False) -> np.ndarray:
-    """A sheet with a little grain and a soft shadow, premultiplied; a card has a fold and rounder corners."""
+    """A sheet with a little grain and a soft shadow, premultiplied. A card also has a fold and rounder corners."""
     rnd, m = np.random.default_rng(3), round(14 * sc)
     shape = Image.new("L", (w, h))
     ImageDraw.Draw(shape).rounded_rectangle((m, m, w - m - 1, h - m - 1), round((10 if folded else 3) * sc), fill=255)
@@ -222,8 +223,8 @@ def paper(w: int, h: int, sc: float, tone=(0.975, 0.955, 0.915), folded: bool = 
 
 
 def main(job: dict) -> None:
-    """job: folder, save, scale, box [x, y, w, h] in points; on (screen, page, card), picture and its spot in the box, words
-    [{text, x, y, size, wide}], color. One line of JSON for each batch, the moment it is ready."""
+    """job: folder, save, scale, box [x, y, w, h] in points; on (screen, page, card), picture and its spot in the box, scene, words
+    [{text, x, y, size, wide}], color. Prints one line of JSON for each batch as soon as it is ready."""
     import json
     import os
 
@@ -246,7 +247,7 @@ def main(job: dict) -> None:
                           "rgb": [round(float(c), 3) for c in rgb], "secs": secs, "fade": width < 7 and len(lines) > 20}), flush=True)
 
     def lay(spots: list):
-        """Pictures of strokes at their pixels in the box -> one picture, cut to the box."""
+        """Puts pictures of strokes, given with their pixels in the box, into one picture that is cut to the box."""
         x0, y0 = max(0, min(s[0] for s in spots)), max(0, min(s[1] for s in spots))
         x1, y1 = min(W, max(s[0] + s[2].shape[1] for s in spots)), min(H, max(s[1] + s[2].shape[0] for s in spots))
         if x1 - x0 < 2 or y1 - y0 < 2:
@@ -265,7 +266,7 @@ def main(job: dict) -> None:
     n = 0
     if job.get("picture"):
         t0 = time.monotonic()
-        while not os.path.exists(job["picture"]):        # she is still picturing it; the paper lies there already
+        while not os.path.exists(job["picture"]):        # the paper is there already while the picture is still being made
             if os.getppid() == 1 or time.monotonic() - t0 > 300:
                 return
             time.sleep(0.05)
@@ -307,7 +308,7 @@ def main(job: dict) -> None:
     print(json.dumps({"saved": job["save"], "strokes": n}), flush=True)
 
 
-# ---- from her tool -----------------------------------------------------------------------------------------------------------------
+# ---- called by her tool ----
 def wish(what: str, style: str, scene: bool) -> str:
     end = ("A whole scene that fills the picture to its edges." if scene else
            "One subject, complete, large and centred, clean outline, isolated on a plain flat pure white background, no cast shadow.")
@@ -344,7 +345,7 @@ def layout(on: str, wide: bool, drawn: bool, words: str, screen: tuple, at: tupl
 
 
 def run(job: dict, about: str, keep, change: bool, ov, stop, wait: bool = True) -> str:
-    """Paper first, then she pictures it, then paints: "done" or "stopped". ov: the overlay; keep: where her last picture stays, for a change."""
+    """Shows the paper, has the picture made and paints it: "done" or "stopped". ov: the overlay; keep: the folder of her last picture, for a change."""
     import json
     import os
     import pathlib
@@ -373,7 +374,7 @@ def run(job: dict, about: str, keep, change: bool, ov, stop, wait: bool = True) 
             os.replace(keep / "new.png", keep / "seen.png")
             (keep / "job.json").write_text(json.dumps({k: job[k] for k in ("on", "wide", "scene", "said", "what", "box")}, ensure_ascii=False))
             os.replace(made, seen)
-        except Exception as e:                           # told by the loop below
+        except Exception as e:                           # raised again by the loop below
             trouble.append(e)
     if about:
         threading.Thread(target=imagine, daemon=True).start()
@@ -402,7 +403,7 @@ def run(job: dict, about: str, keep, change: bool, ov, stop, wait: bool = True) 
                 ov.send(op="picture", items=[b], first=first)
                 now = time.monotonic()
                 end, first = max(end, now) + b["secs"] + face_brush.GAP + 0.03, False
-        while wait and time.monotonic() < end:                    # she is at it until the last stroke lies there
+        while wait and time.monotonic() < end:                    # done only when the last stroke is on the screen
             if stop():
                 return "stopped"
             time.sleep(0.05)

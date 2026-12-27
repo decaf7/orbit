@@ -1,4 +1,4 @@
-"""While she looks whether something worked: her face says so, once it takes long enough to be seen, and the time counts (facts.jsonl: check).
+"""Marks the time spent looking whether something worked: her face says so once it takes long enough to be seen, and facts.jsonl counts it (check).
 No thread and no timer: the loops that look anyway tell it the time."""
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 AFTER = 1.0                      # seconds: what is over sooner, like most apps that open, would only flicker
-SHOW = None                      # who tells her face, SHOW(on): app.py, and mac_mcp.py for her tools (another process)
+SHOW = None                      # who tells her face, SHOW(on): app.py, and mac_mcp.py for the tools (another process)
 _here, _lock, _shown = threading.local(), threading.Lock(), [0]
 _spent: ContextVar[list | None] = ContextVar("spent", default=None)            # a list, so that a tool's own thread adds to the same one
 

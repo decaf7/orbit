@@ -1,7 +1,7 @@
-"""What she says herself, as it leaves the speakers: the reference her ears need to take her voice out of a plain microphone.
+"""What she says herself, as it leaves the speakers: her ears need it to take her voice out of a plain microphone.
 
-Outside calls macOS does that. During a call its voice processing has to be off (the others would hear Dev faintly), and before this
-nothing took its place: she heard herself, took it for Dev and stopped after two words. The voice player sends every block it plays here."""
+Outside calls macOS does that. During a call its voice processing has to be off, or the others hear the user faintly, and without
+this she would take herself for the user and stop after two words. The voice player sends every block it plays here."""
 from __future__ import annotations
 
 import os
@@ -52,7 +52,7 @@ class OwnVoice(SystemAudio):
                 self.put(np.frombuffer(d[len(key):], np.float32), time.time())
 
     def put(self, x48: np.ndarray, t: float) -> None:
-        """Blocks of 48 kHz, in order. The place comes from counting samples: when a packet arrives says little."""
+        """Blocks of 48 kHz, in order. The place comes from counting samples, because packets arrive unevenly."""
         a = np.concatenate((self._old, x48))
         self._old = a[-2:]
         a = (a[:-2] + a[1:-1] + a[2:]) / 3
@@ -74,8 +74,8 @@ class OwnVoice(SystemAudio):
             return self.total - round((self.end_t - t) * SR)
 
     def only_hers(self, mic: np.ndarray, until: float) -> bool:
-        """Is there nothing but her in this untouched sound? The pattern over time and pitch, at the best delay up to 250 ms. In a pretend room her
-        voice alone gave 0.76 to 0.87, with Dev in it mostly 0.44 to 0.71."""
+        """Is there nothing but her in this untouched sound? Compares the pattern over time and pitch, at the best delay up to 250 ms. In a simulated
+        room her voice alone gave 0.76 to 0.87, with the user in it mostly 0.44 to 0.71."""
         if len(mic) < SR // 2:
             return False
         ref = self.read(self.at(until) - len(mic) - SR // 4, len(mic) + SR // 4)

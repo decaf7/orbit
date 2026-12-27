@@ -1,10 +1,11 @@
 """What she needs, whether it is really there, and the shortest way to connect it.
 
-Every state is looked up at the moment it is shown: Claude Code is asked who is signed in, macOS is asked what it allows, the files and
-helpers are looked at. Nothing is called "ready" because it was ready once. What can't be known says so ("unknown"), it never says "ready".
+Every state is looked up at the moment it is shown: Claude Code is asked who is signed in, macOS what it allows, and files and helpers are looked at. What can't
+be known is "unknown", never "ready".
 
-    n = Needs(show, app); n.open("claude", ask="what he had asked"); n.check(); n.fix("claude"); n.close()
-show(card) draws it (face_connections.py); app has the few things only the running app knows. No window in here, so every way through can be tested."""
+    n = Needs(show, app); n.open("claude", ask="the request that waits"); n.check(); n.fix("claude"); n.close()
+
+show(card) draws it (face_connections.py); app has the few things only the running app knows. There is no window in here, so tests can go through all of it."""
 from __future__ import annotations
 
 import json
@@ -24,13 +25,13 @@ import options
 
 OK, OFF, UNKNOWN = "ok", "off", "unknown"
 PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_"
-LOOK, PATIENCE = 1.5, 900.0        # seconds: how often she looks whether it is done, and how long she waits for him
-AGAIN = 300.0                      # the same card is not opened by itself a second time within this
+LOOK, PATIENCE = 1.5, 900.0        # seconds: how often she looks whether it is done, and how long she waits for the user
+AGAIN = 300.0                      # seconds before the same card may open by itself again
 
 
 def hands_name(v: tuple[int, int]) -> tuple[str, str]:
-    """What macOS calls the permission to click and type. The same one has had three names. Apple's release notes for 27.3 and the texts inside its System
-    Settings have the newest; no Arabic one was found for 27.0 to 27.2, so there the English one stands."""
+    """What macOS calls the permission to click and type. It has had three names. The newest is from Apple's release notes for 27.3 and the texts inside its
+    System Settings; no Arabic name was found for 27.0 to 27.2, so the English one stands there."""
     if v >= (27, 3):
         return "System & App Protection Override", "تجاوز حماية النظام والتطبيقات"
     if v >= (27, 0):
@@ -39,7 +40,7 @@ def hands_name(v: tuple[int, int]) -> tuple[str, str]:
 
 
 def hands_steps(v: tuple[int, int]) -> tuple[str, str]:
-    """What he does there. From 27.3 on it is no simple switch any more, and macOS warns him in strong words: better she says it first."""
+    """What the user does there. From 27.3 on it is no simple switch any more, and macOS warns in strong words, so she says it first."""
     en, ar = hands_name(v)
     if v >= (27, 3):
         return (f"In Privacy & Security, open {en}. Add Orbit and choose Override System Protections. macOS warns you clearly, because I can then control your whole Mac.",
@@ -60,7 +61,7 @@ class Need:
     why: tuple[str, str]           # what it is good for: one sentence
     button: tuple[str, str]
     must: bool = False             # without it she cannot really work
-    after: tuple[str, str] = ("", "")      # while she waits for him
+    after: tuple[str, str] = ("", "")      # while she waits for the user
 
 
 ALL = {n.key: n for n in (
@@ -109,7 +110,7 @@ PANES = {"mic": "Microphone", "hands": "Accessibility",         # the address ke
 NO_CLI = ("Install it", "ثبّته"), ("I think with Claude Code, and it isn't on this Mac yet. I install it, then you sign in.", "أفكر عن طريق Claude Code، وهو مو على هالماك للحين. أثبّته لك وبعدها تسجل دخولك.")
 
 
-# ---- the real checks. Each gives (state, a few words) ---------------------------------------------------------------------------------
+# ---- the real checks. Each gives (state, a few words) ----
 def claude() -> tuple[str, str]:
     import mind
     cli = mind.find_cli()
@@ -141,7 +142,7 @@ def _allowed(key: str) -> tuple[str, str]:
         import Quartz
         ask = "CGPreflightScreenCaptureAccess" if key == "screen" else "CGPreflightListenEventAccess"
         yes = getattr(Quartz, ask)()
-        if not yes:                     # a running program keeps the old answer after he has switched it on; a fresh one gets the real one
+        if not yes:                     # a running program keeps the old answer after the switch was turned on; a fresh one gets the real one
             r = subprocess.run([sys.executable, "-I", "-c", f"import Quartz; print(int(Quartz.{ask}()))"], capture_output=True, text=True, timeout=10)
             yes = r.stdout.strip() == "1"
         return (OK, "") if yes else (OFF, "not allowed")
@@ -173,8 +174,8 @@ def _app(name: str) -> tuple[str, str]:
 
 
 def forget_old(key: str) -> bool:
-    """A new copy of the app is somebody else to macOS: the switch of the old copy still shows "on" but counts for nothing, and he can't see why.
-    Only ever for this app, and only when macOS says no anyway: then its old entry goes, and switching it on works."""
+    """To macOS a new copy of the app is another app: the old copy's switch still shows "on" but counts for nothing, and nobody can see why. So the old entry is
+    removed, only for this app and only when macOS says no anyway, and switching it on works."""
     service = {"hands": "Accessibility", "screen": "ScreenCapture", "keys": "ListenEvent"}.get(key)
     app = os.environ.get("ORBIT_APP") or "/Applications/Orbit.app"
     try:
@@ -188,7 +189,7 @@ def forget_old(key: str) -> bool:
 
 
 def _asked(request: Callable[[], object], wait: float = 1.5) -> bool:
-    """Asks macOS. True = it put a question of its own on the screen, and that one leads to the right page: then nothing else opens beside it."""
+    """Asks macOS. True = it put a question of its own on the screen. That one leads to the right page, so nothing else opens beside it."""
     import Quartz
     def seen() -> set[int]:
         on = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or ()
@@ -217,14 +218,14 @@ def _open(*what: str) -> None:
 
 
 def _pane(key: str) -> None:
-    if key == "sound":              # no microphone: the page where one shows up when he connects it
+    if key == "sound":              # no microphone: the page where one shows up when it is connected
         _open("x-apple.systempreferences:com.apple.Sound-Settings.extension?input")
         return
-    if key == "through":            # he said no to using the Calendar or Contacts app: that switch stands under Automation
+    if key == "through":            # the user said no to the Calendar or Contacts app: that switch stands under Automation
         _open(PANE + "Automation")
         return
     forget_old(key)
-    ask = None                                          # it also puts her on the list, so there is something to switch on
+    ask = None                                          # asking also puts her on the list, so there is something to switch on
     if key in ("screen", "keys"):
         import Quartz
         ask = Quartz.CGRequestScreenCaptureAccess if key == "screen" else Quartz.CGRequestListenEventAccess
@@ -260,14 +261,14 @@ class Needs:
                                                          "contacts": lambda: _people("contacts"), "cable": _cable, "spotify": lambda: _app("Spotify"), "whatsapp": lambda: _app("WhatsApp")}
         self.fixes = fixes if fixes is not None else {}
         self.states: dict[str, tuple[str, str]] = {}
-        self.card, self.list, self.asks = "", False, {}            # the one card that is open; the whole list; what he had asked
+        self.card, self.list, self.asks = "", False, {}            # the one card that is open; the whole list; the requests that wait
         self.back = False                               # the list was open before this card
         self.broke = ""                                 # what she tried to put on the Mac and couldn't
         self.waiting: dict[str, float] = {}
         self.opened: dict[str, float] = {}
         self.lock, self.turn = threading.RLock(), 0
 
-    # ---- looking -----------------------------------------------------------------------------------------------------
+    # ---- looking ----
     def state(self, key: str) -> tuple[str, str]:
         got = None
         try:
@@ -280,12 +281,12 @@ class Needs:
         return got
 
     def missing(self, keys=("hands", "screen")) -> str:
-        """The first of these that is surely off. Quick: only what macOS answers at once."""
+        """The first of these that is surely off. Quick, because it asks only what macOS answers at once."""
         return next((k for k in keys if self.state(k)[0] == OFF), "")
 
-    # ---- the cards -----------------------------------------------------------------------------------------------------
+    # ---- the cards ----
     def open(self, key: str, ask: str = "", byself: bool = True) -> bool:
-        """One card for one thing. byself: she opens it (not again within minutes); else he asked for it. ask: what to go on with once it is there."""
+        """One card for one thing. byself: she opens it (not again within minutes), else the user asked for it. ask: what to go on with once it is there."""
         if key not in ALL:
             return False
         with self.lock:
@@ -300,7 +301,7 @@ class Needs:
         return True
 
     def check(self, wait: bool = False) -> None:
-        """Everything at once, each looked up now. They appear as "looking" and get their real state one by one."""
+        """Everything at once, each looked up now. The items appear as "looking" and get their real state one by one."""
         with self.lock:
             self.list, self.card, self.back, self.turn = True, "", False, self.turn + 1
             turn, self.states = self.turn, {}
@@ -366,13 +367,13 @@ class Needs:
                         else (f"{unsure} ما قدرت أتأكد منه" if ar else f"{unsure} I couldn't check") if unsure else ("كل اللي أحتاجه جاهز" if ar else "Everything I need is ready"))
                 self.show({"mode": "list", "lang": "ar" if ar else "en", "head": head, "items": items})
 
-    # ---- doing -----------------------------------------------------------------------------------------------------
+    # ---- doing ----
     def fix(self, key: str) -> None:
-        """His click. Opens the right place, then watches until it is really done."""
+        """The user clicked. Opens the right place, then watches until it is really done."""
         if key not in ALL or key in self.waiting:
             return
         self.waiting[key], self.broke = self.now(), ""
-        if self.list and key in PANES:                  # the long list would lie over the page he has to use: only this one stays, small, and the list comes back
+        if self.list and key in PANES:                  # the long list would cover the page the user needs: only this card stays, small, and the list comes back
             with self.lock:
                 self.card, self.list, self.back = key, False, True
         self.draw()
@@ -391,7 +392,7 @@ class Needs:
                 elif key == "cable":
                     if not self._cable():
                         return
-                    return self._done(key)              # the sound system only shows it to a program that starts now: app.connected() opens her again
+                    return self._done(key)              # only a program that starts now sees the new sound device: app.connected() opens her again
                 elif key in PANES and not (key in ("calendar", "contacts") and st[1] == "not asked yet"):
                     _pane("sound" if st[1] == "no microphone" else "through" if st[1] == "switched off" else key)
                 elif key in PANES:
@@ -423,7 +424,7 @@ class Needs:
             return False
 
     def _cable(self) -> bool:
-        """BlackHole, put in place by her. False when he closed the password question or it didn't work; then the card says so."""
+        """BlackHole, put in place by her. False when the password question was closed or it didn't work; then the card says so."""
         import cable
         try:
             cable.install(options.WORKDIR, "ar" if self.lang() == "ar" else "en")
@@ -445,9 +446,9 @@ class Needs:
                 was = detail
                 self.fixes[key]() if key in self.fixes else None         # the same Terminal window goes on with the sign-in
                 self.draw()
-            if self.card != key and not self.list:       # he put the card away: she stops looking
+            if self.card != key and not self.list:       # the card was put away: she stops looking
                 return
-            if was == "not asked yet" and detail in ("not allowed", "switched off"):      # he answered no: that is an answer
+            if was == "not asked yet" and detail in ("not allowed", "switched off"):      # a no is an answer
                 return
             self.sleep(LOOK)
 

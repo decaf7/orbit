@@ -1,5 +1,5 @@
-"""Two things nobody should wait for, not even while her hands are busy: a move of her own hands, and taking her drawing off his screen.
-"Wave goodbye" or "remove everything", said while she paints, should not wait 12 seconds."""
+"""Orders that are carried out even while her hands are busy: a move of her own hands, wiping her drawing off the screen, her voice on or off.
+Without this, "wave goodbye" waits until she has finished painting."""
 from __future__ import annotations
 
 import re
@@ -25,7 +25,7 @@ VOICE_OFF = re.compile(_SO + r"(?:(?:you )?(?:just|only) (?:actually )?type(?: o
 
 
 def voice(text: str) -> bool | None:
-    """Her voice on (True), only writing (False), or nothing said about it."""
+    """True: her voice on. False: only writing. None: the sentence is about something else."""
     t = _plain(text)
     return True if VOICE_ON.fullmatch(t) else False if VOICE_OFF.fullmatch(t) else None
 
@@ -40,5 +40,5 @@ def move(text: str) -> str:
 
 
 def wipe(text: str) -> bool:
-    """Only means something while a drawing of hers is on his screen; the caller knows."""
+    """Only means something while a drawing of hers is on the screen; the caller checks that."""
     return bool(WIPE.fullmatch(_plain(text)))

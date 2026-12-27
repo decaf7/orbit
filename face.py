@@ -22,14 +22,14 @@ LIVE = ("listening", *BUSY)
 TAGS = re.compile(r"\s*\[(?:laugh|chuckle|sigh|gasp|happy|sarcastic|surprised|whispering|groan|"
                   r"clear throat|dramatic|nod|shake|bounce|hop|droop|wiggle|spin)\]\s*")
 QUOTED = re.compile(r"^[“\"](.*)[”\"]$", re.S)
-ERROR_S = 2.4            # how long the orb shows a problem: a short sign, then it is over
+ERROR_S = 2.4            # how long the orb shows a problem
 VISIT_S = 25.0           # with no new place to be for this long, she goes home
 
 
 class Face:
     def __init__(self, scale: float = 2.0):
         self.body, self.words, self.marks = Body(scale), Words(scale), Marks(scale)
-        self.limbs = Limbs(self.body.layer, scale)            # hands, only when he asks
+        self.limbs = Limbs(self.body.layer, scale)            # her hands: gestures, and at work through Reach
         self.layer = Q.CALayer.layer()          # words and orb, in desktop points
         self.layer.addSublayer_(self.words.layer)
         self.layer.addSublayer_(self.body.layer)
@@ -37,14 +37,14 @@ class Face:
         self.home = (864.0, 200.0)
         self.area = self.main_area = (0.0, 0.0, 1728.0, 1117.0)   # her screen, and the main one
         self.state, self.state_t = "idle", 0.0
-        self.flags: dict[str, bool] | None = None                 # None = the old wiring, which sends states
+        self.flags: dict[str, bool] | None = None                 # None until the first flag comes: then set_state alone decides
         self.problem_t = -1e9
         self.speaking, self.silent, self.listening = False, False, True
-        self.deaf = False                                # her ears are closed, and she works on
+        self.deaf = False                                # she doesn't listen, and works on
         self.mic, self.voice = (0.0, 0.0), (0.0, 0.0)             # (level, when)
         self.visit: tuple[float, float] | None = None
         self.visit_t = 0.0
-        self.home_at: float | None = None       # when to float home after work
+        self.home_at: float | None = None
         self.follow = True
         self.dragging = self.quick = False
         self.last = 0.0
@@ -64,7 +64,7 @@ class Face:
         self.words.move(x, y, jump, self.body.x.response)
 
     def visit_point(self, x: float, y: float, now: float) -> None:
-        """Go and work there: beside the point, never on it. Small steps nearby do not make her hop."""
+        """Works beside the point, never on it. Small steps nearby do not make her hop."""
         self.visit_t, self.home_at = now, None
         if not self.follow or self.dragging:
             return
@@ -107,7 +107,7 @@ class Face:
         flags = self.flags = self.flags or {}
         was, flags[what] = flags.get(what, False), bool(on)
         if what == "problem":
-            flags[what] = False                    # it clears itself
+            flags[what] = False
             if on and now - self.problem_t > ERROR_S:
                 self.problem_t = now
         elif was == bool(on):
@@ -131,7 +131,7 @@ class Face:
         self.body.gesture(kind, now if at is None else at, 0.55 if talking and kind == "nod" else 1.0)
 
     def status(self, state: str, text: str | None, now: float) -> None:
-        """The old message for everything. Its texts are sorted into his words, her reply and remarks."""
+        """One message for everything: its text is sorted into the user's words, her reply and remarks."""
         text = TAGS.sub(" ", text or "").strip()
         self.set_state(state, now)
         quoted = QUOTED.match(text)
@@ -168,7 +168,7 @@ class Face:
         self.words.voice(on, now, cut=self.state == "listening" or bool(self.flags and self.flags.get("hearing")))
 
     def look_state(self, now: float) -> str:
-        """The orb's shape for this moment. Her voice wins, then his, then what her hands are doing."""
+        """The orb's shape for this moment. Her voice wins, then a problem, then the user's voice, then what her hands are doing."""
         if self.flags is not None:
             f = self.flags.get
             for on, look in ((self.speaking, "speaking"), (now - self.problem_t < ERROR_S, "error"),
@@ -204,7 +204,7 @@ class Face:
         lvl, at = self.voice if state == "speaking" else self.mic
         fresh = now - at < 0.35
         if state == "speaking" and now - at < 1.5:
-            lvl = max(lvl if fresh else 0.0, 1e-4)       # a real meter, in a pause: the mouth is closed
+            lvl = max(lvl if fresh else 0.0, 1e-4)       # a real meter in a pause: the mouth is closed
         elif not fresh:
             lvl = 0.0                                    # no meter: the orb makes up its own syllables
         b = self.body
@@ -231,7 +231,7 @@ class Face:
         busy = busy or limbs
         self.words.k = b.k
         moves = self.words.step(now, dt) | moves
-        # Things that travel want every picture the display can show; a turning thought does not.
+        # What travels needs every picture the display can show; a turning thought does not.
         self.quick = moves or limbs or b.x.moving() or b.y.moving() or bool(b.gestures) or state == "speaking" or self.dragging
         busy = busy or moves
         wake = [t for t in (self.words.next_change(), self.marks.next_change(), b.next_change(),

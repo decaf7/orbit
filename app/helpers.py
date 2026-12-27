@@ -1,9 +1,8 @@
 """Builds Orbit's small programs: her ear, the listener that uses Apple's speech recognition, her spare mind, the echo filter for calls (SpeexDSP,
-native/speexdsp) and the launcher inside Orbit.app.
+native/speexdsp) and the launcher inside Orbit.app. They are built for macOS 26, whatever this Mac has: make_setup.py puts them
+into the setup window, so that a new Mac needs no tools at all.
 
-.venv/bin/python app/helpers.py       needs Apple's Command Line Tools
-
-They are built for macOS 26, whatever this Mac has: make_setup.py puts them into the setup window, so that a new Mac needs no tools at all."""
+.venv/bin/python app/helpers.py       needs Apple's Command Line Tools"""
 from __future__ import annotations
 
 import subprocess

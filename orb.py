@@ -4,15 +4,10 @@ Started from chatcn's Voice Orb (https://chatcn.dev/docs/components/voice-orb), 
 chatcn: © 2026 Aaditya Chowdhury. Free for personal and commercial use. It is not open source, and this file is not under
 Orbit's AGPL: the chatcn License applies (https://chatcn.dev/docs/license). See licenses/CHATCN-NOTICE.md. Keep this notice.
 
-- idle: calm, facing you
-- listening: the sphere turns its top to you, like an ear, and rings run INWARD with your voice
-- thinking: smaller, turning, a band of light sweeping down it
-- working: leans forward and turns fast, blue
-- speaking: the lines part like lips and open with each syllable of her voice
-- muted (mic off): dotted lines, faint and still
-- error: split in two, red
-A state is only a list of target numbers. All of them ride on one spring, so any state can turn into any
-other at any moment without a jump, and the voice is added on top so it is never late.
+Listening turns the top of the sphere to the user like an ear, and rings run inward with their voice. Thinking is smaller, with a
+band of light sweeping down; working leans forward, fast and blue; speaking parts the lines like lips with each syllable; muted
+is dotted and still; an error is split in two, red. A state is only a list of target numbers on one spring, so any state can
+turn into any other without a jump. The voice is added on top, so it is never late.
 """
 
 from __future__ import annotations
@@ -51,7 +46,7 @@ FORMS = {
 }
 TARGETS = {k: np.array([v[key] for key in KEYS]) for k, v in FORMS.items()}
 BREATH = {"listening": 3.4, "thinking": 2.6}
-RESPONSE = {"listening": 0.34, "speaking": 0.34}   # how fast a state takes over; the rest use 0.5
+RESPONSE = {"listening": 0.34, "speaking": 0.34}   # seconds a state takes to take over; the rest use 0.5
 CANVAS = 1.5     # half the picture's side, in orb radii: room for waves and an open mouth
 
 
@@ -112,8 +107,8 @@ class Orb:
         if state == "speaking" and raw_level <= 0:
             raw_level = self.speech.get(now)
         raw = raw_level if state in ("listening", "speaking") else 0.0
-        # A spring here too: the meter comes in ~20 steps a second, and only a spring hides the steps.
-        # Up quickly (a syllable is ~80 ms), down softer.
+        # The meter comes in about 20 steps a second, and only a spring hides the steps.
+        # Up quickly (a syllable is about 80 ms), down softer.
         w = 34.0 if raw > self.level else 13.0
         x, c = self.level - raw, self.rise + w * (self.level - raw)
         e = math.exp(-w * dt)
@@ -202,9 +197,8 @@ class Orb:
     # ---- drawing -----------------------------------------------------------------------------
     def paint(self, ctx, cx: float, cy: float, r: float, weight: float = 1.5,
               rgb: tuple = (1.0, 0.66, 0.12), mix: float = 0.0) -> None:
-        """Draw into a y-down Core Graphics context. The lines are one filled shape under one gradient:
-        ribbons that are thick where the sphere is near and thin out at its edge. That is a few calls a
-        frame instead of a hundred strokes, and there are no joints where line pieces used to meet."""
+        """Draw into a y-down Core Graphics context. The lines are one filled shape under one gradient, thick where
+        the sphere is near and thin at its edge: a few calls a frame instead of a hundred strokes, and no visible joints."""
         import Quartz as Q
         f = self.form
         x, y, z = self.points(cx, cy, r)
