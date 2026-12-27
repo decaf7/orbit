@@ -882,7 +882,8 @@ class Orbit:
         sp = self._talking() or bool(self.held)
         cut = self.cut
         on = bool(self.p.media and self.p.media())
-        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front(), "sound": on, "alone": self.alone, "offline": self.offline}
+        ctx = {"last_steps": self.steps, "last_age": t - self.steps_t, "front_app": self._front(), "sound": on, "alone": self.alone, "offline": self.offline,
+               "between": bool(self.asked and t - self.last_voice_t < 120 or self.busy_id or self.handling)}         # she waits for his answer, or is at work
         return State(speaking=sp, said=cut.said if cut else self.last_said, current=cut.current if cut else "", rest=cut.rest if cut else "",
                      cut_ago=t - cut.t if cut else 1e9, spoke_ago=0 if sp else t - self.last_voice_t, asked=self.asked and t - self.last_voice_t < 120,
                      busy=bool(self.busy_id or self.handling), acting=self.acting or bool(self.handling), paused=self.paused, in_call=self.in_call and not self._among(),
@@ -1737,7 +1738,7 @@ class Orbit:
             if got and other and [(x.op, x.args) for x in got] != [(x.op, x.args) for x in other]:
                 return []
             got = got or other
-        return [] if rough and any(x.op in ("type", "touch", "lock", "sleep", "edit", "press") for x in got) else got
+        return [] if rough and any(x.op in ("type", "touch", "click", "lock", "sleep", "edit", "press") for x in got) else got
 
     def _net_only(self) -> str:
         works = self.p.still(self.lang == "ar") if self.p.still else ""         # only what is true on this Mac now

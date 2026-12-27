@@ -1404,8 +1404,8 @@ def _page(a: dict, ar: bool) -> Result:
 PAGE = 0.85  # a page leaves a little of the old text on screen, so the eye keeps its place
 
 
-def _wheel(pid: int, x: float, y: float, dy: int, under_pointer: bool) -> None:
-    ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, 1, dy)
+def _wheel(pid: int, x: float, y: float, dy: int, under_pointer: bool, across: bool = False) -> None:
+    ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitPixel, *((2, 0, dy) if across else (1, dy)))
     if under_pointer:
         _post(ev)
     else:  # his pointer is somewhere else: give the wheel to that app without moving the pointer
@@ -1446,18 +1446,18 @@ def _scroll(a: dict, ar: bool) -> Result:
         return _no(ar, "There's nothing to scroll.", "ما فيه شي أنزل فيه.")
     p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
     inside = fr[0] <= p.x < fr[0] + fr[2] and fr[1] <= p.y < fr[1] + fr[3]
-    sign = -1 if a["dir"] == "down" else 1
+    sign, across = -1 if a["dir"] in ("down", "right") else 1, a["dir"] in ("left", "right")
     if a.get("glide"):
-        _glide(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside), {"slow": 170.0, "fast": 900.0}.get(a["glide"], 380.0))
+        _glide(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside, across), {"slow": 170.0, "fast": 900.0}.get(a["glide"], 380.0))
         return Result(True, "", f"scrolled {a['dir']} in {_name(pid)} until he said stop", sure=False)
     if a.get("to_end"):
         steps, pause = [sign * 40000] * 5, 0.02
     else:
-        total = max(30.0, float(a.get("pages", 0.6)) * fr[3] * PAGE)
-        _ease(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside), total, min(0.7, 0.25 + total / 2500))
+        total = max(30.0, float(a.get("pages", 0.6)) * fr[2 if across else 3] * PAGE)
+        _ease(lambda dy: _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, sign * dy, inside, across), total, min(0.7, 0.25 + total / 2500))
         return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)      # he sees it; she has not looked
     for dy in steps:
-        _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, dy, inside)
+        _wheel(pid, fr[0] + fr[2] / 2, fr[1] + fr[3] / 2, dy, inside, across)
         time.sleep(pause)
     return Result(True, "", f"scrolled {a['dir']} in {_name(pid)}", sure=False)
 
@@ -1890,6 +1890,29 @@ def _touch(a: dict, ar: bool) -> Result:
     return Result(ok, "", what, sure)
 
 
+def _click(a: dict, ar: bool) -> Result:
+    """Where his own pointer stands. What could send, pay or delete there, and what has no name, goes to her mind: its click asks him first."""
+    import by_name
+    from computer import Computer, HandsOff
+    from options import halted
+    from takeover import mouse_idle
+    since, how, where = time.time(), a["how"], lambda: Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))      # noqa: E731
+    if not _wait(lambda: mouse_idle() > 0.15, 1.0):
+        return Result(False, "", "nothing was clicked: his hand is still moving the mouse")
+    p = where()
+    if why := by_name.not_here(p.x, p.y, how):
+        return Result(False, "", f"nothing was clicked: {why}")
+    _fingers or _fingers.append(Computer())
+
+    class Off:
+        is_set = staticmethod(lambda: halted(since) or abs(where().x - p.x) + abs(where().y - p.y) > 3)      # he moved on: what lies there now was not looked at
+    try:
+        _fingers[0].run(f"{how}_click", {}, Off)
+    except HandsOff:
+        return Result(False, "", "cancelled" if halted(since) else "nothing was clicked: his pointer moved on")
+    return Result(True, "", f"{how} click where his pointer stands, in {_name(front_pid())}", sure=False)
+
+
 def _point(a: dict, ar: bool) -> Result:                # app.py draws the ring; without her overlay there is nothing to show
     return Result(False, "", "no overlay here to point with")
 
@@ -1995,6 +2018,8 @@ def _player(a: dict, ar: bool) -> Result:
             if not now or now.get("live") or not now.get("rate"):
                 return Result(False, "", "the player doesn't say how fast it runs now")
             act, value = "speed", min(4.0, max(0.25, float(now["rate"]) + float(value)))
+        if act in ("repeat", "shuffle"):
+            return Result(True, "", player.mode(act, bool(value), bool(a.get("song"))))
         out = player.control(act, value)
     except player.Refused as e:
         return Result(False, "", str(e))
@@ -2002,6 +2027,9 @@ def _player(a: dict, ar: bool) -> Result:
 
 
 def _sleep(a: dict, ar: bool) -> Result:
+    if a.get("screen"):                                  # any key or the mouse brings it back
+        _cmd(["pmset", "displaysleepnow"], 3.0)
+        return Result(True, "", "the screen is off") if _wait(lambda: Quartz.CGDisplayIsAsleep(Quartz.CGMainDisplayID()), 2.0, 0.1) else _no(ar, "The screen stays on.", "الشاشة ما طفت.")
     ok, out = _cmd(["pmset", "sleepnow"], 3.0)
     return Result(True, "", "the Mac goes to sleep") if ok else _no(ar, "It won't go to sleep.", "ما رضى ينام.", detail=out[:200])
 
@@ -2011,7 +2039,7 @@ OPS: dict[str, Handler] = {
     "pane": _pane,
     "tell": _tell,
     "numbers": _numbers, "pick": _pick, "type": _type, "short": _short,
-    "touch": _touch, "point": _point, "setup": _setup,
+    "touch": _touch, "click": _click, "point": _point, "setup": _setup,
     "reopen": _reopen, "desktop": _desktop,
     "video": _video,
     "song": _song,
@@ -2093,7 +2121,7 @@ def scaled(step: Step, factor: float) -> Step | None:
     """The same step again, bigger or smaller; a negative factor goes the other way ("a little less").
     None when doing it again makes no sense."""
     a = dict(step.args)
-    back = {"down": "up", "up": "down", "in": "out", "out": "in"}
+    back = {"down": "up", "up": "down", "left": "right", "right": "left", "in": "out", "out": "in"}
     if step.op == "scroll" and not a.get("to_end") and not (a.get("glide") and factor > 0) or step.op == "zoom" and a["dir"] != "reset":
         if factor < 0:
             a["dir"] = back[a["dir"]]

@@ -29,7 +29,7 @@ YES, LATER, PERMISSION, ONLINE, NO = "available", "temporarily not", "permission
 ROWS: dict[str, tuple[str, str, str, float]] = {
     "open": ("", "depends", BACK, 6), "quit": ("", "never", STAYS, 11), "reopen": ("", "never", STAYS, 20), "hide": ("hands", "never", BACK, 2), "desktop": ("", "never", BACK, 2),
     "window": ("hands", "never", BACK, 4), "tab": ("", "never", STAYS, 6), "site_tab": ("", "never", STAYS, 6), "page": ("", "never", BACK, 6), "scroll": ("hands", "never", LOOKS, 92),
-    "zoom": ("hands", "never", BACK, 3), "press": ("hands", "never", STAYS, 3), "edit": ("hands", "never", STAYS, 3), "type": ("hands", "never", STAYS, 60), "touch": ("hands", "never", STAYS, 6),
+    "zoom": ("hands", "never", BACK, 3), "press": ("hands", "never", STAYS, 3), "edit": ("hands", "never", STAYS, 3), "type": ("hands", "never", STAYS, 60), "touch": ("hands", "never", STAYS, 6), "click": ("hands", "never", STAYS, 3),
     "pick": ("hands", "never", STAYS, 3), "numbers": ("hands", "never", LOOKS, 3), "point": ("hands", "never", LOOKS, 3), "setup": ("", "never", LOOKS, 2), "volume": ("", "never", BACK, 2),
     "brightness": ("", "never", BACK, 1), "appearance": ("", "never", BACK, 3), "media": ("", "never", BACK, 4), "song": ("", "depends", BACK, 25), "video": ("", "always", BACK, 15),
     "player": ("", "never", BACK, 8), "sleep": ("", "never", BACK, 3), "screenshot": ("screen", "never", LOOKS, 5), "lock": ("", "never", BACK, 4), "tell": ("", "depends", LOOKS, 6),

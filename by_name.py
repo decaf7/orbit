@@ -19,6 +19,54 @@ def careful(name: str) -> bool:
     return bool(CAREFUL.search(ax_tree.norm(name)))
 
 
+# A click where his pointer stands is made without a question, so whatever her tools would ask about or hold back for two seconds (mac_mcp._gate) is refused here,
+# and more: on a page that sells something "Continue" pays as well.
+_ASKED = re.compile(
+    r"\b(?:grant|give|authori[sz]\w*|public|owner\w*|merge|deploy\w*|promote|live|force|deactivate|terminate|close|cancel|factory|bypass|withdraw|trial|subscription|quote|invit\w*|request|unsend|undo|trust|"
+    r"continue|proceed|next|confirm\w*|submit\w*|complete|finish|ok|okay|yes|agree|understand|verify|purchase\w*|payment|booking|reservation|reserve|bin|move|cash|money|funds|recharge|top up|pre ?order|"
+    r"run|open anyway|turn (?:on|off)|enable|disable|eject)\b|\d\s*(?:sar|sr|usd|eur|gbp|aed|riyals?|dollars?|euros?)\b|\b(?:sar|sr|usd|eur|gbp|aed)\s*\d"
+    r"|حذف|نشر|غرد|تغريد|تفويض|منح|اعطاء|نقل|ملكي|تعطيل|اغلاق|الغاء|افراغ|افرغ|سداد|سدد|دفع|حول|تحويل|تبرع|شحن|اشحن|جدد|تجديد|اعاده|متابع|تابع|استمر|التالي|تاكيد|اكد|نعم|اتمام|اكمل|اكمال|انهاء|اعتماد|تقديم|مشارك|دعو|حجز|محو|عام|موافق|اوافق|اقبل|قبول|ريال|شراء|حواله", re.I)
+_MONEY = re.compile(r"[$€£¥﷼]|ر\.?\s?س")
+ASKS_HIM = ("osascript", "securityagent", "coreautha", "loginwindow")        # only his own hand answers these (mac_mcp.ASKS_HIM)
+
+
+def under(x: float, y: float) -> int:
+    """The app whose window lies on top at this point, whatever it is; her own face lets clicks through."""
+    import ax_tree
+    import Quartz
+    for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or []:
+        b, pid = w["kCGWindowBounds"], int(w["kCGWindowOwnerPID"])
+        if w.get("kCGWindowAlpha", 1) > 0 and b["X"] <= x < b["X"] + b["Width"] and b["Y"] <= y < b["Y"] + b["Height"] and not ax_tree._herself(pid):
+            return pid
+    return 0
+
+
+def not_here(x: float, y: float, how: str) -> str:
+    """Why a click at this point needs a careful look first; "" when it can be made at once. how: left, right or double."""
+    import os
+    import ax_tree
+    import safety
+    pid = under(x, y)
+    if not pid or pid != ax_tree.front_pid():
+        return "the pointer is not over the window in front"
+    if ax_tree._app_name(pid).lower() in ASKS_HIM:
+        return "that window is for him: he answers it himself"
+    if how == "right":
+        return ""                                        # it only opens a menu
+    el, _, _ = ax_tree.at(x, y)
+    name = ax_tree._label(el) if el is not None else ax_tree.words_at(x, y)
+    if name is None:
+        return ""                                        # the text of an editor: it sets the cursor
+    name = str(name).strip()
+    if not name:
+        return "what lies under the pointer has no name"
+    if careful(name) or _ASKED.search(ax_tree.norm(name)) or _MONEY.search(name):
+        return f"“{name[:60]}” needs a careful look first"
+    if how == "double" and os.path.splitext(name)[1].lower() in safety.OPENS | {".app", ".sh", ".py", ".pkg", ".dmg", ".scpt", ".applescript", ".shortcut"}:
+        return f"“{name[:60]}” is something that runs"
+    return ""
+
+
 def find(name: str, budget: float = 0.45):
     """The one control with exactly this name that can be seen now, or None."""
     import ax_tree

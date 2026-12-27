@@ -328,6 +328,8 @@ class App:
         self.parts.jobs = optional("jobs", lambda: Jobs(self.on_job, vault=self.vault, model=self.model(), most=3 if hardware.this().memory > 18 else 1))
         if self.parts.jobs:
             self.parts.jobs.his = self.asked_himself
+            import little
+            little.JOBS = self.parts.jobs.list
 
         from crew import Crew
         self.parts.crew = optional("crew", lambda: Crew(post))

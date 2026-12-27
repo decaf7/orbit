@@ -18,16 +18,16 @@ ORDERS = {
     "short": ("one shortcut: the previous app, the next window, all windows, a private window, bookmark or print a page, history, bookmarks, cut, paste without its looks, a new line, the next field, a new folder in the Finder, Spotlight, emoji, a screenshot of one window or a part", False),
     "desktop": ("clear the desktop", False), "window": ("move, resize, minimize, full screen, close a window", True), "tab": ("new, close, next, last or closed tab", True),
     "site_tab": ("close or show the tab of one site", True), "page": ("back, forward, reload", True), "scroll": ("scroll", False), "zoom": ("zoom, text size", False),
-    "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False),
+    "press": ("press a key", False), "edit": ("copy, paste, undo, redo, save, select all", False), "type": ("type what he says", True), "touch": ("click something by its name", False), "click": ("click, right click or double click where the pointer stands", False),
     "point": ("point at something", False), "setup": ("check what is connected, and connect it", True), "numbers": ("show numbers on everything that can be clicked", False), "pick": ("click a number", False), "volume": ("volume, mute", True),
     "brightness": ("brightness", True), "appearance": ("dark or light mode", True), "media": ("play, pause, next, previous", False), "song": ("play a song by name, one she likes, or another one", True),
-    "player": ("skip ahead or back in a video, its speed, subtitles, skip the intro", True), "sleep": ("put the Mac to sleep", False),
+    "player": ("skip ahead or back in a video, its speed, subtitles, skip the intro, one song over and over, shuffle", True), "sleep": ("put the Mac to sleep, or only the screen", False),
     "video": ("play a video by name", True), "screenshot": ("screenshot", True), "lock": ("lock the screen", True), "tell": ("time, date, battery, weather, timers, sums, what is playing, Wi-Fi, free space, reminders, the next meeting, downloads, what is open, the link of the page, a phone number, his Shortcuts", True), "pane": ("open a page of System Settings", True), "undo_last": ("undo what she just did", True)}
 
 LOOKS, BACK, STAYS = "changes nothing", "can be taken back", "stays"              # what a mistake costs him
 
 
-ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard, which app this is", ORDERS["tell"][1])
+ORDERS["tell"] = (ORDERS["tell"][0] + ", how loud and how bright it is, free memory, how many tabs, the clipboard, which app this is, the address in the network, whether he is online, how much of a video or song is left, his newest screenshot, her background jobs", ORDERS["tell"][1])
 
 
 class Tool(NamedTuple):

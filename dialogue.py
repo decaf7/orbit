@@ -111,7 +111,7 @@ GO_ON = _set("continue", "go on", "carry on", "keep going", "go ahead", "resume"
              "finish", "finish it", "كملي", "كمل", "اكملي", "تابعي", "تابع", "كملي كلامك", "وبعدين", "ايه كملي", "استمري")
 SKIP = _set("skip", "skip it", "skip that", "skip this", "next", "next one", "move on", "yeah skip", "عدي", "عديها", "عديه", "تخطي",
             "تخطيه", "تخطيها", "اللي بعده", "التالي", "غيره")
-AGAIN = _set("what", "what was that", "what did you say", "say that again", "say it again", "repeat", "repeat that", "come again", "again",
+AGAIN = _set("what", "what was that", "what did you say", "say that again", "say it again", "repeat", "repeat that", "come again", "again", "can you repeat that", "could you repeat that", "can you say that again", "say that one more time", "repeat what you said", "what did you just say", "عيدي كلامك", "اعيدي كلامك", "عيدي اللي قلتيه", "وش قلتي قبل شوي",
              "sorry what", "huh", "pardon", "i didn't hear you", "وش قلتي", "ايش قلتي", "وشو", "عيدي", "اعيدي", "عيديها", "ما سمعت", "كيف")
 SLEEP = _set("pause", "go to sleep", "sleep", "stop listening", "don't listen", "take a break", "نامي", "لا تسمعين",
              "وقفي سمع", "لا تسمعي", "ارتاحي", "خذي بريك")

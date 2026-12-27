@@ -13,7 +13,8 @@ SKY_AR = {"clear": "صافي", "mostly clear": "صافي تقريبا", "partly 
 UNITS = {"second": 1 / 60, "sec": 1 / 60, "minute": 1, "min": 1, "hour": 60, "ثانيه": 1 / 60, "ثواني": 1 / 60, "دقيقه": 1, "دقايق": 1, "دقائق": 1, "ساعه": 60, "ساعات": 60}
 WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty five": 45, "half an": .5,
          "": 1, "نص": .5, "ربع": .25, "خمس": 5, "عشر": 10}
-PANES = {"wifi": "com.apple.wifi-settings-extension", "bluetooth": "com.apple.BluetoothSettings", "sound": "com.apple.Sound-Settings.extension", "display": "com.apple.Displays-Settings.extension",
+PANES = {"camera": "com.apple.preference.security?Privacy_Camera", "microphone": "com.apple.preference.security?Privacy_Microphone", "recording": "com.apple.preference.security?Privacy_ScreenCapture",      # who may use them
+         "wifi": "com.apple.wifi-settings-extension", "bluetooth": "com.apple.BluetoothSettings", "sound": "com.apple.Sound-Settings.extension", "display": "com.apple.Displays-Settings.extension",
          "privacy": "com.apple.settings.PrivacySecurity.extension", "focus": "com.apple.Focus-Settings.extension", "accessibility": "com.apple.Accessibility-Settings.extension",
          "battery": "com.apple.Battery-Settings.extension", "notification": "com.apple.Notifications-Settings.extension", "keyboard": "com.apple.Keyboard-Settings.extension", "wallpaper": "com.apple.Wallpaper-Settings.extension"}
 
@@ -484,6 +485,51 @@ def _last_download(a, ar, now, box):
     return without._open({"path": str(done[0])}, ar) if done else (True, "مجلد التنزيلات فاضي." if ar else "There's nothing in Downloads.", "empty")
 
 
+_SHOT = re.compile(r"(?i)screen ?shot|cleanshot|لقطة")
+
+
+def _last_shot(a, ar, now, box):
+    import without
+    import CoreFoundation
+    from pathlib import Path
+    own, his = Path.home() / "Desktop", CoreFoundation.CFPreferencesCopyAppValue("location", "com.apple.screencapture")      # hers lie on the Desktop, his where he told macOS
+    shots = [p for d in {own, Path(str(his)).expanduser() if his else own} if d.is_dir() for p in d.iterdir() if _SHOT.match(p.name) and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic", ".tiff", ".pdf")]
+    return without._open({"path": str(max(shots, key=lambda p: p.stat().st_birthtime))}, ar) if shots else (False, "", "no screenshot where they are kept")
+
+
+def _ip(a, ar, now, box):
+    """The address this Mac has in its own network. Nothing is sent: macOS only chooses the way out."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))                  # a number that belongs to nobody
+        except OSError:
+            return True, "الماك مو شابك على أي شبكة." if ar else "This Mac isn't on any network.", "no way out"
+        n = s.getsockname()[0]
+    return True, f"في شبكتك {n}." if ar else f"On your network it's {n}.", "the address in his own network"
+
+
+def _online(a, ar, now, box):
+    import net
+    way = net.routed()
+    kind = "claude" if way and net.reach(1.5) else net.why(2.0) if way else ""
+    says = {"claude": ("You're online.", "إيه، النت شغال."), "portal": ("The Wi-Fi is connected, but it wants you to sign in on its own page first.", "الواي فاي شابك، بس يبيك تسجل دخول في صفحته أول."),
+            "dns": ("Connected, but no website can be found. That's the DNS.", "شابك، بس ما يلقى المواقع. المشكلة من الـ DNS.")}.get(kind, ("No, there's no internet right now.", "لا، ما فيه نت الحين."))
+    return True, says[bool(ar)], kind or "no internet"
+
+
+def _left(a, ar, now, box):
+    import player
+    try:
+        s = player.left(bool(a.get("song")))
+    except player.Refused as e:
+        return False, "", str(e)
+    if s is None:
+        return False, "", "the player doesn't say how long it still takes"
+    n = length(max(1, round(s / 60)) if s >= 60 else max(1, round(s)) / 60, ar)
+    return True, f"باقي {n}." if ar else f"{n[0].upper()}{n[1:]} left.", f"{s:.0f} s left"
+
+
 def network() -> tuple[bool, bool, str]:
     """(switched on, connected, its name or ""): macOS gives the name only to an app that may know where he is."""
     import objc
@@ -594,7 +640,16 @@ def _shortcut(a, ar, now, box):
     return True, f"شغلت {same[0]}." if ar else f"{same[0]} is running." if out.endswith("is still running.") else f"{same[0]} ran.", out[:200]
 
 
+JOBS = None                      # her background jobs as they stand now: app.py puts Jobs.list here
+
+
 def _list_of(a, ar, now, box):
+    if a["of"] == "jobs":
+        if JOBS is None:
+            return False, "", "the list of her background jobs is not here"
+        on = [j for j in JOBS() if j["state"] == "running"]
+        each = [j["title"] + ((" (تنتظر دورها)" if ar else ", waiting for its turn") if j["waiting"] else "") for j in on[:6]]
+        return True, ("ما فيه شي يشتغل بالخلفية." if ar else "No jobs are running.") if not on else ("تشتغل الحين: " if ar else "Running now: ") + ("، " if ar else "; ").join(each) + ".", f"{len(on)} jobs"
     if a["of"] == "routines":
         from routines import Routines
         names = [r.name for r in Routines().list()]
@@ -608,7 +663,7 @@ def _list_of(a, ar, now, box):
     return True, head + ("، " if ar else ", ").join(names[:8]) + "." if names else none, f"{len(names)} {a['of']}"
 
 
-HIS = {"reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
+HIS = {"left": _left, "last_shot": _last_shot, "ip": _ip, "online": _online, "reminders": _reminders, "reminder_off": _reminder_off, "next_event": _next_event, "downloads": _downloads, "download_off": _download_off, "last_download": _last_download, "network": _network,
        "uptime": _uptime, "open_now": _open_now, "have": _have, "page_link": _page_link, "number_of": _number_of, "list_of": _list_of, "shortcut": _shortcut}
 
 

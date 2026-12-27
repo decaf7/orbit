@@ -605,7 +605,8 @@ def _dice(m, st):
 
 
 _PANE = {"wi-fi": "wifi", "wi fi": "wifi", "wifi": "wifi", "network": "wifi", "bluetooth": "bluetooth", "sound": "sound", "audio": "sound", "display": "display", "screen": "display", "battery": "battery",
-         "notification": "notification", "notifications": "notification", "keyboard": "keyboard", "wallpaper": "wallpaper", "privacy": "privacy", "focus": "focus", "accessibility": "accessibility"}
+         "notification": "notification", "notifications": "notification", "keyboard": "keyboard", "wallpaper": "wallpaper", "privacy": "privacy", "focus": "focus", "accessibility": "accessibility",
+         "do not disturb": "focus", "camera": "camera", "microphone": "microphone", "mic": "microphone", "screen recording": "recording"}
 
 
 @_rule("en", rf"(?:open|show|go to)(?: me)? (?:the |my )?(?P<p>{'|'.join(_PANE)}) (?:settings|preferences)")
@@ -613,9 +614,10 @@ def _open_pane(m, st):
     return st.step("pane", name=_PANE[m["p"]])
 
 
-@_rule("ar", r"(?:افتح|افتحي)(?: لي)? (?:اعدادات|ضبط) (?:ال)?(?P<p>واي ?فاي|بلوتوث|صوت|شاشه|بطاريه|كيبورد|خلفيه|خصوصيه|تركيز)")
+@_rule("ar", r"(?:افتح|افتحي)(?: لي)? (?:اعدادات|ضبط) (?:ال)?(?P<p>واي ?فاي|بلوتوث|صوت|شاشه|بطاريه|كيبورد|خلفيه|خصوصيه|تركيز|كاميرا|مايك|ما?يكروفون|تسجيل (?:ال)?شاشه|اشعارات|تنبيهات|تسهيلات(?: الاستخدام)?|عدم الازعاج)")
 def _ar_open_pane(m, st):
-    return st.step("pane", name={"بلوتوث": "bluetooth", "صوت": "sound", "شاشه": "display", "بطاريه": "battery", "كيبورد": "keyboard", "خلفيه": "wallpaper", "خصوصيه": "privacy", "تركيز": "focus"}.get(m["p"], "wifi"))
+    more = {"تسجيل": "recording", "تسهيلات": "accessibility", "عدم": "focus", "اشعارات": "notification", "تنبيهات": "notification", "كاميرا": "camera", "مايك": "microphone", "مايكروفون": "microphone", "ميكروفون": "microphone"}
+    return st.step("pane", name=more.get(m["p"].split()[0]) or {"بلوتوث": "bluetooth", "صوت": "sound", "شاشه": "display", "بطاريه": "battery", "كيبورد": "keyboard", "خلفيه": "wallpaper", "خصوصيه": "privacy", "تركيز": "focus"}.get(m["p"], "wifi"))
 
 
 # windows
@@ -799,6 +801,15 @@ def _scroll(st: _State, direction: str, g: dict) -> Step | None:
     if t := g.get("times"):
         pages *= {"twice": 2}.get(t) or _number(t.split()[0]) or 0
     return st.on_front("scroll", dir=direction, pages=pages) if 0 < pages <= 10 else None
+
+
+@_rule("en", rf"scroll(?: (?:the page|it|this))? (?P<end>all the way )?(?:over )?(?:to the )?(?P<d>left|right)(?: (?:by )?(?:(?P<a>{_AMOUNT})|{_PAGES}))?")
+@_rule("ar", r"(?:(?:سكرول|مرر)ي?(?: الصفحه)?|حركي? الصفحه) (?:علي |الي |لل|ل)?(?:ال)?(?P<d>يمين|يسار)(?: (?P<a>شوي|كثير))?")
+def _scroll_across(m, st):
+    g, way = m.groupdict(), {"يمين": "right", "يسار": "left"}.get(m["d"], m["d"])
+    if m[0] == "scroll left":
+        return None                                      # these two words alone stay with her mind (tests/test_instant.py)
+    return st.on_front("scroll", dir=way, to_end=True) if g.get("end") else _scroll(st, way, g)
 
 
 _ON = r"(?:until|till|til) i (?:tell|say|ask)(?: (?:you|to|so|stop))*|non ?stop|without stopping"
@@ -1039,7 +1050,7 @@ for _what, _en, _ar, _only in (
         ("new_line", r"(?:(?:start|insert|add|make|begin|go to) (?:a |the )?)?(?:new|next) line", r"(?:(?:انزل|ابد|حط|روح)(?:ي)? (?:ل|علي |ب)?)?سطر (?:جديد|ثاني)", None),
         ("cut", r"cut (?:this|the)(?: (?:selected |highlighted )?(?:text|part|sentence|paragraph|line)| selection)?", r"قصي? (?:هال|هذا ال|ال)(?:نص|كلام|جمله|سطر|محدد)", None),
         ("paste_plain", r"paste (?:it |this |that )?(?:without|with no) (?:the |any )?(?:formatting|format|style|styles)|paste (?:it |this |that )?as (?:plain|normal) text", r"(?:الصق|لصق)(?:ي|يه|ه|يها)? (?:بدون|من غير|بلا) (?:ال)?(?:تنسيق|فورمات)|(?:الصق|لصق)(?:ي|يه|ه)? كنص عادي", None),
-        ("next_field", r"(?:(?:go|jump|move|skip) to )?(?:the )?next (?:field|text field|text box|input)", r"(?:(?:روح|انتقل|نط)(?:ي)? (?:لل|علي ال|الي ال))?(?:خانه|حقل|خانة) (?:التاليه?|اللي بعدها?|الجايه?)|الخانه (?:التاليه|اللي بعدها|الجايه)", None),
+        ("next_field", r"(?:(?:go|jump|move|skip) to )?(?:the )?next (?:field|text field|text box|input)", r"(?:(?:روح|انتقل|نط)(?:ي)? (?:لل|علي ال|الي ال))?(?:خانه|حقل|خانة) (?:التاليه?|اللي بعدها?|الجايه?)|(?:الخانه|الحقل) (?:التاليه?|اللي بعدها?|الجايه?)", None),
         ("previous_field", r"(?:(?:go|jump|move)(?: back)? to )?(?:the )?previous (?:field|text field|text box|input)", r"(?:(?:ارجع|روح)(?:ي)? لل|ال)(?:خانه|حقل) (?:السابقه?|اللي قبلها?)", None),
         ("new_folder", r"(?:(?:create|make|add)(?: me)? (?:a )?)?new folder(?: here)?|(?:create|make|add)(?: me)? a folder(?: here)?", r"(?:(?:سو|انشئ|انشي|حط|افتح|اضف)(?:ي)?(?: لي)? )?(?:مجلد|فولدر) جديد(?: هنا)?", {"Finder"}),
         ("spotlight", r"(?:open|show|launch)(?: me)? (?:the )?spotlight(?: search)?", r"(?:افتح|شغل)(?:ي)?(?: لي)? (?:ال)?(?:سبوتلايت|سبوت لايت)", None),
@@ -1343,6 +1354,12 @@ def _skip_intro(m, st):
 @_rule("ar", r"(?:نوم|نومي|سو سليب|سوي سليب|حط سليب|حطي سليب)(?: ل)? ?(?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر)")
 def _mac_sleeps(m, st):
     return st.step("sleep")
+
+
+@_rule("en", rf"(?:turn|switch) off (?:the |my |this )?{_SCREENS}", rf"(?:turn|switch) (?:the |my |this )?{_SCREENS} off", rf"put (?:the |my )?{_SCREENS} to sleep", r"screen off")
+@_rule("ar", r"(?:اطف|طف)ي? (?:الشاشه|شاشه (?:الماك|الجهاز|اللابتوب))")
+def _screen_off(m, st):
+    return st.step("sleep", screen=True) if not st.opened else None
 
 
 # A bare "pause" or "stop" is about her, not the music: the dialogue part decides that one.
@@ -2064,6 +2081,30 @@ def _faster(m, st):
     return st.step("player", act="speed_by", value=by if g["d"] in ("faster", "quicker", "speed", "اسرع", "سرع", "سرعي") else -by)
 
 
+def _is_song(said: str) -> dict:
+    return {"song": True} if re.search(r"song|track|music|playlist|album|اغني|اغاني|قايم|موسيقي|بلاي", said) else {}
+
+
+@_rule("en", rf"how (?:much(?: time| longer)?|long|many minutes) (?:is |are )?(?:still )?left (?:of|in|on) {_PLAYS}", rf"how much of {_PLAYS} is (?:still )?left", rf"how much longer (?:is|does) {_PLAYS}(?: (?:go(?:ing)?(?: on| for)?|run|last))?")
+@_rule("ar", rf"كم (?:دقيقه )?(?:باقي|بقي) (?:من |في |ب|لل?|علي (?:نهايه |اخر ))(?:ال|هال|هذا ال|هذي ال)?(?:فيديو|مقطع|فلم|فيلم|اغنيه|حلقه|بودكاست)", rf"كم (?:دقيقه )?باقي (?:و|لين |علي ما |عشان )(?:يخلص|تخلص|ينتهي|تنتهي) {_AR_PLAYS}")
+def _how_much_left(m, st):
+    return st.step("tell", what="left", **_is_song(m[0])) if not st.opened else None
+
+
+# Only while something plays: "shuffle" is also what one does with cards, and "repeat this" is about her words.
+@_rule("en", rf"(?:repeat|loop) {_PLAYS}", rf"(?:put|play|keep) {_PLAYS} on (?:repeat|loop)", r"(?:turn|switch) (?:on repeat|repeat on)", rf"(?P<no>stop repeating|stop looping)(?: {_PLAYS})?", rf"(?P<no2>(?:turn|switch) (?:off repeat|repeat off)|(?:do not|don't) repeat {_PLAYS}(?: anymore)?)")
+@_rule("ar", rf"(?:كرر|كرري) {_AR_PLAYS}|(?:شغل|شغلي) (?:ال)?تكرار", r"(?P<no>(?:وقف|وقفي|طف|طفي|الغ|الغي) (?:ال)?(?:تكرار|اعاده))")
+def _over_and_over(m, st):
+    g = m.groupdict()
+    return st.step("player", act="repeat", value=not (g.get("no") or g.get("no2")), **_is_song(m[0])) if not st.opened and _it_plays(st) else None
+
+
+@_rule("en", r"shuffle(?: (?:my |the |this |these )?(?:songs?|music|playlist|album|queue|tracks))?", r"(?:turn|switch) (?:on shuffle|shuffle on)|shuffle on", r"(?P<no>(?:turn|switch) (?:off shuffle|shuffle off)|shuffle off|(?:stop|no more) (?:shuffling|shuffle)(?: (?:my |the |this )?(?:songs?|music|playlist|album))?)")
+@_rule("ar", r"(?:شغل|شغلي|حط|حطي) (?:ال)?(?:شفل|عشوايي|تشغيل العشوايي|وضع العشوايي)|(?:شغل|شغلي) (?:الاغاني|القايمه|البلاي ?ليست) (?:عشوايي|بشكل عشوايي|شفل)|(?:خربط|خربطي|لخبط|لخبطي) (?:الاغاني|القايمه)", r"(?P<no>(?:طف|طفي|وقف|وقفي|شيل|شيلي) (?:ال)?(?:شفل|عشوايي|تشغيل العشوايي|وضع العشوايي))")
+def _mixed(m, st):
+    return st.step("player", act="shuffle", value=not m.groupdict().get("no"), song=True) if not st.opened and (st.sound or st.front in ("Spotify", "Music")) else None
+
+
 @_rule("en", r"(?:what are|show me|tell me|list|read(?: me)?|read out) (?:all )?(?:of )?my (?:reminders|(?P<k>alarms))", r"(?:what|which) (?:reminders|(?P<k>alarms)) (?:do i have|have i (?:got|set)|are (?:set|on))(?: set)?", r"do i have any (?:reminders|(?P<k>alarms))(?: set)?")
 @_rule("ar", r"(?:(?:وش|ايش)(?: هي)?|وريني|ورني|قولي? لي|اقري?(?: لي)?|عطيني) (?:تذكيراتي|(?P<k>منبهاتي)|(?:ال)?تذكيرات(?: اللي)? عندي)", r"(?:وش )?عندي (?:تذكيرات|(?P<k>منبهات))")
 def _my_reminders(m, st):
@@ -2109,6 +2150,24 @@ def _which_wifi(m, st):
     return st.step("tell", what="network") if not st.opened else None
 
 
+@_rule("en", r"(?:what(?:'s| is)|tell me|show me|give me) (?:(?:my|this mac's|my mac's|my computer's) (?:local |private )?|(?:the |my )?local )ip(?: address)?", r"(?:what(?:'s| is)) the ip(?: address)? of (?:this|my) (?:mac|computer|laptop)")
+@_rule("ar", r"(?:وش|ايش|كم|عطيني|قولي? لي)(?: هو)? (?:عنوان )?(?:ال)? ?(?:اي ?بي|ip)(?: ادرس)? (?:حقي|حق (?:الماك|الجهاز|جهازي|اللابتوب)|عندي)")
+def _my_ip(m, st):
+    return st.step("tell", what="ip") if not st.opened else None
+
+
+@_rule("en", r"(?:am i|are we) (?:online|connected to the internet)(?: right now)?", r"do (?:i|we) have (?:an )?internet(?: connection)?(?: right now)?", r"is (?:the|my) internet (?:connection )?(?:working|up|on|connected)(?: right now)?")
+@_rule("ar", r"هل (?:انا )?(?:متصل|شابك) (?:بالنت|بالانترنت|علي النت|علي الانترنت)", r"(?:هل )?(?:النت|الانترنت) شغال", r"(?:هل )?فيه (?:نت|انترنت)|هل عندي (?:نت|انترنت)")
+def _online(m, st):
+    return st.step("tell", what="online") if not st.opened else None
+
+
+@_rule("en", r"(?:show(?: me)?|open(?: up)?|let me see|pull up|bring up) (?:my |the )(?:newest|latest|last|most recent) (?:screenshot|screen shot)(?: (?:i|you) (?:just )?(?:took|made))?")
+@_rule("ar", r"(?:ور|افتح|طلع|اعرض)(?:ي|يني|ني)?(?: لي)? (?:اخر (?:لقطه(?: شاشه)?|سكرينشوت|صوره شاشه)|السكرينشوت الاخيره?|اللقطه الاخيره)(?: (?:اخذتها|اخذتيها|صورتها|سويتها))?")
+def _newest_shot(m, st):
+    return st.step("tell", what="last_shot") if not st.opened else None
+
+
 @_rule("en", r"how long has (?:the|my|this) (?:mac|macbook|computer|laptop) been (?:on|running|up|awake)")
 @_rule("ar", r"(?:من متي|كم صار له|كم له) (?:ال)?(?:ماك|جهاز|لابتوب|كمبيوتر) شغال")
 def _how_long_on(m, st):
@@ -2130,6 +2189,7 @@ def _this_app(name: str) -> tuple[str, bool]:
 @_rule("ar", r"(?:هل )?(?P<n>\S+(?: \S+)?) (?:للحين )?(?:مفتوحه?|شغال)")
 def _is_it_open(m, st):
     app, sure = _this_app(m["n"])
+    app = app or actions.KNOWN.get(actions._squash(m["n"]), "")         # a real app that is not on this Mac: it surely isn't open
     return st.step("tell", what="open_now", name=app) if app and not st.opened and (sure or app not in _ALSO_A_WORD - {"Calculator", "Notes", "Activity Monitor", "Microsoft Word", "Blender"}) else None
 
 
@@ -2178,6 +2238,12 @@ def _whose_number(m, st):
 @_rule("ar", r"(?:وش|ايش|وريني)(?: هي)? روتيناتي|وش الروتينات اللي عندي|(?P<w>وش (?:تراقبين|قاعده تراقبين)(?: لي)?)")
 def _her_lists(m, st):
     return st.step("tell", what="list_of", of="watches" if m["w"] else "routines") if not st.opened else None
+
+
+@_rule("en", r"(?:what|which) (?:background )?jobs (?:are|do you have) (?:still )?(?:running|going|open)(?: right now)?|(?:show me|list) (?:your|the) (?:running |background )jobs")
+@_rule("ar", r"(?:وش|ايش) (?:المهام|الشغلات) (?:الشغاله|اللي شغاله|اللي تشتغل)(?: الحين| بالخلفيه)?|(?:وش|ايش) (?:اللي )?شغال (?:بالخلفيه|في الخلفيه)")
+def _her_work(m, st):
+    return st.step("tell", what="list_of", of="jobs") if not st.opened else None
 
 
 # ---- the whole sentence -----------------------------------------------------------------------------------------------------
@@ -2302,6 +2368,20 @@ def _typed(text: str, ctx: dict[str, Any] | None) -> list[Step] | None:
     m = _TYPE.fullmatch(text) or _AR_TYPE.fullmatch(text)
     t = " ".join(m["t"].split()) if m else ""
     return [Step("type", {"text": t})] if t and len(t.split()) <= 10 and re.search(r"\w", t) and not _NOT_DICTATED.search(t) else None
+
+
+# A click where his pointer stands. Only these words and nothing else: "click OK" is a button, and "click?" is a question.
+_CLICK = re.compile(r"\W*(?:(?:ok|okay|now|please|just|hey|orbit|can you|could you|طيب|يلا|الحين|اوربت|أوربت|ممكن)[ ,،]+)*(?:"
+                    r"(?P<right>right[ -]?click|(?:(?:اضغط|انقر|سو|دوس)ي? )?(?:كليك|كلك) (?:يمين|ايمن|أيمن)|رايت (?:كليك|كلك)|(?:اضغط|انقر|دوس)ي? بالزر (?:اليمين|الايمن|الأيمن))|"
+                    r"(?P<double>double[ -]?click|(?:(?:اضغط|انقر|سو|دوس)ي? )?(?:(?:دبل|دوبل) (?:كليك|كلك)|(?:كليك|كلك) مرتين)|(?:اضغط|انقر|دوس)ي? مرتين)|"
+                    r"click|(?:اضغط|انقر|دوس)ي?(?= هنا| هني)|انقري?|(?:سوي? )?(?:كليك|كلك))"
+                    r"(?: (?:right )?here| هنا| هني)?(?:[ ,،]+(?:please|now|for me|thanks|orbit|لو سمحتي?|الحين|تكفين))*[\s.!]*", re.I)
+
+
+def _clicked(text: str, ctx: dict[str, Any] | None) -> list[Step] | None:
+    """While she waits for his answer or is at work herself, a bare "click" is about that."""
+    m = _CLICK.fullmatch(text) if not (ctx or {}).get("between") else None
+    return [Step("click", {"how": m.lastgroup or "left", **({"lang": "ar"} if re.search(r"[\u0621-\u064a]", text) else {})})] if m else None
 
 
 # Small words around an order: "No, no, close this.", "Open WhatsApp for me? Go.", "Close Discord. Thanks." They cost three seconds each in her mind.
@@ -2459,7 +2539,7 @@ def _match(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step
     # "Move it left. No, keep moving it.": the last one is what he wants.
     if re.search(r"(?i)\bmov", text) and (m := re.search(r"(?i).*[.,!?]\s+((?:keep moving|move|slide)\s[^.,!?]*\b(?:until|till|til) i (?:tell|say)\b[^.,!?]*\bstop)\W*$", text)):
         text = m[1]
-    if typed := _typed(text, ctx):
+    if typed := _typed(text, ctx) or _clicked(text, ctx):
         return typed
     if whole := _whole(text, lang, ctx):                 # "close Discord then reopen it" is one job, not two sentences
         return whole
@@ -2512,4 +2592,4 @@ def begun(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step]
 def whole(text: str, lang: str) -> bool:
     """A finished order that needs no longer pause. A name may still be going on: "click Save" ... "as"."""
     steps = _match(text, lang, {}) if isinstance(text, str) else None     # not match(): "open WhatsApp, go" may go on with "to my chat"
-    return bool(steps) and not any(s.op in ("touch", "point", "pick", "type", "tell") for s in steps)
+    return bool(steps) and not any(s.op in ("touch", "click", "point", "pick", "type", "tell") or s.args.get("screen") for s in steps)

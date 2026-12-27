@@ -84,6 +84,7 @@ JS = r"""(function(act, val){
   else if (act === 'seek_by') ok = go(m.currentTime + val);
   else if (act === 'seek_to') ok = go(val);
   else if (act === 'speed') { m.playbackRate = val; ok = Math.abs(m.playbackRate - val) < 0.01; }
+  else if (act === 'loop') { ok = val || m.loop; m.loop = val; ok = ok && m.loop === val; }
   else if (act === 'next') ok = hit(['.ytp-next-button', '[data-uia="next-episode-seamless-button"]', '[data-uia="control-next"]']);
   else if (act === 'previous') ok = hit(['.ytp-prev-button']);
   else if (act === 'skip') ok = hit(['[data-uia="player-skip-intro"]', '[data-uia="player-skip-recap"]', '.ytp-skip-ad-button', '.ytp-ad-skip-button-modern']);
@@ -308,6 +309,49 @@ def _control(action: str, value="", app: str = "") -> str:
             if got:
                 return _said(w, got, act)
     return _by_hand(w, act, v)
+
+
+def _playing_app(song: bool) -> Where:
+    """What he means with "this song" while a page is in front: the player app that sounds. Else as always."""
+    return where(next((n for n in A.playing() or [] if n in ("Spotify", "Music")), "") if song else "")
+
+
+def left(song: bool = False) -> float | None:
+    """Seconds until it is over; None when it does not say so, or when something else is what he hears."""
+    w = _playing_app(song)
+    if w.app in SCRIPTED:
+        doc = "duration of front document) - (current time of front document" if w.app == "QuickTime Player" else f"duration of current track{' / 1000' if w.app == 'Spotify' else ''}) - (player position"
+        ok, out = A._osa(f'tell application "{w.app}" to return ({doc}) as text')
+        return max(0.0, float(out.replace(",", "."))) if ok and re.fullmatch(r"-?\d+([.,]\d+)?(E[+-]?\d+)?", out) else None
+    got = page(w, "status")
+    if not got or got["live"] or not got["of"] or got["paused"] and [n for n in A.playing() or [] if n != w.app]:
+        return None
+    return max(0.0, got["of"] - got["at"])
+
+
+# (what is set, what must be read back) per app; Spotify has no word for one song over and over, only for the whole list
+_MODES = {("Spotify", "shuffle"): ("shuffling", "true", "false"), ("Music", "shuffle"): ("shuffle enabled", "true", "false"), ("Spotify", "repeat"): ("repeating", "", "false"), ("Music", "repeat"): ("song repeat", "one", "off")}
+
+
+def mode(what: str, on: bool, song: bool = True) -> str:
+    """Shuffle, or the same thing over and over: set, and read back. Raises Refused when this player can't, and nothing is pressed then."""
+    w = _playing_app(song)
+    no = Refused(f"{w.app or 'This player'} has no command for that. Nothing was changed.", "المشغل ما عنده هالأمر.")
+    if (w.app, what) in _MODES:
+        name, yes, off = _MODES[w.app, what]
+        if not (want := yes if on else off):
+            raise no
+        ok, was = A._osa(f'tell application "{w.app}" to return ({name}) as text')
+        if not ok or what == "repeat" and not on and was.strip() in ("off", "false"):
+            raise no                                     # nothing repeats, or only the one song in Spotify, which it does not tell: then he means something else
+        ok, now = A._osa(f'tell application "{w.app}"\nset {name} to {want}\nreturn ({name}) as text\nend tell')
+        if not ok or now.strip() != want:
+            raise Refused(f"{w.app} was told, and still says {name} {now.strip()[:40]!r}.", f"{w.app} ما سواها.")
+        return f"{what} {'on' if on else 'off'} in {w.app}"
+    got = page(w, "loop", on) if what == "repeat" and w.app not in SCRIPTED else None
+    if not got or not got["ok"]:
+        raise no
+    return f"{what} {'on' if on else 'off'} on the page in {w.app}"
 
 
 def _heard(w: Where, on: bool, secs: float = 2.0) -> str:
