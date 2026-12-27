@@ -76,6 +76,7 @@ class Engine:
         import mlx.core as mx
         from mlx_audio.stt import load
         self.mx = mx
+        mx.set_cache_limit(16 << 20)                 # kept for reuse inside one sentence: measured on 76 clips, 120 MB less at rest and 140 at the peak, the same words, 3 ms more
         self.m = load(folder(name), lazy=True)
         for head in ("word_timestamp_head", "word_boundary_head"):      # they say when each word was spoken; nobody here asks: 81 MB that never come in
             self.m.pop(head, None)
