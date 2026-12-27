@@ -217,7 +217,7 @@ def _err(el, name: str) -> tuple[int, object]:
 
 # ax_tree's codes in the words of the numbers (seek.py)
 WORDS = {"permission": "no permission", "not_ready": "app not ready", "no_window": "app not ready", "timeout": "too slow",
-         "not_found": "not found", "not_accessible": "not accessible", "wrong_window": "wrong window", "ax_failure": "ax failure"}
+         "not_found": "not found", "hidden": "hidden", "not_accessible": "not accessible", "wrong_window": "wrong window", "ax_failure": "ax failure"}
 
 
 def why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str = "", lead: str = "No control called") -> tuple[str, str]:
@@ -244,6 +244,8 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
     if err == _DISABLED_API:
         return "ax_failure", cant + "Accessibility refused the request. Don't retry it: take a screenshot and work from the picture."
     windows = list(windows or [])
+    if T._attr(root, "AXHidden") is True:
+        return "no_window", cant + f"the whole app is hidden. Bring it up ({{\"open\": \"{app}\"}}), then try again."
     win = _err(root, "AXFocusedWindow")[1]
     if win is None and not windows:
         if err:
@@ -275,6 +277,9 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
         return "not_accessible", (cant + f"it shows Accessibility almost nothing ({n} controls), so its interface is drawn, not "
                                   "readable. Take a screenshot and click what you see.")
     _failed[(pid, T.norm(query))] = time.monotonic()
+    if not (k and browser(pid)) and win is not None and (name := _hidden(win, query, k, time.monotonic() + 0.3)) is not None:      # a browser's own field has a way of its own (Cmd+L)
+        return "hidden", (f"“{name or query}” is there in {app}, but hidden right now: folded away, or in a part that is closed. Don't say it is "
+                          "missing. Open what holds it first (its tab, sidebar, panel or menu), then try once.")
     hint = ", ".join(f"“{r.label}”" for r in items[:5] if r.label)
     text = f"{lead} “{query}” in {app}." + (f" {'Closest' if lead.startswith('No ') else 'It could be'}: {hint}." if hint else "")
     if k:
@@ -290,6 +295,22 @@ def _why_not(pid: int, query: str, seen: dict, app: str, items: list, want: str 
     else:
         text += f" (Read all {n} controls of the front window; it may be drawn only, or on another view.)"
     return "not_found", text
+
+
+def _hidden(win, query: str, k, end: float) -> str | None:
+    """Its name when the window does hold it, but it says itself that it is hidden, or it has no size: ax_tree leaves such a control out. None = it isn't there."""
+    queue, i = [(win, False, False)], 0
+    while i < len(queue) and i < 4000 and time.monotonic() < end:
+        el, off, page = queue[i]
+        i += 1
+        role, title, desc, hint, pos, size, hid, kids = T._many(el, ["AXRole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXPosition", "AXSize", "AXHidden", "AXChildren"])
+        off = off or hid is True
+        if role in T.ACTIONABLE and (off or size is not None and T._rect(pos, size) is None):
+            names = [n for v in (title, desc, hint) if (n := T._clean(v))]
+            if k and _score(k[0], el, role, page) >= SURE or any(T.match(query, n) >= 0.75 for n in names):       # 0.75: every word of it, not a part of one
+                return names[0] if names else ""
+        queue.extend((c, off, page or role == "AXWebArea") for c in kids or [])
+    return None
 
 
 def loading(seen: dict) -> bool:

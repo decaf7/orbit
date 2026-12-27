@@ -3,6 +3,7 @@ was read, and if it did not work, which of these it was. They are different trou
     not found        the window shows controls, none with these words        not accessible   it shows none at all (drawn by the app itself)
     app not ready    it has no window yet                                   wrong window     another app came to the front meanwhile
     no permission    macOS does not let her look                            too slow         the app was still answering when the time was up
+    hidden           the window holds it, folded away or without a size
     disabled, several fit                                                   focus failed     the field is there and did not take the keyboard
     press failed     it is there and could not be pressed                   text not there   it had the keyboard, and the words did not arrive (kind "type")
 Never a word of what she looked for."""
