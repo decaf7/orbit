@@ -135,10 +135,11 @@ class Second:
             self.light = ""                         # it passed before the big one had to go
         elif (now - self._since >= self._stay or self._room is not None and now - self._room >= self.EASY) and self._fine is not None and now - self._fine >= self.CALM \
                 and time.time() - self._used > self.CALM and not self._wait and not self.talk():
-            self.light, self._back = "", now
+            broken, self.light, self._back = self.light == "broken", "", now
             if self._up:
                 self.give_back()                    # the big one comes with his next words
-            self._say("")
+            if not broken:                          # that one is only tried again: "it is back" is said when it is (_live)
+                self._say("")
 
     def _say(self, what: str) -> None:
         """Once each time it changes; what will not change on this Mac once and never again."""
@@ -284,6 +285,7 @@ class Second:
             bad = 0 if good else bad + 1
             if bad == 2 and not self.last_start_ok and not self._on_small and self._here(made_of.EARS_SMALL) and "ORBIT_SECOND_MODEL" not in os.environ:
                 self.light, self._since, bad, wait = "broken", time.monotonic(), 0, 0.5       # twice not even ready: the small one is better than none
+                self._stay = min(3600.0, self._stay * 2) if self._since - self._back < 3600 else self.STAY       # and again after the last try: longer this time
             wait = min(wait * 2, 8) if not good else 0.5 if self._hung < 3 else min(900, 60 * 2 ** (self._hung - 3))      # too slow a Mac: 2.6 GB are not loaded for nothing for ever
             if bad >= 3:                            # it is not coming back soon: let the old model listen
                 self.log(f"[second opinion: {why or 'the process keeps stopping'}; using the older model]")
@@ -322,6 +324,8 @@ class Second:
                     self._drop_old()
                     if self._on_small and (what := self.light or self._meant()) != "english":
                         self._say(what)
+                    elif not self._on_small and self._told == "broken":
+                        self._say("")
                 elif e.get("ev") == "error":
                     why = e.get("why", "")
                 elif "id" in e:
