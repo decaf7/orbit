@@ -246,7 +246,7 @@ def _odd(kind: str, piece: str) -> bool:
     """The verb of this command stands there with something that is not on a Mac, or somewhere else."""
     if (rx := _VERB.get(kind)) and (m := rx.search(piece)):
         w = m[1].strip(" .,!?؟،\"'")
-        if w and not re.fullmatch(rf"(?i){_AT_REST}|{_SMALL}", w) and not _MAC_WORD.fullmatch(w) and not (t := actions.resolve(w)) and not re.fullmatch(r"[\d\W]+", w):
+        if w and not re.fullmatch(rf"(?i){_AT_REST}|{_SMALL}", w) and not _MAC_WORD.fullmatch(w) and not actions.resolve(w) and not re.fullmatch(r"[\d\W]+", w):
             return True
     return any(not _MAC_WORD.fullmatch(m[1]) and not actions.resolve(m[1]) for m in _PLACE.finditer(piece))
 
@@ -885,7 +885,7 @@ def _not_so(out: str, text: str, ctx: dict) -> str:
             return "somebody else"
     if any((m[1] or m[2]).lower() not in ("i", "just", "already", "انا", "أنا") for m in _SAYS.finditer(text)):
         return "somebody else"
-    if len(row := [x for x in re.split(r"(?i)\s*[,،;]\s*(?:and |then |و)?|\s+and\s+(?:then\s+)?", text.strip()) if _ROW.match(x)]) > max(2, len(parts)):
+    if len([x for x in re.split(r"(?i)\s*[,،;]\s*(?:and |then |و)?|\s+and\s+(?:then\s+)?", text.strip()) if _ROW.match(x)]) > max(2, len(parts)):
         return "more than that"                          # five orders in a row, and only three of them came back
     if len(acts) == len(parts) and not any(re.match(r"showtab |closetab |settings ", p) for p in acts) and _left_out(acts, text):
         return "more than that"
@@ -953,7 +953,7 @@ _NEEDS = [(a, re.compile(rf"(?i)(?:{b})\W*")) for a, b in (
     (r"brightness up(?: little| lot)?", rf"{_THIS} {_THE_SCREEN}{_IS_SO}(?:dark|dim|black|hard to see){_AROUND_HERE}|(?:ما [اأ]شوف (?:شي|زين)\s+)?ال?شاش[ةه]{_AR_VERY} (?:مظلم|غامق|معتم|خافت|طافي)[ةه]?{_AR_VERY}(?: ما [اأ]شوف (?:شي|زين))?"),
     (r"reload", rf"{_THIS} {_PAGE}(?: is| looks| seems| got| has| just| still| all| came up| comes up| it'?s)* (?:stuck|frozen|froze|broken|blank|empty|white|half loaded|hangs?(?: there)?(?: half loaded)?|{_LOAD}){_AROUND_HERE}|"
                 r"(?:هال|ال)(?:صفح[ةه]|موقع) (?:معلق[ةه]?|علقت?|واقف[ةه]?|طلعت? (?:بيضا|[اأ]بيض|فاضي[ةه]?)|ما [يت]?(?:حمل|فتح)\w*|ما (?:اكتملت|رضت? [يت]فتح))(?:\s+(?:و?ما [يت](?:حمل|فتح)|علي|مر[ةه]|من زمان))*"),
-    (r"reopentab", rf"i (?:didn'?t mean to (?:close|shut)|(?:accidentally |just )*(?:closed|shut|killed)) (?:that|the|this|my|a|the wrong) (?:last |wrong )?tab(?: (?:by (?:accident|mistake)|accidentally))?\W+(?:(?:and|but|so) )?(?:i (?:want|need|needed)|can i (?:have|get)|get|bring|give) (?:it|that)(?: me)?(?: back)?(?: please)?|"
+    (r"reopentab", r"i (?:didn'?t mean to (?:close|shut)|(?:accidentally |just )*(?:closed|shut|killed)) (?:that|the|this|my|a|the wrong) (?:last |wrong )?tab(?: (?:by (?:accident|mistake)|accidentally))?\W+(?:(?:and|but|so) )?(?:i (?:want|need|needed)|can i (?:have|get)|get|bring|give) (?:it|that)(?: me)?(?: back)?(?: please)?|"
                    r"i (?:(?:closed|shut|killed) (?:that|the|this|my|a|the wrong) (?:last |wrong )?tab (?:by (?:accident|mistake)|accidentally)|accidentally (?:closed|shut) (?:that|the|this|my|a) (?:last )?tab|(?:closed|shut) the wrong tab)|i needed that tab(?: i just (?:closed|shut))?|(?:سكرت|قفلت) (?:ال|هال)(?:تاب|تبويب)[ةه]? (?:بال|ال)غلط"),
     (r"next|another song", rf"(?:this|that) {_TUNE}{_IS_SO}(?:old|boring|annoying|awful|terrible|bad|stale|repetitive|not (?:good|it)){_AROUND_HERE}|i'?(?:m|ve)(?: had| got)? {_VERY}(?:over|bored (?:of|with)|sick of|tired of|fed up with|enough of|done with) (?:this|that) {_TUNE}|i'?ve heard (?:this|that) (?:song|track|tune|one) (?:a (?:hundred|thousand|million)|too many|so many|enough) times|"
                            rf"i'?m not (?:in the mood for|feeling) (?:this|that) {_TUNE}|{_AR_TUNE} (?:ممل[ةه]|طفشت\w*|زهقت\w*|تطفش|شين[ةه]|ما عجبتني|سمعتها (?:كثير|واجد|مي[ةه] مر[ةه])){_AR_VERY}|(?:طفشت|زهقت|مليت|شبعت) من (?:هال|ال)(?:[اأ]غني[ةه]|موسيق[ىا])"),

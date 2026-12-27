@@ -141,7 +141,7 @@ MISSING = [(re.compile(rx, re.I), ask, to) for rx, ask, to in (
     (rf"remind me (?P<w>(?:to|about) {_NOT_WHEN}.+)", "When?", ("remind me {w} {}", "remind me {} {w}", "remind me {w} at {}", "remind me {w} in {}")),
     (r"(?:set|start|put on)(?: a| the| my)? timer", "For how long?", ("set a timer for {}",)),
     (r"(?:set|put)(?: an| the| my)? alarm|wake me(?: up)?", "For what time?", ("wake me up {}", "wake me up at {}")),
-    (rf"(?:set|put)(?: an| the| my)? alarm (?:for )?(?P<w>tomorrow)|wake me(?: up)? (?P<v>tomorrow)", "At what time?", ("wake me up tomorrow {}", "wake me up tomorrow at {}")),
+    (r"(?:set|put)(?: an| the| my)? alarm (?:for )?(?P<w>tomorrow)|wake me(?: up)? (?P<v>tomorrow)", "At what time?", ("wake me up tomorrow {}", "wake me up tomorrow at {}")),
     (r"(?:make|take|write|create|add)(?: me)?(?: down)? (?:a |another )" + _NOTE + "|note(?: this)? down|write (?:this|something) down", "What should I write?", None),
     (r"(?:find|look for|search for)(?: me)? (?:a|the|my) file", "What is it called?", ("find the file called {}",)),
     (r"[اأ]?فتحي?(?: لي)?", "وش أفتح؟", ("افتحي {}",)), (r"(?:سكري?|قفلي?)", "وش أسكر؟", ("سكري {}",)), (r"شغلي?(?: لي)?", "وش أشغل؟", ("شغلي {}",)),

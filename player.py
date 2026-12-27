@@ -130,7 +130,7 @@ def _scripted(app: str, act: str, v) -> str | None:
     pos = "current time of front document" if q else "player position"
     if act == "status":
         body = (f'return ((playing of front document) as text) & "|" & ({pos}) & "|" & (name of front document)' if q else
-                f'return (player state as text) & "|" & (player position) & "|" & (name of current track)')
+                'return (player state as text) & "|" & (player position) & "|" & (name of current track)')
     elif act in ("play", "pause"):
         body = f"{act} front document" if q else act
     elif act == "seek_to":

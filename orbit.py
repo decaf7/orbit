@@ -2195,7 +2195,7 @@ class Orbit:
                 self.steps, self.steps_t = [Step("mind", {})], self.now()       # from here on "undo that" and "more" mean what her mind does, not the volume from before
             self.acting, self.owed = True, None
             given = e.get("input") or {}
-            if (tool := str(e.get("name")).rsplit("__", 1)[-1]) in ("screen_brush", "artist", "write_on_screen", "annotate"):
+            if str(e.get("name")).rsplit("__", 1)[-1] in ("screen_brush", "artist", "write_on_screen", "annotate"):
                 self.drawn = bool(given.get("strokes") or given.get("text") or given.get("shapes")) or self.drawn and given.get("clear_first") is False
             self.lately = self.lately[-7:] + [" ".join([str(e.get("name")).rsplit("__", 1)[-1], str(given.get("description") or given.get("steps") or given.get("text") or "")[:110]]).strip()]
             if self.p.left and not e.get("side"):

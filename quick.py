@@ -8,7 +8,7 @@ _SO = r"(?:(?:ok|okay|alright|so|and|then|now|please|orbit|hey|just|go ahead|can
 _END = r"(?: (?:now|please|for me|again|okay|do it|go|once more|one more time|right now))*"
 _WHO = r"(?: (?:hi|hello|hey|bye|bye bye|goodbye|your hands?))?(?: (?:to|at|for) (?:(?:my|the|our) )?\w+(?: and \w+)?)?"
 _MOVES = [("wave", rf"(?:wave|say (?:hi|hello|bye|goodbye) with your hands?){_WHO}"), ("dance", rf"(?:dance|do a dance|show (?:us|me|them) a dance){_WHO}"),
-          ("clap", rf"(?:clap|clap your hands|applaud){_WHO}"), ("thumbs_up", rf"(?:thumbs up|(?:give|show) (?:us|me|them|\w+) (?:a )?thumbs up)"),
+          ("clap", rf"(?:clap|clap your hands|applaud){_WHO}"), ("thumbs_up", r"(?:thumbs up|(?:give|show) (?:us|me|them|\w+) (?:a )?thumbs up)"),
           ("stretch", r"stretch(?: your (?:arms?|hands?))?(?: so (?:hard|much|far))?"), ("love", r"(?:make|do|show (?:us|me|them)) (?:a |your )?heart(?: with your (?:hands?|arms?))?")]
 _AR = r"(?:(?:طيب|اوكي|يلا|الحين|اوربت|أوربت|ممكن|و|ابيك|ابغاك|تقدرين) )*"
 _MOVES_AR = [("wave", r"(?:لوحي|لوحيلها|لوحي لها|سلمي بيدك|لوحي بيدك)(?: (?:ل|على |حق )?\w+)?"), ("dance", r"(?:ارقصي|ارقصيلنا|ارقصي لنا)"), ("clap", r"(?:صفقي|صفقي لها|صفقي لنا)")]

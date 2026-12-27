@@ -9,7 +9,6 @@ the Mac off has a pattern at all.
 """
 from __future__ import annotations
 
-import functools
 import re
 import urllib.parse
 from typing import Any
@@ -821,7 +820,7 @@ def _scroll_on(m, st):
 
 
 @_rule("en", rf"(?:keep )?scroll(?:ing)?(?: (?:the page|it|this))?(?: (?P<d>up|down))?(?: (?:by )?(?:(?P<a>{_AMOUNT})|{_PAGES}|(?P<times>twice|\w+ times)))?",
-       rf"page (?P<d>up|down)", rf"(?:go|move) (?P<d>up|down)(?: (?:(?P<a>{_LITTLE}|{_LOT})|{_PAGES}))?", r"(?P<d>up|down) (?P<a>a (?:little|bit|little bit))")
+       r"page (?P<d>up|down)", rf"(?:go|move) (?P<d>up|down)(?: (?:(?P<a>{_LITTLE}|{_LOT})|{_PAGES}))?", r"(?P<d>up|down) (?P<a>a (?:little|bit|little bit))")
 def _scroll_by(m, st):
     g = m.groupdict()
     if _last_op(st, "volume", "brightness") and "scroll" not in m.group(0) and "page" not in m.group(0):
@@ -1125,7 +1124,7 @@ _by("volume", rf"(?:{_SOUND}|(?:the |my )?music)")
 _by("brightness", _LIGHT)
 
 
-@_rule("en", rf"(?:make it |go |turn it )?(?:(?P<a>a (?:little bit|little|bit|lot)|much|way) )?(?P<d>louder|quieter|softer)")
+@_rule("en", r"(?:make it |go |turn it )?(?:(?P<a>a (?:little bit|little|bit|lot)|much|way) )?(?P<d>louder|quieter|softer)")
 def _louder(m, st):
     return _level(st, "volume", m["d"] == "louder", m["a"])
 
@@ -1305,8 +1304,8 @@ def _jump(m, st):
 
 
 _rule("en", rf"(?:skip|jump|go|seek|move|fast forward)(?: ahead| forward| forwards)?(?: by)? {_LONG}(?: ahead| forward| forwards)?{_THING}", rf"(?:skip|jump) (?:ahead|forward)(?: a (?:bit|little))?{_THING}", rf"fast forward(?: a (?:bit|little))?{_THING}",
-      rf"(?P<back>(?:go|jump|skip|seek|move) back(?:ward|wards)?|rewind)(?: (?:the )?(?:video|movie|song|it))?(?: by)? {_LONG}{_THING}", rf"(?P<back>rewind)(?: (?:it|(?:the )?(?:video|movie|song)))?(?: a (?:bit|little))?")(_jump)
-_rule("ar", rf"(?:قدم|قدمي|قدميه|قدميها|مشي|طوف|طوفي|نط|نطي){_AR_THING} {_AR_FAR}{_AR_THING}", rf"(?:قدم|قدمي) (?:ال)?(?:فيديو|مقطع|فلم|حلقه)(?: شوي)?",
+      rf"(?P<back>(?:go|jump|skip|seek|move) back(?:ward|wards)?|rewind)(?: (?:the )?(?:video|movie|song|it))?(?: by)? {_LONG}{_THING}", r"(?P<back>rewind)(?: (?:it|(?:the )?(?:video|movie|song)))?(?: a (?:bit|little))?")(_jump)
+_rule("ar", rf"(?:قدم|قدمي|قدميه|قدميها|مشي|طوف|طوفي|نط|نطي){_AR_THING} {_AR_FAR}{_AR_THING}", r"(?:قدم|قدمي) (?:ال)?(?:فيديو|مقطع|فلم|حلقه)(?: شوي)?",
       rf"(?P<back>ارجع|ارجعي|رجع|رجعي|رجعيه|رجعيها){_AR_THING} {_AR_FAR}(?: (?:ورا|لورا))?{_AR_THING}")(_jump)
 
 
@@ -1347,7 +1346,7 @@ def _mac_sleeps(m, st):
 
 
 # A bare "pause" or "stop" is about her, not the music: the dialogue part decides that one.
-@_rule("en", rf"(?:pause|stop|hold|turn off) {_TUNE}(?: playing)?", rf"pause (?:it|this|that|(?P<p>.+))", rf"stop playing(?: {_TUNE})?")
+@_rule("en", rf"(?:pause|stop|hold|turn off) {_TUNE}(?: playing)?", r"pause (?:it|this|that|(?P<p>.+))", rf"stop playing(?: {_TUNE})?")
 def _pause(m, st):
     p = m.groupdict().get("p")
     if p and not re.fullmatch(_TUNE, p) and _target(p)[0] is None:
@@ -1357,13 +1356,13 @@ def _pause(m, st):
     return st.step("media", act="pause")
 
 
-@_rule("en", rf"let me (?:see|look at|have a look at) (?:my |the )?(?P<n>[\w ]+?)(?: app)?")
+@_rule("en", r"let me (?:see|look at|have a look at) (?:my |the )?(?P<n>[\w ]+?)(?: app)?")
 def _let_me_see(m, st):
     app = _app(m["n"])
     return st.step("open", name=app) if app else None    # "let me see my photos"; "let me see" alone is nothing
 
 
-@_rule("en", rf"hold (?:the |this )?(?:music|song|track|video|movie|film|podcast)(?: (?:for|just) (?:a|one) (?:sec|second|moment|minute|bit))?")
+@_rule("en", r"hold (?:the |this )?(?:music|song|track|video|movie|film|podcast)(?: (?:for|just) (?:a|one) (?:sec|second|moment|minute|bit))?")
 def _hold(m, st):
     return st.step("media", act="pause")
 
@@ -1373,13 +1372,13 @@ def _all_the_way(m, st):
     return st.on_front("scroll", dir="up" if m["e"] == "top" else "down", to_end=True)
 
 
-@_rule("en", rf"(?:resume|unpause|continue|keep playing|start playing|carry on with)(?: {_TUNE}| playing)", rf"play (?:it|this|(?:the|this|that) (?:music|video|song|track|movie|film|show|podcast|episode))(?: again)?",
+@_rule("en", rf"(?:resume|unpause|continue|keep playing|start playing|carry on with)(?: {_TUNE}| playing)", r"play (?:it|this|(?:the|this|that) (?:music|video|song|track|movie|film|show|podcast|episode))(?: again)?",
        r"unpause(?: it)?", r"(?:press|hit) (?:the )?play(?: button)?", r"resume playback")
 def _play(m, st):
     return st.step("media", act="play") if not st.opened else None
 
 
-@_rule("en", rf"(?:(?:play|go to|skip to) )?(?:the )?next (?:song|track|video|one|episode)", r"skip (?:this |the |that )?(?:song|track|one|video)", r"next song please")
+@_rule("en", r"(?:(?:play|go to|skip to) )?(?:the )?next (?:song|track|video|one|episode)", r"skip (?:this |the |that )?(?:song|track|one|video)", r"next song please")
 def _next(m, st):
     if m.group(0).endswith("one") and _last_op(st, "tab") and st.last.args.get("act") in ("next", "previous", "number"):
         return st.on_front("tab", act="next")
@@ -2104,7 +2103,7 @@ def _newest_download(m, st):
     return st.step("tell", what="last_download") if not st.opened else None
 
 
-@_rule("en", rf"(?:what|which) (?:wifi|wi-fi|wi fi)(?: network)? (?:am i|are we|is (?:this|my|the) (?:mac|computer|laptop)) (?:on|connected to|using)", rf"what(?:'s| is) the name of {_WIFI}(?: network)?", rf"what(?:'s| is) {_WIFI}(?: network)? (?:name|called)")
+@_rule("en", r"(?:what|which) (?:wifi|wi-fi|wi fi)(?: network)? (?:am i|are we|is (?:this|my|the) (?:mac|computer|laptop)) (?:on|connected to|using)", rf"what(?:'s| is) the name of {_WIFI}(?: network)?", rf"what(?:'s| is) {_WIFI}(?: network)? (?:name|called)")
 @_rule("ar", r"(?:وش|ايش) اسم (?:ال)?(?:واي ?فاي|شبكه)(?: (?:حقي|حقتي|اللي (?:انا )?(?:عليها?|شابك عليها?)))?", r"(?:علي )?(?:اي|وش) (?:واي ?فاي|شبكه) (?:انا )?(?:شابك|شابك عليها?|عليها|متصل)")
 def _which_wifi(m, st):
     return st.step("tell", what="network") if not st.opened else None

@@ -1282,7 +1282,7 @@ def _tab(a: dict, ar: bool) -> Result:
                 return Result(True, "", f"brought back a tab in {name}")
             return _no(ar, "There was no tab to bring back.", "ما فيه تبويب أرجعه.")
     elif act == "close":
-        if (w := _attr(_ax(pid), "AXFocusedWindow")) is not None and scripted:       # the menu item takes milliseconds; asking the browser itself took three seconds the first time
+        if _attr(_ax(pid), "AXFocusedWindow") is not None and scripted:       # the menu item takes milliseconds; asking the browser itself took three seconds the first time
             title = lambda: str(_attr(_attr(_ax(pid), "AXFocusedWindow"), "AXTitle") or "")          # noqa: E731
             was = title()
             if done := shortcut(pid, "cmd+w"):
@@ -2069,7 +2069,7 @@ def run(step: Step) -> Result:
         return _no(ar, "I don't know how to do that one.", "ما أعرف أسوي هذا.", detail=f"unknown op {step.op}")
     try:
         # "open Notes and paste": the keys must not land in the app that was there before.
-        _mine.kept, spent = False, [0]
+        _mine.kept = False
         with checking.counted() as spent:
             r = _ready(step, ar) or do(step.args, ar)
         if r.ok and step.op in CHANGES and not _mine.kept:
