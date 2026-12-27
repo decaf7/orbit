@@ -1778,7 +1778,7 @@ def _do_type(text: str, stop: Stop, clear: bool | None = False, check: bool = Tr
         else:
             here = Here(stop, front)
             if clear:
-                comp.run("key", {"text": "super+a"}, here)
+                _select_all(here)
             comp.run("type", {"text": text, "hand": mode}, here)
             ok, said = _arrived(text, before, clear, stop, again=True, tail=tail, marked=marked) if check else (True, "Typed.")
     except Elsewhere:
@@ -1815,7 +1815,7 @@ def _type_fast(text: str, stop: Stop, clear: bool, el, role: str, before: str | 
             ok, said = (True, "Typed.") if got == "yes" else _arrived(text, before, clear, stop, tail=tail, marked=marked)
         else:
             if clear:
-                comp.run("key", {"text": "super+a"}, Here(stop, front))
+                _select_all(Here(stop, front))
             comp.run("type", {"text": text, "way": way}, Here(stop, front))
             ok, said = _arrived(text, before, clear, stop, again=way != insert.SINGLE, tail=tail, marked=marked)
         if ok:
@@ -1848,6 +1848,25 @@ def _over(el, role: str, words: str, text: str) -> bool:
     if el is None or text[:1].isspace() or not reach.is_search(el, role, words, ax_tree):
         return False
     return bool(words) or not _marked()
+
+
+def _select_all(here: Stop) -> None:
+    """Cmd+A, and see that the whole field is selected. Stremio ignores the key: her words stood behind the old ones for a second, until they were put right.
+    Then the field itself is told. A field that doesn't say what is selected gets the key alone, as before."""
+    import insert
+    comp.run("key", {"text": "super+a"}, here)
+    el, role, has = _field()
+    if el is None or role not in ax_tree.FIELDS or not has or insert._range(el) is None:
+        return
+    import ApplicationServices as AX
+    whole = lambda: (insert._range(el) or (0, 0))[1] >= len(has.strip())
+    for told in (False, True):
+        if told:
+            AX.AXUIElementSetAttributeValue(el, "AXSelectedTextRange", AX.AXValueCreate(AX.kAXValueCFRangeType, (0, len(has.encode("utf-16-le")) // 2)))
+        for _ in range(6):
+            if whole():
+                return
+            time.sleep(0.01)
 
 
 def _marked() -> bool:
