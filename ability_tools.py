@@ -33,12 +33,16 @@ _board = None  # and its look at the window of a game, before a click
 
 
 # ---- know-how ---------------------------------------------------------------------------------------------------
+_ONLY_IF = re.compile(r"(?ms)^\[if (\S+)\]\n(.*?)^\[end\]\n?")      # lines in a note that count only on a Mac that has this file
+
+
 def _topics() -> dict[str, tuple[str, set[str], str]]:
     """file name -> (title, its words, text without the word line)."""
     out = {}
     for p in sorted(ABILITIES.glob("*.md")):
         head, words, text = (p.read_text() + "\n\n").split("\n", 2)
         keys = {norm(w) for w in words.removeprefix("words:").split(",")} | {norm(p.stem)}
+        text = _ONLY_IF.sub(lambda m: m[2] if Path(m[1]).expanduser().exists() else "", text)
         out[p.stem] = (head.lstrip("# "), keys - {""}, f"{head}\n{text.strip()}")
     return out
 

@@ -1,5 +1,5 @@
 # Making a video
-words: make a video, create video, film, clip, reel, tiktok video, ad, advert, trailer, intro, montage, slideshow, edit video, سوي فيديو, سوي لي فيديو, فلم, مقطع, ريل, اعلان, مونتاج, انترو
+words: make a video, animated video, animated title, motion graphics, product launch video, create video, film, clip, reel, tiktok video, ad, advert, trailer, intro, montage, slideshow, edit video, سوي فيديو, سوي لي فيديو, فلم, مقطع, ريل, اعلان, مونتاج, انترو
 
 1. What is it for, who sees it, how long? Ask only what you can't guess, one question. A reel or Snap: tall, 15 to 30 s. YouTube: wide, 40 to 90 s.
 2. Write the script first, in his language, the way you talk, not an advert voice. Read it in your head: 13 words are about 5 seconds.
@@ -18,3 +18,9 @@ words: make a video, create video, film, clip, reel, tiktok video, ad, advert, t
 A real person never says or does here what they did not. A drawn or made-up person is fine.
 
 Cutting or joining his videos, sound out of a video, smaller, another format: ffmpeg in Bash, always into a new file.
+
+[if ~/.claude/skills/cinetic-studio/SKILL.md]
+Animated titles, product launches, moving graphics: give a background job this: "Use the instructions in ~/.claude/skills/cinetic-studio/SKILL.md. Python:
+the first of ~/.orbit/film/venv/bin/python and ~/.mac-voice-agent/film/venv/bin/python that is there. ffmpeg is installed; the brief: ..., save in
+~/Movies/Orbit". It takes much longer (20 minutes and more) and uses more of his plan: say so first.
+[end]
