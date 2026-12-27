@@ -166,8 +166,7 @@ def set_up(say=print, get=get_obsidian, have=app) -> bool:
     vault = options.find_vault(options.load_settings().get("obsidian", "auto"))
     if vault is None:
         vault = new_vault(Path.home() / "Orbit Brain")
-        options.SETTINGS.write_text(json.dumps(options.load_settings() | {"obsidian": str(vault)}, ensure_ascii=False, indent=2))
-        options.SETTINGS.chmod(0o600)
+        options.change_settings({"obsidian": str(vault)})
         say(f"made a vault: {vault}")
     if not move(vault):
         say("the vault can't be written to, so the memory stays in Orbit's own folder")

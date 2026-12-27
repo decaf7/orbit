@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import functools
 import fcntl
-import json
 import os
 import random
 import signal
@@ -22,7 +21,7 @@ import tastes
 from allowance import Allowance
 from night import Night
 from share import Share
-from options import MODELS, REMINDERS, SETTINGS, TURN, WORKDIR, find_vault, first_log_kept, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person, second_log
+from options import change_settings, MODELS, REMINDERS, TURN, WORKDIR, find_vault, first_log_kept, halt_now, heard_talk, hurry, load_settings, owner, patient_log, person, second_log
 
 FRESH = {"reset", "new conversation", "start over", "start fresh", "fresh start", "forget this conversation",
          "محادثة جديدة", "ابدي من جديد", "ابدأ من جديد"}
@@ -33,7 +32,7 @@ def log(msg: str) -> None:
 
 
 class Settings:
-    """settings.json, written whole and swapped in, so a crash never leaves half a file."""
+    """settings.json as the app knows it. It is written by options.change_settings alone, the same way her tools write it."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -44,13 +43,9 @@ class Settings:
 
     def save(self, key, value) -> None:
         with self._lock:
-            now = load_settings()               # another part (her tools) may have written since
-            now[key] = value
-            self.data = now
-            tmp = SETTINGS.with_suffix(".tmp")
+            self.data = {**self.data, key: value}      # it holds for now even when it can't be written
             try:
-                tmp.write_text(json.dumps(now, indent=2, ensure_ascii=False))
-                os.replace(tmp, SETTINGS)
+                self.data = change_settings({key: value})
             except OSError as e:
                 log(f"✗ could not save {key}: {e}")
 

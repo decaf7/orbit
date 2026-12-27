@@ -2787,13 +2787,11 @@ def choose_model(model: str) -> str:
     """Which model you think with: opus (Opus 5.6, strongest) or sonnet (Sonnet 5.6, quick, half
     the price). Dev alone decides this: call it only when he asks for one of them or for "the cheap one" / "the best one", never by yourself. It holds within a few seconds, in this same
     conversation; nothing is forgotten."""
-    from options import MODELS, SETTINGS, load_settings
+    from options import MODELS, change_settings
     model = model.strip().lower().removesuffix("5.6").strip()
     if model not in MODELS:
         return "The choices are opus and sonnet."
-    tmp = SETTINGS.with_suffix(".model")
-    tmp.write_text(json.dumps(load_settings() | {"model": model}, indent=2, ensure_ascii=False))
-    os.replace(tmp, SETTINGS)
+    change_settings({"model": model})
     return f"{model.capitalize()} 5.6 from now on."
 
 
@@ -2801,10 +2799,8 @@ def choose_model(model: str) -> str:
 def my_voice(on: bool) -> str:
     """Your own voice off (you go on listening and only write) or on again: "mute yourself, just type", "talk to me again". Never click
     your orb for it: your clicks go through it into the app below, and that once stopped his film."""
-    from options import SETTINGS, load_settings
-    tmp = SETTINGS.with_suffix(".voice")
-    tmp.write_text(json.dumps(load_settings() | {"silent": not on}, indent=2, ensure_ascii=False))
-    os.replace(tmp, SETTINGS)
+    from options import change_settings
+    change_settings({"silent": not on})
     return "Your voice is on again." if on else "Only text from now on; you still hear him."
 
 
@@ -2960,13 +2956,10 @@ def voice_note(text: str) -> str:
 def action_speed(speed: str = "", typing: str = "") -> str:
     """How fast you do steps on his screen: careful (he can follow and stop each one), balanced, or fast. typing, alone or with it: fast (at once),
     normal (letter by letter like a person) or careful (the same, slowly)."""
-    from options import SETTINGS, load_settings
+    from options import change_settings
     if speed and speed not in SPEEDS or typing not in ("", "fast", "normal", "careful") or not (speed or typing):
         return "speed is careful, balanced or fast; typing is fast, normal or careful."
-    now = load_settings() | ({"speed": speed} if speed else {}) | ({"typing": typing} if typing else {})
-    tmp = SETTINGS.with_suffix(".speed")
-    tmp.write_text(json.dumps(now, indent=2, ensure_ascii=False))
-    os.replace(tmp, SETTINGS)
+    change_settings(({"speed": speed} if speed else {}) | ({"typing": typing} if typing else {}))
     return "Done."
 
 

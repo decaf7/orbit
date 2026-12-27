@@ -15,6 +15,7 @@ import os
 import tempfile
 import sys
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -268,7 +269,44 @@ def load_settings() -> dict:
         except OSError:
             pass
         return {}
-    return {k.replace("-", "_"): v for k, v in data.items()} if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    data = {k.replace("-", "_"): v for k, v in data.items()}
+    odd = {k for k, kind in _SHAPE.items() if data.get(k) is not None and not isinstance(data[k], kind)}
+    for k in odd - _told_odd:
+        _told_odd.add(k)
+        print(f"✗ {SETTINGS.name}: {k} can't be {str(data[k])[:40]!r}, so it counts as not set.")
+    return {k: v for k, v in data.items() if k not in odd}
+
+
+# What a setting must be, where another kind would stop her at the start. The file can be written by hand.
+_SHAPE = {"voice_en": dict, "voice_ar": dict, "effort": str, "model": str, "speed": str, "typing": str, "owner": str, "owner_ar": str, "obsidian": (str, bool)}
+_told_odd: set[str] = set()
+
+
+def change_settings(new: dict, drop: tuple = ()) -> dict:
+    """The one way into settings.json, for the app and for her tools: read, change only these, swap in a whole new file. The lock is for both programs, so
+    that neither writes over what the other has just changed. A file that is there but can't be read is left alone (OSError). Returns what holds now."""
+    import fcntl
+    SETTINGS.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(SETTINGS.with_suffix(".lock"), "a") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)                   # held for a tenth of a millisecond; it ends with the file
+        now = load_settings()                              # a broken file is kept beside it, see there
+        if SETTINGS.exists():
+            try:
+                raw = json.loads(SETTINGS.read_text())     # what counts as not set stays in his file as he wrote it
+                now = {k.replace("-", "_"): v for k, v in raw.items()} | now if isinstance(raw, dict) else now
+            except ValueError:
+                pass
+        now = {k: v for k, v in now.items() if k not in drop} | new
+        file = SETTINGS.with_suffix(f".{os.getpid()}-{threading.get_ident()}")
+        try:
+            file.write_text(json.dumps(now, indent=2, ensure_ascii=False))
+            file.chmod(0o600)
+            os.replace(file, SETTINGS)
+        finally:
+            file.unlink(missing_ok=True)
+    return load_settings()
 
 
 def find_vault(value) -> Path | None:
@@ -382,13 +420,13 @@ def save_person(name: str, in_arabic: str = "", pronoun: str = "") -> str:
         who["owner_ar"] = " ".join(in_arabic.split())[:40]
     if pronoun.strip().lower() in ("he", "she", "they"):
         who["pronoun"] = pronoun.strip().lower()
-    rest = {k: v for k, v in load_settings().items() if k not in PERSON}
-    for path, data in ((SETTINGS.with_name("person.json"), who), (SETTINGS, rest | who)):
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        new = path.with_suffix(".new")
-        new.write_text(json.dumps(data, ensure_ascii=False, indent=2))
-        new.chmod(0o600)
-        new.replace(path)
+    path = SETTINGS.with_name("person.json")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(who, ensure_ascii=False, indent=2))
+    new.chmod(0o600)
+    new.replace(path)
+    change_settings(who, drop=PERSON)
     return name
 
 
