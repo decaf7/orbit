@@ -189,7 +189,7 @@ def kill_tree(proc: subprocess.Popen, grace: float = 1.5) -> None:
 
 # ---- what she knows about herself -------------------------------------------------------------------
 LIFE: set[str] = set()
-for _part in ("life_tools", "ability_tools", "more_tools"):      # without one of them she works, just without what it adds
+for _part in ("self_tools", "life_tools", "ability_tools", "more_tools"):      # without one of them she works, just without what it adds
     try:
         LIFE |= set(__import__(_part).NAMES)
     except Exception as e:

@@ -43,7 +43,7 @@ import made_of
 from options import theirs
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit") / "memory"
-SECTIONS = {"dev": "## Learned", "taste": "## Her taste", "lesson": "## Lessons"}   # same as mac_mcp.py
+SECTIONS = {"dev": "## Learned", "taste": "## Her taste", "lesson": "## Lessons"}   # her tools read it too
 KINDS = ("person", "preference", "plan", "thread", "promise", "taste", "lesson", "fact")
 DAY = 86400.0
 
