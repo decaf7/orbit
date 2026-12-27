@@ -1416,7 +1416,7 @@ def _just_there(st: _State, what: str) -> str:
     return st.front if st.last and st.last.op == "open" and not st.last.args.get("url") and st.front and st.last.args.get("name") == st.front else ""
 
 
-@_rule("en", r"(?:search for|search|look for|look up|find) (?P<q>.+) (?:in|on) (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)?", r"(?:search|look)(?: in| on)? (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)? for (?P<q>.+)",
+@_rule("en", r"(?:search for|search|look for|look up|find(?! (?:me|us)\b)) (?P<q>.+) (?:in|on) (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)?", r"(?:search|look)(?: in| on)? (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)? for (?P<q>.+)",
        r"search for (?P<q>.+)")
 def _search_app(m, st):
     a = m.groupdict().get("a") or _just_there(st, m["q"])
