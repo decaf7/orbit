@@ -1726,11 +1726,12 @@ def _put_right(before: str, now: str, text: str, clear: bool) -> bool:
     else:
         return False
     import ApplicationServices as AX
+    import insert
     if AX.AXUIElementSetAttributeValue(el, "AXValue", should) != 0:
         return False
     for _ in range(15):
-        if _letters(_field()[2] or "") == _letters(should):
-            return True
+        if _letters(has := _field()[2] or "") == _letters(should):
+            return not insert.number_lost(text, has)
         time.sleep(0.02)
     return False
 
@@ -1840,6 +1841,8 @@ def _stands(text: str, now: str, before: str | None, clear: bool, old: int = 0) 
     import insert
     if clear and len(text) <= 4000:
         return insert.replaced(text, now, before or "")
+    if insert.number_lost(text, now):
+        return False
     want = _letters(text[:4000])
     return want in _letters(now) and (_letters(now).count(want) > old if want else now != before)
 

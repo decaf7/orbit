@@ -130,10 +130,27 @@ def bare(s: str) -> str:
     return "".join(c for c in ax_tree.norm(s) if c.isalnum())
 
 
+_NUMBER = re.compile(r"([-\u2212]?)[$€£¥﷼]?\s?(\d[\d,]*)(?:\.(\d{1,2}))?\s?[$€£¥﷼%]?")
+
+
+def number_lost(text: str, now: str) -> bool:
+    """Did the field drop the point or the minus of this number? Then every digit stands there, and 10.50 has become 1050. "10,50" and "(5)" are right."""
+    m, there = _NUMBER.fullmatch(ax_tree.norm_digits(text)), ax_tree.norm_digits(now)
+    if not m:
+        return False                            # a date, a phone number, words
+    if m[1] and not re.search(r"[-\u2212(]", there):
+        return True
+    if m[3] and re.search(rf"(?<!\d){m[2].replace(',', '')}[.,]{m[3]}(?!\d)", re.sub(r"[ ,.\u00a0](?=\d{3}(?!\d))", "", there)):
+        return False                            # it stands there as it should; a 1050 in another line of a letter is none of its business
+    return bool(m[3]) and re.search(rf"(?<!\d){m[2].replace(',', '')}{m[3]}(?!\d)", re.sub(r"[ ,.\u00a0](?=\d{3}(?!\d))", "", there)) is not None
+
+
 def replaced(text: str, now: str, before: str = "") -> bool:
     """After "clear and write": does the field say this text and nothing else? What a field makes of it by itself is right too: capitals, spaces, 055 123 4567,
     +966 55 …, 01/02/2026, 1,000.00, an ending it proposes. What stood there before is not, and neither is a text that was cut off."""
     a, b, old = bare(now), bare(text), bare(before)
+    if number_lost(text, now):
+        return False
     if a == b:
         return bool(b) or now.strip() == text.strip()
     if not a or not b or old and a in (old + b, b + old):
