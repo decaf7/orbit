@@ -254,8 +254,14 @@ def _tell(f: Found, text: str, came: bool, names: list[str]) -> Found:
     return f.end("results", f"“{text}” stands in the field and the search was sent ({f.way}), but no results appeared" + (f"; there is only: {shown}." if shown else "."))
 
 
-def search(h, text: str, app: str, stop) -> Found:
-    """Open the app if need be, find its field, focus it, write, read back, search, see that results came."""
+def by_link(path: str) -> bool:
+    """This app can be told by a link what to search for: no field, no key, no Claude."""
+    return bool(APPS.get(bundle(path), ("",))[0])
+
+
+def search(h, text: str, app: str, stop, link_only: bool = False) -> Found:
+    """Open the app if need be, find its field, focus it, write, read back, search, see that results came.
+    link_only: nothing is pressed or typed; when the link brought nothing that can be seen, that is the answer."""
     f, text = Found(), " ".join(text.split())
     if not text:
         return f.end("C", "Say what to search for.")
@@ -282,6 +288,8 @@ def search(h, text: str, app: str, stop) -> Found:
             return _tell(f, text, *results(h, set() if had or cold else before, text, stop))
         _failed.add((ident, "link"))
         f.lap("link")
+    if link_only:
+        return f.end("A", f"{app} was given the search by its link, but the words were not seen in it. Nothing was typed.")
     if app and not here() or cold and not link:
         ok, said = h._do_open(app, stop)
         f.lap("open")

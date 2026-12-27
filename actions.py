@@ -982,7 +982,48 @@ Handler = Callable[[dict[str, Any], bool], Result]  # (args, speak Arabic?) -> R
 NOT_HERE = "not possible now: "          # the same words as can.BLOCKED: nobody has to look for another way, he hears the reason
 
 
+def finds_in(name: str) -> str:
+    """The app of this name, when she can search in it by its own link, else ""."""
+    import reach
+    t = resolve(name, ("app",))
+    return t.name if t and reach.by_link(t.where) else ""
+
+
+def _find_in(a: dict, ar: bool) -> Result:
+    """"Search for a good movie in Stremio": the app's own link, then looked at until the words and what they brought are there. Her mind had to do this
+    before, and thought for minutes about a field that isn't there until something is pressed. What can't be seen goes to her mind as before."""
+    import ax_tree
+    import reach
+    from options import halted
+    t, since = resolve(str(a["name"]), ("app",)), time.time()
+    if t is None:
+        return _no(ar, f"I can't find {a['name']}.", f"ما لقيت {a['name']}.")
+
+    class Stop:
+        is_set = staticmethod(lambda: halted(since))
+
+        @staticmethod
+        def wait(s: float) -> bool:
+            time.sleep(s)
+            return halted(since)
+
+    class Eyes:                                          # what reach.py needs of her tools when nothing is pressed
+        _app_path, _desk, _pid = staticmethod(lambda n: t.where), staticmethod(lambda: ""), staticmethod(lambda: None)
+        _do_open = staticmethod(lambda link, stop: _cmd(["open", link]))
+    Eyes.ax_tree = ax_tree
+    f = reach.search(Eyes, str(a["find"]), t.name, Stop, link_only=True)
+    if halted(since):
+        return Result(False, "", "cancelled")
+    if f.ok:
+        return Result(True, f"هذا اللي طلع في {t.name}." if ar else f"Here's what {t.name} has.", f.said)
+    if f.stage == "results":                             # the words stand there: searched is searched, but she doesn't say that something came
+        return Result(True, f"بحثت في {t.name}، بس ما أشوف نتايج للحين." if ar else f"I searched {t.name}, but I don't see any results yet.", f.said, sure=False)
+    return Result(False, "", f.said)
+
+
 def _open(a: dict, ar: bool) -> Result:
+    if a.get("find"):
+        return _find_in(a, ar)
     if url := a.get("url"):
         if not re.match(r"https?://", url):
             return _no(ar, "That's not a web address.", "هذا مو رابط.", detail=url[:80])

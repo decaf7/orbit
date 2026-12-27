@@ -1393,6 +1393,43 @@ def _search_en(m, st):
     return _search(st, "Google" if m["w"] == "google" else "YouTube", m["q"])
 
 
+# In an app that has its own link for it. What she should choose for him ("something good") and what belongs to a bigger wish stays her mind's.
+_NO_TITLE = re.compile(r"\b(?:then|tell|send|book|buy|reply|summari[sz]e|my|yesterday|something|anything|everything|whatever|what|which|how|where|why)\b"
+                       r"|\bو(?:قل|رسل|ارسل|احجز|اشتر|افتح|عط|خبر|شوف|لخص|شغل)|\b(?:شي|اي شي|حقي|وش|ايش|كيف|وين)\b")
+
+
+def _in_app(st: _State, app: str, what: str) -> Step | None:
+    app, what = actions.finds_in(app.strip()), re.sub(r"^(?:for|عن|علي) ", "", what.strip())
+    if not app or not what or len(what.split()) > 8 or _NO_TITLE.search(what) or what in _POINTERS:
+        return None
+    st.app, st.opened, st.site = app, True, False
+    return st.step("open", name=app, find=what)
+
+
+def _just_there(st: _State, what: str) -> str:
+    """No app named: the one opened in this sentence, or just before and still in front. Not simply the one in front: "search for cheap flights" is no
+    word for the film he is watching. And with a place in it ("cats on Pinterest") it isn't meant for that app."""
+    if re.search(r"\b(?:in|on|at|from)\b|(?:^|\s)(?:في|علي|من) ", what):
+        return ""
+    if st.opened:
+        return st.app
+    return st.front if st.last and st.last.op == "open" and not st.last.args.get("url") and st.front and st.last.args.get("name") == st.front else ""
+
+
+@_rule("en", r"(?:search for|search|look for|look up|find) (?P<q>.+) (?:in|on) (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)?", r"(?:search|look)(?: in| on)? (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)? for (?P<q>.+)",
+       r"search for (?P<q>.+)")
+def _search_app(m, st):
+    a = m.groupdict().get("a") or _just_there(st, m["q"])
+    return _in_app(st, a, m["q"]) if a else None
+
+
+@_rule("ar", r"(?:ابحث|ابحثي|دور|دوري)(?: لي)? (?:عن |علي )?(?P<q>.+) (?:في |علي )(?:تطبيق )?(?P<a>\S+(?: \S+){0,2}?)", r"(?:ابحث|ابحثي|دور|دوري)(?: لي)? (?:في |ب|علي )(?:تطبيق )?(?P<a>\S+) (?:عن |علي )(?P<q>.+)",
+       r"(?:ابحث|ابحثي)(?: لي)? عن (?P<q>.+)")
+def _ar_search_app(m, st):
+    a = m.groupdict().get("a") or _just_there(st, m["q"])
+    return _in_app(st, a, m["q"]) if a else None
+
+
 @_rule("en", r"close")
 def _close(m, st):
     """The bare word counts only right after she opened something."""

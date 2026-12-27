@@ -444,9 +444,11 @@ def there(site: str, his: str, step: Step | None) -> Step | None:
     """The same search on the site he named, when she knows its page of results. None: Claude looks there."""
     words = his.split()
     for n in range(1, min(4, len(words) - 1)):                   # "cats on Pinterest": the place is no part of what is looked for
-        if re.fullmatch(r"(?i)in|on|at|في|على|علي", words[-n - 1]) and (t := actions.resolve(" ".join(words[-n:]), ("site",))) and t.name == site:
+        if re.fullmatch(r"(?i)in|on|at|في|على|علي", words[-n - 1]) and (t := actions.resolve(" ".join(words[-n:]), ("app", "site"))) and t.name == site:
             words = words[:-n - 1]
             break
+    if step and words and actions.finds_in(site) == site:           # an app with a link of its own for it
+        return Step("open", {**{k: v for k, v in step.args.items() if k != "url"}, "name": site, "find": " ".join(words)})
     url = actions.search_at(site, " ".join(words)) if step and words else ""
     return Step("open", {**step.args, "name": site, "url": url}) if url else None
 
