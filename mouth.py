@@ -1505,6 +1505,7 @@ class Reply:
     started: bool = False
     fed: float = 0.0        # when the last words came in
     first_text: float = 0.0
+    loading: float = 0.0    # seconds it has waited for a voice that was being loaded
 
 
 _TURNS = re.compile(r"(?:anyway|also|now|so|but|by the way|oh|one more thing|either way|that said|speaking of|okay|alright|"
@@ -1549,7 +1550,8 @@ class Mouth:
     PLAYER_BEAT = 3.0
     DUCK_MAX = 5.0          # nothing may keep her quiet for good
     REST, REST_FULL, REST_OFF = 1800.0, 600.0, 60.0         # nobody has talked for this long: her voice (2 GB) leaves the memory; on a full Mac; with her voice off
-    LOST = 60.0
+    LOST = 60.0             # an answer that found no voice for this long stays in writing. The time her voice loads does not count (LOADING at most)
+    _looked = 0.0           # when the watch last looked
     late: tuple[int, str] = (0, "")     # the answer that stands there in writing because no voice is ready for it
     LATE = 2.5              # her answer is there and her voice is not: from here on he can read it, and hears it when the voice comes
     AR_REST = 600.0         # when the Mac is short of memory, the Arabic voice leaves after this long without Arabic
@@ -1580,6 +1582,7 @@ class Mouth:
         self._speaks_ar = (self.home / "voices" / "arabic-spoken").exists()      # then her Arabic is kept ready
         self.asleep = False                     # her voice rests: out of the memory until somebody talks
         self.falls, self.restart_at, self.excused = 0, 0.0, False
+        self._looked = time.monotonic()
         self.last_sound, self.ducked = 0.0, 0.0
         self.latency, self._opening = 0.02, False
         self._tempo = {"en": 1.0, "ar": 1.0}    # her real length of a sentence / expected_seconds(): learned as she talks
@@ -2250,6 +2253,7 @@ class Mouth:
             self._news.put({"ev": "voice_late", "id": new[0], "text": new[1]})
 
     def _look(self, now: float) -> bool:
+        passed, self._looked = now - self._looked, now
         self._written(now)
         if now - self._watched > 4:
             self._nap(now)
@@ -2286,6 +2290,13 @@ class Mouth:
             self._engine_gone(e, "stuck on a sentence")
         if self.player and now - self.player.beat > (20.0 if self._opening else self.PLAYER_BEAT):
             self._player_gone(self.player, "no sign of life")
+        sounding = any(p.on and not p.off for r in self.line for p in r.pieces)
+        for r in self.line:
+            todo = next((p for p in r.pieces if not p.off), None)
+            if sounding:
+                r.loading = 0.0                     # the clock of what waits starts again with every sound
+            elif todo and e and todo.lang not in self.ready_langs and self.falls < 3:      # an engine that keeps falling is not loading
+                r.loading += passed
         head = next((r for r in self.line if r.pieces and not r.ack), None)
         if head and not any(p.on and not p.off for p in head.pieces):
             waiting = next((p for p in head.pieces if not p.off), None)
@@ -2293,7 +2304,7 @@ class Mouth:
             if waiting and not self.excused and now - since > 1.5 and not self.line[0].ack:
                 self.excused = True                 # she says that it takes a moment instead of just being silent
                 self._ack("wait", head.lang, only_clip=True)
-            if waiting and now - since > self.LOST:
+            if waiting and now - since - min(head.loading, self.LOADING) > self.LOST:
                 self._log(f"gave up speaking after {self.LOST:.0f} s without an engine: {waiting.text[:60]!r}")
                 self.line.remove(head)
                 self._show(head, " ".join(p.text for p in head.pieces if not p.told))
