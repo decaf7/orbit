@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import brain  # noqa: E402
+import needs  # noqa: E402
 import options  # noqa: E402
 
 CHOSEN = options.WORKDIR / "account-chosen"
@@ -70,7 +71,7 @@ def open_sign_in(cli: str, console: bool = False) -> Path:
     script = options.WORKDIR / "sign-in.command"
     script.write_text(f"#!/bin/zsh\nclear\n{shlex.quote(cli)} auth login{' --console' if console else ''} && echo && echo 'Done. You can go back to Orbit.'\n")
     script.chmod(0o700)
-    subprocess.run(["/usr/bin/open", "-a", "Terminal", str(script)], check=False)
+    needs._open("-a", "Terminal", str(script))
     return script
 
 
@@ -124,7 +125,7 @@ class Steps:
 
     def __init__(self, find=find_cli, status=account, sign_in=open_sign_in, browse=None, now=time.monotonic, told=None, vault=None) -> None:
         self.find, self.status, self.sign_in, self.now = find, status, sign_in, now
-        self.browse = browse or (lambda url: subprocess.run(["/usr/bin/open", url], check=False))
+        self.browse = browse or (lambda url: needs._open(url))
         self.told = TOLD.exists() if told is None else told
         self.vault = vault
         self.state, self.who, self.cli, self.since, self.changing = "looking", Account(), None, 0.0, False

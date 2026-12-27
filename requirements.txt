@@ -13,10 +13,8 @@ pillow==13.0.0
 pynput==1.8.2
 pyobjc-framework-ApplicationServices==13.1
 pyobjc-framework-Cocoa==13.1
-pyobjc-framework-CoreMedia==13.1
 pyobjc-framework-CoreText==13.1
 pyobjc-framework-Quartz==13.1
-pyobjc-framework-ScreenCaptureKit==13.1
 pyobjc-framework-Vision==13.1
 python-dateutil==4.0.0
 scipy==1.18.1

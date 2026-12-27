@@ -131,7 +131,9 @@ def bridge(mic: str, token: str, loud: bool) -> None:
             x = todo.get()
             try:
                 mix.mic(x)
-            except Exception:                   # noqa: BLE001 - whatever happens, his voice goes on
+            except Exception as e:              # noqa: BLE001 - whatever happens, his voice goes on
+                if mix.loud:
+                    print(f"her voice is no longer taken out of his microphone ({type(e).__name__}: {e})", flush=True)
                 mix.loud = False
                 mix.his.put(x)
     threading.Thread(target=clean, daemon=True).start()
@@ -219,6 +221,8 @@ class Share:
         return ""
 
     def _watch(self, p) -> None:
+        for line in p.stdout:                       # it says little: only what went wrong
+            self.log("✗ [share: " + line.decode(errors="replace").strip()[:200] + "]")
         p.wait()
         with self.lock:
             if self.p is p:

@@ -31,8 +31,8 @@ class OwnVoice(SystemAudio):
 
     early = 0.03        # it leaves for the speakers in a moment and reaches the microphone 30 to 150 ms later
 
-    def __init__(self) -> None:         # not SystemAudio's: that one starts a screen capture
-        self.buf, self.end_t, self.lock, self.ok = np.zeros(int(SR * KEEP), np.float32), 0.0, threading.Lock(), False
+    def __init__(self) -> None:
+        super().__init__(KEEP)
         self._old, self.total = np.zeros(2, np.float32), 0          # total: samples so far, the address of the next one
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 0))

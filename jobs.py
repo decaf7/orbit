@@ -368,8 +368,12 @@ class Jobs:
             while True:
                 try:
                     conn, _ = server.accept()
-                except OSError:
-                    return               # closed
+                except OSError as e:
+                    if server.fileno() < 0:
+                        return               # closed
+                    print(f"✗ [jobs: her tools could not reach her: {e}]")       # too many open files, for example: that passes
+                    time.sleep(0.5)
+                    continue
                 threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
         threading.Thread(target=serve, daemon=True, name="jobs-socket").start()
         return server

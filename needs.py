@@ -208,12 +208,20 @@ def _asked(request: Callable[[], object], wait: float = 1.5) -> bool:
     return False
 
 
+def _open(*what: str) -> None:
+    """A page, a window or an address. When macOS doesn't answer for 20 seconds she goes on without it."""
+    try:
+        subprocess.run(["/usr/bin/open", *what], check=False, timeout=20)
+    except subprocess.TimeoutExpired:
+        print(f"✗ [macOS did not open {what[-1][:80]}]")
+
+
 def _pane(key: str) -> None:
     if key == "sound":              # no microphone: the page where one shows up when he connects it
-        subprocess.run(["/usr/bin/open", "x-apple.systempreferences:com.apple.Sound-Settings.extension?input"], check=False)
+        _open("x-apple.systempreferences:com.apple.Sound-Settings.extension?input")
         return
     if key == "through":            # he said no to using the Calendar or Contacts app: that switch stands under Automation
-        subprocess.run(["/usr/bin/open", PANE + "Automation"], check=False)
+        _open(PANE + "Automation")
         return
     forget_old(key)
     ask = None                                          # it also puts her on the list, so there is something to switch on
@@ -225,7 +233,7 @@ def _pane(key: str) -> None:
         ask = lambda: AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: True})      # noqa: E731
     if ask and _asked(ask):
         return
-    subprocess.run(["/usr/bin/open", PANE + PANES[key]], check=False)
+    _open(PANE + PANES[key])
 
 
 def _sign_in(fresh: bool = False) -> None:
@@ -239,7 +247,7 @@ def _sign_in(fresh: bool = False) -> None:
     get = "set -o pipefail\ncurl -fsSL https://claude.ai/install.sh | bash || { echo; echo 'That did not work. Is the internet on?'; exit 1 }\n" if fresh else ""
     script.write_text(f"#!/bin/zsh\nclear\n{get}{cli} auth login && echo && echo 'Done. You can go back to Orbit.'\n")
     script.chmod(0o700)
-    subprocess.run(["/usr/bin/open", "-a", "Terminal", str(script)], check=False)
+    _open("-a", "Terminal", str(script))
 
 
 class Needs:
@@ -392,7 +400,7 @@ class Needs:
                 elif key in ("spotify", "whatsapp") and self._app(key):
                     pass
                 elif key in GET:
-                    subprocess.run(["/usr/bin/open", GET[key]], check=False)
+                    _open(GET[key])
             self._watch(key)
         except Exception as e:  # noqa: BLE001
             self.log(f"[needs: {key} could not be opened: {type(e).__name__}: {e}]")

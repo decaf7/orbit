@@ -2715,6 +2715,19 @@ def search_memory(query: str, days: float = 0) -> str:
     return "\n".join(f"{r['when']} ({r['ago']}) {r['who']}: {r['text']}" for r in rows) or "Nothing about that in my memory."
 
 
+def _keep_learned(text: str) -> None:
+    """His note with what she knows, swapped in whole: a full disk must not leave him an empty one. It may be a link into Obsidian."""
+    from options import LEARNED
+    real = LEARNED.resolve()
+    new = real.with_name(f".{real.name}.{os.getpid()}")
+    try:
+        new.write_text(text)
+        new.chmod(real.stat().st_mode & 0o777 if real.exists() else 0o600)
+        os.replace(new, real)
+    finally:
+        new.unlink(missing_ok=True)
+
+
 @mcp.tool()
 def remember(fact: str, about: str = "dev") -> str:
     """Save something to your long-term memory so you still know it tomorrow and after restarts.
@@ -2748,7 +2761,7 @@ def remember(fact: str, about: str = "dev") -> str:
     nxt = re.search(r"\n## ", text[i:])
     j = i + nxt.start() if nxt else len(text)
     text = text[:j].rstrip("\n") + "\n" + line + "\n" + ("\n" + text[j:].lstrip("\n") if nxt else "")
-    LEARNED.write_text(text)
+    _keep_learned(text)
     return "Saved to memory."
 
 
@@ -3016,7 +3029,7 @@ def forget(contains: str) -> str:
     keep = [l for l in lines if not (l.startswith("- ") and contains.lower() in l.lower())]
     if len(keep) == len(lines):
         return "Nothing like that in my memory."
-    LEARNED.write_text("\n".join(keep) + "\n")
+    _keep_learned("\n".join(keep) + "\n")
     return f"Forgot {len(lines) - len(keep)} line(s)."
 
 

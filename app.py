@@ -714,7 +714,16 @@ class App:
                 st["alt"] = False
             elif key == keyboard.Key.alt_r:
                 self.talk(False)
-        keyboard.Listener(on_press=down, on_release=up, daemon=True).start()
+
+        def sure(does):
+            """An error in one key must not end the listener: Esc Esc and the talk key would be dead until the next start."""
+            def key(key, injected=False):
+                try:
+                    does(key, injected)
+                except Exception as e:  # noqa: BLE001
+                    log(f"✗ [a key: {type(e).__name__}: {e}]")
+            return key
+        keyboard.Listener(on_press=sure(down), on_release=sure(up), daemon=True).start()
 
     # ---- things that happen without him asking right now ------------------------------------------------
     def on_job(self, ev: dict) -> None:

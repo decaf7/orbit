@@ -1,7 +1,7 @@
-"""Echo cancellation: removes what the Mac itself is playing (music, videos, her own voice) from the
+"""Echo cancellation: removes what the Mac itself is playing (her own voice) from the
 microphone, so only people in the room remain. The same idea smart speakers and call apps use.
 
-The reference is the Mac's real output, captured by sysaudio.SystemAudio. SpeexDSP's adaptive filter
+The reference is her own voice as it leaves the speakers (own_voice.py). SpeexDSP's adaptive filter
 learns how that sound reaches the mic (speaker, room, delay) and subtracts it; its preprocessor then
 suppresses what's left of the echo.
 """

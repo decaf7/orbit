@@ -64,6 +64,7 @@ def main(folder: str) -> None:
     answer("front app: Finder\nlast command: none\nhe says: Open Safari")            # the first one builds the graphics programs
     tell(ready=True, s=round(time.perf_counter() - t, 2), mb=round(mx.get_active_memory() / 1e6))
     for line in sys.stdin:
+        d = None
         try:
             d = json.loads(line)
             t = time.perf_counter()

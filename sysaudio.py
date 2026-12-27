@@ -1,9 +1,7 @@
-"""Hears what the Mac itself is playing (videos, music, her own voice) so she can tell a video talking
-from a person talking to her.
+"""What the speakers play, compared with what the microphone hears, so that she can tell her own voice from a person's.
 
-ScreenCaptureKit gives the system's audio output. When something was heard by the microphone, we
-compare its loudness curve with the loudness curve of what the speakers played at the same moment:
-if they move together, the mic only heard the speakers (a video); if not, a real person spoke.
+own_voice.OwnVoice fills the buffer with what she says herself. When something was heard by the microphone, its loudness curve is compared
+with that of the speakers at the same moment: if they move together, the mic only heard the speakers; if not, a real person spoke.
 """
 from __future__ import annotations
 
@@ -13,102 +11,17 @@ import time
 import numpy as np
 
 SR = 16000
-KEEP = 30.0  # seconds of system audio kept
 FRAME = 320  # 20 ms loudness frames
 
 
 class SystemAudio:
-    def __init__(self) -> None:
-        self.buf = np.zeros(int(SR * KEEP), dtype=np.float32)
+    """The questions. Who makes one of these keeps buf and end_t up to date."""
+
+    def __init__(self, keep: float) -> None:
+        self.buf = np.zeros(int(SR * keep), dtype=np.float32)
         self.end_t = 0.0  # time.time() of the last sample in buf
         self.lock = threading.Lock()
         self.ok = False
-        self._stream = None
-        threading.Thread(target=self._keep_alive, daemon=True).start()
-
-    def _keep_alive(self) -> None:
-        """Start capture, and start it again if it ever stops (display sleep, audio device change)."""
-        while True:
-            if not self.ok:
-                self._start()
-            elif time.time() - self.end_t > 15:
-                try:
-                    self._stream.stopCaptureWithCompletionHandler_(None)
-                except Exception:
-                    pass
-                self.ok, self._stream = False, None
-                continue
-            time.sleep(5 if self.ok else 30)
-
-    # ---- capture ------------------------------------------------------------
-    def _start(self) -> None:
-        try:
-            import objc
-            import ScreenCaptureKit as SCK
-            from CoreMedia import CMSampleBufferGetDataBuffer, CMBlockBufferGetDataLength, CMBlockBufferCopyDataBytes
-
-            got = threading.Event()
-            box = {}
-
-            def have(content, err):
-                box["c"], box["e"] = content, err
-                got.set()
-
-            SCK.SCShareableContent.getShareableContentWithCompletionHandler_(have)
-            if not got.wait(10) or box.get("c") is None or not box["c"].displays():
-                return
-            display = box["c"].displays()[0]
-            filt = SCK.SCContentFilter.alloc().initWithDisplay_excludingWindows_(display, [])
-            cfg = SCK.SCStreamConfiguration.alloc().init()
-            cfg.setCapturesAudio_(True)
-            cfg.setSampleRate_(SR)
-            cfg.setChannelCount_(1)
-            cfg.setExcludesCurrentProcessAudio_(True)
-            cfg.setWidth_(2)
-            cfg.setHeight_(2)
-            cfg.setMinimumFrameInterval_((1, 1, 0, 0))  # 1 fps video: we only want the sound
-            owner = self
-
-            class Out(objc.lookUpClass("NSObject"), protocols=[objc.protocolNamed("SCStreamOutput")]):
-                def stream_didOutputSampleBuffer_ofType_(self, stream, sbuf, kind):
-                    if kind != 1:  # 1 = audio
-                        return
-                    try:
-                        block = CMSampleBufferGetDataBuffer(sbuf)
-                        n = CMBlockBufferGetDataLength(block)
-                        err, data = CMBlockBufferCopyDataBytes(block, 0, n, None)
-                        a = np.frombuffer(bytes(data), dtype=np.float32)
-                        owner._push(a)
-                    except Exception:
-                        pass
-
-            self._out = Out.alloc().init()
-            stream = SCK.SCStream.alloc().initWithFilter_configuration_delegate_(filt, cfg, None)
-            ok, err = stream.addStreamOutput_type_sampleHandlerQueue_error_(self._out, 1, None, None)
-            if not ok:
-                return
-            started = threading.Event()
-            def began(e):
-                box["se"] = e
-                started.set()
-
-            stream.startCaptureWithCompletionHandler_(began)
-            started.wait(10)
-            if box.get("se") is None:
-                self._stream = stream
-                self.ok = True
-                print("[hearing the Mac's own sound: on]", flush=True)
-            else:
-                print(f"·  (can't hear the Mac's own sound: {box.get('se')})", flush=True)
-        except Exception as e:
-            print(f"·  (system audio unavailable: {e})", flush=True)
-
-    def _push(self, a: np.ndarray) -> None:
-        with self.lock:
-            n = min(len(a), len(self.buf))
-            self.buf = np.roll(self.buf, -n)
-            self.buf[-n:] = a[-n:]
-            self.end_t = time.time()
 
     # ---- questions ------------------------------------------------------------
     def window(self, seconds: float, until: float) -> np.ndarray:
