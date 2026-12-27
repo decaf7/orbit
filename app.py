@@ -349,7 +349,7 @@ class App:
             self.parts.warm = Warm()
             import ax_tree
             from window_picture import Eyes
-            self.parts.mind.eyes = eyes = Eyes(comp._capture, lambda: ax_tree.who(ax_tree.front_pid()), lambda: self.set.get("eyes") is not False)
+            self.parts.mind.eyes = eyes = Eyes(comp._capture, lambda: ax_tree.who(ax_tree.front_pid()), lambda: self.set.get("eyes") is not False and not ax_tree.private_window(behind=True))
             look = self.parts.glance
             self.parts.glance = lambda: (eyes.start(), look and look())
         import spotify

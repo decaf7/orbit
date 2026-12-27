@@ -887,6 +887,7 @@ _HIDDEN = re.compile(r"\b(?:incognito|inprivate|private (?:browsing|window|tab))
 _BADGE = re.compile(r"private|خاص|خاصه", re.I)              # the sign Safari puts next to the tabs of a private window
 _TOKEN = re.compile(r"[?=&@]|(?:^|[-_.~+])(?:(?=[a-zA-Z]*\d)(?=\d*[a-zA-Z])[a-zA-Z\d]{12,}|\d{12,}|[a-zA-Z]{30,})(?:$|[-_.~+])|[\da-f]{8}-[\da-f]{4}-", re.I)   # a key, a card number
 _SIDEBAR = re.compile(r"sidebar|الشريط الجانبي", re.I)
+LOOK = 0.08             # seconds to find out whether a browser window is private; asked beside the sentence, never in its way
 EXTRA = 0.012           # seconds for the address or the file names, about 15 ms with the last question; what isn't known by then is left out
 
 
@@ -978,6 +979,41 @@ def _page_of(ask: _Brief, win, focus) -> tuple[str, bool]:
     return ("" if time.monotonic() > ask.end else bare_address(url)), False
 
 
+def _private_browser(kind: str, win, focus=None) -> bool:
+    """A private window, by its title or its toolbar. Safari shows it only in the toolbar, so without an answer in time it counts as private."""
+    if win is None or not kind.lower().startswith(BROWSERS):
+        return False
+    ask = _Brief(LOOK)
+    return hidden_window(str(_attr(win, "AXTitle") or "")) or _page_of(ask, win, focus)[1] or ("safari" in kind.lower() and time.monotonic() > ask.end)
+
+
+def private_window(behind: bool = False) -> bool:
+    """Is a private browser window in front? behind: or that, or a password app, anywhere on the screen, for a picture of all of it. Then nothing goes along by itself."""
+    app, root = front_app()
+    kind = str(app.bundleIdentifier() or "")
+    if _private_browser(kind, _attr(root, "AXFocusedWindow"), _attr(root, "AXFocusedUIElement")):
+        return True
+    if not behind:
+        return False
+    for pid in _on_screen():
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        if app is None:
+            continue
+        if private(who(app)):
+            return True
+        kind = str(app.bundleIdentifier() or "")
+        if kind.lower().startswith(BROWSERS) and any(_private_browser(kind, w) for w in list(_attr(_root(pid), "AXWindows") or [])[:12] if not _attr(w, "AXMinimized")):
+            return True
+    return False
+
+
+def _on_screen() -> set[int]:
+    """The programs with an ordinary window on the screen."""
+    import Quartz
+    seen = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, 0) or ()
+    return {int(w["kCGWindowOwnerPID"]) for w in seen if not w.get("kCGWindowLayer")}
+
+
 def _file_name(ask: _Brief, el, deep: int = 3) -> str:
     """The name of a file in a Finder list, wherever the view keeps it."""
     file, title, value, kids = ask.many(el, ["AXFilename", "AXTitle", "AXValue", "AXChildren"])
@@ -1012,7 +1048,7 @@ def context_line() -> str:
         if kind.startswith(BROWSERS) and win is not None:
             page, hidden = ("", True) if hidden_window(str(title or "")) else _page_of(_Brief(EXTRA), win, focus)
             if hidden:
-                title, focus, more = None, None, "a private window: nothing in it is read"
+                title, focus, more = None, None, "a private window: nothing of it comes along by itself, look only when he asks about it"
             elif page:
                 more = f"page: “{quoted(page)}”"
         elif kind == "com.apple.finder" and (files := _files_of(_Brief(EXTRA), focus)):

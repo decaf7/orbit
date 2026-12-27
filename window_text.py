@@ -104,12 +104,18 @@ def live(view: View, pid: int | None = None, budget: float = 0.35, most: int = 1
     return view.tell(app, ax_tree._clean(ax_tree._attr(win, "AXTitle")) if win is not None else "", rows_of(items), most)
 
 
+def _by_herself(most: int) -> str:
+    """What goes along with a sentence unasked: nothing of a private browser window. After a step of her own work live() still tells what is there."""
+    import ax_tree
+    return "" if ax_tree.private_window() else live(View(), budget=0.35, most=most)
+
+
 class Glance:
     """She looks while the user is still speaking, so that nobody waits for it at the end of the sentence."""
     FRESH, SHORT = 8.0, 900                 # seconds it is good for; letters when the sentence asks for nothing on the screen
 
     def __init__(self, look=None, now=time.monotonic) -> None:
-        self.look = look or (lambda most: live(View(), budget=0.35, most=most))
+        self.look = look or _by_herself
         self.now, self.lock, self.busy, self.got = now, threading.Lock(), None, (-1e9, "")
 
     def start(self) -> None:
@@ -144,7 +150,7 @@ def see(comp) -> str:
     import ax_tree
     import ocr
     pid = ax_tree.front_pid()
-    if ax_tree.private(ax_tree.who(pid)):
+    if ax_tree.private(ax_tree.who(pid)) or ax_tree.private_window():
         return ""
     f = ax_tree.window_frame(pid)
     k = comp.shot_w / comp.logical_w

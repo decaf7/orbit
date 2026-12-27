@@ -1162,9 +1162,10 @@ def _look_after(seen: str):
         import options
         def on() -> bool:
             try:
-                return json.loads(options.SETTINGS.read_text()).get("eyes") is not False
+                wanted = json.loads(options.SETTINGS.read_text()).get("eyes") is not False
             except (OSError, ValueError, AttributeError):
-                return True
+                wanted = True
+            return wanted and not ax_tree.private_window(behind=True)
         _after = window_picture.After(comp._capture, _front_name, on)
     if not window_picture.words_tell(seen):
         comp.settle(most=0.5, least=0.03)          # a photo or a film frame may still be coming in
