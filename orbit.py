@@ -965,8 +965,7 @@ class Orbit:
         if d.kind == "ask" and gap:
             d.note = (d.note + "\n" if d.note else "") + gap
         elif d.kind == "ask" and not (self.offline or self.alone) and (ask := offline.missing(d.text, clear=True)):
-            alone = len(d.text.split()) < 2 and not (named or typed)      # one word without her name may be said to somebody in the room
-            if self._nothing_says(d, s, conf, bool(alt or done or whole or between or alone), utt):
+            if self._nothing_says(d, s, conf, bool(alt or done or whole or between), utt):
                 d = Decision("asks", d.text, note=ask, why="a word is missing")
             else:
                 offline.over()
