@@ -1616,7 +1616,7 @@ def _open_closed(m, st):
 
 
 @_rule("en", r"(?:go |scroll )?all the way (?:back )?(?P<d>up|down)")
-def _all_the_way(m, st):
+def _all_the_way_there(m, st):
     return st.on_front("scroll", dir=m["d"], to_end=True)
 
 
