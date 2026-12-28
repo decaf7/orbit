@@ -627,6 +627,42 @@ def _why_first(text: str) -> tuple[str, str] | None:
     return plain, order
 
 
+# Two readers have to agree: the model has read the whole sentence and is sure, and the order inside it, read alone, passes the whole check with that very answer.
+# Then it does not matter which words stand around it: "okay, stop. Close TikTok", "no, first close Google".
+AGREED = 0.85
+_BEGINS = (r"(?:open|launch|close|quit|hide|play|pause|resume|skip|mute|unmute|turn|put|set|make|move|bring|show|go|switch|scroll|zoom|copy|paste|save|undo|redo|select|type|click|press|minimi[sz]e|maximi[sz]e|refresh|reload|restart)\b")
+_ORDER_IN = re.compile(rf"(?i)(?<![\w'’-]){_BEGINS}|(?:^|(?<=\s)){_HER_VERB}(?=\s|$)")
+_HOLD_ON = re.compile(r"(?i)^\W*(?:(?:no|nope|okay|ok|stop|stop it|wait|hold on|listen|look|look here|first|now|please|yeah|yes|so|and|then|again|orbit|i said|i told you(?: to)?|i'?m saying|i was saying|لا|طيب|يلا|اسمعي|أول|الحين|بس|خلاص)\b[\s,،.!]*)*$")
+
+
+def agreed(out: str, order: str, lang: str, ctx: dict) -> list[Step] | None:
+    """What both readers take the order for: her quick rules make the same steps of the order and of the model's answer said plainly. Where they know neither, the whole check decides with the order alone."""
+    got = instant.match(order, lang, ctx)
+    if not got:
+        return judge(out, order, lang, ctx)[0]
+    plain = []
+    for part in out.strip().strip(".").split(", "):
+        verb, _, name = part.partition(" ")
+        plain += instant.match(SAY[part].replace("{it}", "the window") if part in SAY else f"close {name}" if verb in ("quit", "closetab") and name else part.replace(": ", " ", 1), "en", ctx) or [None]
+    alike = lambda s: s and (s.op, {k: v for k, v in s.args.items() if k != "lang"})
+    return got if [alike(s) for s in plain] == [alike(s) for s in got] else None
+
+
+def order_inside(text: str) -> str:
+    """The one order in a sentence that has more around it, or "". Only small words may stand before it."""
+    if "?" in text or "؟" in text or NOT.search(text) or OTHERS.search(text) or LATER.search(text) or ASKS.search(text) or AS_IT_IS.search(text) or instant.not_hers(text) or instant.TO_SOMEBODY.match(text) \
+            or instant.TAKES_BACK.search(re.sub(r"(?i)^\W*(?:(?:no|nope|لا)\b[\s,.!،]*)+", "", text)):
+        return ""
+    spots = [m.start() for m in _ORDER_IN.finditer(text)]
+    if not spots:
+        return ""
+    before, order = text[:spots[0]], text[spots[0]:].strip(" ,،.!")
+    same = {" ".join(re.findall(r"\w+", x.lower())) for x in re.split(r"[,،.!;]\s*", order) if x.strip()}
+    if len(same) == 1:                                   # "go down, go down": once is meant
+        order = re.split(r"[,،.!;]", order)[0]
+    return order if _HOLD_ON.match(before) else ""
+
+
 # What an order of its own begins with. "The ..." and "it's too ..." are in OPENS as well, but they only tell.
 OPENS_EN = re.compile(r"(?i)^\W*(?:open|launch|start|close|quit|kill|exit|hide|play|pause|stop|resume|skip|mute|unmute|turn|put|set|make|move|bring|send|delete|write|type|search|find|call|text|email|message|remind|tell|show|go|switch|scroll|zoom|copy|paste|save|undo|redo|lock|take|buy|book|order|print|download|draw|translate|read|explain|record)\b(?! (?:is|was|are|keeps?|looks?|feels?|sounds?)\b)")
 
@@ -1476,6 +1512,8 @@ class LocalMind:
                 self.why = "long"
             else:
                 self.why = instant.not_hers(text) or no_ask(text)
+                if self.why == "no order" and order_inside(text):
+                    self.why = ""
             if (not self.why or self.why in ("no order", "later")) and len(text) <= instant.MAX_CHARS and (got := because(text, ctx)):
                 if not any(self.strikes.get(k, 0) >= STRIKES for k in map(_kind, got)):
                     self.why, self.last = "", (said, _kind(got[0]), time.monotonic())
@@ -1494,6 +1532,9 @@ class LocalMind:
                 self.asked += bool(out)
                 return None
             steps, self.why = judge(out, text, lang, ctx)
+            if not steps and p >= AGREED and self.why in ("no order", "more than that", "the rules say no", "not his app", "not in his words") and (order := order_inside(text)) and order != text:
+                steps = agreed(out, order, lang, ctx)
+                self.why = "" if steps else self.why
             self.asked += 1
             if steps and steps == ctx.get("last_steps") and instant.said_again(text):
                 self.why = "it did not work"
