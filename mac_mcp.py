@@ -10,6 +10,7 @@ she works: she slips in between the keystrokes (takeover.py). Tools run in threa
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import functools
 import inspect
@@ -1181,7 +1182,60 @@ def _look_after(seen: str):
     return _after.picture(seen)
 
 
+PAGE_MOST, PAGE_CALM = 4.0, 1.0         # seconds: a page that never ends loading, and one that says it loads while nothing in it moves any more
+
+
+def _page_area(pid: int | None):
+    """The page in the front window of this browser. It comes early in the window's tree, so the look is short."""
+    app = ax_tree.AX.AXUIElementCreateApplication(pid) if pid else None
+    top = app is not None and (ax_tree._attr(app, "AXFocusedWindow") or ax_tree._attr(app, "AXMainWindow"))
+    todo, seen = collections.deque([top] if top else []), 0
+    while todo and seen < 300:
+        el, seen = todo.popleft(), seen + 1
+        if ax_tree._attr(el, "AXRole") == "AXWebArea":
+            return el
+        todo.extend(ax_tree._attr(el, "AXChildren") or [])
+    return None
+
+
+def _loading(area) -> bool | None:
+    """The browser's own word for it. None: it doesn't say."""
+    ready, part = ax_tree._attr(area, "AXLoaded"), ax_tree._attr(area, "AXLoadingProgress")
+    if ready is None and part is None:
+        return None
+    return ready is not None and not ready or isinstance(part, (int, float)) and part < 1.0
+
+
+def _page_ready(stop=None, most: float = PAGE_MOST, find=_page_area, says=_loading) -> float:
+    """After an action in a browser: until the page is there. A look that comes too early costs a whole thought of Claude, only to wait and look again."""
+    if not _effects or _desk():
+        return 0.0
+    begun, was = time.monotonic(), False
+    try:
+        import actions
+        pid = _pid() or ax_tree.front_pid()
+        if _front_name() not in actions.BROWSERS or (area := find(pid)) is None:
+            return 0.0
+        while (gone := time.monotonic() - begun) < most and not (stop is not None and stop.is_set()):
+            if (now := says(area)) is None and (area := find(pid)) is None:        # the old page is gone, the new one isn't there yet
+                now = True
+            if not now:
+                break
+            was = True
+            if gone > PAGE_CALM and ax_watch.notices.on and ax_watch.notices.quiet_for() > PAGE_CALM:        # a counter or an advert that never arrives
+                break
+            time.sleep(0.05)
+        end = min(time.monotonic() + 0.8, begun + most)
+        while was and ax_watch.notices.on and ax_watch.notices.quiet_for() < 0.25 and time.monotonic() < end:        # what a page fetches once it is loaded
+            time.sleep(0.03)
+    except Exception as e:  # noqa: BLE001 - then she looks right away, as before
+        print(f"[hands] can't tell whether the page is there: {e}", file=sys.stderr, flush=True)
+    return time.monotonic() - begun
+
+
 def _done(screenshot_after: bool, said: str = "OK", check: bool = False) -> list | str:
+    if check:
+        _page_ready()
     if not screenshot_after:
         if not check:
             return said
@@ -1536,7 +1590,9 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
             if ok or it.visible or time.monotonic() > end:
                 _pressed_item[0] = it
                 return ok, said
-        elif it is None and nth <= 0 and len([r for r in near if r.score >= ax_tree.PRESS_MIN]) > 1:
+        elif it is None and nth <= 0 and len([r for r in near if r.score >= ax_tree.PRESS_MIN]) > 1 and (
+                time.monotonic() > end or any(r.frame[2] or ax_tree.norm(r.label) == ax_tree.norm(text) for r in near)):
+            # Only longer names in the menu bar ("Log Out Sam…" for "Log out") are no answer yet: the page's own menu may still be opening.
             return False, (f"{len(near)} controls fit “{text}”; say which one with nth or role:\n"
                            + "\n".join(f"nth={i}: {_line(i, r).split(' ', 1)[1]}" for i, r in enumerate(near, 1)))
         look += 1
@@ -2302,6 +2358,8 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
             open_app_wait.off = was
         if r is not None and not r.ok and stop.is_set():
             raise HandsOff(f"{v} {ASKED_TO_CLOSE}")
+        if r is not None and not r.ok and actions.NOT_OPEN in f"{r.say} {r.detail}":      # what he wanted is so already: no reason to stop the steps after it
+            return True, f"{v} was not open, so there was nothing to close."
         return (False, "Say which app.") if r is None else (r.ok, r.say)
     if verb == "key":
         said = _key(str(v), int(o.get("repeat") or 1), stop)
@@ -2558,7 +2616,8 @@ async def do_steps(steps: list[dict], screenshot_after: bool = False) -> list:
     failed and what is on screen now; then send only the remaining steps.
 
     Each step is an object with one verb:
-      {"open": "Safari"}   an app, a website ("youtube.com/...") or a file path; waits for its window
+      {"open": "Safari"}   an app, a website ("youtube.com/..."), a file path or a page of System Settings
+                           ("x-apple.systempreferences:com.apple.BluetoothSettings"); waits for its window
       {"press": "Save"}    a button, link, tab, menu item, checkbox or row by its words, English or Arabic;
                            also in the menus. Optional: "role": "button", "nth": 2 when several fit
       {"type": "text", "into": "Search", "enter": true}   into, clear and enter are optional; a search field is replaced by itself, "clear": false adds
@@ -2573,7 +2632,7 @@ async def do_steps(steps: list[dict], screenshot_after: bool = False) -> list:
       {"drag": "report.pdf", "to": "Archive"}, {"hover": "Products"}   words or [x, y]
       {"window": "fullscreen", "app": "Safari"}   see the window tool      {"read": ""} text on screen
     "optional": true lets a step fail without stopping (a cookie banner). End with a wait for what should
-    appear, so you know it worked. The answer brings a live view of what is on the screen then: go on from that, no picture needed. Presses, clicks and keys report what changed; "no visible change yet" means:
+    appear, so you know it worked. The answer comes when the page has loaded and brings a live view of what is on the screen then: go on from that, no wait and no picture needed. Presses, clicks and keys report what changed; "no visible change yet" means:
     don't count on it. What had no effect twice is not tried a third time the same way: find another way. Set screenshot_after only if you need to see the result.
 
     Example, search a site:
@@ -3120,7 +3179,19 @@ def key(keys: str, repeat: int = 1, screenshot_after: bool = False) -> list | st
     return _done(screenshot_after, said, check=True)
 
 
-def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0, saw: list | None = None) -> bool:
+FILM = 3.0              # seconds a wait goes on after the browser says that the page is there, while something in it still moves
+
+
+def _page_there() -> bool:
+    """The browser in front says that its page has loaded. False when it isn't one or doesn't say."""
+    try:
+        import actions
+        return _front_name() in actions.BROWSERS and (area := _page_area(_pid() or ax_tree.front_pid())) is not None and _loading(area) is False
+    except Exception:  # noqa: BLE001 - then the wait lasts as long as she asked
+        return False
+
+
+def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0, saw: list | None = None, there=lambda: False) -> bool:
     """At most this long: once something changed and then stood still, it has loaded. When nothing changes it is still on its way,
     and what never stands still is a film: both take the full time. saw: gets one sentence about which of these it was."""
     saw = [] if saw is None else saw
@@ -3137,6 +3208,9 @@ def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0,
             continue
         if sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
             last, still, moved, early = now, time.monotonic(), True, False
+            if time.monotonic() - begun >= FILM and there():
+                saw.append(f"The page has loaded; something in it keeps moving, a film perhaps. Back after {time.monotonic() - begun:.1f} s. If something is missing, wait for its words.")
+                return True
         elif moved and time.monotonic() - still >= (max(calm, 2.0) if early else calm):
             if early:
                 _earlier[1] = None              # said once: if she waits again, what she waits for was not there yet
@@ -3155,7 +3229,7 @@ async def wait(seconds: float = 1.0, screenshot_after: bool = False) -> list | s
     something you can name, do_steps with {"wait": "its words"} is quicker and surer. screenshot_after only
     when you must see how it looks."""
     saw: list[str] = []
-    await anyio.to_thread.run_sync(functools.partial(_settle, max(0.0, min(seconds, 30.0)), saw=saw), abandon_on_cancel=True)
+    await anyio.to_thread.run_sync(functools.partial(_settle, max(0.0, min(seconds, 30.0)), saw=saw, there=_page_there), abandon_on_cancel=True)
     if not screenshot_after:
         seen = await anyio.to_thread.run_sync(_controls, 20)
         return (saw or ["OK"])[0] + "\n" + (seen or "No named controls here: read_screen, or a screenshot if looks matter.")

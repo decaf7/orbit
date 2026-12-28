@@ -1143,6 +1143,9 @@ def _open(a: dict, ar: bool) -> Result:
                   f"{t.name} launched, not in front yet" if _pid_of(app) else f"{t.name} was asked to start, not seen yet", sure=False)
 
 
+NOT_OPEN = "isn't open."
+
+
 def _running(a: dict, ar: bool) -> tuple[int, str] | Result:
     """The app a step names, or the one in front."""
     if name := a.get("app"):
@@ -1150,7 +1153,7 @@ def _running(a: dict, ar: bool) -> tuple[int, str] | Result:
         pid = _pid_of(t) if t else None
         if pid is None:
             shown = t.name if t else name
-            return _no(ar, f"{shown} isn't open.", f"{shown} مو مفتوح.")
+            return _no(ar, f"{shown} {NOT_OPEN}", f"{shown} مو مفتوح.")
         return pid, t.name
     pid = front_pid()
     return (pid, _name(pid)) if pid else _no(ar, "Nothing is in front.", "ما فيه شي قدامك.")

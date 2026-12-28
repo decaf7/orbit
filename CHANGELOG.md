@@ -4,6 +4,13 @@ What changed in Orbit, in the words of somebody who uses her. The newest version
 
 ## 0.3.4
 
+### Faster
+
+- In a browser she waits until the page itself says that it has loaded, then looks once. Before, she often looked too early and had to ask Claude again, only to wait and look a second time.
+- On a page with a film, "wait" ends after about three seconds once the page is there, not after the full time.
+- Closing an app that is closed already no longer stops the steps after it.
+- When only the Mac's menu bar has a longer name like the one she looks for, she waits for the page's own menu instead of stopping.
+
 ### Fixed
 
 - Setup no longer stops with "not well-formed" when some app on the Mac has a damaged information file. It goes past that app.
