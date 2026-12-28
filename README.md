@@ -82,7 +82,7 @@ The fastest part that can do the job does it. Before anything risky, a window as
 
 ## Performance
 
-What happens on the Mac itself, measured with 0.3.1 on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude. 0.3.2 to 0.3.4 changed nothing in these parts:
+What happens on the Mac itself, measured with 0.3.1 on an M4 Pro with 24 GB, in one round, without real apps, a microphone or Claude. 0.3.2 to 0.3.5 changed nothing in these parts:
 
 | | 0.3.0 | 0.3.1 |
 |---|---:|---:|

@@ -48,6 +48,8 @@ def read(text: str) -> dict:
         elif "(her own voice)" in line and 0 <= now - cut[1] <= 3 and cut[0]:
             add("she heard herself and stopped", cut[0])
             cut = ("", -99)
+        elif m := re.search(r"stood still for (\d+) s: (\S+)", line):
+            add(f"she stood still: {m[2]}", line)
         elif "Traceback" in line or "went on after it broke" in line:
             add("something broke inside her", line)
         elif "he got no answer" in line or "without finishing" in line or "✗" in line:
@@ -58,7 +60,7 @@ def read(text: str) -> dict:
             add("her mind failed", line)
         elif re.search(r"⚡ .* -> (?!done)", line):
             add("a quick move failed", line)
-    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "slow", "a quick"]
+    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "she stood still", "slow", "a quick"]
     rank = lambda w: next((i for i, o in enumerate(order) if w.startswith(o)), 9)                   # noqa: E731
     return {"answers": len(words), "middle": round(st.median(words), 1) if words else 0, "slowest": max(words, default=0), "slow": sum(w > SLOW for w in words),
             "turns": len(turns), "problems": [{"what": k, "n": len(v), "seen": v[:3]} for k, v in sorted(found.items(), key=lambda x: (rank(x[0]), -len(x[1])))]}

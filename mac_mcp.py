@@ -1568,6 +1568,16 @@ def _see_text(query: str, rows: bool = False):
     return spot if best >= 0.6 else None
 
 
+NOT_THERE = 2.5         # seconds: a control that hasn't come by then, in a window where nothing happens any more, is not coming
+LOOKS = 5               # and she has looked this often: on a Mac or in an app that answers slowly the clock alone says nothing
+
+
+def _nothing_comes() -> bool:
+    """The front window has announced nothing for a while, and neither an app nor a page is still on its way."""
+    n = ax_watch.notices
+    return bool(n.on and n.quiet_for() > 2.0 and not _still_starting() and not _page_there(says=True))
+
+
 @search_stats.counted("press")
 def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: float = 5.0) -> tuple[bool, str]:
     """Wait for a control with these words, then press it."""
@@ -1575,7 +1585,8 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
     pid = _pid() or ax_tree.front_pid()
     if timeout <= 5.0 and search_field.again(pid, text):      # a longer wait she asked for herself is kept
         timeout = min(timeout, 1.5)     # it was missing a moment ago: one more look, not the whole wait again
-    end, look, near, seen = time.monotonic() + timeout, 0, [], {}
+    begun = time.monotonic()
+    end, look, near, seen = begun + timeout, 0, [], {}
     most = end + 3.0
     _pressed_item[0] = None
     while True:
@@ -1606,7 +1617,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
                 return False, f"Not clicked: a window of {over} lies on “{text}”. Move it away or bring the right app to the front first."
             _pointer_click(*spot, stop, lambda: spot)  # drawn, not a real control: games, canvases, remote screens
             return True, f"Clicked the words “{text}”."
-        if time.monotonic() > end:
+        if time.monotonic() > end or it is None and look >= LOOKS and time.monotonic() - begun > NOT_THERE and _nothing_comes():
             if time.monotonic() > most or look < 2 or not search_field.patient(seen, before):
                 break
         _next(stop, mark)
@@ -2157,7 +2168,7 @@ def _do_window(op: str, app: str = "", title: str = "", box: tuple | None = None
 
 # ---- many actions in one call -------------------------------------------------------------------------------
 VERBS = ("open", "press", "click", "type", "key", "scroll", "wait", "window", "read", "move", "choose", "select", "drag", "hover", "quit", "search")
-MAX_STEPS, MAX_SECONDS = 14, 60.0
+MAX_STEPS, MAX_SECONDS, WAIT_MOST = 14, 40.0, 10.0       # seconds: a whole row, and one wait without words
 
 
 def _parse(step) -> tuple[str, object, dict]:
@@ -2185,11 +2196,14 @@ def _spot(v, rest: dict) -> tuple[float, float]:
         raise ActionError("this step needs a position, like {\"click\": [640, 400]}") from None
 
 
+NOT_COMING, MOVING_ON = 4.0, 12.0       # seconds: the longest she trusts a screen that stands still, and a loaded page in which something moves
+
+
 @search_stats.counted("words")
 def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, str]:
     """As controls or labels, else in the picture."""
     begun = still = shot = time.monotonic()
-    end, look, last, enough = begun + timeout, 0, None, max(2.5, 0.35 * timeout)     # a screen that has stood still this long won't show it any more
+    end, look, last, enough = begun + timeout, 0, None, min(NOT_COMING, max(2.5, 0.35 * timeout))     # a screen that has stood still this long won't show it any more
     read = begun + 0.25                         # when the picture is read next. By the clock: every fifth look would be 1.3 s on a quick Mac, but 8 s with an app that answers slowly
     while True:
         checking.tick()
@@ -2206,10 +2220,12 @@ def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, 
             now, shot = _picture(), time.monotonic() + 0.4
             if now is None or last is None or sum(abs(a - b) > 6 for a, b in zip(last, now)) >= 24:
                 last, still = now, time.monotonic()
-            elif time.monotonic() - still > enough and _still_starting():      # nothing changes while an app is loading, so that is no sign that nothing comes
+            elif time.monotonic() - still > enough and (_still_starting() or _page_there(says=True)):      # nothing changes while an app or a page is loading, so that is no sign that nothing comes
                 still = time.monotonic()
             elif time.monotonic() - still > enough and _see_text(text) is None:
                 return False, f"“{text}” isn't there and the screen stopped changing {enough:.0f} s ago: these words are not coming. Read what is there instead."
+        if not gone and time.monotonic() - begun > MOVING_ON and _page_there() and _see_text(text) is None:      # a film or an advert keeps the picture moving: no sign that the words come
+            return False, f"“{text}” isn't there after {MOVING_ON:.0f} s, and the page has loaded; only something in it keeps moving. Read what is there instead. If a long job is running, wait again."
         if time.monotonic() > end:
             return False, f"“{text}” " + ("is still there" if gone else "didn't appear") + f" after {timeout:g} s." + ("" if gone else _still_starting())
         _next(stop, mark)
@@ -2218,7 +2234,8 @@ def _wait_for(text: str, gone: bool, timeout: float, stop: Stop) -> tuple[bool, 
 def _find(words: str, stop: Stop, timeout: float, role: str = "", nth: int = 0) -> tuple[ax_tree.Item | None, str]:
     """Wait for one control with these words: (it, "") or (None, why not)."""
     import search_field
-    end, seen, look = time.monotonic() + timeout, {}, 0
+    begun = time.monotonic()
+    end, seen, look = begun + timeout, {}, 0
     most = end + 3.0 if timeout else end
     while True:
         mark, before = _listen(), seen.get("n", 0)
@@ -2227,7 +2244,7 @@ def _find(words: str, stop: Stop, timeout: float, role: str = "", nth: int = 0) 
         if it is not None:
             return it, ""
         look += 1
-        if time.monotonic() > end and (time.monotonic() > most or look < 2 or not search_field.patient(seen, before)):
+        if (time.monotonic() > end or look >= LOOKS and time.monotonic() - begun > NOT_THERE and _nothing_comes()) and (time.monotonic() > most or look < 2 or not search_field.patient(seen, before)):
             code, why = search_field.why_not(_pid() or ax_tree.front_pid(), words, seen, app, near, role, "Nothing called")
             search_stats.coded[0] = search_field.WORDS.get(code, "")
             return None, why
@@ -2369,9 +2386,9 @@ def _one(verb: str, v, o: dict, stop: Stop) -> tuple[bool, str]:
         said = _do_scroll(str(v or "down"), float(o.get("amount") or 3), x, y, stop)
         return said == "OK", f"Scrolled {v or 'down'}." if said == "OK" else said
     if verb == "wait":
-        if isinstance(v, (int, float)) or v is None:
+        if isinstance(v, (int, float)) or not str(v or "").strip():
             saw: list[str] = []
-            _settle(min(float(v or 1), 20.0), stop=stop, saw=saw)       # no longer than the window needs
+            _settle(min(float(v or 1), WAIT_MOST), stop=stop, saw=saw, there=_page_there)       # no longer than the window needs
             if stop.is_set():
                 raise HandsOff("stopped")
             return True, (saw or ["Waited."])[0]
@@ -2567,7 +2584,8 @@ def _row(steps: list, screenshot_after: bool, stop: Stop, took: list | None = No
                 if verb not in ("wait", "read"):
                     cause = (verb, v, o)
                 _desk() or stopped_steps.at(labels, n, how)          # a job on her own screen runs beside the user's request, and the note is about that request
-                run = functools.partial(_one, verb, v, o, stop)
+                left = max(1.0, end + _aside_time[0] - waited - time.monotonic())       # no step may wait longer than the row has left
+                run = functools.partial(_one, verb, v, o if float(o.get("timeout") or 8) <= left else {**o, "timeout": left}, stop)
                 with checking.Look() if n == len(plan) > 1 and verb == "wait" and isinstance(v, str) else contextlib.nullcontext():      # words at the end of a batch: did it work?
                     ok, said = _acted(_what(verb, v, o), run, stop) if verb in FELT and (verb != "type" or o.get("enter")) \
                         else run()
@@ -2625,7 +2643,7 @@ async def do_steps(steps: list[dict], screenshot_after: bool = False) -> list:
                            back, sends, and answers with what came up. Take this for any search box, before looking for one yourself
       {"key": "super+l"}   super is Cmd; optional "repeat"
       {"quit": "Calculator"}   closes that app by its name and sees that it is gone; never with super+q
-      {"wait": "Results"}  until these words are on screen; "gone": true until they are not; "timeout": 15
+      {"wait": "Results"}  only words you are sure of, a guess costs seconds; until these words are on screen; "gone": true until they are not; "timeout": 15
       {"scroll": "down", "amount": 5}      {"click": [640, 400]} only when it has no words to press
       {"choose": "Arabic", "from": "Language"}   an option of a pop-up menu
       {"select": "these words", "in": "Notes"}   selects text in a field ("" = all of it)
@@ -3182,11 +3200,11 @@ def key(keys: str, repeat: int = 1, screenshot_after: bool = False) -> list | st
 FILM = 3.0              # seconds a wait goes on after the browser says that the page is there, while something in it still moves
 
 
-def _page_there() -> bool:
-    """The browser in front says that its page has loaded. False when it isn't one or doesn't say."""
+def _page_there(says: bool = False) -> bool:
+    """The browser in front says that its page has loaded; with says=True, that it is still loading. False when it isn't one or doesn't say."""
     try:
         import actions
-        return _front_name() in actions.BROWSERS and (area := _page_area(_pid() or ax_tree.front_pid())) is not None and _loading(area) is False
+        return _front_name() in actions.BROWSERS and (area := _page_area(_pid() or ax_tree.front_pid())) is not None and _loading(area) is says
     except Exception:  # noqa: BLE001 - then the wait lasts as long as she asked
         return False
 
@@ -3225,11 +3243,11 @@ def _settle(most: float, look=None, stop: Stop | None = None, calm: float = 1.0,
 
 @mcp.tool()
 async def wait(seconds: float = 1.0, screenshot_after: bool = False) -> list | str:
-    """Give a page or an app time, 30 seconds at most. It comes back by itself as soon as the window changed and stands still, with the controls that are there now, as text. To wait for
+    """Give a page or an app time, 10 seconds at most: for anything longer tell_me_when, and carry on with him. It comes back by itself as soon as the window changed and stands still, with the controls that are there now, as text. To wait for
     something you can name, do_steps with {"wait": "its words"} is quicker and surer. screenshot_after only
     when you must see how it looks."""
     saw: list[str] = []
-    await anyio.to_thread.run_sync(functools.partial(_settle, max(0.0, min(seconds, 30.0)), saw=saw, there=_page_there), abandon_on_cancel=True)
+    await anyio.to_thread.run_sync(functools.partial(_settle, max(0.0, min(seconds, WAIT_MOST)), saw=saw, there=_page_there), abandon_on_cancel=True)
     if not screenshot_after:
         seen = await anyio.to_thread.run_sync(_controls, 20)
         return (saw or ["OK"])[0] + "\n" + (seen or "No named controls here: read_screen, or a screenshot if looks matter.")

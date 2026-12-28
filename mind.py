@@ -68,12 +68,15 @@ def cli_version() -> tuple[int, ...]:
     return ()
 
 
-def guards() -> str:
+def guards(job: bool = False) -> str:
     """Hooks that look at a command before it runs: no home-made typing scripts, and the user is asked about risky ones (safety.py).
     "ask_before_risky": false in settings.json switches the question off."""
     def look(script: str, seconds: int) -> dict:
         return {"type": "command", "timeout": seconds, "command": f"{shlex.quote(sys.executable)} -I {shlex.quote(str(HERE / script))}"}
-    before = [{"matcher": "Bash|Write|Edit", "hooks": [look("typing_guard.py", 5)]}]
+    typing = look("typing_guard.py", 5)
+    if job:
+        typing["command"] += " --job"
+    before = [{"matcher": "Bash|Write|Edit", "hooks": [typing]}]
     if load_settings().get("ask_before_risky") is not False:
         ask = look("confirm_hook.py", 90)
         # without onFailure Claude Code runs the command when this check can't start or takes too long; versions before this one don't know the word
@@ -136,6 +139,8 @@ def child_env(vault: Path | None = None, **extra: str) -> dict[str, str]:
         env["PATH"] = f"{BIN}:{env.get('PATH', '')}"   # `obsidian` is the guarded wrapper
     return env
 
+
+STOOD_STILL = 12.0      # seconds one tool may take before it is written down
 
 JOBS_SOCK = ""   # set by jobs.Jobs when it listens somewhere else
 
@@ -573,6 +578,7 @@ class _Turn:
     again: str = ""                           # why the last try was needed, one of wish_log.AGAIN
     acts: int = 0                             # tool calls so far; hands: the seconds with at least one of them running, the rest of the time she was thinking
     hands: float = 0.0
+    names: dict = field(default_factory=dict)  # tool id: (its name, since when)
     since: float = 0.0
     theirs: dict[str, float] = field(default_factory=dict)  # Claude Code's own tools that run (web, files, shell) -> since when; own: the seconds they took together
     own: float = 0.0
@@ -975,6 +981,9 @@ class Mind:
     def _let(self, turn: _Turn, one: str = "") -> None:
         """A tool has answered. one = "": none of them will any more."""
         had = bool(turn.tools)
+        name, since = turn.names.pop(one, ("", 0.0))
+        if name and time.time() - since > STOOD_STILL and not self._hands_wait() > since:       # not while she stood aside for the user
+            print(f"[hands] stood still for {time.time() - since:.0f} s: {name}", flush=True)     # aftercare.py counts these: the next kind of waiting shows up by itself
         turn.tools.discard(one) if one else turn.tools.clear()
         for k in [one] if one else list(turn.theirs):
             turn.own += time.time() - turn.theirs.pop(k) if k in turn.theirs else 0.0
@@ -1055,6 +1064,7 @@ class Mind:
                 if not b.get("name", "").startswith("mcp__mac__"):
                     turn.theirs[b.get("id", "")] = time.time()
                 name, given = b.get("name", "").removeprefix("mcp__mac__"), b.get("input") or {}
+                turn.names[b.get("id", "")] = (name, time.time())
                 rows = given.get("steps") if isinstance(given.get("steps"), list) else []
                 turn.doing = name + (":wait" if rows and isinstance(rows[-1], dict) and "wait" in rows[-1] else "")
                 turn.did.append(in_short(name, given))

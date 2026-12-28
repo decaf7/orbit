@@ -2,6 +2,20 @@
 
 What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
 
+## 0.3.5
+
+### Faster
+
+- She no longer stands still in front of a page for up to 30 seconds because words she waits for never come. She gives up after about 4 seconds when nothing changes, and after 12 when the page has loaded and only a film keeps moving. While an app or a page is still loading she goes on waiting.
+- A button or field that isn't there is given up after about 2.5 seconds instead of 5, when nothing in the window happens any more.
+- A pause without words ends after 10 seconds at most, a row of steps after 40.
+- A terminal command that only sleeps is refused. She waits for what she needs, or lets it run in the background and stays with you.
+- "Txtdata" and "TXT data", or "Logout" and "Log out", count as the same words.
+
+### Added
+
+- When one of her tools takes longer than 12 seconds, it is written into her log, and her own check after each session counts it.
+
 ## 0.3.4
 
 ### Faster

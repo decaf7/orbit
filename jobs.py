@@ -75,7 +75,7 @@ class Worker(mind.Mind):
     def _command(self) -> list[str]:
         allow, deny = mind.permissions(self.vault, hands=False)
         quietly = ["/usr/sbin/taskpolicy", "-c", "utility"] if os.path.exists("/usr/sbin/taskpolicy") else []      # what the user is waiting for goes first
-        return [*quietly, *self._basics(job_prompt(self.workdir, self.vault)), "--settings", mind.guards(), "--allowedTools", *allow, "--disallowedTools", *deny, *NO_SCREEN]
+        return [*quietly, *self._basics(job_prompt(self.workdir, self.vault)), "--settings", mind.guards(job=True), "--allowedTools", *allow, "--disallowedTools", *deny, *NO_SCREEN]
 
     def _env(self) -> dict[str, str]:   # no jobs socket: a job does not start jobs
         return mind.child_env(self.vault, BASH_DEFAULT_TIMEOUT_MS="120000", BASH_MAX_TIMEOUT_MS="600000")

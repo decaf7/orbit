@@ -391,6 +391,8 @@ def match(query: str, label: str) -> float:
         return 1.0
     if opposite(a, b):
         return 0.0
+    if len(a) >= 5 and a.replace(" ", "") == b.replace(" ", ""):      # "Txtdata" and "TXT data", "Logout" and "Log out"
+        return 0.95
     bare = " ".join(_KIND.sub(" ", a).split())
     if bare and bare != a and (m := match(bare, label)) >= 0.8:
         return m - 0.02
