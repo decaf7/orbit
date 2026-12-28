@@ -65,7 +65,7 @@ def why(path: str, state: str, since: float, pressure: int = 1) -> str:
         return "missing"
     try:
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except Exception:  # noqa: BLE001 - a damaged file raises the XML reader's own error, which is no ValueError
         return "" if (app / "Wrapper").exists() else "damaged"           # an iPad app has its Info.plist further inside
     exe = str(info.get("CFBundleExecutable") or app.stem)
     if not (app / "Contents/MacOS" / exe).exists():

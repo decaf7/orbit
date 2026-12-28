@@ -109,7 +109,7 @@ def holder() -> int:
 def says(app: Path, key: str) -> str:
     try:
         return str(plistlib.loads((app / "Contents/Info.plist").read_bytes()).get(key, ""))
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except Exception:  # noqa: BLE001 - a damaged file raises the XML reader's own error, which is no ValueError
         return ""
 
 

@@ -110,6 +110,13 @@ GLUE = _set("no", "yes", "yeah", "ok", "okay", "please", "thank you", "thanks", 
             "right now", "orbit", "hey", "for", "لا", "قلت لك", "قلت", "ممكن", "شوي", "شكرا", "طيب", "ايه", "يا", "الحين")
 GO_ON = _set("continue", "go on", "carry on", "keep going", "go ahead", "resume", "continue please", "you can continue", "keep talking",
              "finish", "finish it", "كملي", "كمل", "اكملي", "تابعي", "تابع", "كملي كلامك", "وبعدين", "ايه كملي", "استمري")
+# Said while she works, these only push her on. Handed to Claude they would be one more thing to do, and the task would take longer.
+PUSHES = GO_ON | _set("keep working", "keep working on it", "keep work", "keep go", "keep it going", "keep at it", "keep doing it", "keep trying", "go on working", "continue working", "carry on working",
+                      "work", "do your work", "كملي شغلك", "كملي شغل", "اشتغلي", "خليك تشتغلين")
+NOTHING_YET = re.compile(r"(?:(?:ok|okay|but|and|no|orbit) )*(?:(?:you|it|she) still (?:did ?n'?t|have ?n'?t|has ?n'?t|did not|have not)(?: (?:even|really))*(?: (?:do|did|done|open|opened|happen|happened|finish|finished|start|started|work|worked|move|moved))?(?: (?:it|that|this|anything))?"
+                         r"|(?:still )?nothing(?: (?:is happening|happened|happens|yet))?|not yet|still not(?: (?:done|there|open|working))?|للحين ما (?:سويتي|صار|فتح|فتحتي)\w*(?: شي)?|ما صار شي)(?: (?:shit|so far|yet|at all|still|man|للحين))*")
+DEAF_WORK = re.compile(r"(?:(?:please|ok|okay|now|and|just|orbit) )*(?:do ?n'?t|do not|stop) listen(?:ing)?(?: to)? (?:anything|anybody|anyone|nothing|everything|everybody|everyone|us|them|the others)(?: (?:else|now|here|please|okay|ok|we say|i say|they say))*")
+JUST_THE_TYPING = re.compile(r"(?:(?:please|ok|okay|no|now) )*(?:just|only) type(?: (?:now|please))?")
 SKIP = _set("skip", "skip it", "skip that", "skip this", "next", "next one", "move on", "yeah skip", "عدي", "عديها", "عديه", "تخطي",
             "تخطيه", "تخطيها", "اللي بعده", "التالي", "غيره")
 AGAIN = _set("what", "what was that", "what did you say", "say that again", "say it again", "repeat", "repeat that", "come again", "again", "can you repeat that", "could you repeat that", "can you say that again", "say that one more time", "repeat what you said", "what did you just say", "عيدي كلامك", "اعيدي كلامك", "عيدي اللي قلتيه", "وش قلتي قبل شوي",
@@ -189,7 +196,7 @@ CALLED = re.compile(r"^(\W*(?:hi|hey|hello|yo)\W+)(?:robert|herbert|orbert|huber
 CALLED_FIRST = re.compile(r"^(\W*)(?:corporate|orpeth|orbeth|or bet|or but)(?=\s*[,.!?]|\s*$)", re.I)     # another word that sounds like her name
 CALLED_LAST = re.compile(r"((?:\b(?:you|it|that|this|me|thanks|okay|ok|no|yes|please|now|up|here|there))[,.]? )(?:robert|herbert|orbert|hubert|norbert|orbot|or but|or bit)(\W*)$", re.I)     # her name at the end, misheard
 # About the task that is running; without one, the words go to Claude.
-FASTER = re.compile(r"(?:(?:please|okay|ok|come on|can you|could you|do it|do that|go|work|be|make it|a (?:bit|little)|much|way|no|yalla) )*(?:faster|quicker|quickly|hurry(?: up)?|speed (?:it |this )?up)(?: (?:please|now|come on))*"
+FASTER = re.compile(r"(?:(?:please|okay|ok|come on|can you|could you|do it|do that|go|work|be|make it|a (?:bit|little)|much|way|no|yalla|fast) )*(?:faster|fast|quicker|quickly|hurry(?: up)?|speed (?:it |this )?up)(?: (?:please|now|come on))*"
                     r"|(?:(?:يلا|طيب|سويها|سويه|خليك|خليها|ابيك|ابيها|شوي) )*(?:اسرع|بسرعه|استعجلي|عجلي|اسرعي)(?: (?:يلا|شوي|لو سمحتي|الحين|اكثر))*")
 NIGHT = re.compile(r"(?:(?:please|okay|ok|turn|switch|go|put|set|start|enable|activate|disable|stop|on|off|to|into|in|the|your|be in) )*night mode(?: (?:on|off|please|now))*"
                    r"|(?:(?:شغلي|فعلي|طفي|وقفي|حولي|على) )*(?:وضع الليل|وضعك الليلي)(?: (?:الحين|لو سمحتي))?")
@@ -562,6 +569,14 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         return Decision("work", text)
     if len(words) <= 16 and JUST_WORK.fullmatch(" ".join(re.sub(r"[^\w\s']+", " ", plainly).split())):
         return Decision("work")
+    if len(words) <= 9 and DEAF_WORK.fullmatch(plainly):       # talk in the room, not the task: that goes on
+        return Decision("work" if s.busy else "pause", ack="" if s.busy else "ok")
+    if s.busy and JUST_THE_TYPING.fullmatch(plainly):          # she is at something: it is about that, not about her voice
+        return Decision("steer", text, ack="ok", note="[He wants the words he asked for typed now. Nothing about your voice.]", why="the typing")
+    if s.busy and not talking and _made_of(words, PUSHES, GLUE) and any(" ".join(words[i:j]) in PUSHES for i in range(len(words)) for j in range(i + 1, len(words) + 1)):
+        return Decision("ignore", why="already going on")
+    if s.busy and len(words) <= 12 and NOTHING_YET.fullmatch(plainly):
+        return Decision("aside", text)
     if len(words) <= 22 and TYPE_ONLY.fullmatch(plainly):
         return Decision("voice", "off")
 

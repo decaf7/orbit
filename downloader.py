@@ -361,7 +361,7 @@ def _browser_part(p: Path) -> tuple[str, int, int]:
         try:
             d = plistlib.loads((p / "Info.plist").read_bytes())
             return p.stem, int(d.get("DownloadEntryProgressBytesSoFar") or 0), int(d.get("DownloadEntryProgressTotalToLoad") or 0)
-        except (OSError, ValueError, plistlib.InvalidFileException):
+        except Exception:  # noqa: BLE001 - a damaged file raises the XML reader's own error, which is no ValueError
             return p.stem, 0, 0
     return p.stem, p.stat().st_size, 0
 

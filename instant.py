@@ -999,10 +999,16 @@ def _named(m):
 _OTHER_PRESS = re.compile(r"\b(?:twice|thrice)\b|\b(?:right|double|triple|long)[ -]?(?:click|tap|press)|(?:^|\s)(?:ب?ال)?(?:يمين|ايمن|كليك|دبل|مرتين|مرتان|مرات|نقرتين|ضغطتين|كليكين|مطول\w*|باستمرار|كوماند|كومند|كنترول|كونترول|شفت|اوبشن)(?=\s|$)")
 
 
+# "Click on the movie" means the one on the screen. As a name it would press the tab that is called Movies.
+_THE_THING = re.compile(r"\b(?:the|that|this) (?:movie|film|video|show|series|episode|song|track|result|picture|photo|image|post)\b\W*$", re.I)
+
+
 def _touch(m, st):
     """"Click Settings": by its name in the window in front (button_names.py). Keys ("press tab") were tried before this."""
     import button_names
     n = _named(m)
+    if _THE_THING.search(m[0]):
+        return None
     if _OTHER_PRESS.search(m[0]) or re.split(r"[ +-]", n)[0] in _MODS or n.removesuffix(" key") in {*_KEYS, "enter", "return", "delete", "backspace"}:
         return None
     if _number(re.sub(r"^(?:ال)?(?:number|رقم) ", "", n)) is not None or n in _AR_KEYS or n in _AR_NOT_KEYS:
@@ -1718,7 +1724,7 @@ def _just_there(st: _State, what: str) -> str:
 
 
 @_rule("en", r"(?:search for|search|look for|look up|find(?! (?:me|us)\b)) (?P<q>.+) (?:in|on) (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)?", r"(?:search|look)(?: in| on)? (?:the )?(?P<a>\S+(?: \S+){0,2}?)(?: app)? for (?P<q>.+)",
-       r"search for (?P<q>.+)")
+       r"search (?:for )?(?P<q>.+)")
 def _search_app(m, st):
     a = m.groupdict().get("a") or _just_there(st, m["q"])
     return _in_app(st, a, m["q"]) if a else None
@@ -1729,6 +1735,12 @@ def _search_app(m, st):
 def _ar_search_app(m, st):
     a = m.groupdict().get("a") or _just_there(st, m["q"])
     return _in_app(st, a, m["q"]) if a else None
+
+
+@_rule("en", r"(?:type|write|put|enter|search)(?: in| for)? (?P<q>.+?) (?:in|into|on) (?:the |that |its )?search(?: ?(?:bar|field|box))?")
+def _in_its_search(m, st):
+    a = st.app if st.opened else st.front
+    return _in_app(st, a, m["q"]) if a and not re.match(r"(?:an?|any|some|the) (?:\w+ )?(?:name|title|movie|film|show|series|word|thing)\b", m["q"]) else None
 
 
 @_rule("en", r"close")
@@ -1766,6 +1778,8 @@ def _quit(m, st):
         return st.window("close", app) if app else None
     if app := _app(m["n"]):
         return st.step("quit", app=app)
+    if (t := actions.heard(m["n"])) and t.kind == "app" and t.name == (st.app or st.front):      # "close streaming" with Stremio in front
+        return st.step("quit", app=t.name)
     site = _site(re.sub(r" (?:site|website)$", "", m["n"])) if m.group(0).startswith("close") else None
     return st.step("site_tab", act="close", name=site) if site else None
 
@@ -2665,7 +2679,12 @@ def _name_first(text: str, ctx) -> list[Step] | None:
     return _match("open " + t.name, "en", ctx) if t and actions._apps().get(actions._squash(m["n"])) == t else None
 
 
+_GLUED = re.compile(r"^(\W*(?:(?:ok|okay|now|then)\W+)?)(open|close)(?=[A-Z][a-z])", re.I)      # the ears write "OpenStream" as one word
+
+
 def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
+    if isinstance(text, str) and (m := _GLUED.match(text)) and text[m.end()].isupper():
+        text = text[:m.end()] + " " + text[m.end():]
     if isinstance(text, str) and AR_DONT.search(text):  # "لا تفتحين الواتساب" must not open WhatsApp
         return None
     if (got := _match(text, lang, ctx)) or not isinstance(text, str) or len(text) > MAX_CHARS:

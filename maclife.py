@@ -103,7 +103,7 @@ def _asking_app() -> dict:
         ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(pid, buf, 4096)
         with open(Path(buf.value.decode()).parents[1] / "Info.plist", "rb") as f:
             return plistlib.load(f)
-    except (OSError, AttributeError, IndexError, ValueError):
+    except Exception:  # noqa: BLE001 - a damaged file raises the XML reader's own error, which is no ValueError
         return {}
 
 

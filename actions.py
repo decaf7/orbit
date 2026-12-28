@@ -364,7 +364,7 @@ def resolve(name: str, kinds: tuple[str, ...] = ("app", "site", "folder")) -> Ta
 MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "chromes", "groom", "crumb", "krome", "khrome"), "Safari": ("so far e", "sef ari", "suffer e"),
             "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
             "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander"),
-            "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer",), "Logic Pro": ("logic",), "Snapchat": ("snap",),
+            "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer", "stream", "streams", "streaming", "stream it", "stream yeah"), "Logic Pro": ("logic",), "Snapchat": ("snap",),
             "TikTok": ("touch", "tick tock", "tic toc", "tick talk", "tic tac", "tech talk", "tick tuck", "tic tock")}
 _SOUNDS = ((r"ph", "f"), (r"ght", "t"), (r"ch(?=[rl])|ck|q|kh|c(?![eihy])|ch$", "k"), (r"c(?=[eiy])|z", "s"), (r"x", "ks"), (r"wh", "w"), (r"y$", "i"), (r"e$", ""), (r"(.)\1", r"\1"))
 
@@ -399,7 +399,8 @@ def heard(name: str) -> Target | None:
     said = " ".join(norm(name).split())
     for app, words in MISHEARD.items():
         if said in words and (t := resolve(app, ("app", "site"))):
-            return t
+            # "stream" may be Stremio or Steam: with both on the Mac it is no clear order
+            return None if any(o.kind == "app" and o.name != t.name and difflib.SequenceMatcher(None, _squash(o.name), said).ratio() > 0.86 for o in set(_apps().values())) else t
     key = _squash(name)
     if len(key) < 5 or not key.isascii() or not key.isalpha() or not _english() or a_word(key) or a_word(said):
         return None

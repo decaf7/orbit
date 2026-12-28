@@ -85,6 +85,8 @@ def _beside(x, text: str, sound: bool) -> bool:
     return op == "tell" or op in NAMES_IT and bool(re.search("(?i)" + NAMES_IT[op], text))
 
 
+ADDED = "[He added this"      # how the note begins that dialogue.py gives a sentence said while she works
+NO_ORDER = "[Heard while you were working, and it sounds like no order. If it says something about the task, use it. If not, he is only impatient or talks to somebody else: go on as you were, no extra step and no words about it.]"
 ASIDE_AGAIN = 40.0         # another touch of the Mac within this time: she steps aside without saying so again
 # Her language changes only when the user asks for it, not when another one is spoken or a word sounds like it.
 _TONGUE = r"(?:arabic|english|عربي|العربي|العربية|انجليزي|إنجليزي|الإنجليزي|الانجليزي|انقليزي|إنجلش|انجلش|انقلش)"
@@ -940,7 +942,7 @@ class Orbit:
             d = Decision("aside", text, note="[Perhaps he said this to the others on the call. If it isn't clearly for you: only <silent/>.]")
         if ABLE.fullmatch(text) and d.kind in ("ask", "aside", "steer", "extend"):
             d.note = (d.note + "\n" if d.note else "") + f"[He only asks whether you can. Say yes in {'Arabic' if self.lang == 'ar' else 'English'}, the language you speak now, without a sample; you change only when he tells you to.]"
-        if d.kind in ("ask", "aside", "steer", "extend") and self.p.aloud and (on := instant_moves.voice(text)) is not None:
+        if d.kind in ("ask", "aside", "steer", "extend") and d.why != "the typing" and self.p.aloud and (on := instant_moves.voice(text)) is not None:
             d = Decision("voice", "on" if on else "off")            # done here: in the mind it takes 4 seconds and two tools
         d, between = self._interpreting(d, text, typed)
         if self.film and not (typed or named or between or s.paused) and self._from_the_film(d, s):
@@ -1135,6 +1137,8 @@ class Orbit:
                 here = str(getattr(getattr(self.p.local, "__self__", None), "why", "") or "") or "not sure"
         elif self.p.local and self.busy_id and d.kind in ("ask", "steer", "aside"):
             here = "she is busy"
+        if here == "no order" and d.kind == "steer" and d.note.startswith(ADDED):      # "for two people" belongs to the task, talk in the room doesn't: only Claude can tell
+            d.note = NO_ORDER + d.note[d.note.index("]") + 1:]
         return d, here
 
     def _nothing_says(self, d, s, conf: float, unclear: bool, utt: int) -> bool:
@@ -1267,7 +1271,7 @@ class Orbit:
             self.offer = None if d.kind != "ignore" else self.offer
         if d.kind == "redirect" and d.note.startswith("[He changed his mind") and not BOTH.search(text):
             return Decision("swap", text, steps=d.steps)        # "stop that and open YouTube" already says what comes first
-        new = d.kind in ("ask", "aside", "extend") or d.kind == "steer" and d.note.startswith("[He added this")
+        new = d.kind in ("ask", "aside", "extend") or d.kind == "steer" and d.note.startswith(ADDED)
         if new and for_later(text) and not BOTH.search(text):
             return Decision("offer", text)
         return d

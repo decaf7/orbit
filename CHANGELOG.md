@@ -2,6 +2,18 @@
 
 What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
 
+## 0.3.4
+
+### Fixed
+
+- Setup no longer stops with "not well-formed" when some app on the Mac has a damaged information file. It goes past that app.
+- "Keep working", "fast" and "you still didn't do it" while she works no longer reach the task as one more thing to do, which made it longer.
+- "Don't listen to anything" while she works closes her ears and the task goes on. Before, it ended the task.
+- "Just type" in the middle of a task is about the typing. It no longer turns her voice off.
+- Stremio opens and closes at once also when it was heard as "stream", "streaming" or "OpenStream". With Steam on the Mac too, "stream" alone is not taken for Stremio.
+- "Type Interstellar in the search bar" with Stremio in front, and "open Stremio and search Interstellar", are done without Claude.
+- "Click on the movie" no longer presses the tab called Movies.
+
 ## 0.3.3
 
 ### Changed

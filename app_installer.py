@@ -33,7 +33,7 @@ def _run(*args, timeout: float = 120) -> tuple[int, str]:
 def _info(app: Path) -> dict:
     try:
         return plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except Exception:  # noqa: BLE001 - a damaged file raises the XML reader's own error, which is no ValueError
         return {}
 
 
