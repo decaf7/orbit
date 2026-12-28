@@ -1093,6 +1093,7 @@ _NICELY = re.compile(
 
 def _asked_nicely(text: str) -> str:
     """"Would you mind closing Mail" -> "close Mail"."""
+    text = instant.said_again(text) or text
     if not (m := _NICELY.match(text)):
         return text
     return (_DOING.get(m["v"].lower(), m["v"]) if m["v"] else "") + text[m.end():]
@@ -1494,6 +1495,9 @@ class LocalMind:
                 return None
             steps, self.why = judge(out, text, lang, ctx)
             self.asked += 1
+            if steps and steps == ctx.get("last_steps") and instant.said_again(text):
+                self.why = "it did not work"
+                return None
             if steps and any(self.strikes.get(k, 0) >= STRIKES for k in map(_kind, steps)):
                 self.why = "wrong before"
                 return None

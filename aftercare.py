@@ -14,8 +14,11 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 HOME = Path(os.environ.get("ORBIT_HOME") or Path.home() / ".orbit")
-SLOW, KEEP = 3.0, 60                             # seconds until her first word; sessions kept
+SLOW, WAITED, KEEP = 3.0, 1.5, 60                             # seconds until her first word; for a plain order; sessions kept
 AT = re.compile(r"^(\d\d):(\d\d):(\d\d) ")
+# An order so plain that nobody should have to think about it. What of it still waited for Claude is what the quick rules learn next.
+PLAIN = re.compile(r"(?i)^\W*(?:(?:ok|okay|no|now|and|so|please|just|hey|orbit|well|i (?:said|told you to|want you to|wanted to)|طيب|يلا|الحين)[\s,.!،]+)*(?:open|close|quit|scroll|click|press|type|play|pause|minimi[sz]e|maximi[sz]e|zoom|send it|"
+                   r"go (?:to|back)|ا?فتحي?|سكري?|نزلي?|شغلي?|وقفي?|كبري?|صغري?|[اأ]رسليها?)(?!\w)")
 SAID = re.compile(r"(?:🎙|⌨)  (.*?)  \((\w+)(?:: ([^()]*(?:\([^()]*\)[^()]*)*))?\)$")
 
 
@@ -23,7 +26,7 @@ def read(text: str) -> dict:
     """{"answers", "middle", "slowest", "problems": [{"what", "n", "seen": [lines]}]}, the worst first."""
     found: dict[str, list[str]] = {}
     add = lambda what, line: found.setdefault(what, []).append(line[:200])                          # noqa: E731
-    words, turns, now, cut, hands = [], [], 0, ("", -99), False
+    words, turns, now, cut, hands, plain = [], [], 0, ("", -99), False, ""
     for line in text.splitlines():
         if m := AT.match(line):
             now = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
@@ -36,7 +39,12 @@ def read(text: str) -> dict:
             if why.startswith("too unsure") or kind == "repeat":
                 add("she didn't understand him", line)
             hands = kind == "steer"
+            plain = line if kind == "ask" and len(said.split()) <= 7 and "?" not in said and PLAIN.match(said) else ""
             turns.append((now, said, kind))
+        elif plain and (m := re.search(r"^\[mind \d+: ok, .* all ([\d.]+)s", line)):
+            if float(m[1]) > WAITED:
+                add("a plain order waited for Claude", f"{plain}   {m[1]} s")
+            plain = ""
         elif m := re.search(r"first word ([\d.]+)s after", line):
             words.append(float(m[1]))
             if words[-1] > SLOW:
@@ -60,7 +68,7 @@ def read(text: str) -> dict:
             add("her mind failed", line)
         elif re.search(r"⚡ .* -> (?!done)", line):
             add("a quick move failed", line)
-    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "she stood still", "slow", "a quick"]
+    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "she stood still", "a plain order", "slow", "a quick"]
     rank = lambda w: next((i for i, o in enumerate(order) if w.startswith(o)), 9)                   # noqa: E731
     return {"answers": len(words), "middle": round(st.median(words), 1) if words else 0, "slowest": max(words, default=0), "slow": sum(w > SLOW for w in words),
             "turns": len(turns), "problems": [{"what": k, "n": len(v), "seen": v[:3]} for k, v in sorted(found.items(), key=lambda x: (rank(x[0]), -len(x[1])))]}

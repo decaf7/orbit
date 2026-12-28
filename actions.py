@@ -365,6 +365,7 @@ MISHEARD = {"Google Chrome": ("corn", "chrom", "chroma", "grome", "crow me", "ch
             "Spotify": ("spot a fly", "sporty fi", "spot the fi"), "Discord": ("this chord", "discard", "disc chord"), "Finder": ("fine there",),
             "WhatsApp": ("what sup", "whats up", "what's up"), "Notes": ("nodes",), "Calendar": ("calender", "colander"),
             "Microsoft Word": ("world",), "Messages": ("massages",), "Reminders": ("remainders",), "System Settings": ("sittings",), "Stremio": ("streamer", "stream", "streams", "streaming", "stream it", "stream yeah"), "Logic Pro": ("logic",), "Snapchat": ("snap",),
+            "Claude": ("cloud", "clod", "claud", "clawed"),
             "TikTok": ("touch", "tick tock", "tic toc", "tick talk", "tic tac", "tech talk", "tick tuck", "tic tock")}
 _SOUNDS = ((r"ph", "f"), (r"ght", "t"), (r"ch(?=[rl])|ck|q|kh|c(?![eihy])|ch$", "k"), (r"c(?=[eiy])|z", "s"), (r"x", "ks"), (r"wh", "w"), (r"y$", "i"), (r"e$", ""), (r"(.)\1", r"\1"))
 

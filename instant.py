@@ -745,6 +745,14 @@ def _new_window(m, st):
     return st.step("press", keys="cmd+n") if st.front in actions.BROWSERS | {"Finder", "Terminal", "iTerm"} and not st.opened else None
 
 
+_CHATS = {"WhatsApp", "Messages", "Claude", "ChatGPT", "Telegram"}         # cmd+n begins a conversation there
+
+
+@_rule("en", r"(?:(?:open|make|start|begin|create|give me) )?(?:a |another )?(?:new|fresh) (?:chat|conversation)")
+def _new_chat(m, st):
+    return st.step("press", keys="cmd+n") if st.front in _CHATS and not st.opened else None
+
+
 @_rule("en", r"(?:close|shut)(?: (?:this|the|that|current|the current))? tab")
 def _close_tab(m, st):
     return st.on_front("tab", act="close") if st.in_browser() or st.front in actions.TABBED else None
@@ -2682,6 +2690,20 @@ def _name_first(text: str, ctx) -> list[Step] | None:
 _GLUED = re.compile(r"^(\W*(?:(?:ok|okay|now|then)\W+)?)(open|close)(?=[A-Z][a-z])", re.I)      # the ears write "OpenStream" as one word
 
 
+# Said once more, or put as something she was told: "I said close TikTok", "I told you to close Stream, didn't I?", "أقولك افتحي سفاري". Behind it stands the order
+# itself. "Stop" and "mute" are not here: with those words he means her.
+_SAID = re.compile(r"(?i)^\W*(?:(?:ok|okay|no|nope|hey|orbit|but|and|so|please|well|طيب|يلا|لا|[اأ]وربت)[\s,.!،]+)*(?:i(?:'?m| am)? (?:just |already |literally )?(?:said|saying|say|told you|telling you|asked you|asking you|meant)(?: (?:to|that you|you should))?[\s,:]+[\"“']?"
+                   r"(?=(?:please )?(?:open|close|quit|scroll|type|play|make|turn|set|put|move|bring|minimi[sz]e|maximi[sz]e|zoom|show|hide|lock|refresh|reload|skip|undo|switch)\b)"
+                   r"|(?:[اأ]نا )?(?:(?:قد )?قلت ?لك|[اأ]قول ?ل?ك)[\s,:،]+(?=(?:ا?فتح|سكر|ا?قفل|نزل|ا?رفع|شغل|كبر|صغر|حط|حرك|وط|زود)ي))")
+_DIDNT_I = re.compile(r"(?i)[\s,]+(?:did ?n'?t i|right|remember|okay|ok|already)\W*$")
+
+
+def said_again(text: str) -> str:
+    """The order in a sentence that only says that he gave it, or ""."""
+    m = _SAID.match(text)
+    return _DIDNT_I.sub("", text[m.end():]).strip(" \"“”'") if m else ""
+
+
 def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[Step] | None:
     if isinstance(text, str) and (m := _GLUED.match(text)) and text[m.end()].isupper():
         text = text[:m.end()] + " " + text[m.end():]
@@ -2697,6 +2719,10 @@ def _matched(text: str, lang: str, ctx: dict[str, Any] | None = None) -> list[St
             got = None                                   # "you close it", "in open water"
     if not got and "?" not in text and "؟" not in text and len(text.split()) <= 7:
         got = _name_first(text, ctx)
+    if not got and (order := said_again(text)) and "?" not in order:
+        got = _match(order, lang, ctx)
+        if got and got == (ctx or {}).get("last_steps"):
+            return None                                  # she did just that, and he says it again: it did not work, so think
     if got and got == (ctx or {}).get("last_steps") and re.match(r"(?i)\W*(?:no|nope|nah|لا)\b", text):
         return None                                      # "no, open Kick" right after that very step: it went wrong, so think
     return got
