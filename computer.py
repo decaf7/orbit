@@ -499,7 +499,7 @@ class Computer:
     def _scroll(self, direction: str, amount: float, abort=None, flags: int = 0) -> None:
         """Small pixel steps that speed up and slow down, never a line jump."""
         total = max(1.0, float(amount)) * WHEEL
-        T = min(1.1, 0.22 + total / 1500)
+        T = min(0.6, 0.22 + total / 3000)
         sign = 1 if direction in ("up", "left") else -1
         sent, t, last = 0, 0.0, self._clock()
         while sent < total:
@@ -672,14 +672,16 @@ class Computer:
     def _pasted(self, before: str | None, text: str) -> None:
         """Wait until the app has really taken the text: putting the old contents back too early would
         paste those instead. A field that can't be read gets 0.4 s."""
-        start, tail = self._clock(), "".join(text.split())[-24:]
+        from insert_text import letters
+        said = letters if letters(text, text) else lambda s, _: "".join(s.split())
+        start, tail = self._clock(), said(text, text)[-24:]
         while (waited := self._clock() - start) < (0.4 if before is None else 2.5):
             self._sleep(0.02)
             now = self._field_text() if before is not None else None
-            if now is not None and now != before and tail in "".join(now.split()):
+            if now is not None and now != before and tail in said(now, text):
                 return
             if waited > 1.0 and now is not None and now != before:
-                return  # it changed, only not letter for letter (smart quotes, a rich editor)
+                return  # it changed, only not letter for letter (a rich editor)
 
     # ---- one door for all of it ----
     def run(self, name: str, inp: dict, abort) -> str:

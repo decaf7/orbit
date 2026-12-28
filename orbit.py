@@ -20,14 +20,16 @@ from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
+import button_names
 import listener_choice
 import options
+import instant
 import instant_moves
 import open_app_wait
 import wish_split
 import offline
 import unfinished
-from memory import is_secret
+from memory import fold, is_secret
 from actions import Step
 from dialogue import NOD, PRONOUN, Decision, State, core, decide, TO_THEM, for_later, tasky, waits
 from ears import HANGING
@@ -137,6 +139,8 @@ _THEIRS = re.compile(r"(?i)you(?:'ve| have)?(?: just)? (?:open|start|launch)|ف�
 
 def closing(text: str, opened, match=None, lang: str = "en") -> tuple[str, bool]:
     """(the app to close, is that all that was said). opened(just) -> the app she opened last, or "". Nothing certain: ("", False)."""
+    if instant.TO_SOMEBODY.match(text) or instant.not_hers(text) or instant.TAKES_BACK.search(instant._bare(text)):
+        return "", False                                 # "Sara, close Discord", "close Discord, no, don't"
     parts = [p.strip() for p in re.split(r"[.!?؟,،;:]+|\b(?:and|then|but)\b|\s(?:وبعدين|ثم)\s", text) if p.strip()]
     app, rest = "", 0
     for p in parts:
@@ -198,6 +202,8 @@ HEARD_WELL = 0.7        # the second listener was this sure of its reading
 SURE_YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|correct|right|exactly|absolutely|of course|that'?s right|i did|do it|go ahead|please|close it|"
                       r"نعم|[اإأ]يه|[اإأ]ي|[اأ]يوه?|[اأ]يوا|تمام|طيب|[اأ]وكي|صح|[اأ]كيد|بالضبط|سكريه|سكريها|سكرها|سكره|قفليه|قفليها|سويها|لو سمحتي?)(?:\s+|$))+")
 SURE_SAID = re.compile(r"(?i)\bi (?:said|meant)\b|قلت|[اأ]قصد")
+STILL_WANTED = 120.0            # a request the internet swallowed is done when it is back within these seconds; after that he may want something else
+WAS_AWAY = "[The internet was away when he asked this. It is back now: do it or answer it now, without asking him to say it again.]"
 NET_BACK = {"en": ["The internet is back.", "And the internet is back.", "Internet's back, finally."], "ar": ["رجع النت.", "وأخيرا رجع النت."]}
 CLAUDE_BACK = {"en": ["Claude answers again.", "Claude is back."], "ar": ["كلود رجع يرد.", "رجع كلود."]}
 CLAUDE_AGAIN = {"en": ["Claude answers again. What was it you wanted?", "Claude is back. Say that again?"], "ar": ["كلود رجع يرد. عيد لي طلبك؟", "رجع كلود. وش كنت تبي؟"]}
@@ -395,6 +401,7 @@ class Orbit:
         self.follow = 0                                 # a turn that began the moment the one before it ended
         self.slow_t = 0.0                               # when the note about a slow app was shown
         self.net_kind = ""                              # trouble that is not the internet itself: "claude", "portal", "dns"
+        self.lost = ("", -1e9)                          # what he asked for while the internet was away, and when
         self.offline, self.net_lost, self.net_told = False, False, False      # no internet; something was asked for meanwhile; she has said what still works
         self.trouble = ""                               # why the mind last failed, while that note is up
         self.passed: list[tuple[float, str]] = []       # sentences she let pass in silence
@@ -1865,6 +1872,7 @@ class Orbit:
         if self.offline:
             self.net_lost, self.net_told, waits_ = bool(self.busy_id), False, bool(self.busy_id)
             if waits_:
+                self.lost = ("", -1e9) if self.acting else (self.ask_text, self.now())      # half of it done already: that is no request to begin again
                 self._drop_work()
             if self.todo:                               # what waited for that work: the user hears that it needs the internet
                 self.later(0.6, self._do_todo)
@@ -1876,7 +1884,20 @@ class Orbit:
                 self.note("net", self._net_note(), secs=8.0)
         else:
             self._mind_ok(say=False)
+            text, since = self.lost
+            self.lost = ("", -1e9)
+            # the last thing he asked for is still wanted: she does it, instead of asking him to say it again. Sending, paying and deleting need his word anew
+            if self.net_lost and text and self.now() - since < STILL_WANTED and not (self.paused or self.in_call or self.busy_id or self.handling) and not self._only_with_his_word(text):
+                self.net_lost = False
+                self.later(0.1, lambda: self.busy_id or self.offline or self.paused or self._ask(text, note=WAS_AWAY))
             self.note("net", fresh(((CLAUDE_AGAIN if self.net_lost else CLAUDE_BACK) if was == "claude" else NET_AGAIN if self.net_lost else NET_BACK)[self.lang]), "good", 10.0 if self.net_lost else 6.0)
+
+    @staticmethod
+    def _only_with_his_word(text: str) -> bool:
+        """Sends, pays or takes something away: never done later by itself, he may have done it another way by then."""
+        import owner_asked
+        said = fold(text)
+        return button_names.careful(text) or any(owner_asked.CUES[k].search(said) for k in ("send", "lose"))
 
     def _mind_ok(self, say: bool = True) -> None:
         if self.trouble:
@@ -2113,6 +2134,7 @@ class Orbit:
             if self._without(text):
                 return
         if self._no_net():
+            self.lost = (text, self.now())
             return self._over("said", t, False, "internet")
         if self.alone and self.p.spare and self.p.need:   # Claude would only say after a while that nobody is signed in
             self._over("said", t, False, "no account")
@@ -2389,11 +2411,12 @@ class Orbit:
         self.muted.discard(e["id"])
         if status in ("ok", "silent") and not mate:
             self._keep_word(e, "" if side else self.ask_text)
+        used = side or self.tools or self.given[1] and self.now() - self.given[0] < 30      # a silent end is fine when her hands did it (aftercare.py)
         if not side:
             self.tools = set()
         if text and status == "ok" and self.p.memory:
             self.p.memory.said(text)
-        self.log(f"💬 {text[:160]}  [{status}]")
+        self.log(f"💬 {text[:160]}  [{status}{'' if used or status != 'silent' else ', nothing done'}]")
 
     def _let_go(self, mid: int, empty: bool = False) -> None:
         """She took it for talk among others. Said again, or with a call for her, it was meant for her: she isn't silent twice."""

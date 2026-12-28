@@ -130,6 +130,21 @@ def bare(s: str) -> str:
     return "".join(c for c in ax_tree.norm(s) if c.isalnum())
 
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2190-\u21FF\u2300-\u23FF\u24C2\u2600-\u27BF\u2B00-\u2BFF\u20E3\u2139\u3030\u303D\u3297\u3299]")
+_NAMED = re.compile(r"(?i):(?:[a-z][\w+-]*|[+-]1|100|1234|8ball):|[0-9#*]\ufe0f?\u20e3|\u2139")
+
+
+def worded(s: str, typed: str) -> str:
+    """The words alone, for comparing: some apps write the name of an emoji where one was typed (":wave:" in Discord). Both sides are read this
+    way, and only when what was typed has an emoji in it."""
+    return _NAMED.sub(" ", s) if _EMOJI.search(typed) else s
+
+
+def letters(s: str, typed: str = "") -> str:
+    """What must be the same in the field: apps may change spaces, quotes and dashes."""
+    return "".join(c for c in worded(s, typed).casefold() if c.isalnum())
+
+
 _NUMBER = re.compile(r"([-\u2212]?)[$€£¥﷼]?\s?(\d[\d,]*)(?:\.(\d{1,2}))?\s?[$€£¥﷼%]?")
 
 
@@ -148,7 +163,7 @@ def number_lost(text: str, now: str) -> bool:
 def replaced(text: str, now: str, before: str = "") -> bool:
     """After "clear and write": does the field say this text and nothing else? What a field makes of it by itself is right too: capitals, spaces,
     055 123 4567, +966 55 …, 01/02/2026, 1,000.00, an ending it proposes. Text that was there before is not, and neither is a text cut off."""
-    a, b, old = bare(now), bare(text), bare(before)
+    a, b, old = (bare(worded(s, text)) for s in (now, text, before))
     if number_lost(text, now):
         return False
     if a == b:

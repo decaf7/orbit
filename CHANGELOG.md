@@ -2,6 +2,34 @@
 
 What changed in Orbit, in the words of somebody who uses her. The newest version is at the top.
 
+## 0.3.6
+
+### Faster
+
+- When the last step of a task has worked, she says so at once instead of asking Claude once more only for the words. Measured with pretend apps: about half a second less for each request that needs her hands, with as many right as before.
+- More plain orders are done on the Mac itself, without Claude: said politely, said twice, corrected in the same breath ("close Notes, no, open Mail"), or with a reason behind them ("close Discord, I have a call").
+- A window comes to the front without waiting a second for an app that answers slowly.
+- A long scroll takes 0.6 seconds at most.
+
+### Fixed
+
+- Text with an emoji is typed once. In Discord she took ":wave:" for something else and could write it again.
+- Voice messages in Discord: a menu that is open already is used, not closed again, and a button that was drawn anew is found again.
+- When the internet was gone for less than two minutes, she does what you asked for last by herself. Never when it sends, pays or takes something away.
+- Half a sentence is no longer acted on, and talk about her no longer wakes her up.
+- Her own question said back to her counts as an answer.
+- "Click try again" presses the button called Try again.
+- "Later", "tomorrow", "never mind" and "don't" at the end of an order are heard: nothing is done now.
+
+### Safer
+
+- A button that takes something of yours away, like "Clear history" or "Delete chat", is pressed when you asked for it. When she got there by herself, she asks first.
+- The small model on the Mac and the quick rules have to come to the very same step before small words around an order are ignored.
+
+### Added
+
+- Her own check after each session lists more: wrong quick moves, corrections, misheard answers, orders that got only silence, and plain orders that waited for Claude.
+
 ## 0.3.5
 
 ### Faster

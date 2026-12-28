@@ -123,7 +123,7 @@ def press(name: str) -> tuple[bool, bool, str]:
     import ax_tree
     if careful(name):
         return False, False, f"“{name}” needs a careful look first"
-    it = find(name)
+    it = find(name) or (find(name[:-6]) if name.lower() == "play again" else None)      # no such button: then it is "press play", once more
     if it is None:
         return False, False, f"there is not exactly one visible control called “{name}”"
     was = state(it)

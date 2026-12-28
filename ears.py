@@ -44,7 +44,7 @@ _OPEN = re.compile(r"(?:\b(?:and|then|to|the|a|an|my|of|for|with|in|on|at|from|o
 # These end in one of those words and are finished all the same: "zoom in", "copy that", "what is that", "I think so". Taken for half a sentence they cost a
 # second or more of silence.
 WHOLE = re.compile(r"(?:\b(?:copy|undo|redo|save|paste|delete|do|did|done|doing|stop|after|before|like|about|what(?:'?s| is| was)|who(?:'?s| is| was)|where(?:'?s| is)|how(?:'?s| is)) that"
-                   r"|\bzoom (?:back )?in|\b(?:log|sign|plug) (?:me |it )?in|^\W*(?:come|go|hold|hang) on|\b(?:turn|switch|put|leave|keep) (?:it|that|this|them|him|her)(?: back)? on"
+                   r"|\b(?:turn|switch|put|bring) (?:\w+ ){1,4}back on|\bzoom (?:back )?in|\b(?:log|sign|plug) (?:me |it )?in|^\W*(?:come|go|hold|hang) on|\b(?:turn|switch|put|leave|keep) (?:it|that|this|them|him|her)(?: back)? on"
                    r"|\b(?:turn|switch) (?:the |my )?(?:sound|music|lights?|wifi|wi-fi|bluetooth|dark mode|light mode|voice|mic|microphone|captions|subtitles)(?: back)? on"
                    r"|\b(?:i|we) (?:don'?t )?(?:think|hope|guess|believe|suppose) so|\b(?:said|told (?:you|me)) so"
                    r"|\bwhere (?:are|is|was|were) (?:you|he|she|it|they|that|this) (?:from|at)|\bwhat(?:'?s| is| are| was) (?:it|this|that|these|those|they) (?:for|about|of)"

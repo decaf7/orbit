@@ -98,7 +98,7 @@ ENOUGH = re.compile(
     r"|(?:you(?:'re|\u2019re| are)|it(?:'s|\u2019s| is)|are you) still (?:\w+ing )??" + _DOING + r"(?: it| that| this)?"
     r"|(?:(?:you )?(?:didn'?t|did not|won'?t|haven'?t)|you don'?t|can'?t you) stop(?:ped)?"
     r"|(?:just )?stop (?:\w+ing )??" + _DOING + r"(?: it| that| this| now| please)*"
-    r"|(?:قلت|اقول|أقول) ?لك (?:وقفي|توقفي|خلاص|بس)(?: \w+)?"
+    r"|(?:قلت|اقول|أقول) ?لك (?:وقفي|توقفي|خلاص|بس)(?: (?!(?:ال|هال)?(?:موسيق|[اأ]غني|[اأ]غاني|صوت|فيديو|مقطع|فلم|فيلم))\w+)?"
     r"|(?:للحين|لسا|لسه|لساتك|ما زلتي|مازلتي) (?:قاعده |قاعدة )?(?:ترسمين|تكتبين|تتحركين|تشتغلين|تحركين)(?: \w+)?"
     r"|وقفي (?:الرسم|رسم|الكتابه|الكتابة|كتابة)"
     r")\W*$", re.I)
@@ -304,6 +304,21 @@ def waits(text: str) -> bool:
 
 ASKS = re.compile(r"^\W*(?:(?:and|so|but|okay|ok|well|hey|orbit)\W+)*(?:what|who|when|where|why|how|which|is|are|am|was|were|do|does|did|have|has|you'?re|you are|i'?m|i am|"
                   r"وش|ايش|إيش|مين|متى|وين|ليش|كيف|كم|هل|شنو)\b", re.I)
+
+
+_ANY = re.compile(r"(?:it|that|this|them|one|first|both|again|then|هذا|هذي|اول|الاول|اولا)")
+
+
+def _stem(w: str) -> str:
+    """"شغليها", "أشغله" and "شغل" are one verb."""
+    return re.sub(r"(?:يها|يه|ها|ه|ي)$", "", re.sub(r"^[اأإآن](?=..)", "", w)) if re.match(r"[\u0621-\u064a]", w) else w
+
+
+def answers(text: str, hers: str) -> bool:
+    """She asked "Send it, or play it first?" and he says "Play it": that is her word given back, and "it" is what she asked about. As an order of its own it would start the music."""
+    w = [x for x in core(text)[0] if not _ANY.fullmatch(x)]
+    asks = [p for p in re.split(r"(?<=[.!?؟…])\s+", hers.strip()) if re.search(r"\w", p)][-2:]
+    return len(w) == 1 and _stem(w[0]) in {_stem(x) for p in asks for x in _norm(p)}
 
 
 # A sentence that begins like this is an order: "Open Safari. Then stop listening." is both.
@@ -512,6 +527,12 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
         s.ctx = {**s.ctx, "told": True}                 # she has said something since the last step: "the other one" may be about that
     if QUIET_OFF.fullmatch(" ".join(w for w in raw.split() if w not in NAMES)):
         return Decision("loud")
+    if named and (s.paused or s.in_call) and core(text)[1]:             # typed words count without her name
+        text = spoken_to(text)
+        if not text:
+            return Decision("ignore", why="paused" if s.paused else "he is on a call")
+        words, _ = core(text)
+        said, raw = " ".join(words), " ".join(_norm(text))
     if s.paused:
         hit = next((p for p in sorted(WAKE, key=len, reverse=True) if said == p or (named and said.startswith(p + " "))), None)
         if not named and said not in WAKE:
@@ -651,11 +672,11 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
     if s.busy and re.match(r"^\W*(?:not|مو|مب)\s", text, re.I):
         return Decision("redirect", text, ack="ok", note="[He corrects the running task. Do it the way he says now.]")
 
-    if match and not HANGING.search(text) and not AR_DONT.search(text):
+    if match and not HANGING.search(text) and not AR_DONT.search(text) and not (s.asked and answers(text, s.said)):
         body = rest if turned and len(norm(rest)) >= 2 else text
         its = s.busy and (s.acting or tasky(s.ask_text)) and PRONOUN.search(body)       # "make it full screen" belongs to what she is opening
         if not its or OWN_IT.search(body) or THIS_WINDOW.search(body):
-            steps = match(body, lang, s.ctx)
+            steps = match(body, lang, s.ctx) or (match(text, lang, s.ctx) if turned and not s.busy else None)
             if steps and (not its or THIS_WINDOW.search(body) or all(getattr(x, "op", "") in ("volume", "brightness", "tell") for x in steps)):
                 return Decision("instant", body, steps=steps)
 
@@ -667,6 +688,29 @@ def decide(text: str, lang: str, s: State, named: bool = False, over_her: bool =
             return Decision("steer", text, ack="ok", note="[He added this while you were working. Finish both; no need to repeat yourself.]")
         return Decision("aside", text)
     return Decision("ask", text, ack="on_it" if tasky(text) and not QUESTION.search(text) else "", note=_cut_note(s))
+
+
+_ABOUT_HER = _set("is", "isn't", "was", "wasn't", "does", "doesn't", "did", "didn't", "has", "had", "will", "won't", "would", "can't", "keeps", "still", "almost")
+_BEFORE_NAME = POLITE | HELLO | _set("no", "yes", "yeah", "wait", "listen", "and", "but", "لا", "ايه", "اسمعي", "لحظه")
+
+
+def spoken_to(text: str) -> str:
+    """While she is to be quiet, or he is on a call: is she spoken to, or only spoken about? "The orbit thing is nearly done" is about her.
+    What she was called with, without the talk before it; "" when nobody called her."""
+    parts = [p for p in re.split(r"(?<=[.!?؟…])\s+", re.sub(r"\bor bit\b", "orbit", text, flags=re.I)) if re.search(r"\w", p)]
+    for i, p in enumerate(parts):
+        w = p.split()
+        flat = [" ".join(_norm(x)) for x in w]
+        at = next((k for k, x in enumerate(flat) if x in NAMES or len(x) > 3 and like(x, "orbit")), None)
+        if at is None:
+            continue
+        comma = at > 0 and w[at - 1][-1:] in ",،"
+        first = all(x in _BEFORE_NAME or not x for x in flat[:at])
+        if first and (at + 1 == len(w) or flat[at + 1] not in _ABOUT_HER or w[at][-1:] in ",،" or p.rstrip()[-1:] in "?؟") \
+                or comma and (at + 1 == len(w) or w[at][-1:] in ",،") \
+                or at + 1 == len(w) and len(w) <= 7 and (_BEGINS.match(p) or {"you", "your"} & set(flat) or any(" ".join(flat[:at]).endswith(x) for x in WAKE)):
+            return " ".join(parts[i:])
+    return ""
 
 
 def _cut_note(s: State) -> str:

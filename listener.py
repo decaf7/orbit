@@ -381,8 +381,11 @@ class Second:
             try:
                 p.stdin.write(head + data)
                 p.stdin.flush()
-            except (OSError, ValueError):
-                pass                                # _run sees the exit; the caller gets no opinion
+            except (OSError, ValueError):           # _run sees the exit; the caller gets no opinion
+                try:
+                    p.stdin.close()                 # else what could not be written is tried again when the pipe is thrown away, and that ends in a traceback
+                except (OSError, ValueError):
+                    pass
 
     def wake(self) -> None:
         """Somebody starts to talk. The GPU sleeps after some seconds of rest and waking it takes longer than the answer, so it is woken now."""

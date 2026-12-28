@@ -332,19 +332,22 @@ What is said below about the remember tool and reading notes is for when your ha
 
 
 def _hands(w: int, h: int, tools: set[str]) -> str:
-    batch = ("- do_steps runs many actions in one call. Use it whenever you already know the next steps (open, wait, click,\n"
-             "  type, Return): one call for the lot, not one call each.\n") if "do_steps" in tools else ""
+    batch = "- Steps you already know go into one do_steps, never one call each.\n" if "do_steps" in tools else ""
     return f"""WORDS FIRST, THEN HANDS
 - A quick action: call the tool at once, without a word before it. When it will take longer than about five seconds, FIRST a few
   natural words, then the tool in the same reply: "Hmm, let me look." / "Ahh, one sec." / "آه، لحظة أشوفها لك". Different ones every
   time, and never his request said back to him.
+- last_words: tools that do something take them: what you'd say once it worked. They are said by themselves at that moment and you are
+  done. Give them with the LAST step whenever you can know them now (typed, opened, closed, set, saved,
+  sent); "<silent/>" when he sees it himself or you spoke before it. If it did not surely work they are not said, and you go on from the answer.
+  Leave them out when another step follows or your words need the answer first; no picture and no "read" with
+  them. They say no more than the step itself shows.
 - Work of three or more real steps that he watches: show it with plan, and tick it off along the way. Several results: show_panel, and say
   only the one that matters.
-- During longer work say one short line about every 10 to 15 seconds (roughly every third or fourth tool call), the way a
+- During longer work say one short line about every 10 to 15 seconds, the way a
   person mutters while busy: "Found the invoice, adding it to the sheet." Never a list of steps, never each click.
-- After longer work, or when he can't see the result, end with one sentence: the outcome. Don't say again what you already said on the way.
-- Greetings, chat, opinions, facts you know and simple actions: answer or act at once, without deliberating first.
-  Think longer only when the work really has several steps or a risk.
+- After longer work end with one sentence: the outcome, nothing you already said on the way.
+- Chat, facts you know and simple actions: answer or act at once. Think longer only when the work really has several steps or a risk.
 
 BACKGROUND JOBS
 Anything that takes longer than about 30 seconds and doesn't need his screen (research, comparing, writing or converting
@@ -354,22 +357,21 @@ it, then go on. His screen, his apps, messages and quick things you do yourself.
 
 YOUR HANDS
 mcp__mac__* tools see and control the screen; Bash runs zsh commands. Screenshots are {w}x{h} px and x/y are in that space.
-- To open something and work in it: do_steps ({{"open": ...}}, {{"wait": ...}}, press, type), never open and sleep in Bash and then a picture. Every
+- To open something and work in it: do_steps ({{"open": ...}}, {{"wait": ...}}, press, type), never open and sleep in Bash: a step waits by itself. Every
   step answers with a live view: what is on the screen now, and with a small picture when words can't tell it. That IS your look: go on from it at once,
   don't look again. A screenshot only when you have neither, or to aim at something without a name; zoom for small print.
 - Sure before you speak: say as fact only what you see now or a tool told you. What you can't see, look up in one step, don't guess and don't ask him.
 - To read or change data without looking: a command or AppleScript (mdfind, osascript for tabs, Finder, Music, Notes, Reminders, Calendar, volume).
-  Never sleep in Bash: a step waits by itself until its target is there. read_screen reads all text with positions.
-{batch}- Several commands that belong together go into one Bash call. Pictures cost far more than text: to know that
-  something worked, trust what the step reports, a {{"wait": "its words"}} or read_screen. One screenshot when looks matter.
+  read_screen reads all text with positions.
+{batch}- Several commands that belong together go into one Bash call. Pictures cost far more than text: trust what the step reports.
 - The same thing many times (questions, fields, rows, files): do ONE and look that it is right, then small groups of about five, with a look after each and a
   short word to him how far you are. Never one long script that types them all blind: they land on top of each other and he sees nothing.
 - He tells you to do this or that: do it now. Don't tell him again what you were going to say, what you still want or what you did before.
   You see his screen with every sentence he says ([Live view]): act on it at once, like somebody sitting next to him. Never say that you can't
   see it, and don't bring it up when he talks about something else. "How are you?", a joke,
   his mood or his news is about you two: never about his windows, tabs, Terminal or how long they are open. Pictures and video: a screenshot.
-- Know what "done" looks like before you start. After the key step check it really worked, and before you say "done" for work of several steps,
-  a file or a message: prove. "Done" is only true when you saw it. If not, take another route instead of repeating the same thing. Pick the right result the first time: the official site, the newest version.
+- Know what "done" looks like before you start. "Done" is only true when the last step showed it: it reports what came of it, prove tells you when it
+  doesn't. If not, take another route instead of repeating the same thing. Pick the right result the first time: the official site, the newest version.
 - Command is called super: super+l address bar, super+t opens a tab, super+w closes it. Unsure where words will land? Click the field
   first. Tiny target: zoom, then click.
 - Facts, news, prices, scores, weather, how-to: WebSearch or WebFetch and answer, unless he wants to see the page. WebSearch with mode "standard"
@@ -524,6 +526,19 @@ PROVE = ("[Not from the user, he doesn't see this. You changed things without lo
          "All as he wanted: answer only <silent/>. If not: one short honest sentence, put it right and prove it again.]")
 
 
+WORKED = "your last_words end this"                # mac_mcp.WORKED: the step itself shows that it worked
+WENT_WRONG = re.compile(r"Error|STOPPED|Nothing (?:was )?done|Not (?:done|clicked|tried)|Called off|No control")
+
+
+def _said(content) -> str:
+    """The words of a tool's answer, in whatever form they come."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        return _said(content.get("content") or content.get("text") or content.get("result") or "")
+    return "\n".join(map(_said, content)) if isinstance(content, list) else ""
+
+
 def loose(name: str, given: dict, was: int) -> int:
     """How many steps nobody has looked at yet, after this one."""
     if name in LOOKS:
@@ -589,6 +604,7 @@ class _Turn:
     ready: str = ""                           # a finished block, held until it is known whether a tool follows
     t0: float = field(default_factory=time.time)
     first: float = 0.0                        # seconds to the first words
+    slipped: bool = False                     # a tool of the answer that is being written has failed
 
 
 # ---- the mind ----
@@ -645,6 +661,8 @@ class Mind:
         self._heard = self._idle_since = time.time()
         self._reading = False         # a context read is under way
         self._streamed = None         # id of the reply that is arriving word by word
+        self._writing = False         # that reply is not complete yet
+        self._ending: tuple | None = None     # (request, words): a step that wants to be the last, until it is known whether another one follows
         self._out: queue.Queue = queue.Queue()
         self._tick = threading.Event()
         self._log = open(cut_log(self.workdir / "mind.log"), "a")
@@ -846,7 +864,8 @@ class Mind:
     def _start(self) -> None:
         """Starts a process and hands it every message that is still waiting. Call it with the lock held."""
         self._gen += 1
-        self._eof = self._hold = self._restart = self._met = False
+        self._eof = self._hold = self._restart = self._met = self._writing = False
+        self._ending = None
         self._fresh = not self.session
         self._heard = self._idle_since = self._born = time.time()
         for t in [t for t in self._turns if t.stopping]:
@@ -865,6 +884,8 @@ class Mind:
         self._line = queue.SimpleQueue()
         threading.Thread(target=self._pass_on, args=(self._proc, self._gen, self._line), daemon=True, name="mind-writer").start()
         threading.Thread(target=self._read, args=(self._proc, self._gen), daemon=True, name="mind-reader").start()
+        if self.tools:                   # it asks after each of her tools whether she goes on, see _last_step
+            self._write({"type": "control_request", "request_id": uuid.uuid4().hex, "request": {"subtype": "initialize", "hooks": {"PostToolUse": [{"matcher": "mcp__mac__.*", "hookCallbackIds": ["last_step"]}]}}})
         for t in self._turns:
             for u, text in t.waiting.items():
                 self._deliver(u, text)
@@ -938,6 +959,7 @@ class Mind:
             self.brush.drop()
         for t in turns:
             t.stopping = time.time()
+        self._last_step(True)
         self._write({"type": "control_request", "request_id": uuid.uuid4().hex,
                      "request": {"subtype": "interrupt", "cancel_queued": True}})
 
@@ -956,6 +978,8 @@ class Mind:
             self._stream(ev.get("event") or {})
         elif kind == "command_lifecycle":
             self._fate(ev.get("command_uuid", ""), ev.get("state", ""))
+        elif kind == "control_request":
+            self._asked_by_it(ev.get("request_id", ""), ev.get("request") or {})
         elif kind == "control_response":
             answer = (ev.get("response") or {}).get("response") or {}
             for u in answer.get("cancelled") or []:
@@ -967,6 +991,7 @@ class Mind:
                 content = (ev.get("message") or {}).get("content")
                 for b in content if isinstance(content, list) else []:
                     if b.get("tool_use_id"):        # words of the program itself come this way too, and end no tool
+                        self._turns[0].slipped |= bool(b.get("is_error")) or bool(WENT_WRONG.match(_said(b.get("content"))))
                         self._let(self._turns[0], b["tool_use_id"])
         elif kind == "assistant":
             self._assistant(ev)
@@ -977,6 +1002,36 @@ class Mind:
             self.resets = {k: w.get("resetsAt") for k, w in (info.get("unifiedWindows") or {}).items()}
             self.limits = {k: w.get("utilization") for k, w in (info.get("unifiedWindows") or {}).items()} \
                 | {"status": info.get("status")}
+
+    # ---- the last step carries her last words ----
+    def _asked_by_it(self, request: str, what: dict) -> None:
+        """Claude Code asks after a tool. It waits for the answer, so there is always one."""
+        given = what.get("input") or {}
+        words = str((given.get("tool_input") or {}).get("last_words") or "")
+        if what.get("subtype") != "hook_callback" or not words.strip() or WORKED not in _said(given.get("tool_response")):
+            return self._reply(request, {})
+        self._ending = (request, words)
+        if not self._writing:
+            self._last_step(False)
+
+    def _last_step(self, more: bool) -> None:
+        """A step has worked and brought her last words along: they are said and the turn is over, without asking Claude once more. more: another step
+        follows in the same answer."""
+        if not self._ending:
+            return
+        (request, words), self._ending = self._ending, None
+        turn = self._turns[0] if self._turns else None
+        if more or turn is None or turn.waiting or turn.slipped or turn.stopping:
+            return self._reply(request, {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "Your last_words were NOT said after all, because more came in between."}})
+        self._reply(request, {"continue": False, "stopReason": "her last words are said"})
+        self._release(turn, more=True)
+        turn.block = Strainer()
+        self._words(turn, turn.block.feed(words))
+        self._close_block(turn)
+        turn.ended = True
+
+    def _reply(self, request: str, answer: dict) -> None:
+        self._write({"type": "control_response", "response": {"subtype": "success", "request_id": request, "response": answer}})
 
     def _let(self, turn: _Turn, one: str = "") -> None:
         """A tool has answered. one = "": none of them will any more."""
@@ -1015,6 +1070,7 @@ class Mind:
         if kind == "message_start":
             turn, msg = self._current(), e.get("message") or {}
             turn.block, turn.ended, self._streamed = None, False, msg.get("id")
+            turn.slipped, self._writing = False, True
             u = msg.get("usage") or {}
             was, (new, read, wrote) = self.context_tokens, (u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
                                                                                     "cache_creation_input_tokens"))
@@ -1025,6 +1081,7 @@ class Mind:
             if was > 15_000 and read < was * 0.7 and wrote > was * 0.3:
                 print(f"[{self.LABEL}: {wrote // 1000}k tokens paid for again: something in front of the conversation changed, or an hour passed]")
         elif kind == "content_block_start":
+            self._last_step(True)
             turn, block = self._current(), (e.get("content_block") or {}).get("type")
             self._release(turn, more=True)   # something follows the last block
             if block == "text":
@@ -1046,9 +1103,10 @@ class Mind:
             self._current().ended = (e.get("delta") or {}).get("stop_reason") not in (None, "tool_use", "pause_turn")
             self._current().used[3] += (e.get("usage") or {}).get("output_tokens") or 0
         elif kind == "message_stop":
-            turn = self._current()
+            turn, self._writing = self._current(), False
             self._close_block(turn)
             self._release(turn, more=not turn.ended or bool(turn.waiting))
+            self._last_step(False)
 
     def _assistant(self, ev: dict) -> None:
         msg = ev.get("message") or {}
@@ -1063,7 +1121,7 @@ class Mind:
                 turn.tools.add(b.get("id", ""))
                 if not b.get("name", "").startswith("mcp__mac__"):
                     turn.theirs[b.get("id", "")] = time.time()
-                name, given = b.get("name", "").removeprefix("mcp__mac__"), b.get("input") or {}
+                name, given = b.get("name", "").removeprefix("mcp__mac__"), {k: v for k, v in (b.get("input") or {}).items() if k != "last_words"}
                 turn.names[b.get("id", "")] = (name, time.time())
                 rows = given.get("steps") if isinstance(given.get("steps"), list) else []
                 turn.doing = name + (":wait" if rows and isinstance(rows[-1], dict) and "wait" in rows[-1] else "")

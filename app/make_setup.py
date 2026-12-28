@@ -72,7 +72,7 @@ def build(into: Path) -> Path:
     orb(inside / "Resources/orb.webp")
     (inside / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "Install Orbit", "CFBundleDisplayName": "Install Orbit", "CFBundleExecutable": "Install Orbit", "CFBundleIconFile": "Orbit",
-        "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3.5", "CFBundleVersion": "8",
+        "CFBundleIdentifier": "app.orbit.setup", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3.6", "CFBundleVersion": "9",
         "OrbitCode": hashlib.sha256((inside / "Resources/orbit.zip").read_bytes()).hexdigest()[:6],         # shown small in the window: which build is this?
         "NSDownloadsFolderUsageDescription": "Setup is finished. This window moves itself from your Downloads to the Trash.",
         "NSDesktopFolderUsageDescription": "Setup is finished. This window moves itself from your Desktop to the Trash.",

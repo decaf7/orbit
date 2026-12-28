@@ -25,9 +25,16 @@ CUES = {
                        r"(?:^|\s)و?(?:احفظ\w*|تحفظ\w*|تذكر\w*|تذكري\w*|سجل\w*|لا تنسي\w*|لا تنس\w*|دوني\w*|اعرفي|خليه? (?:ببالك|في بالك)|حط\w* في بالك)(?=\s|$)"),
     "drop": re.compile(r"\b(?:forget|remove|delete|drop|erase|wipe|clear|cancel|undo|take (?:it|that|this) (?:back|out|off)|get rid|no longer|not any ?more|any ?more|stop|wrong|not true|isn't true|never said|don't (?:want|need)|do not (?:want|need)|instead|change)\b|"
                        r"(?:^|\s)(?:و|ف)?(?:انس\w*|تنسي\w*|احذف\w*|حذف\w*|امسح\w*|مسح\w*|شيل\w*|الغ\w*|بطلي?|وقفي?|خلاص|غلط|مو صح|مو صحيح|ما عاد|ما ابي\w*|ما ابغي\w*|غيري?\w*|بدل\w*)(?=\s|$)"),
+    # Something of his goes away and doesn't come back: "delete this chat", "clean up my library", "close it without saving".
+    "lose": re.compile(r"\b(?:delet|remov|eras|clear|wip|discard|dump|trash|uninstall|unfriend|unfollow|unsubscrib|block|reset|revert|clean|empt)(?:e|es|ed|ing|y|ies|ting)?\b|\bget(?:ting)? rid\b|\bthrow (?:\w+ ){0,3}(?:away|out)\b|\bstart (?:over|fresh|from scratch)\b|\bforget (?:this|that|the|my) (?:\w+ )?(?:device|network|wi ?fi)\b|"
+                       r"\b(?:leave|leaving|quit|exit) (?:\w+ ){0,4}(?:group|server|chat|channel|community|team)\b|\b(?:sign|log)(?:ging|ing)? (?:me |us |it )?out\b|\blog ?out\b|\bwithout saving\b|\b(?:don't|do not) save\b|\bno need to save\b|"
+                       r"(?:^|\s)(?:و|ف)?(?:احذف\w*|حذف\w*|تحذف\w*|امسح\w*|مسح\w*|تمسح\w*|شيل\w*|تشيل\w*|فضي\w*|نظف\w*|تنظف\w*|ارم\w*|صفري?\w*|الغي? متابع\w*|احظر\w*|حظر\w*|بلوك\w*|(?:اطلع|اطلعي|غادر|غادري) من|سجلي? خروج\w*|بدون حفظ|لا تحفظ\w*)(?=\s|$)"),
     "shortcut": re.compile(r"\bshort ?cuts?\b|اختصار\w*|شورت ?كت"),
     "secret": re.compile(r"\b(?:pass ?(?:word|code|phrase)|pin|otp|code|iban|account|card|key|token|id|iqama|passport|number|login)s?\b|كلم[هة] (?:ال)?(?:سر|مرور)|باسو?رد|رقم|رمز|كود|ايبان|حساب|بطاق|جواز|اقام|هوي"),
 }
+
+# "don't delete anything" and "how do I clear it" ask for no loss. "Don't save" does, so it isn't in here.
+_KEEPS = re.compile(r"\b(?:don't|do not|never|not|without|no) (?:\w+ )?(?:delet|remov|eras|clear|wip|discard|trash|uninstall|block|reset|revert|clean|empt|leav|sign|log)\w*|\b(?:how|why|when|who|did|does|has|have|had|was|were|will|would|if)\b.*|(?:^|\s)(?:لا|ما|بدون) (?:ت|ي|ا)?(?:حذف|مسح|شيل|فضي|نظف|رمي?|حظر)\w*|(?:^|\s)(?:كيف|ليش|متي|مين|هل|لو|اذا)\s.*")
 
 # A sentence that only wants to know or see something. People ask for a message or tell a fact in a thousand ways, so what isn't surely one of these is let through: a
 # question about something the user did ask for is worse than two seconds in which they can say stop.
@@ -51,8 +58,10 @@ def fits(about: str, rows: list[dict], cue: str = "") -> bool | None:
             said.append(fold(str(rows[-BACK:][i - 1].get("she") or "")))
     if not said:
         return None
-    if cue and any(CUES[cue].search(_ASKS.sub(" ", s) if cue == "send" else s) for s in (said if cue == "shortcut" else said[-3:])):
+    if cue and cue != "lose" and any(CUES[cue].search(_ASKS.sub(" ", s) if cue == "send" else s) for s in (said if cue == "shortcut" else said[-3:])):
         return True
+    if cue == "lose":                   # that he spoke of the same thing is not enough: "show me my history" clears nothing
+        return any(CUES["lose"].search(_KEEPS.sub(" ", part)) for s in said[-5:] for part in re.split(r"[,.;،!؟?]| and | then | but ", s))
     want, have = set(stems(re.sub(r"\bالمستخدم\b|\b[Tt]he user(?:'s)?\b", " ", about))), {s for x in said for s in stems(x)}
     names = {skeleton(s) for s in have if len(s) > 2} - {""}
     unsure = False if cue not in ("send", "save", "drop") or all(ONLY_LOOKS.fullmatch(s) for s in said[-2:]) else None

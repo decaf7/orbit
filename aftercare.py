@@ -19,6 +19,12 @@ AT = re.compile(r"^(\d\d):(\d\d):(\d\d) ")
 # An order so plain that nobody should have to think about it. What of it still waited for Claude is what the quick rules learn next.
 PLAIN = re.compile(r"(?i)^\W*(?:(?:ok|okay|no|now|and|so|please|just|hey|orbit|well|i (?:said|told you to|want you to|wanted to)|طيب|يلا|الحين)[\s,.!،]+)*(?:open|close|quit|scroll|click|press|type|play|pause|minimi[sz]e|maximi[sz]e|zoom|send it|"
                    r"go (?:to|back)|ا?فتحي?|سكري?|نزلي?|شغلي?|وقفي?|كبري?|صغري?|[اأ]رسليها?)(?!\w)")
+# He says that what just happened was not what he wanted.
+WRONG = re.compile(r"(?i)^\W*(?:(?:ok|okay|and|but|oh|hey|orbit|طيب)\W+)*(?:no+\b(?! (?:problem|worries|need|thanks|thank you|one\b))|nope|wrong|not (?:that|this|like|what|there)\b|i (?:said|meant|told you)\b|why (?:did|didn'?t|are|do|would) you|"
+                   r"you (?:didn'?t|forgot|missed|closed|opened) |that'?s (?:not|wrong)|it'?s not|it (?:didn'?t|did not|doesn'?t) work|(?:still )?nothing happened|undo that|bring (?:it|that) back|"
+                   r"(?:لا+|مو|مب|غلط|قلت|قصدي|اقصد|أقصد|ليش|ما ضبطت|ما اشتغل\w*)(?=\W|$))")
+NOTED = (("📝 hand:", "his hand stopped her work"), ("📝 unseen:", "she couldn't see whether it worked"), ("second opinion hangs", "the second listener hung"),
+         ("still ducked with nobody", "she talked on over his words"))
 SAID = re.compile(r"(?:🎙|⌨)  (.*?)  \((\w+)(?:: ([^()]*(?:\([^()]*\)[^()]*)*))?\)$")
 
 
@@ -27,6 +33,7 @@ def read(text: str) -> dict:
     found: dict[str, list[str]] = {}
     add = lambda what, line: found.setdefault(what, []).append(line[:200])                          # noqa: E731
     words, turns, now, cut, hands, plain = [], [], 0, ("", -99), False, ""
+    did, told, sure, order = -99, ("", -99), 1.0, ""        # when the last quick move was done; her last words; how sure her ears are of what comes next; an order that waits
     for line in text.splitlines():
         if m := AT.match(line):
             now = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
@@ -38,6 +45,16 @@ def read(text: str) -> dict:
                 add("he had to say it again", line)
             if why.startswith("too unsure") or kind == "repeat":
                 add("she didn't understand him", line)
+            if kind != "ignore" and WRONG.match(said):
+                if now - did <= 20 and did >= told[1]:
+                    add("a quick move was not what he wanted", line)
+                elif now - told[1] <= 20 and not told[0].endswith(("?", "؟")):       # "no" to a question is an answer
+                    add("he said that her answer or work was wrong", line)
+            if kind == "ask" and sure < 0.5 and now - told[1] <= 20 and told[0].endswith(("?", "؟")) and len(said.split()) <= 4:
+                add("his answer to her question was heard badly", line)
+            if kind == "wake" and len(said.split()) > 7:
+                add("talk in the room woke her", line)
+            sure, order = 1.0, line if kind in ("ask", "extend") and PLAIN.match(said) and len(said.split()) <= 9 else ""
             hands = kind == "steer"
             plain = line if kind == "ask" and len(said.split()) <= 7 and "?" not in said and PLAIN.match(said) else ""
             turns.append((now, said, kind))
@@ -45,6 +62,19 @@ def read(text: str) -> dict:
             if float(m[1]) > WAITED:
                 add("a plain order waited for Claude", f"{plain}   {m[1]} s")
             plain = ""
+        elif order and line.endswith("[silent, nothing done]"):
+            add("an order got only silence", order)
+            order = plain = ""
+        elif m := re.match(r"\[ears: unsure \(([\d.]+)\)", line[9:] if AT.match(line) else line):
+            sure = float(m[1])
+        elif m := re.search(r"💬 (.*?)  \[ok\]$", line):
+            told, order = (m[1].rstrip(), now), ""
+        elif what := next((w for k, w in NOTED if k in line), ""):
+            add(what, line)
+        elif re.search(r"📝 (?:net|mind): .*[?؟]$", line):
+            add("she lost a request and asked for it again", line)
+        elif re.search(r"⚡ .* -> done", line):
+            did = now
         elif m := re.search(r"first word ([\d.]+)s after", line):
             words.append(float(m[1]))
             if words[-1] > SLOW:
@@ -68,7 +98,7 @@ def read(text: str) -> dict:
             add("her mind failed", line)
         elif re.search(r"⚡ .* -> (?!done)", line):
             add("a quick move failed", line)
-    order = ["something broke", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "she stood still", "a plain order", "slow", "a quick"]
+    order = ["something broke", "a quick move was", "talk in the room", "he said that", "an order got", "she lost", "his answer", "she talked", "she left", "her mind", "she heard herself", "the microphone", "he had to", "she didn't", "she stood still", "a plain order", "slow", "a quick"]
     rank = lambda w: next((i for i, o in enumerate(order) if w.startswith(o)), 9)                   # noqa: E731
     return {"answers": len(words), "middle": round(st.median(words), 1) if words else 0, "slowest": max(words, default=0), "slow": sum(w > SLOW for w in words),
             "turns": len(turns), "problems": [{"what": k, "n": len(v), "seen": v[:3]} for k, v in sorted(found.items(), key=lambda x: (rank(x[0]), -len(x[1])))]}

@@ -4,7 +4,7 @@ What I measured, how, and what doesn't work well yet.
 
 ## Speed and memory
 
-Everything here is from one Mac: M4 Pro, 24 GB, macOS 27.3. Both versions did the same work one after the other on 27 December 2026, with the real voice, listener and quick brain, but without real apps, a microphone or Claude. It was one round, on battery, so small differences can be chance. 0.3.2 to 0.3.5 changed nothing in these parts, so I didn't measure them again.
+Everything here is from one Mac: M4 Pro, 24 GB, macOS 27.3. Both versions did the same work one after the other on 27 December 2026, with the real voice, listener and quick brain, but without real apps, a microphone or Claude. It was one round, on battery, so small differences can be chance. 0.3.2 to 0.3.6 changed nothing in these parts, so I didn't measure them again.
 
 | What | 0.3.0 | 0.3.1 |
 |---|---:|---:|

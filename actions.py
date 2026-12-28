@@ -778,6 +778,25 @@ def _find_window(app: str, title: str, wait: float, minimized: bool = False):
     return got
 
 
+RAISE = 0.15             # seconds a window may take to answer. The order has arrived all the same, and only the look afterwards counts
+
+
+def _raise(win, pid: int) -> bool | None:
+    """Bring this window of this app to the front. True: the app itself says so. False: the app isn't in front. None: it is, with another window."""
+    def told(how: Callable[[], Any]) -> None:
+        AX.AXUIElementSetMessagingTimeout(win, RAISE)       # some apps answer only after the second that macOS waits for them
+        how()
+        AX.AXUIElementSetMessagingTimeout(win, 0)
+    told(lambda: AX.AXUIElementPerformAction(win, "AXRaise"))
+    if not _bring(pid):
+        return False
+    mine = lambda: any(_attr(_ax(pid), x) == win for x in ("AXFocusedWindow", "AXMainWindow"))     # noqa: E731
+    if _wait(mine, 0.3):
+        return True
+    told(lambda: _set(win, "AXMain", True))
+    return True if _wait(mine, 0.4) else None
+
+
 def _full(win, on: bool) -> bool:
     """Enter or leave full screen. The animation takes about a second, the state flips early in it."""
     if bool(_attr(win, "AXFullScreen")) == on:
@@ -940,8 +959,8 @@ def window(op: str, app: str = "", title: str = "", **kw) -> Result:
     if op == "focus":
         if _attr(win, "AXMinimized"):
             _set(win, "AXMinimized", False)
-        AX.AXUIElementPerformAction(win, "AXRaise")
-        return Result(True, "", where) if _bring(pid) else _no(ar, f"{name} wouldn't come to the front.", f"{name} ما طلع قدام.")
+        up = _raise(win, pid)
+        return Result(True, "", where, sure=up is True) if up is not False else _no(ar, f"{name} wouldn't come to the front.", f"{name} ما طلع قدام.")
     if op == "close":
         button = _attr(win, "AXCloseButton")
         if button is None or not _press(button):

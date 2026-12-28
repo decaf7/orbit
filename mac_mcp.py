@@ -298,6 +298,12 @@ RISKS = re.compile(rf"(?:permanently )?delete (?:(?:this|the|your|my|entire) )*{
                    r"|نقل (?:ال)?ملكيه.*|(?:منح|اعطاء|السماح ب)\s?(?:حق |صلاحيه )?(?:ال)?(?:وصول|صلاحي\w+|تحكم).*|تفويض(?: .*)?|تسجيل الخروج من (?:جميع|كل) .*|(?:محو|مسح) (?:جميع|كل) (?:ال)?(?:محتوي\w*|بيانات|اعدادات).*|نشر الموقع|جعله عام\w*", re.I)
 REPOSTS = re.compile(r"repost|retweet|quote post|reply now|share now|post (?:now|it)|send (?:invite|invites|invitation|invitations|request|feedback|link|file|files|photo|photos|sms|all)|(?:publish|save and publish) (?:changes|site|page|post|article|video|story)|submit (?:application|form|review|request|feedback|assignment|report)"
                      r"|اعاده (?:ال)?(?:نشر|تغريد)|غرد|تغريد|(?:غرد|تغريد|نشر|انشر|ارسل|ارسال|مشاركه)(?: (?:الان|التغريده|المنشور|الرساله|الرد|الطلب|للجميع|الي الجميع|الدعوه))|تقديم (?:ال)?(?:طلب|نموذج)\w*", re.I)
+# Something of his is gone afterwards, mostly without a question from the app. At once when he asked for it; when she got here by herself he is asked first.
+_HIS_THINGS = r"(?:history|searches|recents?|watch ?list|library|data|chats?|conversations?|messages?|photos?|videos?|notes?|files?|songs?|playlists?|downloads?|bookmarks?|favou?rites?|contacts?|everything|progress|list|queue|calls?|recordings?|drafts?|posts?|comments?|events?|reminders?|tasks?|projects?|pages?|items?|cookies)"
+LOSES = re.compile(rf"(?:clear|delete|erase|wipe|reset) (?:(?:all|my|your|this|the|these|selected|\d+|search|watch|browsing|viewing|recent|chat|call|entire) )*{_HIS_THINGS}(?: (?:and|&) .*| from .*)?|clear all|remove (?:all|everything)|remove from .*(?:library|history|list|playlist|watching|favou?rites?)|delete(?: anyway| for me)?|reset(?: settings)?|erase|"
+                   r"(?:move|send) to (?:trash|bin)|discard(?: .*)?|do(?:n['’]?t| not) save|close without saving|uninstall(?: .*)?|forget (?:this|device|network)(?: .*)?|leave (?:the |this )?(?:group|server|channel|community|team|chat)|block(?: (?:user|contact|this .*))?|unfriend|remove friend|unfollow|unsubscribe|revert(?: .*)?|overwrite|deactivate|(?:sign|log) ?out"
+                   # Arabic, in memory.fold's spelling
+                   r"|(?:مسح|امسح|حذف|احذف|محو|تفريغ)(?: (?:ال)?(?:كل|سجل|محادث\w*|رسال\w*|رسايل|بيانات|صور\w*|ملف\w*|ملاحظ\w*|مكالم\w*|تنزيلات|قايم\w*|جهاز|لدي)(?: .*)?)?|اعاده (?:ال)?(?:ضبط|تعيين)|تسجيل (?:ال)?خروج|(?:مغادره|الخروج من) (?:ال)?(?:مجموعه|قروب|سيرفر|قناه)|حظر(?: .*)?|الغاء (?:ال)?(?:تثبيت|متابعه)|عدم الحفظ|تجاهل التغييرات|نقل (?:الي|ل)\s?(?:ال)?(?:سله|مهملات).*", re.I)
 TRIM = re.compile(r"^[^\w“\"]+|[\s.…!?:→»›>·•]+$")                  # "Delete Forever…", "🗑 Delete for everyone", "Pay now →"
 SHORTCUT = re.compile(r"\s*[(,].*$|\s*[⌘⌥⌃⇧↩⏎].*$")          # "Send (⌘Enter)"
 # "Continue and pay SAR 50" pays, whatever stands in front. Reading about paying doesn't.
@@ -415,11 +421,23 @@ def _what_kind(name: str, role: str = "") -> str:
     return "send" if SENDS.match(bare) or SENDS.match(trim) or REPOSTS.fullmatch(fold(trim)) or re.match(r"(?i)send to (?!back\b|front\b|trash|bin\b)\S", name) else ""
 
 
-ax_tree.CAREFUL = _what_kind                # a menu may hold "Delete Forever" where she only said "Delete"
+
+
+def _loses(name: str, role: str = "") -> bool:
+    from memory import fold
+    trim = TRIM.sub("", fold(TRIM.sub("", SHORTCUT.sub("", name))))
+    return bool(LOSES.fullmatch(trim)) and not (role.removeprefix("AX") == "Link" and AN_ARTICLE.match(name))
+
+
+def _care(name: str, role: str = "") -> str:
+    return _what_kind(name, role) or ("lose" if _loses(name, role) else "")
+
+
+ax_tree.CAREFUL = _care                     # a menu may hold "Delete Forever" where she only said "Delete", and "Clear History" where she said "History"
 
 
 def _gate(label: str, stop: Stop, role: str = "") -> str:
-    """Money and what can't come back need the user's Allow; what is sent can be stopped for two seconds. "" = go on."""
+    """Money and what can't come back need the user's Allow; what is sent can be stopped for two seconds;\n    what loses something of his needs his own words for it, or his Allow. "" = go on."""
     name = " ".join(label.split())
     what = _what_kind(name, role)
     if what == "ask":
@@ -430,6 +448,10 @@ def _gate(label: str, stop: Stop, role: str = "") -> str:
             return _refused(f"Not pressed: this page takes money, and he did not allow “{name[:60]}”. Leave it to him, and don't try another way.")
     elif what == "send":
         _before_send(f"Sending: {name[:60]}", stop)
+    elif os.environ.get("ORBIT_JOBS_SOCK") and _loses(name, role):       # only the app knows what he said
+        import owner_asked
+        if owner_asked.asked(name, "lose") is not True and not _ask_him(f"Orbit is about to press “{name[:80]}”. You did not ask for that, and it may not come back. Allow it?", stop):
+            return _refused(f"Not pressed: “{name[:60]}” takes something away that he did not ask to lose. If that was not what he wanted, go on without it; don't try another way.")
     return ""
 
 
@@ -886,6 +908,74 @@ def _honest(name: str, asked: bool, out):
     return new if isinstance(out, str) else [new if x is said else x for x in out]
 
 
+# Her closing words travel with the last step, so that nobody waits for another answer only to hear them. mind.py says them when WORKED comes back.
+WORKED = "[It surely worked: your last_words end this.]"
+NOT_YET = "[Your last_words were NOT said, because this doesn't surely show it. Go on from the answer above, or say how it is.]"
+NOT_ENDING = {"wait", "windows", "confirm_with_user", "how_to"}           # what is done with these is only known from their answer
+OPEN_END = re.compile(r"hasn't read this yet|isn't listening|wasn't open|was pressed in|is opening|Not done:|skipped|This only|These did not work", re.I)
+# How the answers begin that show by themselves that it worked. What isn't in here she reads first.
+SHOWS = re.compile(r"(?:Pressed|Clicked|Focused|Typed|OK|Done|Moved|Moving|Changed|Saved|Written|Cleared|Painted|Pinned|Taken down|Replaced|Learned|Deleted|Added|Ticked off|Playing|Paused|Downloading|Started|Shown|Reminders:|Waiting for|Closed|Opened)(?![\w])"
+                   r"|Already (?:in my memory|one of them)|Forgot \d|It's back|He sees it|It hears you|It was waiting and starts|It is in your hands|Your (?:voice is on|hands are)|Only text from|Kept from|(?:On|Off|Gone)\.|You are in |(?:Made|Added to) the note"
+                   r"|\d+ (?:on the screen|filled and read back)|Sent \d+ strokes|The \w+ lies on|Recorded(?: in .+, not sent|:)|In .+ chat.*, written and not sent|.+ chat is open\.|.+\. Downloading now|\w+ in .+: done\.|.+: paused", re.I)
+
+
+def ends(name: str) -> bool:
+    """Does this tool do something, so that a task can be over with it?"""
+    row = capabilities.TOOLS.get(name)
+    return name == "scroll" or row is not None and row.mistake != capabilities.LOOKS and name not in NOT_ENDING
+
+
+def _same(asked, said: str) -> bool:
+    """Is what it names in “ ” the thing that was asked for, and not only something like it?"""
+    from memory import fold
+    named = re.search(r"“(.+?)”", said)
+    a, b = fold(str(asked or "")).strip(), fold(named[1]).strip() if named else ""
+    return not a or not b or a in b or b in a
+
+
+def surely(name: str, out, given: dict | None = None) -> bool:
+    """Does the answer itself show that it worked? In doubt it doesn't, and she sees the answer first, as always. given: what the tool was asked."""
+    given = given or {}
+    if given.get("screenshot_after") or any("read" in x for x in given.get("steps") or [] if isinstance(x, dict)):
+        return False                                 # she wanted to see it, so she sees it before she speaks
+    said = out if isinstance(out, str) else "\n".join(x for x in out if isinstance(x, str)) if isinstance(out, list) else ""
+    first = said.partition("\n")[0]
+    if name == "do_steps":
+        rows = re.findall(r"(?m)^\d+\. .*", said.partition("[Live view")[0])
+        if not re.match(r"All \d+ steps done", first) or not rows or UNSEEN.search(rows[-1]) or OPEN_END.search(rows[-1]):
+            return False
+        steps = given.get("steps") if isinstance(given.get("steps"), list) else []
+        return all(_same(s.get("press"), r) for s, r in zip(steps, rows) if isinstance(s, dict) and isinstance(s.get("press"), str) and " Pressed " in r)
+    if not SHOWS.match(first) or FAILED.match(first) or UNSEEN.search(first) or OPEN_END.search(first) or UNCHECKED in said:
+        return False
+    if name == "press_text":
+        return _same(given.get("text"), first)
+    if name == "play_song" and given.get("what"):           # another song than the one asked for: she should know before she speaks
+        from memory import fold
+        want, plays = set(re.findall(r"\w{3,}", fold(str(given["what"])))), re.sub(r"\(.*?\)", "", first)
+        return all(want & set(re.findall(r"\w{3,}", fold(x))) for x in plays.split("On now:"))
+    return True
+
+
+def _ended(name: str, words: str, out, given: dict | None = None):
+    """The answer with a line that says whether her last words may be said now."""
+    if not words.strip() or not isinstance(out, (str, list)):
+        return out
+    line = WORKED if surely(name, out, given) else NOT_YET
+    return f"{out}\n{line}" if isinstance(out, str) else [*out, line]
+
+
+def _with_last_words(name: str, tool):
+    """Gives a tool the argument last_words, without the tool itself knowing about it."""
+    sig = inspect.signature(tool, eval_str=True)
+
+    @functools.wraps(tool)
+    async def run(*a, last_words: str = "", **kw):
+        return _ended(name, last_words, await tool(*a, **kw), kw)
+    run.__signature__ = sig.replace(parameters=[*sig.parameters.values(), inspect.Parameter("last_words", inspect.Parameter.KEYWORD_ONLY, default="", annotation=str)])
+    return run
+
+
 def _known(name: str, tool):
     """What capabilities.TOOLS knows about a tool, applied around every one."""
     @functools.wraps(tool)
@@ -909,9 +999,10 @@ class Server(MCPServer):
         def put(fn):
             if (kw.get("name") or fn.__name__) in EVERYDAY:
                 kw["meta"] = {**(kw.get("meta") or {}), "anthropic/alwaysLoad": True}
-            add = super(Server, self).tool(*a, **kw)
-            add(_known(kw.get("name") or fn.__name__, _counted(fn if inspect.iscoroutinefunction(fn) else _stoppable(fn))))
-            t = self._tool_manager._tools[kw.get("name") or fn.__name__]
+            add, name = super(Server, self).tool(*a, **kw), kw.get("name") or fn.__name__
+            whole = _known(name, _counted(fn if inspect.iscoroutinefunction(fn) else _stoppable(fn)))
+            add(_with_last_words(name, whole) if ends(name) else whole)
+            t = self._tool_manager._tools[name]
             t.parameters = _lean(t.parameters)
             return fn if inspect.iscoroutinefunction(fn) else _tool(fn)
         return put
@@ -1537,7 +1628,7 @@ def _drawn_label(query: str) -> str:
     at = ocr.place_of(query, line)
     for words in ([line[at[0]:]] if at else []) + [line]:
         words = " ".join(words.split())
-        if _what_kind(words):
+        if _care(words):
             return words
     return query
 
@@ -1611,7 +1702,7 @@ def _press_text(text: str, stop: Stop, role: str = "", nth: int = 0, timeout: fl
             if _his_question():
                 return False, HIS
             real = _words_there(*spot)          # she may have asked for "now" where it says "Pay now"
-            if no := _gate(next((w for w in (_drawn_label(text), real) if _what_kind(w)), text), stop):
+            if no := _gate(next((w for w in (_drawn_label(text), real) if _care(w)), text), stop):
                 return False, no
             if over := _covered(*spot):
                 return False, f"Not clicked: a window of {over} lies on “{text}”. Move it away or bring the right app to the front first."
@@ -1712,12 +1803,12 @@ def _desk_type(desk, text: str) -> tuple[bool, str]:
     msg = desk.type_text(text)
     if msg != "OK":
         return False, msg
-    want = _letters(text[:4000])
+    want = _letters(text[:4000], text)
 
     def arrived() -> tuple[bool, str | None]:
         for _ in range(25):
             now = ax_tree.focused(pid)[2]
-            if now is None or now != before and want in _letters(now):
+            if now is None or now != before and want in _letters(now, text):
                 return now is not None, now
             time.sleep(0.02)
         return False, now
@@ -1797,7 +1888,7 @@ def _put_right(before: str, now: str, text: str, clear: bool) -> bool:
     if AX.AXUIElementSetAttributeValue(el, "AXValue", should) != 0:
         return False
     for _ in range(15):
-        if _letters(has := _field()[2] or "") == _letters(should):
+        if _letters(has := _field()[2] or "", text) == _letters(should, text):
             return not insert_text.number_lost(text, has)
         time.sleep(0.02)
     return False
@@ -1912,8 +2003,8 @@ def _stands(text: str, now: str, before: str | None, clear: bool, old: int = 0) 
         return insert_text.replaced(text, now, before or "")
     if insert_text.number_lost(text, now):
         return False
-    want = _letters(text[:4000])
-    return want in _letters(now) and (_letters(now).count(want) > old if want else now != before)
+    want, has = _letters(text[:4000], text), _letters(now, text)
+    return want in has and (has.count(want) > old if want else now != before)
 
 
 def _over(el, role: str, words: str, text: str) -> bool:
@@ -1950,18 +2041,18 @@ def _marked() -> bool:
 def _arrived(text: str, before: str | None, clear: bool, stop: Stop, again: bool = False, tail: str | None = None, marked: bool = False) -> tuple[bool, str]:
     """Read the field until the whole text stands in it. again: lost letters may be written once more, one by one.
     tail: how a text too long to be read ended before. marked: the text took the place of selected words."""
-    if before is None and tail is not None and (want := _letters(text[:4000])):
+    if before is None and tail is not None and (want := _letters(text[:4000], text)):
         for _ in range(15):
             now = ax_tree.ending(_field()[0]) or ""
-            if now != tail and _letters(now).count(want) > _letters(tail).count(want):
+            if now != tail and _letters(now, text).count(want) > _letters(tail, text).count(want):
                 return True, "Typed."
             if stop.wait(0.02):
                 raise HandsOff("stopped")
     if before is None or not text.strip():
         return True, BLIND if text.strip() else "Typed."
-    want = _letters(text[:4000])
+    want = _letters(text[:4000], text)
     # The same words may have stood there before: then only one more of them counts, unless they were replaced (a selection, or the whole field).
-    old = 0 if clear or not want or marked else _letters(before).count(want)
+    old = 0 if clear or not want or marked else _letters(before, text).count(want)
     for _ in range(40):
         now = _field()[2]
         if now is None:
@@ -2041,8 +2132,9 @@ def _front_name() -> str:
     return Path(str(url.path())).stem if url is not None else ""
 
 
-def _letters(text: str) -> str:
-    return "".join(c for c in text.casefold() if c.isalnum())    # apps may change spaces, quotes and dashes
+def _letters(text: str, typed: str = "") -> str:
+    import insert_text
+    return insert_text.letters(text, typed)
 
 
 def _address(t: str) -> bool:
@@ -2158,11 +2250,13 @@ def _do_window(op: str, app: str = "", title: str = "", box: tuple | None = None
     stop = Stop(_called_off.get())
     was, open_app_wait.off = open_app_wait.off, stop.is_set                  # a window may have to wait for an app that is still starting; a stop ends that
     try:
-        r = actions.window(op.strip().lower().replace(" ", "_"), app, title, **kw)
+        r = actions.window(op := op.strip().lower().replace(" ", "_"), app, title, **kw)
     finally:
         open_app_wait.off = was
     if not r.ok and stop.is_set():
         raise HandsOff("stopped")
+    if op == "focus" and r.ok and not r.sure and not r.say:
+        return True, "The app is in front, but not surely with that window: look which one it is before you type or click there."
     return bool(r.ok), (r.say or ("Done." if r.ok else r.detail or "That didn't work."))
 
 
@@ -2819,26 +2913,39 @@ def _plus(items: list):
         return None
     x, y, _, h = box.frame
     near = [i for i in items if i.role in ("Button", "PopUpButton", "MenuButton") and i.frame[2] and x - 90 < i.center[0] <= x + 4 and y - 24 < i.center[1] < y + h + 24]
-    return max(near, key=lambda i: i.center[0], default=None)
+    return max(near, key=lambda i: (i.role != "Button", i.center[0]), default=None)        # one that says it opens a menu before a picture or a name
 
 
 def _from_menu(pid: int, plus, stop: Stop) -> str:
     """Opens the plus and presses its "Record Voice Message". The answer says what is wrong, "" when it records."""
     import voice_message as V
-    for _ in range(2):                                        # the second time with the pointer
-        ok, said = _press_item(plus, stop)
-        if not ok:
-            return said
-        end = time.monotonic() + 1.5
-        while time.monotonic() < end:
-            if stop.is_set():
-                raise HandsOff("called off")
-            line = next((i for i in ax_tree.scan(pid=pid, budget=0.8, menus=False)[1] if i.role == "MenuItem" and V.RECORD.search(i.label) and not V.NOT.search(i.label)), None)
-            if line is not None:
-                ok, said = _press_item(line, stop)
-                return "" if ok else said
-            time.sleep(0.1)
-    return "the menu of the plus shows no “Record Voice Message”. In some chats and servers voice messages are switched off"
+    look = lambda: ax_tree.scan(pid=pid, budget=0.8, menus=False)[1]      # noqa: E731
+    lines = lambda items: [i for i in items if i.role == "MenuItem"]        # noqa: E731
+    record = lambda items: next((i for i in lines(items) if V.RECORD.search(i.label) and not V.NOT.search(i.label)), None)      # noqa: E731
+    for n in range(3):
+        line = record(items := look())                        # it may be open already, and one more press would close it
+        if line is None:
+            plus = _plus(items) or plus                       # the box is drawn anew while her voice is made: the button of a moment ago may be dead
+            ok, said = _press_item(plus, stop)                # the second time with the pointer
+            if not ok:
+                return said
+            begun, menu = time.monotonic(), None
+            while line is None and (now := time.monotonic()) - begun < 1.2:
+                if stop.is_set():
+                    raise HandsOff("called off")
+                if (line := record(items := look())) is None and lines(items):
+                    menu = menu or now
+                    if now - menu > 0.4:
+                        return "the menu of the plus shows no “Record Voice Message”. In some chats and servers voice messages are switched off"
+                line is None and time.sleep(0.1)
+        if line is not None:
+            ok, said = _press_item(line, stop)
+            if ok:
+                return ""                                     # else the menu closed under her hand: once more
+        print(f"[hands] voice message: try {n + 1}, {plus.role}, {'the line was gone' if line is not None else 'no menu came'}", file=sys.stderr, flush=True)
+    if line is not None:
+        return said
+    return "the plus beside the message box opened no menu. Open it yourself with press_text, then voice_note once more: it goes on from the open menu"
 
 
 def _bin(pid: int) -> bool:
